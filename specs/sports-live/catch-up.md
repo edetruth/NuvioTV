@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Catch up (Home row and Your teams replays)
-description: Followed teams' finished games with a strict replay match, shown on Home's Catch up row and as replay cards in Live now's Your teams strip: what qualifies, how long it stays, spoiler-safe playback and its switches.
+description: "Followed teams' finished games with a strict replay match, shown on Home's Catch up row and as replay cards in Live now's Your teams strip: what qualifies, how long it stays, spoiler-safe playback and its switches."
 status: draft
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:52:40Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
