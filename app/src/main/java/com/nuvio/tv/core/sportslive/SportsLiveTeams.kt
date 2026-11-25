@@ -17,8 +17,9 @@ object SportsLiveTeams {
     private val normalised = Memo(8_192) { team: String -> normaliseUncached(team) }
 
     // In order of preference. " at " / " @ " put the home side second. " x " (Portuguese and Spanish, #165)
-    // counts only between proper words ([isWordSeparatorAt]).
-    private val SEPARATORS = listOf(" vs ", " vs. ", " v ", " at ", " @ ", X_SEPARATOR, " - ")
+    // counts only between proper words ([isWordSeparatorAt]). live.29 step 3: French, German and Spanish/Portuguese
+    // "contre", "gegen", "contra".
+    private val SEPARATORS = listOf(" vs ", " vs. ", " v ", " at ", " @ ", X_SEPARATOR, " contre ", " gegen ", " contra ", " - ")
     private val AWAY_FIRST = setOf(" at ", " @ ")
     private val LEADING_RANK = Regex("^\\d+\\s+")
     private val WHITESPACE = Regex("\\s+")
@@ -72,7 +73,10 @@ object SportsLiveTeams {
      * "Espanyol Spain La Liga Football download free" is "Espanyol", #210); [withCompetition] keeps the competition
      * written after it, for the caller to read.
      */
-    private fun parseWritten(name: String, withCompetition: Boolean = false): Triple<String, String, Boolean>? {
+    private fun parseWritten(title: String, withCompetition: Boolean = false): Triple<String, String, Boolean>? {
+        // live.29 step 3: what an addon wraps around the game (a live marker in another language, a kick-off clock, a
+        // catch-up or date/time tail, text read in the wrong encoding) is no part of a side.
+        val name = SportsLiveTitleNoise.clean(title)
         for (separator in SEPARATORS) {
             val index = name.indexOf(separator, ignoreCase = true)
             if (index < 0) continue
