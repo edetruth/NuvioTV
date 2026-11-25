@@ -33,7 +33,7 @@ object SportsLiveTeamAliases {
         "hong kong" to listOf("hk", "hong kong china"),
         "nepal" to listOf("nep"),
         "cameroon" to listOf("cmr"),
-        "cote d ivoire" to listOf("civ", "ivory coast", "côte d ivoire"),
+        "cote d ivoire" to listOf("civ", "ivory coast", "côte d ivoire", "cote divoire"),
         "dr congo" to listOf("cod", "drc", "congo dr"),
         "nigeria" to listOf("nga", "ngr"),
         "egypt" to listOf("egy"),

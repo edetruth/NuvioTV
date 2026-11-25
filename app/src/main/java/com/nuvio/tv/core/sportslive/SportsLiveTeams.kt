@@ -176,8 +176,9 @@ object SportsLiveTeams {
         // A qualifier is set aside so "Arsenal FC (W)" still loses its club suffix: "arsenal (w)".
         val qualifier = QUALIFIER.find(cleaned)
         val base = if (qualifier == null) cleaned else cleaned.substring(0, qualifier.range.first)
-        // A possessive joins its word ("St. John's" is "st johns", as addons write it), before punctuation splits.
-        val words = base.replace("&", " and ").replace(POSSESSIVE, "s").replace(PUNCTUATION, " ").trim()
+        // A possessive joins its word ("St. John's" is "st johns", as addons write it), before punctuation splits; so does
+        // an apostrophe inside a word (live.29 step 3: "Hawai'i" is "hawaii", "O'Connell" is "oconnell").
+        val words = base.replace("&", " and ").replace(INNER_APOSTROPHE, "").replace(POSSESSIVE, "s").replace(PUNCTUATION, " ").trim()
         val tokens = words.replace(LEADING_RANK, "").split(WHITESPACE).filter { it.isNotEmpty() }.map { EXONYMS[it] ?: it }.toMutableList()
         while (tokens.size > 1 && tokens.first() in CLUB_PREFIXES) tokens.removeAt(0)
         while (tokens.size > 1 && tokens.last() in CLUB_SUFFIXES) tokens.removeAt(tokens.lastIndex)
@@ -190,7 +191,11 @@ object SportsLiveTeams {
         "münchen" to "munich", "munchen" to "munich", "muenchen" to "munich",
         "köln" to "cologne", "koln" to "cologne", "koeln" to "cologne",
         "praha" to "prague",
-        "københavn" to "copenhagen", "kobenhavn" to "copenhagen", "koebenhavn" to "copenhagen"
+        "københavn" to "copenhagen", "kobenhavn" to "copenhagen", "koebenhavn" to "copenhagen",
+        // live.29 step 3: more cities clubs are named after both ways (our own list).
+        "moskva" to "moscow", "warszawa" to "warsaw", "wien" to "vienna", "beograd" to "belgrade",
+        "bucuresti" to "bucharest", "goteborg" to "gothenburg", "goeteborg" to "gothenburg",
+        "nurnberg" to "nuremberg", "nuernberg" to "nuremberg", "kiev" to "kyiv"
     )
 
     // Letters no accent folding takes apart (TV report #5: addons' "Bodø/Glimt" is ESPN's "Bodo/Glimt"), as plain ones.
@@ -203,6 +208,7 @@ object SportsLiveTeams {
     }
 
     private val POSSESSIVE = Regex("""['\u2019]s(?![\p{L}\p{N}])""")
+    private val INNER_APOSTROPHE = Regex("""(?<=\p{L})['\u2019`](?=\p{L})""")
     private val PUNCTUATION = Regex("""[^\p{L}\p{N}\s]+""")
 
     // "(w)" and "[u21]" as written; an unbracketed youth form as "u21".

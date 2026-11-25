@@ -312,7 +312,9 @@ class ScoreMatcher(
          * live.29 step 3: the codes this side may be ([writtenCode] and its [ALTERNATE_CODES]), only when written in
          * capitals; compared with a team's abbreviation alone.
          */
-        val codes: Set<String> = emptySet()
+        val codes: Set<String> = emptySet(),
+        /** live.29 step 3: [cityTail] of the name, for a soccer team's one-word name ("Sabah Baku" is Sabah). */
+        val cityTail: String? = null
     )
 
     private fun side(name: String): Side = sideOf(name)
@@ -329,9 +331,10 @@ class ScoreMatcher(
         val eventHome = competitor(event.home, slugQualifier, isCollegeFeed(event))
         val eventAway = competitor(event.away, slugQualifier, isCollegeFeed(event))
         val least = if (unknownLeague(event, eventHome, eventAway)) bothStrong else minTotal
+        val soccer = event.league.sport == SOCCER
         return listOfNotNull(
-            pairScore(points(eventHome.score(home, women)), points(eventAway.score(away, women)), least),
-            pairScore(points(eventAway.score(home, women)), points(eventHome.score(away, women)), least)
+            pairScore(points(eventHome.level(home, women, soccer)), points(eventAway.level(away, women, soccer)), least),
+            pairScore(points(eventAway.level(home, women, soccer)), points(eventHome.level(away, women, soccer)), least)
         ).maxOrNull()
     }
 
@@ -396,8 +399,14 @@ class ScoreMatcher(
                     SportsLiveTeams.normalise(variant).takeIf { ' ' in it }?.let(::add)
                 }
             }
+            // live.29 step 3: the same folds as a card side's ([foldedVariants]: "Bodo/Glimt" as written "Bodoe/Glimt",
+            // "Viking FK" as "Viking"), so both sides meet in one form.
+            for (key in toList()) addAll(foldedVariants(key))
             remove("")
         }
+
+        // A soccer club's one-word names ("sabah", "nasaf"): what a card's [Side.cityTail] may name.
+        private val oneWordKeys: Set<String> = strongKeys.filterTo(HashSet()) { ' ' !in it }
 
         // A city alone ("Dallas", "Los Angeles") names more than one team.
         private val locationKeys: Set<String> = team.location?.let { splitQualifier(fold(it)).first }
@@ -411,8 +420,7 @@ class ScoreMatcher(
 
         /** [womenFeed]: the event is on a women's feed, where a card's women's marker is what the feed already says. */
         fun score(side: Side, womenFeed: Boolean = false): Int = when {
-            // On a women's feed every team is women's: a "W" on either name adds nothing (live.23: "Chelsea Women" in the WSL).
-            (if (womenFeed && side.qualifier == "w") null else side.qualifier) != (if (womenFeed && qualifier == "w") null else qualifier) -> 0
+            !sameQualifier(side, womenFeed) -> 0
             code != null && code in side.codes -> STRONG
             side.keys.any { it in strongKeys } -> STRONG
             side.collegeKeys.any { it in strongKeys } -> STRONG
@@ -422,6 +430,22 @@ class ScoreMatcher(
             fullNames.any { SportsLiveTeams.matches(side.base, it) } -> WEAK
             else -> 0
         }
+
+        /**
+         * [score], and on a [soccer] event (live.29 step 3) WEAK when the side is this club's one-word name with its
+         * city after it ("Sabah Baku" for ESPN's "Sabah", "Nasaf Qarshi" for "FC Nasaf"; [cityTail]). WEAK only: the
+         * other side must still match STRONG.
+         */
+        fun level(side: Side, womenFeed: Boolean, soccer: Boolean): Int {
+            val level = score(side, womenFeed)
+            if (level > 0 || !soccer) return level
+            val tail = side.cityTail ?: return 0
+            return if (sameQualifier(side, womenFeed) && tail in oneWordKeys) WEAK else 0
+        }
+
+        // On a women's feed every team is women's: a "W" on either name adds nothing (live.23: "Chelsea Women" in the WSL).
+        private fun sameQualifier(side: Side, womenFeed: Boolean): Boolean =
+            (if (womenFeed && side.qualifier == "w") null else side.qualifier) == (if (womenFeed && qualifier == "w") null else qualifier)
     }
 
     companion object {
@@ -444,6 +468,7 @@ class ScoreMatcher(
         internal const val WEAK = 2
         internal const val MIN_TOTAL = 5
         private const val MAX_CACHED = 2_000
+        private const val SOCCER = "soccer"
 
         /** ESPN files games under their US Eastern date. */
         private val EASTERN: ZoneId = EspnDay.ZONE
@@ -485,22 +510,91 @@ class ScoreMatcher(
         private fun sideOfUncached(name: String): Side {
             val (base, qualifier) = splitQualifier(fold(name))
             val team = withoutHeading(base)
-            val keys = setOf(
+            val plain = setOf(
                 SportsLiveTeams.normalise(base), SportsLiveTeams.canonicalise(base),
                 SportsLiveTeams.normalise(team), SportsLiveTeams.canonicalise(team)
             ) - ""
+            // live.29 step 3: also as the team's names are folded ([foldedVariants]), on both sides.
+            val keys = plain + plain.flatMap(::foldedVariants)
             val code = writtenCode(team)
             return Side(
                 base, keys, qualifier, collegeAlternates(SportsLiveTeams.normalise(base)) - keys,
                 innerWordDropped(SportsLiveTeams.normalise(team)) - keys,
                 exact = SportsLiveTeams.normalise(team),
-                codes = if (code == null) emptySet() else setOf(code) + ALTERNATE_CODES[code].orEmpty()
+                codes = if (code == null) emptySet() else setOf(code) + ALTERNATE_CODES[code].orEmpty(),
+                cityTail = cityTail(SportsLiveTeams.normalise(team))
             )
         }
 
         /**
-         * live.29 step 3: [text] as a team code, lowercased, only when written in capitals ("PHI", "LAL", "SL"): 2 to 6 letters or digits, at least one a letter, every letter a capital. Null for a word written in
-         * lower or mixed case ("Day", "Sun", "Ind"), so ordinary words never match an abbreviation.
+         * live.29 step 3: the other forms a [key] (normalised) is compared in, on a card side and on a team alike: German
+         * and Nordic letter pairs written plain ([transliterated]: "bodoe glimt" as "bodo glimt", "koeln" as "koln") and
+         * without a club tag ([clubTrimmed]: "viking fk" as "viking", "al nahda club" as "al nahda"). Empty when none differs.
+         */
+        internal fun foldedVariants(key: String): List<String> {
+            val out = ArrayList<String>(3)
+            transliterated(key).takeIf { it != key }?.let(out::add)
+            clubTrimmed(key)?.let { trimmed ->
+                out += trimmed
+                transliterated(trimmed).takeIf { it != trimmed }?.let(out::add)
+            }
+            return out
+        }
+
+        /** [key] with "oe", "ae", "ue" as "o", "a", "u" (ö, ä, ü written out; ESPN's names drop the marks). */
+        internal fun transliterated(key: String): String =
+            if ('e' !in key) key else key.replace("oe", "o").replace("ae", "a").replace("ue", "u")
+
+        // Club tags around a name that ESPN and addons add or drop ("FK", "Club", "IF"); SportsLiveTeams already drops FC/SC/AC.
+        private val CLUB_TAGS = setOf("fk", "club", "sk", "if", "bk", "fc", "sc", "cf", "ac", "sv")
+
+        // Words that never name a club alone: a trim or a city tail leaving only these names no team.
+        private val CLUB_FILLER = setOf(
+            "the", "and", "real", "sporting", "inter", "atletico", "athletic", "racing", "united", "city", "club", "union",
+            "dynamo", "dinamo", "lokomotiv", "spartak", "olympique", "red", "new", "north", "south", "east", "west", "saint",
+            "santa", "san", "deportivo", "royal", "young", "standard", "sport", "sports", "academica", "nacional", "national"
+        )
+
+        // Second words that are part of a club's name or tell its squads apart, never a city added after it.
+        private val NOT_A_CITY = setOf(
+            "reserves", "res", "women", "ladies", "youth", "academy", "juniors", "futuro", "castilla", "atletic", "state",
+            "city", "united", "town", "county", "rovers", "wanderers", "athletic", "albion", "hotspur", "forest", "villa",
+            "palace", "rangers", "celtic", "fc", "sc", "club", "fk", "if", "sk", "bk"
+        )
+
+        /** [key] without club tags at either end ([CLUB_TAGS]); null when it has none, or nothing but filler would remain. */
+        internal fun clubTrimmed(key: String): String? {
+            val words = key.split(' ').filter { it.isNotEmpty() }
+            var from = 0
+            var to = words.size
+            while (to - from > 1 && words[to - 1] in CLUB_TAGS) to--
+            while (to - from > 1 && words[from] in CLUB_TAGS) from++
+            if (from == 0 && to == words.size) return null
+            val kept = words.subList(from, to)
+            if (kept.none { it.length >= 3 && it !in CLUB_FILLER }) return null
+            return kept.joinToString(" ")
+        }
+
+        /**
+         * A two-word [normalised] side's first word when the second reads as the club's city added after its one-word
+         * name ("sabah baku" → "sabah", "nasaf qarshi" → "nasaf"): the first word has four letters or more and is no filler
+         * ("Real", "Inter", "Saint"), the second is no squad or club-name word ("II", "Reserves", "City", "State"). Null
+         * otherwise. Read only on soccer events, and only WEAK.
+         */
+        internal fun cityTail(normalised: String): String? {
+            val words = normalised.split(' ').filter { it.isNotEmpty() }
+            if (words.size != 2) return null
+            val club = words[0]
+            val city = words[1]
+            if (club.length < 4 || club in CLUB_FILLER || club.any(Char::isDigit)) return null
+            if (city.length < 3 || city in NOT_A_CITY || city.any(Char::isDigit)) return null
+            return club
+        }
+
+        /**
+         * live.29 step 3: [text] as a team code, lowercased, only when written in capitals ("PHI", "LAL", "SL"): 2 to 6
+         * letters or digits, at least one a letter, every letter a capital. Null for a word written in lower or mixed case
+         * ("Day", "Sun", "Ind"), so ordinary words never match an abbreviation.
          */
         internal fun writtenCode(text: String): String? {
             val code = text.trim()
@@ -611,8 +705,9 @@ class ScoreMatcher(
             val firstSide = sideOf(first)
             val secondSide = sideOf(second)
             fun total(a: Int, b: Int) = if (a > 0 && b > 0) a + b else 0
-            val asHome = total(home.score(firstSide, women), away.score(secondSide, women))
-            val asAway = total(away.score(firstSide, women), home.score(secondSide, women))
+            val soccer = event.league.sport == SOCCER
+            val asHome = total(home.level(firstSide, women, soccer), away.level(secondSide, women, soccer))
+            val asAway = total(away.level(firstSide, women, soccer), home.level(secondSide, women, soccer))
             return when {
                 maxOf(asHome, asAway) < MIN_TOTAL || asHome == asAway -> null
                 else -> asHome > asAway

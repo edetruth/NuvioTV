@@ -129,4 +129,93 @@ class ScoreMatcherStep3Test {
         assertNull(ScoreMatcher.writtenCode("LAKERS!"))
         assertNull(ScoreMatcher.writtenCode("NEWCASTLE"))
     }
+
+    // --- Nightly section D, 2026-11-24_2010 and 2026-11-25_0313: real failing pairs on real ESPN boards ---
+
+    private val ucl = EspnFixtures.events("espn_ucl_nightly_20261125.json", EspnLeague("soccer", "uefa.champions"))
+    private val soccerAll = EspnFixtures.events("espn_soccer_all_nightly_20261125.json", EspnLeagueMap.SOCCER_ALL)
+    private val cbb = EspnFixtures.events("espn_cbb_nightly_20261124.json", EspnLeagueMap.COLLEGE_BASKETBALL)
+
+    /** The event a title attaches to, or null; a title naming no two sides attaches to nothing. */
+    private fun attach(title: String, start: String, events: List<ScoreSnapshot>): String? {
+        val teams = SportsLiveTeams.parse(title) ?: return null
+        return ScoreMatcher(zone = { ZoneOffset.UTC }).match(ScoreCard(title, teams, ms(start), hasTimeOfDay = true), events, ms(start))?.eventId
+    }
+
+    @Test
+    fun `section D real misses now attach (3 of 4)`() {
+        // ESPN "Sabah FK" (short "Sabah"): the club's name with its city after it, WEAK, beside a STRONG Barcelona.
+        assertEquals("401915378", attach("Sabah Baku vs Barcelona", "2026-11-25T17:45:00Z", ucl))
+        // ESPN "Viking FK": the FK tag is folded off on both sides.
+        assertEquals("401915291", attach("Atlético Madrid vs Viking", "2026-11-25T20:00:00Z", ucl))
+        // ESPN "Al-Nahda Club" against the addon's "Al Nahda SC": both club tags off, both sides STRONG (soccer/all).
+        assertEquals("401912746", attach("Al-Taawoun vs Al Nahda SC", "2026-11-25T18:15:00Z", soccerAll))
+        // Still a miss, on purpose: soccer/all's unknown league wants both sides STRONG, and "Nasaf Qarshi" is only WEAK.
+        assertNull(attach("Nasaf Qarshi vs Al Khaldiya", "2026-11-25T13:45:00Z", soccerAll))
+    }
+
+    @Test
+    fun `section D wrong candidates never attach`() {
+        // Handball's Magdeburg against football's Sporting CP (Manchester United at Sporting).
+        assertNull(attach("SC Magdeburg vs Sporting", "2026-11-25T20:00:00Z", ucl))
+        // Each school plays someone else in the window.
+        assertNull(attach("Saint Louis vs Colorado", "2026-11-26T02:30:00Z", cbb))
+        assertNull(attach("Pittsburgh vs Stanford", "2026-11-24T18:30:00Z", cbb))
+        assertNull(attach("Bentley vs Harvard", "2026-11-25T00:00:00Z", cbb))
+    }
+
+    @Test
+    fun `German and Nordic letters written out meet ESPN's plain names`() {
+        // ESPN "Bodo/Glimt" (soccer/all, both sides STRONG needed).
+        assertEquals("401915380", attach("Bodoe/Glimt vs LASK Linz", "2026-11-24T17:45:00Z", soccerAll))
+        assertEquals("401915380", attach("Bodø/Glimt vs LASK Linz", "2026-11-24T17:45:00Z", soccerAll))
+    }
+
+    @Test
+    fun `rows with no two teams never attach`() {
+        val titles = listOf(
+            "## 24/7 Movies/actors ##", "## Cosmote Film 24/7 ##", "Movies 1 2025", "WBBL", "Womens Big Bash League",
+            "New Belgrade Champions League Final", "[SE] V Film Action", "[SE] V Film Family", "[SE] V Film Hits"
+        )
+        for (title in titles) {
+            assertNull(title, attach(title, "2026-11-25T18:00:00Z", soccerAll + ucl))
+        }
+    }
+
+    @Test
+    fun `fold helpers`() {
+        assertEquals("bodo glimt", ScoreMatcher.transliterated("bodoe glimt"))
+        assertEquals("koln", ScoreMatcher.transliterated("koeln"))
+        assertEquals("viking", ScoreMatcher.clubTrimmed("viking fk"))
+        assertEquals("al nahda", ScoreMatcher.clubTrimmed("al nahda club"))
+        assertEquals("partizan", ScoreMatcher.clubTrimmed("fk partizan"))
+        // Nothing but filler would be left: no variant ("Athletic Club" never becomes "athletic").
+        assertNull(ScoreMatcher.clubTrimmed("athletic club"))
+        assertNull(ScoreMatcher.clubTrimmed("viking"))
+        assertEquals("sabah", ScoreMatcher.cityTail("sabah baku"))
+        assertEquals("nasaf", ScoreMatcher.cityTail("nasaf qarshi"))
+        assertNull(ScoreMatcher.cityTail("real madrid"))
+        assertNull(ScoreMatcher.cityTail("colorado state"))
+        assertNull(ScoreMatcher.cityTail("bayern munich ii"))
+        assertNull(ScoreMatcher.cityTail("leicester city"))
+        assertNull(ScoreMatcher.cityTail("ajax"))
+    }
+
+    @Test
+    fun `a city tail never reads on a non-soccer feed`() {
+        // A college "Colorado Springs"-style name against a one-word school name stays no match off soccer.
+        val colorado = team("38", "Colorado Buffaloes", short = "Colorado", name = "Buffaloes", location = "Colorado")
+        val utah = team("254", "Utah Utes", short = "Utah", name = "Utes", location = "Utah")
+        val game = event("c1", colorado, utah, "2026-11-25T02:00:00Z", EspnLeagueMap.COLLEGE_BASKETBALL)
+        assertNull(match("Colorado Springs vs Utah", "2026-11-25T02:00:00Z", listOf(game)))
+    }
+
+    @Test
+    fun `inner apostrophes and more city names fold on both sides`() {
+        assertEquals(SportsLiveTeams.normalise("Hawaii"), SportsLiveTeams.normalise("Hawai'i"))
+        assertEquals("oconnell", SportsLiveTeams.normalise("O'Connell"))
+        assertEquals("st johns", SportsLiveTeams.normalise("St. John's"))
+        assertEquals(SportsLiveTeams.normalise("Dynamo Kyiv"), SportsLiveTeams.normalise("Dynamo Kiev"))
+        assertEquals(SportsLiveTeams.normalise("Rapid Vienna"), SportsLiveTeams.normalise("Rapid Wien"))
+    }
 }
