@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Player cards (starting, waiting, recovery, end of game)
-description: The cards over a Sports & Live stream in the full player: starting, waiting, reconnecting and recovery, the end-of-game card with countdown and Still watching, Next live game, and Settings When a game ends.
+description: "The cards over a Sports & Live stream in the full player: starting, waiting, reconnecting and recovery, the end-of-game card with countdown and Still watching, Next live game, and Settings When a game ends."
 status: draft
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:23Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
