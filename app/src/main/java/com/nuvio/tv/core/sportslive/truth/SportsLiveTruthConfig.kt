@@ -87,7 +87,13 @@ data class SportsLiveTruthConfig(
             var version: Int? = null
             r.beginObject()
             while (r.hasNext()) {
-                when (val name = r.nextName()) {
+                val name = r.nextName()
+                // A field written as null keeps its default; the rest of the file still counts (review S10).
+                if (r.peek() == JsonReader.Token.NULL) {
+                    r.nextNull<Unit>()
+                    continue
+                }
+                when (name) {
                     "v" -> version = r.nextInt()
                     in LONG_FIELDS -> longs[name] = r.nextLong()
                     in INT_FIELDS -> ints[name] = r.nextInt()
@@ -139,7 +145,9 @@ data class SportsLiveTruthConfig(
         private fun strings(r: JsonReader): List<String> {
             val out = ArrayList<String>()
             r.beginArray()
-            while (r.hasNext()) out += r.nextString()
+            while (r.hasNext()) {
+                if (r.peek() == JsonReader.Token.NULL) r.nextNull<Unit>() else out += r.nextString()
+            }
             r.endArray()
             return out
         }
@@ -147,7 +155,10 @@ data class SportsLiveTruthConfig(
         private fun longMap(r: JsonReader): Map<String, Long> {
             val out = HashMap<String, Long>()
             r.beginObject()
-            while (r.hasNext()) out[r.nextName()] = r.nextLong()
+            while (r.hasNext()) {
+                val sport = r.nextName()
+                if (r.peek() == JsonReader.Token.NULL) r.nextNull<Unit>() else out[sport] = r.nextLong()
+            }
             r.endObject()
             return out
         }

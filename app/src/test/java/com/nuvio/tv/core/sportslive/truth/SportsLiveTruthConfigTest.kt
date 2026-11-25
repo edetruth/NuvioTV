@@ -54,6 +54,20 @@ class SportsLiveTruthConfigTest {
     }
 
     @Test
+    fun `review S10 - a null field keeps its default and the rest of the file counts`() {
+        val c = SportsLiveTruthConfig.parse(
+            """{"v":1,"liveHoldMs":120000,"closedWorldLeagues":null,"series":["f1",null],"sportCapMs":{"soccer":9000000,"golf":null,"rugby":-1}}"""
+        )
+        assertEquals(120_000L, c.liveHoldMs)
+        assertNull(c.closedWorldLeagues)
+        assertEquals(listOf("f1"), c.series)
+        assertEquals(mapOf("soccer" to 9_000_000L), c.sportCapMs)
+        assertEquals(setOf("nba"), SportsLiveTruthConfig.parse("""{"v":1,"closedWorldLeagues":["nba"]}""").closedWorldLeagues)
+        assertEquals(60_000L, SportsLiveTruthConfig.DEFAULT.spineDownAfterMs)
+        assertEquals(60 * 60_000L, SportsLiveTruthConfig.DEFAULT.zoneSuspectMinMs)
+    }
+
+    @Test
     fun `a wake is always ahead of now by at least a second, and none when nothing is ahead`() {
         val now = 1_000_000L
         assertEquals(now + 1_000L, TruthMemory.nextWake(now, listOf(now + 10L)))
