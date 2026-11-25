@@ -90,8 +90,10 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   under the focus (`SportsLiveSettledRows`).
 - Hold OK works on a basic D-pad; no feature depends on Play/Pause, Info or colour keys.
 - **Tab switch** (#551): focus on a tab selects it at once (underline), and the content area shows loading rows until
-  that tab's list is built (seconds on a TV that also plays a game); Results starts loading its day then. OK on a tab
-  whose list is not built yet stays on the tab (it never enters the previous tab's list).
+  that tab's list is built (seconds on a TV that also plays a game); Results starts loading its day then, and the
+  previous tab's filter, day and Updated line leave with it. OK or Down on a tab whose list is not built yet stays on
+  the tab (never the previous tab's list, never the docked mini player); once built, OK on Results enters Results.
+  The docked mini player keeps its slot until the new tab's stage is drawn (Results: until it has loaded).
 
 # Related specs
 * [Home Live now row](/sports-live/home-live-row.md)

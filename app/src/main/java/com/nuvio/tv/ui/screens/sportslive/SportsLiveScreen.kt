@@ -261,8 +261,9 @@ fun SportsLiveScreen(
     LaunchedEffect(chosenTab, screenStarted) {
         resultsViewModel.setActive(chosenTab == SportsLiveTab.RESULTS && screenStarted)
     }
-    LaunchedEffect(resultsState.mode, uiState.selectedTab) {
-        if (resultsState.modeKnown && resultsState.mode == ScoresMode.OFF && uiState.selectedTab == SportsLiveTab.RESULTS) {
+    // #551 (review F3): keyed on the chosen tab, so a choice of the hidden tab is redirected at once, not after its build.
+    LaunchedEffect(resultsState.mode, chosenTab) {
+        if (resultsState.modeKnown && resultsState.mode == ScoresMode.OFF && chosenTab == SportsLiveTab.RESULTS) {
             viewModel.selectTab(SportsLiveTab.LIVE_NOW)
         }
     }
@@ -737,7 +738,11 @@ private fun SportsLiveContent(
     val liveNowScope = rememberCoroutineScope()
     // #551: the chosen tab, shown at once; its content waits (loading rows) until its state lands.
     val tabSwitch = SportsLiveTabSwitch(chosen = chosenTab, built = uiState.selectedTab)
-    val activeTabFocusRequester = tabFocusRequesters.getValue(chosenTab)
+    // Scores Off: no Results tab at all.
+    // Shown only once the setting is read, so a Scores-Off user never sees it flash in.
+    val shownTabs = SportsLiveTab.entries.filter { it != SportsLiveTab.RESULTS || (results.modeKnown && results.mode != ScoresMode.OFF) }
+    // Review F3: never a hidden tab's requester (Results under Scores Off), which no tab label attaches.
+    val activeTabFocusRequester = tabFocusRequesters.getValue(sportsLiveActiveTab(chosenTab, shownTabs))
     val watchFocusRequester = remember { FocusRequester() }
     // One requester per card, keyed like the LazyColumn: two addons can list the same meta id, and a
     // requester shared by two cards sends focus to whichever of them attached last.
@@ -767,7 +772,8 @@ private fun SportsLiveContent(
     val boardPending = shownBoard == null
     // A tab switch whose list is still being built keeps the mini player docked (no corner flash over the tabs).
     // Results draws no board of its own here, so it never waits for one.
-    val awaitingStage = boardPending && uiState.selectedTab != SportsLiveTab.RESULTS || tabSwitch.pending
+    // #551 (review F5): also while the chosen tab's state is built, and while Results itself still loads.
+    val awaitingStage = tabSwitch.awaitingStage(boardPending = boardPending, resultsLoading = results.status == ResultsStatus.LOADING)
     SideEffect { SportsLiveMiniPlacement.setAwaitingStage(awaitingStage) }
     DisposableEffect(Unit) { onDispose { SportsLiveMiniPlacement.setAwaitingStage(false) } }
     // V2 (#132): Live now and Upcoming are the Scoreboard + stage; Channels and Replays list cards.
@@ -1294,9 +1300,6 @@ private fun SportsLiveContent(
             onDismiss = { failuresOpen = false }
         )
     }
-    // Scores Off: no Results tab at all.
-    // Shown only once the setting is read, so a Scores-Off user never sees it flash in.
-    val shownTabs = SportsLiveTab.entries.filter { it != SportsLiveTab.RESULTS || (results.modeKnown && results.mode != ScoresMode.OFF) }
     // Replay "series" items are team folders; the detail page lists their videos.
     val open: (SportsLiveItem) -> Unit = { item ->
         if (item.kind == SportsLiveKind.REPLAY && item.apiType == "series") onOpenDetail(item) else onPlay(item)
@@ -1843,7 +1846,11 @@ private fun SportsLiveContent(
             )
     ) {
         // #551: OK on a tab whose state is still being built stays on the tab, never in the old tab's list.
-        val openList: () -> Unit = { if (tabSwitch.okEntersList) runCatching { entryCardFocusRequester?.requestFocus() } }
+        // Review F2: on Results, its first stop (Results has no list card of its own).
+        val openList: () -> Unit = {
+            tabSwitch.okTarget(resultsTop = resultsTopFocusRequester, listEntry = entryCardFocusRequester)
+                ?.let { target -> runCatching { target.requestFocus() } }
+        }
         val miniPlayer = SportsLiveMiniPlayers.controller
         val miniState by miniPlayer.state.collectAsStateWithLifecycle()
         val nowPlaying = (miniState as? SportsLiveMiniState.Playing)?.item
@@ -1894,13 +1901,14 @@ private fun SportsLiveContent(
         }
         SportsLiveHeader(
             tabs = shownTabs,
-            selectedTab = chosenTab,
+            selectedTab = sportsLiveActiveTab(chosenTab, shownTabs),
             tabFocusRequesters = tabFocusRequesters,
-            downFocusRequester = when {
-                tabSwitch.pending -> null
-                showingResults -> resultsTopFocusRequester
-                else -> contentEntryFocusRequester
-            },
+            // Review F1: while pending Down stays (Cancel), never a free search onto the docked mini player.
+            downFocusRequester = tabSwitch.downTarget(
+                cancel = FocusRequester.Cancel,
+                resultsTop = resultsTopFocusRequester,
+                contentEntry = contentEntryFocusRequester
+            ),
             onSelectTab = { tab ->
                 // TV QA BUG8 / Q12: focus on the tab row shows the list's own first game (or the mini player's), never
                 // the strip card or row focused last, whose stage (a Remind me) was one stray OK from a toggle.
@@ -1909,17 +1917,18 @@ private fun SportsLiveContent(
                 onSelectTab(tab)
             },
             onOpenTab = openList,
-            filterOptions = filterOptions,
+            // Review F4: the previous tab's filter, day and "Updated" line leave with it; the chosen tab's come with its state.
+            filterOptions = filterOptions.takeUnless { tabSwitch.pending },
             filterFocusRequester = filterFocusRequester,
             selectedFilter = uiState.selectedFilter,
             onSelectFilter = onSelectFilter,
             filterDropdown = filterDropdown,
-            date = resultsDate,
+            date = resultsDate.takeUnless { tabSwitch.pending },
             dateFocusRequester = resultsDateFocusRequester,
             sourceBadge = sourceBadge,
             controlsFocusRequester = controlsFocusRequester,
             controlsDownFocusRequester = when {
-                tabSwitch.pending -> null
+                tabSwitch.pending -> FocusRequester.Cancel
                 showingResults -> resultsStageFocusRequester.takeIf { resultsStageShown }
                 stageColumnShown -> watchFocusRequester
                 else -> null
@@ -1932,11 +1941,12 @@ private fun SportsLiveContent(
                 userRefresh()
             },
             modifier = Modifier.onFocusChanged { if (it.hasFocus) followedCardKey = null },
-            updatedAtMs = uiState.staleListAtMs.takeIf { !showingResults }
+            updatedAtMs = uiState.staleListAtMs.takeIf { !showingResults && !tabSwitch.pending }
         )
         // #551: the chosen tab's state is still being built: loading rows at once, never the old tab's content.
         if (tabSwitch.pending) {
-            SportsLiveSkeletonRows()
+            // Review F6: at the content's own top gap, where the rows will be.
+            SportsLiveSkeletonRows(modifier = Modifier.padding(top = SportsLiveTokens.Size.HeaderBottomGap))
             return@Column
         }
         if (showingResults) {
@@ -2018,7 +2028,8 @@ private fun SportsLiveContent(
         // The board is being built (#71): nothing to draw for a moment, and never "nothing here". Before the section's
         // first board (live.26 TV, settled screens) its loading rows stay until the list shows, never a blank list area.
         if (boardPending && uiState.visibleItems.isNotEmpty()) {
-            if (board == null) SportsLiveSkeletonRows()
+            // #551 (review F6): loading rows go on from the tab switch's until the board lands, never a blank gap between.
+            SportsLiveSkeletonRows()
             return@Column
         }
         if (selected == null || selectedCardFocusRequester == null) {

@@ -171,7 +171,7 @@ internal fun SportsLiveHeader(
                 .offset(x = -Size.TabPaddingHorizontal)
                 // Entering the tabs from elsewhere (the list, the filter) lands on the active tab, never on
                 // whichever sits nearest, since tabs select on focus.
-                .focusProperties { onEnter = { activeTabFocusRequester.requestFocus() } }
+                .focusProperties { onEnter = { runCatching { activeTabFocusRequester.requestFocus() } } }
                 .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(Size.TabGap - Size.TabPaddingHorizontal * 2),
             verticalAlignment = Alignment.CenterVertically
