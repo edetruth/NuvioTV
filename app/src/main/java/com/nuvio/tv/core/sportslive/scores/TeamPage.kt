@@ -320,7 +320,8 @@ object TeamPages {
 
 /**
  * What the Scores setting lets the Team page show (decision 5). Show: everything. Hide until focused:
- * record and standings show; each last result shows while its row has focus. Off: nothing is requested and nothing
+ * record and standings show; each last result shows once its row's focus reveal landed (1 s after a key press, as on
+ * Results, #538). Off: nothing is requested and nothing
  * shows until Reveal, as on the Game page.
  */
 object TeamPageSpoilers {
@@ -335,7 +336,8 @@ object TeamPageSpoilers {
     fun showsResults(mode: ScoresMode, revealed: Boolean, spoilerSafe: Boolean = false): Boolean = visibility(mode, revealed, spoilerSafe = spoilerSafe).showsScore
 
     /**
-     * One of the last results (#134): as [showsResults], and under Hide until focused while its row has focus.
+     * One of the last results (#134): as [showsResults], and under Hide until focused once [focused] — the row's focus
+     * reveal landed (#538: held 1 s after a key press in the list, [SportsLiveTeamUiState.showsResult]).
      * Never a [spoilerProtected] game's (#151), whatever the page's Reveal.
      */
     fun showsResult(mode: ScoresMode, revealed: Boolean, focused: Boolean, spoilerProtected: Boolean = false, spoilerSafe: Boolean = false): Boolean =
