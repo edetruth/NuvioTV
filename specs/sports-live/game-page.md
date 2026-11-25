@@ -2,9 +2,9 @@
 type: feature-spec
 title: Game page
 description: The page for one game: header and hero score, action row, the Game / Box score / Standings / Highlights tabs, how scores stay hidden, loading and refresh, and where it opens from.
-status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T18:20:00Z" }
-verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
+status: draft
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:54:46Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveGameScreen.kt
@@ -22,11 +22,11 @@ reveal its score, never giving the result away before the user chooses.
 # Where it appears
 Opened from: OK on a Results row; OK on a Just ended row with an ESPN-ended match (Live now); the card menu's **Game stats**
 (strict ESPN match only); the player panel's **Game stats** (Back returns to the player, which resumes); a replay's
-**Game stats**; the Catch up row (always spoiler-safe). Also from a team page's games (unverified: list of every caller).
+**Game stats**; the Catch up row (always spoiler-safe). Also from a team page's Next games and Last 5, and from Standings rows.
 
 # What it shows
-- **Header** (centred, no card): each team a column with a 110 px logo, short name (40 px, shrinks to 32 px, never wraps) and
-  record; between them the 96 px score, the status ("Final - Sat 15 Nov", the live clock in red, or the local kickoff) and
+- **Header** (centred, no card): each team a column with a 55 dp logo, short name (20 sp, shrinks to 16 sp, never wraps) and
+  record; between them the score (a 56 dp slot), the status ("Final - Sat 15 Nov", the live clock in red, or the local kickoff) and
   the venue. The page names the home team first when the card it was opened from does; Results rows are away first.
 - **Action row**: a PRIMARY, then secondary buttons, then **More...** (always last: Follow per team, Watch with another game,
   Team pages, Details) (`gameActions`):
@@ -64,6 +64,11 @@ Opened from: OK on a Results row; OK on a Just ended row with an ESPN-ended matc
 - One ESPN summary per page, through `GameSummaryRepository`: finals cached for good, a live game at most 30 s old, refreshed
   every 30 s only while the page is visible and the game is live. A summary not final shows only once the score delay has passed.
 - Follow writes the profile's My teams list.
+- **Watch with another game** on a live game's page pairs at once (`SportsLiveSecondGame` through `watchWithSession`), unlike the
+  card menu's picker ([Dual screen](/sports-live/dual-screen.md)).
+- **Under Scores = Never show** the Game page is offered no "Game stats" entry on Live now, Home or the panel (no ESPN match is
+  kept); it opens from Team page and Standings rows and requests nothing until Reveal ([Scores modes](/sports-live/scores-modes.md)).
+- **After process death** the request is gone: the page goes straight back (`onBack`).
 - Works with the D-pad alone; no tab or action needs another key.
 
 # Related specs
@@ -73,5 +78,5 @@ Opened from: OK on a Results row; OK on a Just ended row with an ESPN-ended matc
 * [Scores modes](/sports-live/scores-modes.md)
 
 # Known gaps
-* Unverified: the complete list of callers, the Details sheet's content, and how soccer's lineups and timeline (see
+* Not yet read from code: the Details sheet's content, and how soccer's lineups and timeline (see
   `SportsLiveTimeline.kt`, `SportsLiveLineup.kt`) appear on the Game tab.
