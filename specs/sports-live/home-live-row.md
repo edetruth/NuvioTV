@@ -3,8 +3,8 @@ type: feature-spec
 title: Home Live now row
 description: The Live now row Sports & Live adds to Home, with its cards, hero line, OK and Hold OK behaviour, and when it appears or leaves.
 status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T15:58:04Z" }
-verified_against: ae07a6ddfaf44e7849833804797fb33f54f0da66
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:33Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeRow.kt
@@ -35,7 +35,8 @@ not over yet. The row also exists as the entry to the section: its last card is 
   game drop out; followed teams first, then My sports by importance; other sports and unplaced games belong to More live,
   not Home. With nothing picked in My sports, everything stays listed.
 - **Card footer** (one line, `SportsLiveHomeMeta.cardFooter`), in priority: Postponed/Cancelled/Suspended (ESPN's word,
-  every mode) > "Probably ended" > waiting ("Starts 7:00 PM", "Started 7:00 PM" or "Checking score...") > the chip: red
+  whatever the Scores mode, as it carries no score; under Off the feed only ever supplies Postponed and Cancelled,
+  [Scores modes](/sports-live/scores-modes.md)) > "Probably ended" > waiting ("Starts 7:00 PM", "Started 7:00 PM" or "Checking score...") > the chip: red
   clock + score (Show), "Live" + "Score hidden" (Hide), "Live" alone (Off) > "Starts <time>" for a game ESPN has not
   started > "Live" + "Watching" for the game playing now > "Live" + "Listed live" or "No score yet" (Show only).
 - **Hero** (the focused card): eyebrow "NBA - Live now" (league or sport word; "Starts 7:00 PM" or the waiting/ended word
@@ -56,8 +57,8 @@ not over yet. The row also exists as the entry to the section: its last card is 
 | OK | on a game card | starts a zap session over Home's live games and plays the best stream (or opens the Stream screen per setting); Back from there returns to Home |
 | OK | on See all | opens the Sports & Live section |
 | Back | row focused | Home's own Back (upstream) |
-| Hold OK | on a game card | the section's card menu: Game stats (strict ESPN match), Follow per real team, Watch later (strict match, not a channel), Watch with another game (a live partner exists, not over), Report a problem |
-| Hold OK > Watch later | game already saved | reveals its result instead (protection) |
+| Hold OK | on a game card | the section's card menu, defined once in [Live Now](/sports-live/live-now.md) (7-entry cap, `Teams...` collapse); on Home it offers: Game stats (strict ESPN match), Follow / `Teams...`, Watch later (strict match, not a channel), Watch with another game (a live partner exists, the game not over; opens the picker), Report a problem last |
+| Hold OK > the Watch later entry | game already saved | reads **Reveal result** and reveals its result (protection) |
 
 # Rules
 - Scores: Home shows scores only under Show; Home has no reveal, so under Hide every card reads "Score hidden" and under
@@ -67,13 +68,14 @@ not over yet. The row also exists as the entry to the section: its last card is 
 - Status is the one `GameStatus` answer shared with Live Now, the panel and the cards.
 - The 30 s section clock re-evaluates labels and finals without recomposing all of Home.
 - Home keeps its last pass so a return to Home starts from it; a kept pass is used only for the same profile and Scores mode
-  and while young (unverified: the exact max age).
+  and while at most 10 minutes old (`HOME_LIVE_WORK_MAX_AGE_MS`).
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)
 * [Scores modes](/sports-live/scores-modes.md)
 * [Player panel](/sports-live/player-panel.md)
+* [Catch up](/sports-live/catch-up.md)
 
 # Known gaps
-* Unverified: what exactly the default OK does when the setting opens the Stream screen instead of auto-play.
-* Unverified: Back/Up/Down inside the row beyond upstream Home behaviour; no spec for Catch up (the row beside it).
+* With Settings > When I open a game = Let me choose, OK opens the Stream screen instead of auto-play (setting `OPEN_GAME`); the Stream screen's own keys are upstream.
+* Back/Up/Down inside the row are upstream Home behaviour. The Catch up row beside it is in [Catch up](/sports-live/catch-up.md).
