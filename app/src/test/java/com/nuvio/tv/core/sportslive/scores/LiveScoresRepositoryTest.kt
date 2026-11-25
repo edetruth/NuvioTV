@@ -2823,4 +2823,48 @@ class LiveScoresRepositoryTest {
         advanceTimeBy(30_001); runCurrent()
         assertFalse(repo.spineStatus.value.getValue(key).held)
     }
+
+    // --- live.29 step 2b: the spine's demand seam (#491, #494) ---
+
+    @Test
+    fun `live29 the spine asks for a demanded league's ESPN tomorrow, classic tracking does not`() = runTest {
+        val repo = repository("2026-11-15T19:00:00Z") // 14:00 ET
+        collect(repo)
+        val tomorrow = ScoreFeed(EspnLeagueMap.NBA, LocalDate.of(2026, 11, 16))
+        repo.track(SECTION, listOf(pacersUpcoming))
+        runCurrent()
+        assertTrue(nba15 in provider.calls)
+        assertFalse(tomorrow in provider.calls)
+        repo.demandSpine(listOf(pacersUpcoming))
+        runCurrent()
+        assertTrue(tomorrow in provider.calls)
+        // Demand gone: the spine's own feed stops.
+        repo.demandSpine(emptyList())
+        runCurrent()
+        val asked = provider.calls.count { it == tomorrow }
+        advanceTimeBy(30 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.count { it == tomorrow })
+    }
+
+    @Test
+    fun `live29 a West-coast game in play past Eastern midnight is found on ESPN's yesterday, which is not asked again once it ended`() = runTest {
+        val nov15 = nba15
+        var lateState = ScoreState.IN
+        // Tip-off 22:30 ET on the 15th (19:30 in Los Angeles).
+        val late = { game(lateState, if (lateState == ScoreState.IN) 70 else 110, 68, "Q3 2:00").copy(startMs = ms("2026-11-16T03:30:00Z")) }
+        provider.respond = { feed -> ScoreboardResult(if (feed == nov15) listOf(late()) else emptyList()) }
+        val repo = repository("2026-11-16T05:30:00Z") // 00:30 ET on the 16th
+        collect(repo)
+        val row = item("Indiana Pacers at Philadelphia 76ers", "Basketball", "2026-11-16T03:30:00Z")
+        repo.demandSpine(listOf(row))
+        runCurrent()
+        assertTrue(nov15 in provider.calls)
+        assertEquals(ScoreState.IN, repo.spineStatus.value[row.streamKey]?.state)
+        lateState = ScoreState.POST
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(ScoreState.POST, repo.spineStatus.value[row.streamKey]?.state)
+        val asked = provider.calls.count { it == nov15 }
+        advanceTimeBy(30 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.count { it == nov15 })
+    }
 }

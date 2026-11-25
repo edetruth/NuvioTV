@@ -307,6 +307,12 @@ class LiveScoresRepository internal constructor(
     /** Each surface's tracked cards, by screen id; the pollers serve their union. */
     private val tracked = MutableStateFlow<Map<String, List<TrackedCard>>>(emptyMap())
 
+    /** live.29 spine: the leagues the truth hub demands ([demandSpine]); empty under the classic Live Now. */
+    private val spineLeagues = MutableStateFlow<List<SpineLeague>>(emptyList())
+
+    /** The ESPN yesterday each spine league's board last answered for (#491): asked once per ESPN day. Guarded by [lock]. */
+    private val spineYesterdayAsked = HashMap<EspnLeague, LocalDate>()
+
     // Guarded by [lock].
     private val lock = Mutex()
     private val feeds = HashMap<ScoreFeed, FeedState>()
@@ -529,6 +535,17 @@ class LiveScoresRepository internal constructor(
      */
     override fun untrack(screenId: String) {
         tracked.update { it - screenId }
+    }
+
+    /**
+     * live.29 ESPN schedule spine (#491, #494, D4): [rows] are the truth hub's demand, the union of its scopes
+     * ([SpineDemand]). They are tracked as [SCREEN_SPINE] (scored and attached like any screen's cards), and their leagues'
+     * ESPN days are polled by [SpineBudget.plan]: followed and in-play leagues before any card's feeds, the rest after them,
+     * within [MAX_FEEDS]. An empty list stops it. Never called under the classic Live Now, so its polling is unchanged.
+     */
+    fun demandSpine(rows: List<SportsLiveItem>) {
+        spineLeagues.value = SpineBudget.leaguesOf(rows)
+        if (rows.isEmpty()) untrack(SCREEN_SPINE) else track(SCREEN_SPINE, rows)
     }
 
     /**
@@ -916,6 +933,10 @@ class LiveScoresRepository internal constructor(
         val deferred = ArrayList<Deferral>()
         // Cards asked on only some of their feeds this round, over the budget (live.23 review M4): never confirmed unmatched.
         val partial = HashSet<String>()
+        // live.29 spine (D4): followed and in-play leagues' ESPN days claim slots before any card's feeds. Nothing under the
+        // classic Live Now (no demand).
+        val spinePlan = spineLeagues.value.takeIf { it.isNotEmpty() }?.let { spinePlanLocked(it, nowMs) }
+        spinePlan?.always?.forEach { feed -> if (fits(listOf(feed))) needed += feed }
 
         // live.20 (a wrong LIVE is worse than none): a game its addon lists live that ESPN schedules more than half an
         // hour from now leaves Live now for Upcoming at ESPN's start. Its own match says so; with none on its own days,
@@ -1142,6 +1163,8 @@ class LiveScoresRepository internal constructor(
             learnLogos(match)
             matched[entry.card.key] = match
         }
+        // live.29 spine: the other demanded leagues' days, after every card's feeds.
+        spinePlan?.rest?.forEach { feed -> if (fits(listOf(feed))) needed += feed }
         // A card no screen tracks any more keeps its last score, drawn at once if it is tracked again (live.23).
         val trackedKeys = tracked.value.values.flatten().mapTo(HashSet()) { it.card.key }
         for (key in raw.keys) {
@@ -1173,6 +1196,34 @@ class LiveScoresRepository internal constructor(
             if (state == null || revived || restartStopped) pollers[feed] = pollerScope.launch { poll(feed, pollerScope) }
         }
         publishLocked()
+    }
+
+    /**
+     * live.29 spine (#491, D4): [leagues]' plan at [nowMs]. In play: a fresh board in ESPN's window with a game IN, or a
+     * matched game IN. Yesterday is wanted for a league in play there, and once per ESPN day for a league with a game in
+     * play or an untimed live card ([SpineWindow.yesterdayWanted]).
+     */
+    private fun spinePlanLocked(leagues: List<SpineLeague>, nowMs: Long): SpinePlan {
+        val window = EspnDay.window(nowMs)
+        val yesterday = window.first()
+        val inPlay = HashSet<EspnLeague>()
+        val inPlayYesterday = HashSet<EspnLeague>()
+        for ((feed, state) in feeds) {
+            if (feed.date !in window || !state.fetched || state.paused || !state.isFresh(nowMs)) continue
+            if (state.events.none { it.state == ScoreState.IN }) continue
+            inPlay += feed.league
+            if (feed.date == yesterday) inPlayYesterday += feed.league
+        }
+        raw.values.forEach { if (it.state == ScoreState.IN) inPlay += it.league }
+        spineYesterdayAsked.values.removeAll { it != yesterday }
+        for (entry in leagues) {
+            val state = feeds[ScoreFeed(entry.league, yesterday)] ?: continue
+            if (state.fetched && state.lastSuccessAt != null) spineYesterdayAsked[entry.league] = yesterday
+        }
+        val untimedLive = trackedUnion().filter { it.live && it.card.startMs == null }.flatMapTo(HashSet()) { it.leagues }
+        val candidates = leagues.mapTo(HashSet()) { it.league }.filterTo(HashSet()) { it in inPlay || it in untimedLive }
+        val wanted = SpineWindow.yesterdayWanted(candidates, inPlayYesterday, spineYesterdayAsked, nowMs)
+        return SpineBudget.plan(leagues, ::inMySports, inPlay, wanted, nowMs, MAX_FEEDS)
     }
 
     /**
@@ -1547,6 +1598,8 @@ class LiveScoresRepository internal constructor(
         const val SCREEN_ALERTS = "alerts"
         /** The game a player plays, tracked while that player is started, for its full-time toast (#60). */
         const val SCREEN_PLAYER_NOW = "player_now"
+        /** live.29: the truth hub's demanded rows ([demandSpine]). */
+        const val SCREEN_SPINE = "spine"
 
         private const val WINDOW_MS = 3 * 60 * 60 * 1000L
         /** The women's-league fallback's game is at most this far from the card's start (live.23 review B1). */
