@@ -354,6 +354,14 @@ class LiveScoresRepository internal constructor(
     @Volatile
     private var logosDirty = false
     private val scoreDelay = ScoreDelay()
+    /** live.29 2c: what ESPN told a Scores Off profile, by card key ([SportsLiveOffStatus]); empty while Scores is on. */
+    private val offSeen = HashMap<String, SportsLiveOffStatus.Seen>()
+    /** live.29 2c: timed cards whose game ESPN already calls final: never in play, so never asked every 2 min (review F6). Never served. */
+    private val offEnded = HashSet<String>()
+    /** Bumped on every profile read: the Off check starts afresh, so a late kept-file read never leaves it wiped (review F3). */
+    private val offProfileRevision = MutableStateFlow(0L)
+    /** When the next [offSeen] status is due to appear or leave; null: none. */
+    private var offWakeAt: Long? = null
     private val nextRelease = MutableStateFlow<Long?>(null)
     /**
      * The matched games' states by event id, as of the last refresh: what a feed's polling pace hangs on.
@@ -442,8 +450,12 @@ class LiveScoresRepository internal constructor(
                             }
                             output.value = emptyMap()
                             watchedOutput.value = emptyMap()
+                            // Truth is per profile (F3): the Off profile's started games go and are read again at once.
+                            offSeen.clear()
+                            offEnded.clear()
                             clearSpineLocked()
                         }
+                        offProfileRevision.value += 1
                         return@collect
                     }
                     lock.withLock {
@@ -593,13 +605,18 @@ class LiveScoresRepository internal constructor(
         combine(settings.distinctUntilChanged(), mySports.distinctUntilChanged(), ::Pair).collectLatest { (current, picked) ->
             lock.withLock { scoresMode = current.mode }
             if (current.mode == ScoresMode.OFF) {
-                lock.withLock { publishLocked(off = true) }
+                lock.withLock {
+                    publishLocked(off = true)
+                    publishOffStatusLocked()
+                }
                 checkSchedules()
                 return@collectLatest
             }
             coroutineScope {
                 val pollerScope = this
                 lock.withLock {
+                    offSeen.clear()
+                    offEnded.clear()
                     settingDelayMs = current.delaySeconds * 1_000L
                     realTime = current.realTime
                     sports = picked
@@ -679,18 +696,23 @@ class LiveScoresRepository internal constructor(
     private suspend fun checkSchedules() {
         // Feed to (when it answered, its games stripped to their schedule).
         val answered = HashMap<ScoreFeed, Pair<Long, List<ScoreSnapshot>>>()
-        tracked.collectLatest {
+        combine(tracked, offProfileRevision) { cards, _ -> cards }.collectLatest {
             while (true) {
-                checkSchedulesOnce(answered)
-                delay(SCHEDULE_CHECK_MS)
+                val wait = checkSchedulesOnce(answered)
+                delay(wait)
             }
         }
     }
 
-    private suspend fun checkSchedulesOnce(answered: HashMap<ScoreFeed, Pair<Long, List<ScoreSnapshot>>>) {
+    /**
+     * One check; returns how long until the next. live.29 2c (Scores Off "C-start"): a live-listed card ESPN has not yet
+     * said is in play ([needsStatusLocked]) has its feed asked again every [SportsLiveOffStatus.CHECK_MS]; once ESPN says
+     * it started it is kept red until the clock end ([offSeen]) and never asked for a status again.
+     */
+    private suspend fun checkSchedulesOnce(answered: HashMap<ScoreFeed, Pair<Long, List<ScoreSnapshot>>>): Long {
         val nowMs = now()
-        answered.values.removeAll { (at, _) -> nowMs - at >= SCHEDULE_CHECK_MS }
         val needed = LinkedHashSet<ScoreFeed>()
+        val statusFeeds = HashSet<ScoreFeed>()
         val cards = ArrayList<Pair<TrackedCard, List<ScoreFeed>>>()
         for (entry in trackedUnion()) {
             if (entry.liveKeys.isEmpty() || entry.tennis) continue
@@ -698,25 +720,89 @@ class LiveScoresRepository internal constructor(
             if (needed.size + cardFeeds.count { it !in needed } > MAX_FEEDS) continue
             needed += cardFeeds
             cards += entry to cardFeeds
+            if (lock.withLock { needsStatusLocked(entry, nowMs) }) statusFeeds += feedsOf(entry.leagues, (datesFor(entry.card) + laterDates(nowMs).first()).distinct())
+        }
+        answered.entries.removeAll { (feed, answer) ->
+            val age = nowMs - answer.first
+            age >= SCHEDULE_CHECK_MS || (feed in statusFeeds && age >= SportsLiveOffStatus.CHECK_MS)
         }
         val results = coroutineScope {
             needed.filter { it !in answered }.map { feed -> async { feed to provider.scheduleScoreboard(feed.league, feed.date) } }.awaitAll()
         }
-        for ((feed, result) in results) if (!result.failed) answered[feed] = nowMs to result.events.filter { it.individual == null }.map(::scheduleOnly)
-        lock.withLock {
+        for ((feed, result) in results) if (!result.failed) answered[feed] = nowMs to result.events.filter { it.individual == null }.map(::statusOnly)
+        return lock.withLock {
+            // Read again after the network: a slow feed never shortens a hold or stretches a wake (review F2).
+            val afterMs = now()
             for ((entry, cardFeeds) in cards) {
-                val events = cardFeeds.flatMap { answered[it]?.second.orEmpty() }.distinctBy { it.eventId }
+                // An undated card reads a league only when every one of its days answered: yesterday's postponement alone never stands for today (F8).
+                val events = entry.leagues.flatMap { league ->
+                    if (entry.card.startMs == null && feedsOf(listOf(league), datesFor(entry.card)).any { it !in answered }) emptyList()
+                    else cardFeeds.filter { it.league == league }.flatMap { answered[it]?.second.orEmpty() }
+                }.distinctBy { it.eventId }
                 if (events.isEmpty()) continue
-                val match = matcher.match(entry.card, events, nowMs)
-                val later = if (match != null) SportsLiveEspnStarts.laterStart(match, nowMs) else matcher.laterMeeting(entry.card, events, nowMs)?.startMs
+                // A generic American football card's college feed is held to both sides STRONG, as with Scores on (review F1).
+                val strictLeague = entry.strictLeague
+                val match = if (strictLeague == null) matcher.match(entry.card, events, afterMs)
+                else matcher.match(entry.card, events.filter { it.league != strictLeague }, afterMs)
+                    ?: strictMatcher.match(entry.card, events.filter { it.league == strictLeague }, afterMs)
+                val later = if (match != null) SportsLiveEspnStarts.laterStart(match, afterMs) else matcher.laterMeeting(entry.card, events, afterMs)?.startMs
+                if (match != null && later == null && match.state == ScoreState.POST && entry.card.startMs != null) offEnded += entry.card.key
+                if (match != null && later == null) {
+                    SportsLiveOffStatus.merge(offSeen[entry.card.key], SportsLiveOffStatus.observe(match, afterMs))?.let { offSeen[entry.card.key] = it }
+                }
                 when {
-                    later != null -> espnStarts.record(entry.liveKeys, later, nowMs)
+                    later != null -> espnStarts.record(entry.liveKeys, later, afterMs)
                     // A game moved before: kept on ESPN's start as it changes (as with Scores on).
                     match != null && match.timeValid && match.startMs != null && espnStarts.has(entry.card.key) ->
-                        espnStarts.record(listOf(entry.card.key), match.startMs, nowMs)
+                        espnStarts.record(listOf(entry.card.key), match.startMs, afterMs)
                 }
             }
+            publishOffStatusLocked()
+            val statusDue = cards.any { (entry, _) -> needsStatusLocked(entry, afterMs) }
+            val base = if (statusDue) SportsLiveOffStatus.CHECK_MS else SCHEDULE_CHECK_MS
+            offWakeAt?.let { minOf(base, maxOf(1_000L, it - afterMs)) } ?: base
         }
+    }
+
+    /**
+     * live.29 2c: whether the Off profile still waits to hear that [entry]'s game started: an addon lists it live, ESPN has
+     * said nothing of it yet, its clock end has not come and ESPN's own start (if later than listed) is near.
+     */
+    private fun needsStatusLocked(entry: TrackedCard, nowMs: Long): Boolean {
+        if (entry.card.key in offSeen || entry.card.key in offEnded) return false
+        val start = entry.card.startMs
+        if (start != null && entry.card.hasTimeOfDay && nowMs >= start + SportsLiveOffStatus.limitMs(entry.leagues.firstOrNull()?.sport)) return false
+        val espnStart = entry.liveKeys.firstNotNullOfOrNull { espnStarts.startOf(it, nowMs) }
+        return espnStart == null || espnStart <= nowMs + ScoreMatcher.LATER_LEAD_MS
+    }
+
+    /**
+     * live.29 2c: serves the Off profile's started games ([offSeen]) as statuses and attachments until each one's clock
+     * end ([SportsLiveOffStatus.served]); never a score. No score delay: under Scores Off the setting is disabled and
+     * "has started" needs no sync with a picture (coordinator decision, review F9). Sets [offWakeAt].
+     */
+    private fun publishOffStatusLocked() {
+        val nowMs = now()
+        val statuses = HashMap<String, SpineStatus>()
+        val attached = HashMap<String, SpineAttachment>()
+        var wake: Long? = null
+        val trackedKeys by lazy { tracked.value.values.flatMapTo(HashSet()) { cards -> cards.map { it.card.key } } }
+        val iterator = offSeen.entries.iterator()
+        while (iterator.hasNext()) {
+            val (key, seen) = iterator.next()
+            val (status, next) = SportsLiveOffStatus.served(seen, nowMs, delayMs = 0L)
+            if (status != null) {
+                statuses[key] = status
+                attached[key] = SpineAttachment(seen.eventId, seen.league, AttachKind.FEED)
+            } else if (next == null && key !in trackedKeys) {
+                // Past its clock end a game stays remembered while its card is tracked: never revived, never asked again (F5).
+                iterator.remove()
+            }
+            if (next != null) wake = minOf(wake ?: next, next)
+        }
+        offWakeAt = wake
+        spineOutput.value = statuses
+        attachmentsOutput.value = attached
     }
 
     private suspend fun poll(feed: ScoreFeed, pollerScope: CoroutineScope) {
@@ -1646,6 +1732,13 @@ class LiveScoresRepository internal constructor(
         /** How far from a feed-less card's start its game may start ([piggybackMatch]): the matcher's own window. */
         internal const val PIGGYBACK_NEAR_MS = 3 * 60 * 60_000L
         private val SLUG = Regex("""[a-z0-9._-]+""")
+
+        /**
+         * [scheduleOnly], but a postponed or cancelled game keeps its approved word as its clock text, so a Scores Off
+         * profile can be told ([SportsLiveOffStatus.approvedOffWord]); anything else the feed says about it is dropped.
+         */
+        internal fun statusOnly(event: ScoreSnapshot): ScoreSnapshot =
+            scheduleOnly(event).let { if (event.state == ScoreState.OFF) it.copy(clockText = SportsLiveOffStatus.approvedOffWord(event.clockText)) else it }
 
         /** [event] with no score: no points, clock, scorers, situation or record (Scores Off reads starts only). */
         internal fun scheduleOnly(event: ScoreSnapshot): ScoreSnapshot = event.copy(
