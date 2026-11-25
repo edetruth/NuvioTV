@@ -155,6 +155,59 @@ class SportsLiveViewModelTest {
     }
 
     @Test
+    fun `a chosen tab is known at once while its state is still being built`() = runTest {
+        // #551: on the TV the state build for a new tab can take seconds while a game plays; the header shows the
+        // choice (and Results starts loading) from the chosen tab, never waiting for that build.
+        nextLoad = load(listOf(item("a", isLive = true, sport = "Soccer", name = "A")))
+        val viewModel = newViewModel()
+        // The screen draws screenState (review F7), so the test reads what it reads.
+        backgroundScope.launch { viewModel.screenState.collect {} }
+        advanceUntilIdle()
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.chosenTab.value)
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.screenState.value.selectedTab)
+
+        viewModel.selectTab(SportsLiveTab.RESULTS)
+
+        assertEquals(SportsLiveTab.RESULTS, viewModel.chosenTab.value)
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.screenState.value.selectedTab)
+        assertTrue(SportsLiveTabSwitch(viewModel.chosenTab.value, viewModel.screenState.value.selectedTab).pending)
+
+        runCurrent()
+
+        assertEquals(SportsLiveTab.RESULTS, viewModel.screenState.value.selectedTab)
+        assertFalse(SportsLiveTabSwitch(viewModel.chosenTab.value, viewModel.screenState.value.selectedTab).pending)
+    }
+
+    @Test
+    fun `tabs passed through quickly settle on the last one chosen, also when it is the one shown before`() = runTest {
+        // Review F7: focus walking the tab row (Live now, Upcoming, Results) or going out and back before any build lands.
+        nextLoad = load(
+            listOf(
+                item("a", isLive = true, sport = "Soccer", name = "A"),
+                item("u", isLive = false, sport = "Soccer", startMs = NOW + HOUR)
+            )
+        )
+        val viewModel = newViewModel()
+        backgroundScope.launch { viewModel.screenState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        viewModel.selectTab(SportsLiveTab.RESULTS)
+        assertEquals(SportsLiveTab.RESULTS, viewModel.chosenTab.value)
+        runCurrent()
+        assertEquals(SportsLiveTab.RESULTS, viewModel.screenState.value.selectedTab)
+        assertFalse(SportsLiveTabSwitch(viewModel.chosenTab.value, viewModel.screenState.value.selectedTab).pending)
+
+        viewModel.selectTab(SportsLiveTab.LIVE_NOW)
+        viewModel.selectTab(SportsLiveTab.RESULTS)
+        viewModel.selectTab(SportsLiveTab.LIVE_NOW)
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.chosenTab.value)
+        runCurrent()
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.screenState.value.selectedTab)
+        assertFalse(SportsLiveTabSwitch(viewModel.chosenTab.value, viewModel.screenState.value.selectedTab).pending)
+    }
+
+    @Test
     fun `ended games sit at the end of Live now as Just ended, and the tab counts only the live ones`() = runTest {
         nextLoad = load(
             listOf(
