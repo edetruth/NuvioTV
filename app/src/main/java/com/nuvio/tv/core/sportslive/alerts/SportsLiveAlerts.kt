@@ -590,6 +590,17 @@ class SportsLiveAlerts @Inject constructor(
      * so a load under a minute old is reused), else [item]; marked live, as it has kicked off, so it
      * plays its best stream (#56).
      */
+    /**
+     * #516: [item]'s links checked for an alert's Watch while something plays, with the kickoff probe (#162): true once a
+     * live link is verified and held (the game is READY, and Watch plays that link first); false when none is found or
+     * there is no probe. A link already held answers at once.
+     */
+    suspend fun probeForWatch(item: SportsLiveItem): Boolean {
+        if (SportsLiveGameReadiness.shared.heldLink(item) != null) return true
+        val outcome = kickoffProbe?.probe(item) ?: return false
+        return outcome.live != null
+    }
+
     suspend fun cardToWatch(item: SportsLiveItem): SportsLiveItem {
         val load = try {
             repo.load()
