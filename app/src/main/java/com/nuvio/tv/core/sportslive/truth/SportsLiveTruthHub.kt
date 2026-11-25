@@ -100,9 +100,7 @@ class SportsLiveTruthHub internal constructor(
         profile = profiles.activeProfileId,
         hubScope = CoroutineScope(SupervisorJob() + SportsLiveCompute.dispatcher),
         now = System::currentTimeMillis,
-        configSource = {
-            SportsLiveTruthConfig.parse(runCatching { context.assets.open(CONFIG_ASSET).bufferedReader().use { it.readText() } }.getOrNull())
-        },
+        configSource = bundledConfig(context),
         endedGames = SportsLiveEndedGames.shared,
         noEspnGames = SportsLiveNoEspnGames.shared,
         links = links,
@@ -343,4 +341,13 @@ class SportsLiveTruthHub internal constructor(
         /** The optional bundled config (plan §2.5): a missing or bad file is the defaults. */
         const val CONFIG_ASSET = "sportslive/truth-config.json"
     }
+}
+
+/**
+ * The bundled config ([SportsLiveTruthHub.CONFIG_ASSET]) as a deferred read. Top level, so the @Inject constructor's
+ * delegation call captures only [context], never the hub under construction.
+ */
+private fun bundledConfig(context: Context): () -> SportsLiveTruthConfig = {
+    val text = runCatching { context.assets.open(SportsLiveTruthHub.CONFIG_ASSET).bufferedReader().use { reader -> reader.readText() } }.getOrNull()
+    SportsLiveTruthConfig.parse(text)
 }

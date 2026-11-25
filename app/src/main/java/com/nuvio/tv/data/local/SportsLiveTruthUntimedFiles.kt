@@ -30,7 +30,7 @@ class SportsLiveTruthUntimedFiles internal constructor(
 ) : TruthUntimedStore {
 
     @Inject
-    constructor(@ApplicationContext context: Context) : this(File(context.filesDir, DIR), Dispatchers.IO)
+    constructor(@ApplicationContext context: Context) : this(File(context.filesDir, SportsLiveTruthUntimedFiles.UNTIMED_DIR), Dispatchers.IO)
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val pending = HashMap<String, String>()
@@ -85,8 +85,8 @@ class SportsLiveTruthUntimedFiles internal constructor(
 
     private fun fileOf(profileId: Int?): File = File(dir, nameOf(profileId))
 
-    private companion object {
-        const val DIR = "sportslive/lists"
+    internal companion object {
+        const val UNTIMED_DIR = "sportslive/lists"
         const val WRITE_DELAY_MS = 5_000L
     }
 }
