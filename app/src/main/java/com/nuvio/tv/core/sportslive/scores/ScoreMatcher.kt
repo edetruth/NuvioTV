@@ -575,7 +575,9 @@ class ScoreMatcher(
         private val CLUB_FILLER = setOf(
             "the", "and", "real", "sporting", "inter", "atletico", "athletic", "racing", "united", "city", "club", "union",
             "dynamo", "dinamo", "lokomotiv", "spartak", "olympique", "red", "new", "north", "south", "east", "west", "saint",
-            "santa", "san", "deportivo", "royal", "young", "standard", "sport", "sports", "academica", "nacional", "national"
+            "santa", "san", "deportivo", "royal", "young", "standard", "sport", "sports", "academica", "nacional", "national",
+            // Review #527 F3: school words ("SC State" is a college, never a bare "State").
+            "state", "st", "tech", "college", "university", "univ"
         )
 
         // Second words that are part of a club's name or tell its squads apart, never a city added after it.

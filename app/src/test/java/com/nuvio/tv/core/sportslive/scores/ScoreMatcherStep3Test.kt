@@ -287,4 +287,17 @@ class ScoreMatcherStep3Test {
         // The default margin keeps the clear leader.
         assertEquals("e1", match("LAL vs BOS", "2026-11-15T20:00:00Z", events))
     }
+
+    // --- Review #527 F3: a trim never leaves a bare "State" ---
+
+    @Test
+    fun `SC State never folds to a bare State`() {
+        assertNull(ScoreMatcher.clubTrimmed("sc state"))
+        assertNull(ScoreMatcher.clubTrimmed("fc tech"))
+        assertEquals("freiburg", ScoreMatcher.clubTrimmed("sc freiburg"))
+        val scState = team("2569", "South Carolina State Bulldogs", short = "SC State", name = "Bulldogs", abbr = "SCST", location = "South Carolina State")
+        val morgan = team("2415", "Morgan State Bears", short = "Morgan St", name = "Bears", abbr = "MORG", location = "Morgan State")
+        val game = event("s1", scState, morgan, "2026-11-25T23:00:00Z", EspnLeagueMap.COLLEGE_BASKETBALL)
+        assertEquals("s1", match("SC State vs Morgan State", "2026-11-25T23:00:00Z", listOf(game)))
+    }
 }
