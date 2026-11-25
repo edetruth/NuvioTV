@@ -275,6 +275,12 @@ class ScoreMatcher(
         // The other events within the margin of the best (the default margin 1: an exact tie only).
         val close = ranked.filter { it.first.eventId != top.first.eventId && top.second - it.second < marginMin }
         if (close.isEmpty()) return Pick(top.first)
+        // Review #527 F2: a lower-scoring event inside the margin makes the pick ambiguous; the tie-breaks below only ever
+        // choose between events tied on the best score, never promote a runner-up over the leader.
+        if (close.any { it.second < top.second }) {
+            if (BuildConfig.IS_DEBUG_BUILD) Log.d(TAG, "within margin: ${home.base} / ${away.base}")
+            return Pick(null)
+        }
         val contenders = (listOf(top) + close).map { it.first }
         exactWinner(home, away, contenders)?.let { return Pick(it) }
         if (byStart) startTieBreak(contenders, reference)?.let { return Pick(it) }

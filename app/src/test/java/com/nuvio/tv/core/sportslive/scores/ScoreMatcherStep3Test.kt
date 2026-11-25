@@ -272,4 +272,19 @@ class ScoreMatcherStep3Test {
         val sabah = ucl.single { it.eventId == "401915378" }
         assertEquals(true, ScoreMatcher.firstIsHome("Sabah Baku", "Barcelona", sabah))
     }
+
+    // --- Review #527 F2: inside the margin, a lower-scoring runner-up never wins a tie-break ---
+
+    @Test
+    fun `a lower-scoring runner-up inside the margin makes the pick ambiguous, never the winner`() {
+        // e1: 6 by two codes, named by no own name, 50 min from the card.
+        val leader = event("e1", lakers, celtics, "2026-11-15T20:50:00Z")
+        // e2: 5 (a club whose own name is "LAL" + a WEAK city code), another league, at the card's start.
+        val lal = team("902", "LAL", short = "LAL", name = "LAL")
+        val runnerUp = event("e2", lal, rebels, "2026-11-15T20:00:00Z", EspnLeague("basketball", "wnba"))
+        val events = listOf(leader, runnerUp)
+        assertNull(match("LAL vs BOS", "2026-11-15T20:00:00Z", events, SportsLiveTruthConfig(marginMin = 2)))
+        // The default margin keeps the clear leader.
+        assertEquals("e1", match("LAL vs BOS", "2026-11-15T20:00:00Z", events))
+    }
 }
