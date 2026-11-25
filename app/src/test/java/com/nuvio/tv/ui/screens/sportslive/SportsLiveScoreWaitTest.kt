@@ -151,7 +151,8 @@ class SportsLiveScoreWaitTest {
         val waiting = boards.getValue(covered.streamKey).board
         assertTrue(waiting.awaitingScore)
         assertEquals(null, waiting.progress)
-        assertEquals(ScoreboardStatusLines("7:00 PM"), scoreboardStatusLines(waiting, strings, kickoff = "7:00 PM"))
+        // #513: the same words as Live Now's waiting row.
+        assertEquals(ScoreboardStatusLines("Started 7:00 PM"), scoreboardStatusLines(waiting, strings, kickoff = "7:00 PM", nowMs = NOW))
         val other = boards.getValue(uncovered.streamKey).board
         assertFalse(other.awaitingScore)
         assertEquals(ScoreboardStatusLines("LIVE", live = true), scoreboardStatusLines(other, strings, kickoff = "7:00 PM"))
