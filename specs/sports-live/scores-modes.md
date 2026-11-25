@@ -16,6 +16,7 @@ sources:
   - resource: repo:app/src/main/res/values/strings_sports_live.xml
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/EspnFeedHealth.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveResultsViewModel.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveTeamViewModel.kt
 ---
 
 # Purpose
@@ -48,7 +49,7 @@ so arriving on a row gives nothing away):
 | Live now, Your teams strip, player panel, dual screen | 1 s of focus (`ResultSpoilerReveal`) | no | no: stays revealed while the screen's view model lives |
 | Results | 1 s of focus (`ResultsRevealGuard`) | yes | no: stays while the view is open; a fresh open clears it |
 | Player card | at once on focus (`showsGame(focused && keyPressed)`) | yes | yes, when focus leaves the row |
-| Team page | at once on focus (`TeamPageSpoilers.showsResult`) | no | yes, when focus leaves the row |
+| Team page (Last 5) | 1 s of focus (Results' `ResultSpoilerReveal` + `ResultsRevealGuard`, #538) | yes | no: stays while the page's view model lives; a pending reveal stops when focus leaves the list or the page goes off screen |
 | Game page | never by focus: Reveal / the opening row's reveal | n/a | n/a |
 
 A protected game (Watch later, your team with the protection on) is never revealed by focus anywhere.

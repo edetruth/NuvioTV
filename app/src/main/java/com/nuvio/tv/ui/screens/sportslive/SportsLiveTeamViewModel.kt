@@ -96,6 +96,13 @@ data class SportsLiveTeamUiState(
     /** The last results' W/L and scores: Show, or once revealed. */
     val showsResults: Boolean get() = TeamPageSpoilers.showsResults(mode, revealed, spoilerSafe)
 
+    /**
+     * Whether one of the last results shows (#538): as [showsResults], and under Hide until I reveal once its row has
+     * held focus for the dwell after a key press ([focusRevealed]: [SportsLiveTeamViewModel.recentRevealed]), as on Results.
+     */
+    fun showsResult(event: ScoreSnapshot, focusRevealed: Set<String>): Boolean =
+        TeamPageSpoilers.showsResult(mode, revealed, event.eventId in focusRevealed, protection.protects(event), spoilerSafe)
+
     /** One of the last results is spoiler-protected (#151): whatever sums it up would give it away. */
     val hasProtectedResult: Boolean get() = data?.recent.orEmpty().any { protection.protects(it) }
 
@@ -164,6 +171,13 @@ class SportsLiveTeamViewModel internal constructor(
     private val retryTick = MutableStateFlow(0)
     private val revealRequested = MutableStateFlow(false)
 
+    // #538: the Last 5 rows reveal under Hide until I reveal as Results rows do: after 1 s of focus, and only once a
+    // key was pressed in the list (the screen's [ResultsRevealGuard]); a revealed row stays revealed while the page lives.
+    private val recentReveal = ResultSpoilerReveal(viewModelScope)
+
+    /** The last results revealed by focus, by event id. */
+    val recentRevealed: StateFlow<Set<String>> = recentReveal.revealed
+
     val uiState: StateFlow<SportsLiveTeamUiState> = combine(page, followedTeams, items, protection) { page, followed, items, protection ->
         val team = request?.team
         val isFollowed = team != null && TeamFollows.followersOf(followed, team.event, team.team).isNotEmpty()
@@ -227,7 +241,12 @@ class SportsLiveTeamViewModel internal constructor(
     /** The page is on screen (started): only then does it load. */
     fun setVisible(isVisible: Boolean) {
         visible.value = isVisible
+        // Off screen (a Game page opened, Home pressed): a pending reveal never lands on a row no one is looking at.
+        if (!isVisible) recentReveal.onFocus(null)
     }
+
+    /** A Last 5 row took focus and may start its reveal ([ResultsRevealGuard.focusTarget]); null: none may. */
+    fun onRecentFocus(eventId: String?) = recentReveal.onFocus(eventId)
 
     /** Reveal: Off → the page loads and shows; Hide until focused → the last results show. */
     fun reveal() {

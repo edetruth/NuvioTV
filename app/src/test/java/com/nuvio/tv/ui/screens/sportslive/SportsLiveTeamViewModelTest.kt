@@ -276,4 +276,76 @@ class SportsLiveTeamViewModelTest {
         assertEquals(3, requests.size)
         assertEquals(GameLoadStatus.READY, vm.uiState.value.status)
     }
+
+    @Test
+    fun `Hide until I reveal - passing through the Last 5 rows reveals none, only a row held for the dwell after a key press (538)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val vm = viewModel()
+        vm.setVisible(true)
+        runCurrent()
+        val recent = vm.uiState.value.data!!.recent
+        assertEquals(TeamPages.RECENT, recent.size)
+        fun shown() = recent.filter { vm.uiState.value.showsResult(it, vm.recentRevealed.value) }.map { it.eventId }
+        // The screen's Results key-press guard: a row focused before any key press in the list never starts the dwell.
+        val guard = ResultsRevealGuard()
+        fun focusRow(id: String) = vm.onRecentFocus(guard.focusTarget(id))
+
+        // The page opens (or focus comes back) on an older game: held there well past the dwell, nothing shows.
+        focusRow(recent.first().eventId)
+        advanceTimeBy(5 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertTrue(shown().isEmpty())
+
+        // Down through all five rows, each held just under the dwell: each press cancels the last row's dwell.
+        for (event in recent) {
+            guard.onKey()
+            focusRow(event.eventId)
+            advanceTimeBy(ResultSpoilerReveal.REVEAL_AFTER_MS - 1); runCurrent()
+            assertTrue("after ${event.eventId}", shown().isEmpty())
+        }
+        // The last row stays focused to the full dwell: its score alone shows.
+        advanceTimeBy(1); runCurrent()
+        assertEquals(listOf(recent.last().eventId), shown())
+
+        // A key press during the dwell (Up to the row above) cancels it; leaving the list stops any dwell, for good.
+        guard.onKey()
+        focusRow(recent[recent.size - 2].eventId)
+        advanceTimeBy(ResultSpoilerReveal.REVEAL_AFTER_MS / 2); runCurrent()
+        guard.onKey()
+        focusRow(recent[recent.size - 3].eventId)
+        guard.onLeave()
+        vm.onRecentFocus(null)
+        advanceTimeBy(10 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertEquals(listOf(recent.last().eventId), shown())
+        // OK opens the Game page revealed exactly as the row shows.
+        assertFalse(vm.uiState.value.showsResult(recent.first(), vm.recentRevealed.value))
+    }
+
+    @Test
+    fun `Hide until I reveal - the page going off screen stops a pending Last 5 dwell (538)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val vm = viewModel()
+        vm.setVisible(true)
+        runCurrent()
+        val row = vm.uiState.value.data!!.recent.first()
+        vm.onRecentFocus(row.eventId)
+        advanceTimeBy(ResultSpoilerReveal.REVEAL_AFTER_MS / 2); runCurrent()
+        vm.setVisible(false)
+        advanceTimeBy(10 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertTrue(vm.recentRevealed.value.isEmpty())
+        assertFalse(vm.uiState.value.showsResult(row, vm.recentRevealed.value))
+    }
+
+    @Test
+    fun `Last 5 dwell - Show shows every row with no focus, a protected row never shows (538)`() = runTest(mainDispatcherRule.dispatcher) {
+        val vm = viewModel()
+        vm.setVisible(true)
+        runCurrent()
+        val recent = vm.uiState.value.data!!.recent
+        assertTrue(recent.all { vm.uiState.value.showsResult(it, emptySet()) })
+        // A protected game (Watch later, #151): never, even after a full dwell.
+        val saved = pageWithLatestSaved(ScoresMode.HIDE_UNTIL_FOCUSED)
+        assertFalse(saved.showsResult(page.recent.first(), setOf(page.recent.first().eventId)))
+        assertTrue(saved.showsResult(page.recent[1], setOf(page.recent[1].eventId)))
+        assertFalse(saved.showsResult(page.recent[1], emptySet()))
+    }
 }
