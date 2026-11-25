@@ -346,7 +346,6 @@ internal fun SportsLiveYourTeamsStrip(
     val todayWord = stringResource(R.string.sports_live_agenda_today)
     val startedWord = stringResource(R.string.sports_live_your_teams_started)
     val checkingWord = stringResource(R.string.sports_live_checking_score)
-    val startedAtFormat = stringResource(R.string.sports_live_stage_started)
     val startsAtFormat = stringResource(R.string.sports_live_waiting_starts)
     val postponedWord = stringResource(R.string.sports_live_chip_postponed)
     val listState = rememberLazyListState()
@@ -398,9 +397,10 @@ internal fun SportsLiveYourTeamsStrip(
                             )
                         } else if (entry.row.awaitingScore) {
                             SlimFace(
-                                // #513: "Started 2:00 PM", as its list row reads, never a bare time.
+                                // #513: never a bare time that reads as not started. G11: the slim card says "Started" alone, as its
+                                // started Later today cards do ("Started 10:30 PM" ellipsized there); its start ahead: "Starts 8:00 PM".
                                 status = SlimStatus.Time(
-                                    awaitingStartText(art.startMs?.let { agendaTimeText(it) }, art.startMs, art.hasTimeOfDay, System.currentTimeMillis(), startedAtFormat, startsAtFormat, checkingWord)
+                                    awaitingStartText(art.startMs?.let { agendaTimeText(it) }, art.startMs, art.hasTimeOfDay, System.currentTimeMillis(), startedWord, startsAtFormat, checkingWord)
                                 ),
                                 corner = if (ready) SlimCorner.Ready else null
                             )
