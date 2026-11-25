@@ -147,29 +147,14 @@ internal fun alertPlayRoute(route: String?, contentId: String?, isSports: (Strin
     else -> AlertPlayRoute.REPLACE_MOVIE
 }
 
-/** #516: what an alert's Watch does ([sportsLiveAlertSwitch]): switch to the game, or keep what plays and say so. */
-internal enum class AlertSwitch { SWITCH, STAY }
-
 /**
- * #516 (interim make-before-break, ahead of #481): an alert's Watch (OK, Both, or its countdown running out) never leaves
- * what plays ([watching]: the full player, game or movie, dual screen, the mini player) before the new game has a working
- * stream. Its game known ready ([mark] READY): switch. Known dead (NO_STREAM): stay. Not known: what plays keeps playing
- * while [probe] checks the game's links in the background; switch as soon as one is verified, stay when none is within
- * [limitMs] (the sports lookup's own cap). With nothing playing it goes ahead as before (nothing to lose).
+ * #516 (interim make-before-break, ahead of #481): whether an alert's Watch (OK, Both, or its countdown running out) keeps
+ * the viewer where they are: something plays ([watching]: the full player, game or movie, dual screen, the mini player)
+ * and the game holds no verified link ([mark] not READY: none found yet, or known dead). Switching then left the playing
+ * game, movie or pane before the new one had a frame. With nothing playing it goes ahead as before (nothing to lose).
  */
-internal suspend fun sportsLiveAlertSwitch(
-    watching: SportsLiveWatching,
-    mark: SportsLiveReadyMark?,
-    probe: suspend () -> Boolean,
-    limitMs: Long = com.nuvio.tv.core.sportslive.SportsLiveStreamThresholds.LOOKUP_HARD_CAP_MS
-): AlertSwitch {
-    if (!(watching.inPlayer || watching.dual || watching.miniPlaying)) return AlertSwitch.SWITCH
-    return when (mark) {
-        SportsLiveReadyMark.READY -> AlertSwitch.SWITCH
-        SportsLiveReadyMark.NO_STREAM -> AlertSwitch.STAY
-        null -> if (kotlinx.coroutines.withTimeoutOrNull(limitMs) { probe() } == true) AlertSwitch.SWITCH else AlertSwitch.STAY
-    }
-}
+internal fun sportsLiveAlertHoldsSwitch(watching: SportsLiveWatching, mark: SportsLiveReadyMark?): Boolean =
+    (watching.inPlayer || watching.dual || watching.miniPlaying) && mark != SportsLiveReadyMark.READY
 
 /** A Sports & Live screen (the section, a Game page, a team), not dual screen: no close finish there (live.24). */
 internal fun isSportsLiveScreen(route: String?): Boolean =
@@ -358,12 +343,22 @@ fun SportsLiveAlertsHost(
         }
     }
 
-    /** [shown]'s game plays here (or both games): switched to once [act] allows it. */
-    fun go(shown: AlertCard, choice: AlertChoice) {
+    /** [choice] on [shown]'s countdown card, or its countdown running out: its game plays here (or both games). */
+    fun act(shown: AlertCard, choice: AlertChoice) {
+        ui = uiFor(shown).copy(countdown = null)
+        alerts.close(shown, AlertAnswer.WATCH)
         val on = currentSurface
         val item = shown.alert.item
         val both = choice == AlertChoice.WATCH_BOTH
         val alert = shown.alert
+        val replay = alert is SportsLiveAlert.FullTime && alert.resultHidden
+        // #516: no verified link for the game while something plays: stay, and say so (switch only to a ready stream).
+        if (!replay && sportsLiveAlertHoldsSwitch(currentWatching, SportsLiveGameReadiness.shared.of(item))) {
+            val content = SportsLiveAlertContent.of(alert)
+            val game = content?.let { context.getString(R.string.sports_live_alert_matchup, it.first.name, it.second.name) } ?: item.displayName
+            SportsLiveToasts.show(SportsLiveToastKind.INFO, context.getString(R.string.sports_live_alert_no_working_stream, game))
+            return
+        }
         when {
             // A followed team's hidden result (review M1): its replay from the start, spoiler-safe; never a score.
             alert is SportsLiveAlert.FullTime && alert.resultHidden -> scope.launch {
@@ -384,30 +379,6 @@ fun SportsLiveAlertsHost(
             }
             both && on?.watchBoth(item) == true -> Unit
             else -> playHere(item, on)
-        }
-    }
-
-    /** [choice] on [shown]'s countdown card, or its countdown running out: its game plays here (or both games). */
-    fun act(shown: AlertCard, choice: AlertChoice) {
-        ui = uiFor(shown).copy(countdown = null)
-        alerts.close(shown, AlertAnswer.WATCH)
-        val item = shown.alert.item
-        val alert = shown.alert
-        if (alert is SportsLiveAlert.FullTime && alert.resultHidden) {
-            go(shown, choice)
-            return
-        }
-        // #516: make before break: what plays keeps playing until the game has a working stream ([sportsLiveAlertSwitch]).
-        val watchingNow = currentWatching
-        val mark = SportsLiveGameReadiness.shared.of(item)
-        scope.launch {
-            if (sportsLiveAlertSwitch(watchingNow, mark, { alerts.probeForWatch(item) }) == AlertSwitch.SWITCH) {
-                go(shown, choice)
-            } else {
-                val content = SportsLiveAlertContent.of(alert)
-                val game = content?.let { context.getString(R.string.sports_live_alert_matchup, it.first.name, it.second.name) } ?: item.displayName
-                SportsLiveToasts.show(SportsLiveToastKind.INFO, context.getString(R.string.sports_live_alert_no_working_stream, game))
-            }
         }
     }
 
