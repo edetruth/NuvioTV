@@ -61,6 +61,22 @@ class SportsLiveExtraSourcesTest {
     }
 
     @Test
+    fun `a Sports and Live replay and a hidden replay's episode reach no tracker or Continue Watching, other content does`() {
+        SportsLiveExtraSources.markSportsPlayback("folder")
+        SportsLiveExtraSources.markSpoilerSafe("folder", true)
+        SportsLiveExtraSources.markSpoilerSafeVideos("folder", listOf("folder-episode"))
+        SportsLiveExtraSources.markSpoilerSafe("safe", true)
+
+        assertFalse(sportsLiveKeepsTracking("folder", "folder-episode"))
+        assertFalse(sportsLiveKeepsTracking("folder", null))
+        // The episode reported under an id the folder was not marked with still counts as the hidden replay.
+        assertFalse(sportsLiveKeepsTracking("addon-meta", "folder-episode"))
+        assertFalse(sportsLiveKeepsTracking("safe", null))
+        assertTrue(sportsLiveKeepsTracking("tt0111161", "tt0111161:1:2"))
+        assertTrue(sportsLiveKeepsTracking(null, null))
+    }
+
+    @Test
     fun `a spoiler-safe replay's Sources panel and extras read with the score masked, until it plays as a game`() = runTest {
         val scored = stream("A 2-1 B", "https://one.example/replay.m3u8", "one")
         val groups = listOf(AddonStreams(addonName = "one", addonLogo = null, streams = listOf(scored)))

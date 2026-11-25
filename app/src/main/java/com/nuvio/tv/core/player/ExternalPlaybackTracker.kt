@@ -1476,6 +1476,8 @@ class ExternalPlaybackTracker @Inject constructor(
         // The synthetic sequence values are only for Cloud Library auto-next. Do not create
         // Continue Watching or tracking entries for files that did not have them before.
         if (metadata.contentType.equals("cloud", ignoreCase = true)) return
+        // Sports & Live (#508): no Continue Watching, tracker or addon entry for a game or replay, as in the internal player.
+        if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(metadata.contentId, metadata.videoId)) return
         val effectiveDuration = durationMs ?: 0L
         // A result whose duration was backfilled runs after the screen's ON_RESUME has already
         // stopped tracking, so the in-memory position can be zero by now. The persisted copy still
