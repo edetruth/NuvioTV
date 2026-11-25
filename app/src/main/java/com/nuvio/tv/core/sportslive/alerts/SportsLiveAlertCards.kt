@@ -128,7 +128,7 @@ object SportsLiveAlertCards {
         a::class == b::class && a.item.streamKey == b.item.streamKey
 }
 
-/** Where a card sits (#136): top right of the screen, or of one dual screen pane. */
+/** Where a card sits (#136): top right of the screen, or in dual screen a pane's bottom left (the pane it is not about; see alertCardPlace). */
 enum class AlertSpot { SCREEN, LEFT_PANE, RIGHT_PANE }
 
 /**
@@ -140,7 +140,7 @@ data class DualPanes(val left: SportsLiveItem, val right: SportsLiveItem, val le
 object SportsLiveAlertPlacement {
 
     /**
-     * Top right of the pane [alert] is not about; when neither pane shows its game (or there is no dual
+     * The bottom left of the pane [alert] is not about; when neither pane shows its game (or there is no dual
      * screen), top right of the whole screen.
      */
     fun spot(alert: SportsLiveAlert, panes: DualPanes?): AlertSpot = when {

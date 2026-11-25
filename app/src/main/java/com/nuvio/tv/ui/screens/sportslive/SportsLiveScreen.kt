@@ -2155,7 +2155,7 @@ private fun SportsLiveContent(
                     cardClick(item)
                 }
             }
-            // ← → a time slot, CH+ / CH− a day: focus moves to that slot's or day's first game, scrolled in first.
+            // ⏪ ⏩ a time slot, CH+ / CH− a day: focus moves to that slot's or day's first game, scrolled in first.
             fun agendaJump(target: Int) {
                 val game = agenda.games.getOrNull(target) ?: return
                 val item = game.row.item

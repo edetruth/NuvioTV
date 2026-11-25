@@ -16,8 +16,8 @@ enum class SportsLiveOkOnLive {
 }
 
 /**
- * "In-player guide (beta)" (live.21, design B2), a temporary three-way setting so one build compares both squeezes on
- * the TV: [PANEL] (default) the side panel; [TABLE_SMOOTH] the new table with the video scaled to its corner over
+ * "In-player guide" (live.21, design B2; out of beta in live.23), a three-way setting: the two squeezes stay to compare on
+ * the TV: [PANEL] the side panel; [TABLE_SMOOTH] (default, live.23) the new table with the video scaled to its corner over
  * 200 ms; [TABLE_JUMP] the new table with the video resized at once and only the guide fading in.
  */
 enum class SportsLiveGuideStyle {
