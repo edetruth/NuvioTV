@@ -39,7 +39,7 @@ Sports & Live section, second tab (Live now / Upcoming / Channels / Replays / Re
   goes there; going there (day tab, Later past the last sorted day, the list's end) sorts that day and every day before
   it, once per load (`showUpcomingDay`), never further than 60 days (`MAX_UPCOMING_DAYS`).
 - **Row**: two sides with logos, league tag, source count, followed star, **Remind bell** (outline off, filled blue on;
-  none for a game that cannot be reminded), "no streams yet" dimming. Games are never scored; Upcoming shows no live chip.
+  none for a game that cannot be reminded), "no streams yet" dimming. Score chips on this tab follow the Scores setting (unverified: Upcoming is a scored tab in the screen, but an unstarted game has no score to show).
 - **Stage** (right, 360 dp): drawn matchup, title, "When", "Stream ready" or "No streams now", then the buttons below.
 - **Empty states**: NOTHING_UPCOMING "Nothing coming up yet" / "Your sources list games a few hours before they start",
   action "See Live now". The My sports filter applies (a filter with no games offers Show all).
@@ -66,7 +66,7 @@ always second.
 # Rules
 - Reminders and what they raise: [Alerts](/sports-live/alerts.md). A reminder is offered only for a game with a timed start.
 - Upcoming refreshes every 10 minutes while open (`SportsLiveRefreshPlan`); opening it with a stale sort sorts again at once.
-- Scores never appear here; the Scores setting does not change this tab ([Scores modes](/sports-live/scores-modes.md)).
+- Scores, where any apply, follow [Scores modes](/sports-live/scores-modes.md) (unverified for this tab).
 - Games hidden with Hide from Live Now are filtered out of Live now and Upcoming only.
 - Every action works with the basic D-pad; the rewind, fast-forward and CH keys are shortcuts only.
 
