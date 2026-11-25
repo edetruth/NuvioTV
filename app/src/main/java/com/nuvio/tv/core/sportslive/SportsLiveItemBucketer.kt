@@ -150,9 +150,11 @@ object SportsLiveItemBucketer {
                 description.contains("Live on") ||
                 meta.genres.any { SportsLiveKeywords.containsKeyword(it, SportsLiveKeywords.LIVE_TV) }
             )
+        // live.29 step 3: a title stating another day ("... (2026-01-31 19:00:00)") is never live now.
+        val statedNotNow = SportsLiveStatedDate.notNow(meta.name, nowMs)
         // A channel is live only on a signal of its own (marker, 🔴, timed window): a "Live" catalog
         // name alone would mark every channel listed beside the events live.
-        val isLive = when (status) {
+        val isLive = !statedNotNow && when (status) {
             LIVE_EMOJI -> true
             SOON_EMOJI, DONE_EMOJI -> false
             else -> liveMarker ||
@@ -179,7 +181,7 @@ object SportsLiveItemBucketer {
             // A channel is a game only when its [...] group names one; "Sky Sports - HD" is not.
             teams = if (isChannel) SportsLiveTeams.parseBracketed(meta.name) else SportsLiveTeams.parse(meta.name),
             // Nothing but its timed start says whether it is on: each list build reads the clock again ([reclock]).
-            liveByClock = status == null && !liveMarker && kind == SportsLiveKind.EVENTS && start != null && start.hasTimeOfDay
+            liveByClock = status == null && !liveMarker && !statedNotNow && kind == SportsLiveKind.EVENTS && start != null && start.hasTimeOfDay
         )
         val hasSignal = status == LIVE_EMOJI || status == SOON_EMOJI || start != null || liveMarker || isChannel
         return item to hasSignal
