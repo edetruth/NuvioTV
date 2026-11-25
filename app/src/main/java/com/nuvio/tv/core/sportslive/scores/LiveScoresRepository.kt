@@ -722,29 +722,31 @@ class LiveScoresRepository internal constructor(
         }
         for ((feed, result) in results) if (!result.failed) answered[feed] = nowMs to result.events.filter { it.individual == null }.map(::statusOnly)
         return lock.withLock {
+            // Read again after the network: a slow feed never shortens a hold or stretches a wake (review F2).
+            val afterMs = now()
             for ((entry, cardFeeds) in cards) {
                 val events = cardFeeds.flatMap { answered[it]?.second.orEmpty() }.distinctBy { it.eventId }
                 if (events.isEmpty()) continue
                 // A generic American football card's college feed is held to both sides STRONG, as with Scores on (review F1).
                 val strictLeague = entry.strictLeague
-                val match = if (strictLeague == null) matcher.match(entry.card, events, nowMs)
-                else matcher.match(entry.card, events.filter { it.league != strictLeague }, nowMs)
-                    ?: strictMatcher.match(entry.card, events.filter { it.league == strictLeague }, nowMs)
-                val later = if (match != null) SportsLiveEspnStarts.laterStart(match, nowMs) else matcher.laterMeeting(entry.card, events, nowMs)?.startMs
+                val match = if (strictLeague == null) matcher.match(entry.card, events, afterMs)
+                else matcher.match(entry.card, events.filter { it.league != strictLeague }, afterMs)
+                    ?: strictMatcher.match(entry.card, events.filter { it.league == strictLeague }, afterMs)
+                val later = if (match != null) SportsLiveEspnStarts.laterStart(match, afterMs) else matcher.laterMeeting(entry.card, events, afterMs)?.startMs
                 if (match != null && later == null) {
-                    SportsLiveOffStatus.merge(offSeen[entry.card.key], SportsLiveOffStatus.observe(match, nowMs))?.let { offSeen[entry.card.key] = it }
+                    SportsLiveOffStatus.merge(offSeen[entry.card.key], SportsLiveOffStatus.observe(match, afterMs))?.let { offSeen[entry.card.key] = it }
                 }
                 when {
-                    later != null -> espnStarts.record(entry.liveKeys, later, nowMs)
+                    later != null -> espnStarts.record(entry.liveKeys, later, afterMs)
                     // A game moved before: kept on ESPN's start as it changes (as with Scores on).
                     match != null && match.timeValid && match.startMs != null && espnStarts.has(entry.card.key) ->
-                        espnStarts.record(listOf(entry.card.key), match.startMs, nowMs)
+                        espnStarts.record(listOf(entry.card.key), match.startMs, afterMs)
                 }
             }
             publishOffStatusLocked()
-            val statusDue = cards.any { (entry, _) -> needsStatusLocked(entry, nowMs) }
+            val statusDue = cards.any { (entry, _) -> needsStatusLocked(entry, afterMs) }
             val base = if (statusDue) SportsLiveOffStatus.CHECK_MS else SCHEDULE_CHECK_MS
-            offWakeAt?.let { minOf(base, maxOf(1_000L, it - nowMs)) } ?: base
+            offWakeAt?.let { minOf(base, maxOf(1_000L, it - afterMs)) } ?: base
         }
     }
 
