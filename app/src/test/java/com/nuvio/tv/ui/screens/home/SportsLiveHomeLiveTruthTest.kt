@@ -145,6 +145,14 @@ class SportsLiveHomeLiveTruthTest {
             postponedWord = "Postponed"
         )
         assertEquals(mapOf(covered.streamKey to "Canceled"), starts)
+        // G12: a suspended game (it may resume) reads its word too, as its card does, never Live now; in our words.
+        val delayed = off.copy(clockText = "Rain Delay", mayResume = true)
+        val chipStrings = com.nuvio.tv.core.sportslive.scores.ScoreChipStrings("%1\$d–%2\$d", "%1\$s · %2\$s", "%1\$s %2\$s", "Final", "Postponed", "Score hidden")
+        val paused = SportsLiveHomeRow.starts(
+            listOf(covered), mapOf(covered.streamKey to delayed), "Starts %1\$s", "Tomorrow %1\$s", nowMs, ZoneOffset.UTC, Locale.US,
+            postponedWord = "Postponed", chipStrings = chipStrings
+        )
+        assertEquals(mapOf(covered.streamKey to "Delayed"), paused)
     }
 
     @Test

@@ -167,7 +167,8 @@ object SportsLiveHomeRow {
         chipStrings: ScoreChipStrings? = null
     ): Map<String, String> = items.mapNotNull { item ->
         val snapshot = scores[item.streamKey]
-        if (postponedWord != null && SportsLiveEndedGames.isPostponed(item, snapshot)) {
+        // G12: suspended or delayed too (ESPN's OFF state), as its card's footer says: the hero never reads "Live now" then.
+        if (postponedWord != null && !item.isChannel && ScoreChips.matchedEvent(item, snapshot)?.state == ScoreState.OFF) {
             val raw = ScoreChips.matchedEvent(item, snapshot)?.clockText
             val text = chipStrings?.offWord(raw, postponedWord) ?: raw?.takeIf { it.isNotBlank() } ?: postponedWord
             return@mapNotNull item.streamKey to text
