@@ -5,6 +5,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoreSettings
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.CATALOGS
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.CATCH_UP_ROW
+import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.CLASSIC_LIVE_NOW
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.DATA_SAVER
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.FULL_TIME_ALERTS
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.GAME_END
@@ -69,7 +70,7 @@ class SportsLiveSettingsSectionsTest {
                 HOME_AND_ROWS to listOf(SHOW_SECTION, HOME_ROW, CATCH_UP_ROW, HOVER_PREVIEW),
                 SETUP to listOf(RUN_SETUP),
                 STATUS to listOf(SCORES_STATUS),
-                MORE to listOf(GUIDE_TABLE, DATA_SAVER, REAL_TIME_SCORES, RESET_STREAM_MEMORY, HIDDEN, CATALOGS, REPORT_PROBLEM)
+                MORE to listOf(GUIDE_TABLE, DATA_SAVER, REAL_TIME_SCORES, CLASSIC_LIVE_NOW, RESET_STREAM_MEMORY, HIDDEN, CATALOGS, REPORT_PROBLEM)
             ),
             sportsLiveSettingsLayout()
         )
@@ -97,7 +98,9 @@ class SportsLiveSettingsSectionsTest {
                 // #172.
                 REPORT_PROBLEM,
                 // live.21 B2.
-                GUIDE_TABLE
+                GUIDE_TABLE,
+                // live.29 step 5 (#532).
+                CLASSIC_LIVE_NOW
             ),
             shown.toSet()
         )

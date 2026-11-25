@@ -960,6 +960,33 @@ class SportsLiveTruthTest {
         assertEquals(mapOf("ok" to 3L), TruthMemory.decodeUntimed(TruthMemory.encodeUntimed(map)))
     }
 
+    // ---- Back from the player (step 5, #532): a game waiting on its first answer ----
+
+    @Test
+    fun `back from the player a game seen in play waits on its first answer as Checking, not as a silence`() {
+        val memory = TruthMemory(
+            wasIn = setOf("e1"), attachedTo = mapOf(nba.streamKey to "e1"), lastAttachment = mapOf(nba.streamKey to attach("e1"))
+        )
+        val back = unattached(nba, SpineFeedCondition.PAUSED) { copy(resuming = setOf(nba.streamKey)) }
+        val first = pass(back, busy, memory)
+        assertEquals(TruthStatus.Checking(busy + config.checkingMaxMs), gameOf(first, nba).status)
+        assertEquals(busy + config.checkingMaxMs, first.snapshot.nextChangeAtMs)
+        // Its wait over: Probably live in place, never red.
+        assertEquals(TruthStatus.Probably.Live(), first.snapshot.at(busy + config.checkingMaxMs).games.getValue(nba.streamKey).status)
+        // Without the return the same quiet board is the #490 hold run out.
+        val silent = gameOf(pass(unattached(nba, SpineFeedCondition.PAUSED), busy, memory), nba)
+        assertEquals(WhyCode.HOLD_EXPIRED, silent.why)
+        assertEquals(TruthStatus.Probably.Live(), silent.status)
+    }
+
+    @Test
+    fun `back from the player a board that already answered without the game is no wait`() {
+        val memory = TruthMemory(wasIn = setOf("e1"), attachedTo = mapOf(nba.streamKey to "e1"))
+        val game = gameOf(pass(unattached(nba) { copy(resuming = setOf(nba.streamKey)) }, busy, memory), nba)
+        assertFalse(game.status is TruthStatus.Checking)
+        assertEquals(WhyCode.HOLD_EXPIRED, game.why)
+    }
+
     companion object {
         const val MIN = 60_000L
         const val HOUR = 60 * MIN

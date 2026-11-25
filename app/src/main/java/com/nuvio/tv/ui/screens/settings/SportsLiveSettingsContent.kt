@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
+import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveOpenGame
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
@@ -114,6 +115,7 @@ internal fun SportsLiveSettingsContent(
     val gameEndAction by viewModel.gameEndAction.collectAsStateWithLifecycle()
     val okOnLive by viewModel.okOnLive.collectAsStateWithLifecycle()
     val guideStyle by viewModel.guideStyle.collectAsStateWithLifecycle()
+    val classicLiveNow by viewModel.classicLiveNow.collectAsStateWithLifecycle()
     // Scores status (#70): worked out on a 30 s clock, so a feed no longer in use drops out.
     val feedHealth by viewModel.feedHealth.collectAsStateWithLifecycle()
     val clockMs by rememberSportsLiveClockMs()
@@ -157,7 +159,8 @@ internal fun SportsLiveSettingsContent(
             moreExpanded = moreExpanded,
             setupAvailable = onRunSetup != null,
             pipSystemAvailable = pipSupported && pipSystemSetting != null,
-            catalogCount = state.catalogs.size
+            catalogCount = state.catalogs.size,
+            classicListAvailable = BuildConfig.IS_DEBUG_BUILD
         )
         SportsLiveSettingsPage.MyTeams -> myTeamsItems(state.followedTeams)
         SportsLiveSettingsPage.Hidden -> hiddenItems(hiddenTitles)
@@ -247,6 +250,7 @@ internal fun SportsLiveSettingsContent(
                 SportsLiveSetting.MY_TEAMS_RESULTS -> state.hideMyTeamsResults
                 SportsLiveSetting.REAL_TIME_SCORES -> state.scores.realTime
                 SportsLiveSetting.HOVER_PREVIEW -> state.hoverPreview
+                SportsLiveSetting.CLASSIC_LIVE_NOW -> classicLiveNow
                 else -> state.dataSaver
             }
             // A row switched off by another setting reads Off; the help line says why.

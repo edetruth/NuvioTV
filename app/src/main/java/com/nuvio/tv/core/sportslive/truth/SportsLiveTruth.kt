@@ -50,7 +50,12 @@ data class TruthInputs(
     /** Card keys with links found recently: never ended by the sport cap. */
     val recentLinks: Set<String> = emptySet(),
     /** Card keys a stateful check found no game ([com.nuvio.tv.core.sportslive.SportsLiveNoEspnGames]): Other streams. */
-    val notGames: Set<String> = emptySet()
+    val notGames: Set<String> = emptySet(),
+    /**
+     * Card keys back from the player waiting on their first answer ([SpineReturn], plan §1.5, G8): while their boards have
+     * not answered, Checking in place (never "silent past the hold"), at most [SportsLiveTruthConfig.checkingMaxMs].
+     */
+    val resuming: Set<String> = emptySet()
 )
 
 /**
@@ -239,10 +244,12 @@ object SportsLiveTruth {
         // 3. Not confirmed: shown by start time.
         val teamless = row.teams == null && row.alternates.all { it.teams == null }
         val leagues = SpineBudget.leaguesOf(listOf(row)).map { it.league }
-        // ESPN saw it in play and serves it no more past the hold (#490); under Off a drop is the clock end, no silence.
-        val holdExpired = served == null && !off && memory.attachedTo[key]?.let { it in memory.wasIn } == true
-        val covered = !teamless && (leagues.isNotEmpty() || served != null || attachment != null || holdExpired)
         val condition = feedCondition(leagues, inputs.feeds)
+        // Back from the player, its boards not answered yet (step 5, G8): waiting on an answer, not silent.
+        val resuming = served == null && !off && key in inputs.resuming && condition != SpineFeedCondition.ANSWERED
+        // ESPN saw it in play and serves it no more past the hold (#490); under Off a drop is the clock end, no silence.
+        val holdExpired = served == null && !off && !resuming && memory.attachedTo[key]?.let { it in memory.wasIn } == true
+        val covered = !teamless && (leagues.isNotEmpty() || served != null || attachment != null || holdExpired || resuming)
         // The repository keeps its no-match set across a switch to Off (review F11): not read under Off.
         val unmatched = !off && key in inputs.unmatched
         val why = when {
@@ -259,7 +266,7 @@ object SportsLiveTruth {
         // answer (a row not started yet starts nothing, review F9). Never under Off: no wait applies there.
         val checkingUntil = (memory.trackedSince[key] ?: nowMs) + config.checkingMaxMs
         val waiting = covered && served == null && !down && !holdExpired && !unmatched && !off &&
-            condition == SpineFeedCondition.WAITING && nowMs < checkingUntil
+            (condition == SpineFeedCondition.WAITING || resuming) && nowMs < checkingUntil
         // Kept only while the row goes on waiting: once its feed answers (or under Off) the wait is over, so a later wait
         // (back from the player, Off to Show) gets its own Checking moment (review D3).
         fun track() {

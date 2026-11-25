@@ -33,6 +33,8 @@ import com.nuvio.tv.core.sportslive.scores.FollowTarget
 import com.nuvio.tv.core.sportslive.scores.MySports
 import com.nuvio.tv.core.sportslive.scores.ExcitementHistory
 import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
+import com.nuvio.tv.core.sportslive.scores.DemandScope
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthHub
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.report.SportsLiveReportTrail
@@ -218,7 +220,9 @@ class SportsLiveViewModel internal constructor(
      */
     private val upcomingWindowDays: Int? = null,
     /** The zone Upcoming's days are counted in (the Agenda's). */
-    private val zone: ZoneId = ZoneId.systemDefault()
+    private val zone: ZoneId = ZoneId.systemDefault(),
+    /** live.29 step 5 (#532): Live now's rows, handed to the truth hub as its LIVE_NOW demand (idle under the classic list). */
+    private val truthDemand: (List<SportsLiveItem>) -> Unit = {}
 ) : ViewModel() {
 
     @Inject
@@ -233,7 +237,8 @@ class SportsLiveViewModel internal constructor(
         standingsRepository: StandingsRepository,
         listStore: SportsLiveListSnapshotStore,
         reporter: SportsLiveReporter,
-        profileManager: ProfileManager
+        profileManager: ProfileManager,
+        truthHub: SportsLiveTruthHub
     ) : this(
         repo = repo,
         // The zap's pick, which joins the stream search the ended-games probe started on settle; a
@@ -304,8 +309,15 @@ class SportsLiveViewModel internal constructor(
         rebucketGapMs = REBUCKET_GAP_MS,
         pinSettleMs = PIN_SETTLE_MS,
         isMyGame = { item -> SportsLiveGameReadiness.shared.mine.value.let { mine -> (listOf(item) + item.alternates).any { it.id in mine } } },
-        upcomingWindowDays = SportsLiveUpcomingWindow.NEAR_DAYS
+        upcomingWindowDays = SportsLiveUpcomingWindow.NEAR_DAYS,
+        truthDemand = { rows -> truthHub.demand(DemandScope.LIVE_NOW, rows) }
     )
+
+    override fun onCleared() {
+        // The section is gone: Live now demands nothing from the truth hub any more.
+        truthDemand(emptyList())
+        super.onCleared()
+    }
 
     private data class Selection(
         val tab: SportsLiveTab = SportsLiveTab.LIVE_NOW,
@@ -1741,6 +1753,8 @@ class SportsLiveViewModel internal constructor(
             if (tab == SportsLiveTab.LIVE_NOW && holdLiveNow) {
                 emptyList<SportsLiveItem>()
             } else if (tab == SportsLiveTab.LIVE_NOW) {
+                // live.29 step 5: every row Live now lists is the truth hub's LIVE_NOW demand (no effect on this list).
+                truthDemand(allItems)
                 // live.27: "A vs B" listings that are no game in progress (team channels, replays, passes) leave the list,
                 // its counts and the strip for Other streams at its end, whatever My sports holds (SportsLiveOtherStreams).
                 val (listedGames, streams) = SportsLiveOtherStreams.split(allItems, now)

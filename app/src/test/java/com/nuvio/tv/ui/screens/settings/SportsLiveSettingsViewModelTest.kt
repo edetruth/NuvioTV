@@ -40,6 +40,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.nuvio.tv.core.sportslive.truth.LiveNowLogic
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -465,11 +466,30 @@ class SportsLiveSettingsViewModelTest {
                 assertEquals("$setting → $key", on, prefsStore.value[booleanPreferencesKey(key)])
             }
         }
-        // The settings that are not switches write nothing through setSwitch.
+        // The settings that are not switches write nothing through setSwitch ("Live Now: classic list" writes a choice:
+        // its own test below).
         val before = prefsStore.value
-        (SportsLiveSetting.entries - keys.keys).forEach { viewModel.setSwitch(it, false) }
+        (SportsLiveSetting.entries - keys.keys - SportsLiveSetting.CLASSIC_LIVE_NOW).forEach { viewModel.setSwitch(it, false) }
         advanceUntilIdle()
         assertEquals(before, prefsStore.value)
+    }
+
+    @Test
+    fun `the classic list switch writes the Live Now logic, the classic list by default`() = runTest {
+        val viewModel = newViewModel()
+        backgroundScope.launch { viewModel.classicLiveNow.collect {} }
+        advanceUntilIdle()
+        assertEquals(LiveNowLogic.CLASSIC, prefs.liveNowLogic.first())
+        assertTrue(viewModel.classicLiveNow.value)
+        viewModel.setSwitch(SportsLiveSetting.CLASSIC_LIVE_NOW, false)
+        advanceUntilIdle()
+        assertEquals("ESPN_FIRST", prefsStore.value[stringPreferencesKey("sports_live_live_now_logic")])
+        assertEquals(LiveNowLogic.ESPN_FIRST, prefs.liveNowLogic.first())
+        assertFalse(viewModel.classicLiveNow.value)
+        viewModel.setSwitch(SportsLiveSetting.CLASSIC_LIVE_NOW, true)
+        advanceUntilIdle()
+        assertEquals(LiveNowLogic.CLASSIC, prefs.liveNowLogic.first())
+        assertTrue(viewModel.classicLiveNow.value)
     }
 
     @Test

@@ -31,6 +31,7 @@ import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.MY_TEAMS
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.MY_TEAMS_SPOILERS
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.MY_TEAMS_RESULTS
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.REAL_TIME_SCORES
+import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.CLASSIC_LIVE_NOW
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.REPORT_PROBLEM
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.OPEN_GAME
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.HIDE_UNPLAYABLE
@@ -94,9 +95,26 @@ class SportsLiveSettingsHelpTest {
         )
         assertEquals(listOf(header(SETUP), row(RUN_SETUP), header(STATUS)), items.subList(items.indexOf(header(SETUP)), items.indexOf(header(STATUS)) + 1))
         assertEquals(
-            listOf(header(MORE), Item.MoreToggle, row(GUIDE_TABLE), row(DATA_SAVER), row(REAL_TIME_SCORES), row(RESET_STREAM_MEMORY), row(HIDDEN), row(CATALOGS), row(REPORT_PROBLEM)),
-            items.takeLast(9)
+            listOf(
+                header(MORE), Item.MoreToggle, row(GUIDE_TABLE), row(DATA_SAVER), row(REAL_TIME_SCORES), row(CLASSIC_LIVE_NOW),
+                row(RESET_STREAM_MEMORY), row(HIDDEN), row(CATALOGS), row(REPORT_PROBLEM)
+            ),
+            items.takeLast(10)
         )
+    }
+
+    @Test
+    fun `the classic list row shows only where it is available - debug builds until Live Now reads the truth pass`() {
+        val hidden = sportsLiveSettingsItems(
+            moreExpanded = true, setupAvailable = false, pipSystemAvailable = false, catalogCount = 0, classicListAvailable = false
+        )
+        assertFalse(row(CLASSIC_LIVE_NOW) in hidden)
+        assertEquals(row(RESET_STREAM_MEMORY), hidden[hidden.indexOf(row(REAL_TIME_SCORES)) + 1])
+        val shown = sportsLiveSettingsItems(moreExpanded = true, setupAvailable = false, pipSystemAvailable = false, catalogCount = 0)
+        assertTrue(row(CLASSIC_LIVE_NOW) in shown)
+        // Usable with the section shown, like the other More rows; a switch.
+        assertTrue(CLASSIC_LIVE_NOW.isSwitch)
+        assertEquals(SportsLiveOffReason.SECTION_HIDDEN, CLASSIC_LIVE_NOW.offReason(SportsLiveSettingsUiState(showSection = false)))
     }
 
     @Test

@@ -15,6 +15,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/settings/SportsLiveScoresStatus.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLivePlayKeys.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/ScoreSettings.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruthPorts.kt
 ---
 
 # Purpose
@@ -43,7 +44,8 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
 - **Setup**: **Run setup again**, shown only once first-run exists ([Setup](/sports-live/setup.md)).
 - **Status**: **Scores status** (is ESPN's data reaching the app; a failure shows since when).
 - **More** (collapsed each time the screen opens): **In-player guide** (Side panel / Table smooth, default / Table jump),
-  **Data saver**, **Real-time scores**, **Reset stream memory**, **Hidden** (titles hidden from Live Now; OK shows one again),
+  **Data saver**, **Real-time scores**, **Live Now: classic list** (switch, On by default; debug builds only until Live
+  Now reads the truth pass, live.29 step 6), **Reset stream memory**, **Hidden** (titles hidden from Live Now; OK shows one again),
   **Catalogs** (only when there are any), **Report a problem** (opens the last report with its QR code, saving one first
   when there is none).
 
@@ -77,6 +79,9 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
   card ([Setup](/sports-live/setup.md)).
 - Rows marked "This TV only" in their help (Show section, Home row, Hover preview, PiP, Data saver, Hide unplayable) are
   per device; the rest are per profile (unverified: exact sync set, see `SportsLiveSettingsSync`).
+- **Live Now: classic list** (live.29, #532): On keeps today's Live Now (every stream listed as live, no live-score
+  check); Off runs the ESPN-first truth hub for that profile. Stored per profile on this TV (`sports_live_live_now_logic`,
+  not in the account sync); needs the section shown. It changes nothing on screen until step 6.
 - Stopping to follow a team is never one press (Cancel has focus).
 - Every row works with the D-pad alone.
 
