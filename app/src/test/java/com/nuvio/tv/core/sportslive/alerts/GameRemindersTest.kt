@@ -29,7 +29,8 @@ class GameRemindersTest {
     fun `a reminder keeps every source's key, the sides and the start`() {
         val merged = item(alternates = listOf(item(id = "b1", addonId = "b")))
         val reminder = GameReminders.of(merged)!!
-        assertEquals(setOf("a|Pacers @ 76ers", "b|b1"), reminder.keys)
+        // live.29 #433: and the game's key.
+        assertEquals(setOf("a|Pacers @ 76ers", "b|b1", com.nuvio.tv.core.sportslive.truth.GameKey.of(merged).value), reminder.keys)
         assertEquals("Pacers @ 76ers", reminder.title)
         assertEquals(START, reminder.startMs)
         assertNull(GameReminders.of(item(startMs = null)))
