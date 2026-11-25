@@ -598,9 +598,6 @@ class LiveScoresRepository internal constructor(
             lock.withLock { scoresMode = current.mode }
             if (current.mode == ScoresMode.OFF) {
                 lock.withLock {
-                    // live.29 2c: the profile's delay still holds back the Off profile's "started" status.
-                    settingDelayMs = current.delaySeconds * 1_000L
-                    realTime = current.realTime
                     publishLocked(off = true)
                     publishOffStatusLocked()
                 }
@@ -760,19 +757,19 @@ class LiveScoresRepository internal constructor(
     }
 
     /**
-     * live.29 2c: serves the Off profile's started games ([offSeen]) as statuses and attachments, after the score delay,
-     * until each one's clock end ([SportsLiveOffStatus.served]); never a score. Sets [offWakeAt].
+     * live.29 2c: serves the Off profile's started games ([offSeen]) as statuses and attachments until each one's clock
+     * end ([SportsLiveOffStatus.served]); never a score. No score delay: under Scores Off the setting is disabled and
+     * "has started" needs no sync with a picture (coordinator decision, review F9). Sets [offWakeAt].
      */
     private fun publishOffStatusLocked() {
         val nowMs = now()
-        val delay = ScoreWatch.delayMs(settingDelayMs, realTime, playing, nudgeSeconds)
         val statuses = HashMap<String, SpineStatus>()
         val attached = HashMap<String, SpineAttachment>()
         var wake: Long? = null
         val iterator = offSeen.entries.iterator()
         while (iterator.hasNext()) {
             val (key, seen) = iterator.next()
-            val (status, next) = SportsLiveOffStatus.served(seen, nowMs, delay)
+            val (status, next) = SportsLiveOffStatus.served(seen, nowMs, delayMs = 0L)
             if (status != null) {
                 statuses[key] = status
                 attached[key] = SpineAttachment(seen.eventId, seen.league, AttachKind.FEED)

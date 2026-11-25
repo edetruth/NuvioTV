@@ -2247,7 +2247,7 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
-    fun `2c Scores Off the profile's score delay holds the started status back`() = runTest {
+    fun `2c Scores Off the score delay does not apply to the started status`() = runTest {
         settings.value = ScoreSettings(mode = ScoresMode.OFF, delaySeconds = 60)
         provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(ScoreState.IN, "2026-11-20T15:30:00Z")) else emptyList()) }
         val repo = repository("2026-11-20T15:40:00Z")
@@ -2255,10 +2255,6 @@ class LiveScoresRepositoryTest {
         val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
         repo.track(SECTION, listOf(card))
         runCurrent()
-        assertTrue(repo.spineStatus.value.isEmpty())
-        advanceTimeBy(59_000L); runCurrent()
-        assertTrue(repo.spineStatus.value.isEmpty())
-        advanceTimeBy(1_000L); runCurrent()
         assertEquals(ScoreState.IN, repo.spineStatus.value.getValue(card.streamKey).state)
         repo.untrack(SECTION)
         runCurrent()
@@ -2930,7 +2926,7 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
-    fun `live29 the attachment is the score chip's game, and Scores Off attaches nothing`() = runTest {
+    fun `live29 the attachment is the score chip's game, and Scores Off serves no chip`() = runTest {
         provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48))) }
         val repo = repository("2026-11-15T19:00:00Z")
         collect(repo)
@@ -2944,8 +2940,10 @@ class LiveScoresRepositoryTest {
         assertEquals(AttachKind.FEED, attach.kind)
         settings.value = ScoreSettings(mode = ScoresMode.OFF)
         runCurrent()
-        assertTrue(repo.attachments.value.isEmpty())
-        assertTrue(repo.spineStatus.value.isEmpty())
+        // Off serves no score chip: at most the started game's status, with no score, clock or word.
+        assertTrue(repo.scores.value.isEmpty())
+        assertNull(repo.spineStatus.value[key]?.offText)
+        assertTrue(repo.attachments.value.values.all { it.kind == AttachKind.FEED })
     }
 
     @Test
