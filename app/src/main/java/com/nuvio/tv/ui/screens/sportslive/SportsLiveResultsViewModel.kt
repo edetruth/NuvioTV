@@ -162,9 +162,10 @@ internal fun resultHiddenReason(
     return when {
         protection.protects(event) -> if (protection.isSaved(id)) ResultHiddenReason.SAVED else ResultHiddenReason.YOUR_TEAM
         mode == ScoresMode.OFF -> ResultHiddenReason.SETTING
-        // "Hide my teams' results until I reveal" (M2: its own key, on until set) holds a followed row; off, it follows
-        // the Scores setting like any other.
-        followed && protection.myTeamsResults -> if (protection.revealed(id)) null else ResultHiddenReason.YOUR_TEAM
+        // "Hide my teams' results until I reveal" (M2: its own key, on until set) holds a followed row for 48 h after its
+        // start, as every other surface (#550); off, or later, it follows the Scores setting like any other.
+        followed && protection.myTeamsResults && protection.inMyTeamsWindow(event.startMs) ->
+            if (protection.revealed(id)) null else ResultHiddenReason.YOUR_TEAM
         ResultSpoilerReveal.showsScore(mode, revealed, id) -> null
         else -> ResultHiddenReason.SETTING
     }

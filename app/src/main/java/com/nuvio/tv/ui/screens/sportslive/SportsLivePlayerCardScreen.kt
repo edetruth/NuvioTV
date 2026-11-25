@@ -97,6 +97,16 @@ fun SportsLivePlayerCardScreen(
     var keyPressed by remember { mutableStateOf(false) }
     // OK on a protected last game: a menu with Reveal result (#550), the Results row's More… entry.
     var menuGame by remember { mutableStateOf<PlayerGame?>(null) }
+    // Each game row's focus, so closing the menu puts focus back on its row, never on another row that would show its
+    // result (#550 review F5, as the Game page's BUG9).
+    val rowFocus = remember { HashMap<String, FocusRequester>() }
+    var focusBackTo by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(focusBackTo) {
+        val id = focusBackTo ?: return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { rowFocus[id]?.requestFocus() }
+        focusBackTo = null
+    }
     menuGame?.let { game ->
         val opponent = game.opponentName ?: game.opponent
         val dayFormat = remember { DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()) }
@@ -106,9 +116,13 @@ fun SportsLivePlayerCardScreen(
             sides = emptyList(),
             onToggleFollow = {},
             onDetails = null,
-            onDismiss = { menuGame = null },
+            onDismiss = {
+                menuGame = null
+                focusBackTo = game.eventId
+            },
             onWatchLater = {
                 menuGame = null
+                focusBackTo = game.eventId
                 viewModel.revealResult(game)
             },
             savedForLater = true
@@ -171,7 +185,10 @@ fun SportsLivePlayerCardScreen(
                             GameRow(
                                 game = game,
                                 showsGame = { focused -> state.showsGame(game, focused && keyPressed) },
-                                modifier = if (index == 0) Modifier.focusRequester(firstGameFocus) else Modifier,
+                                modifier = Modifier.focusRequester(
+                                    if (index == 0) firstGameFocus.also { rowFocus[game.eventId] = it }
+                                    else rowFocus.getOrPut(game.eventId) { FocusRequester() }
+                                ),
                                 hiddenNote = if (!protectedGame) null else stringResource(
                                     if (state.savedForLater(game)) R.string.sports_live_player_hidden_saved
                                     else R.string.sports_live_player_hidden_your_team
@@ -296,7 +313,8 @@ private fun SeasonTiles(stats: List<PlayerStat>) {
 
 /**
  * Board ⑦: a last game, a focusable 64 px row: the date, "@ Lions" with its logo, the result, the stat line. A protected
- * game's row shows [hiddenNote] (why it is hidden, how to see it) where the line goes, and [onClick] (null: OK does nothing).
+ * game's hidden row shows [hiddenNote] (hidden, why, OK to reveal) across the result and line, and [onClick] (null: OK
+ * does nothing).
  */
 @Composable
 private fun GameRow(
@@ -335,31 +353,8 @@ private fun GameRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        val win = game.result.equals("W", ignoreCase = true)
-        Text(
-            if (!shown) stringResource(R.string.sports_live_results_score_hidden)
-            else if (game.result != null && game.score != null) String.format(statFormat, game.result, game.score)
-            else game.result ?: game.score.orEmpty(),
-            style = SportsLiveTokens.style(if (shown) SportsLiveTokens.Type.RowName else SportsLiveTokens.Type.Meta)
-                .copy(fontFeatureSettings = "tnum").let { if (shown && win) it.sportsLiveBold() else it },
-            color = when {
-                !shown -> Colors.TextMuted
-                win -> Colors.TextPrimary
-                else -> Colors.TextSecondary
-            },
-            maxLines = 1,
-            modifier = Modifier.width(RESULT_WIDTH)
-        )
-        if (shown) {
-            Text(
-                game.line.joinToString(separator) { String.format(statFormat, it.value, it.label) },
-                style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta).copy(fontFeatureSettings = "tnum"),
-                color = Colors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-        } else if (hiddenNote != null) {
+        if (!shown && hiddenNote != null) {
+            // A protected game: the note takes the result and line columns (about 314 dp), so "OK to reveal" fits.
             Text(
                 hiddenNote,
                 style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
@@ -368,6 +363,32 @@ private fun GameRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+        } else {
+            val win = game.result.equals("W", ignoreCase = true)
+            Text(
+                if (!shown) stringResource(R.string.sports_live_results_score_hidden)
+                else if (game.result != null && game.score != null) String.format(statFormat, game.result, game.score)
+                else game.result ?: game.score.orEmpty(),
+                style = SportsLiveTokens.style(if (shown) SportsLiveTokens.Type.RowName else SportsLiveTokens.Type.Meta)
+                    .copy(fontFeatureSettings = "tnum").let { if (shown && win) it.sportsLiveBold() else it },
+                color = when {
+                    !shown -> Colors.TextMuted
+                    win -> Colors.TextPrimary
+                    else -> Colors.TextSecondary
+                },
+                maxLines = 1,
+                modifier = Modifier.width(RESULT_WIDTH)
+            )
+            if (shown) {
+                Text(
+                    game.line.joinToString(separator) { String.format(statFormat, it.value, it.label) },
+                    style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta).copy(fontFeatureSettings = "tnum"),
+                    color = Colors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }

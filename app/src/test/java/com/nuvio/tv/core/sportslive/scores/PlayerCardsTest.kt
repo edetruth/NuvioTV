@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive.scores
 
+import com.nuvio.tv.domain.model.FollowedTeam
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,7 +30,9 @@ class PlayerCardsTest {
                 position = "Center",
                 jersey = "21",
                 headshot = "https://a.espncdn.com/i/headshots/nba/players/full/3059318.png",
-                details = listOf("7' 0\"", "270 lbs", "11th Season")
+                details = listOf("7' 0\"", "270 lbs", "11th Season"),
+                teamId = "20",
+                teamAbbreviation = "PHI"
             ),
             card.bio
         )
@@ -209,5 +212,47 @@ class PlayerCardsTest {
         )
         assertNull(PlayerCards.targetFor(embiid.copy(athleteId = null), sixers))
         assertNull(PlayerCards.targetFor(embiid, sixers.copy(league = EspnLeagueMap.EUROLEAGUE)))
+    }
+
+    // #550 review F1, F2: a last game is checked for protection with both sides as ESPN names them.
+
+    @Test
+    fun `protection snapshot - the player's side has its ESPN id, away on an at game, home otherwise`() {
+        val card = card("nba_3059318", "basketball")
+        val at = card.lastGames.first { it.atVs == "@" }
+        val event = PlayerCards.snapshotOf(EspnLeagueMap.NBA, card.bio.team, at, card.bio.teamId, card.bio.teamAbbreviation)
+        assertEquals("20", event.away.id)
+        assertEquals("PHI", event.away.abbreviation)
+        assertEquals("Philadelphia 76ers", event.away.displayName)
+        assertEquals(at.opponentId, event.home.id)
+        val home = at.copy(atVs = "vs")
+        assertEquals("20", PlayerCards.snapshotOf(EspnLeagueMap.NBA, card.bio.team, home, card.bio.teamId).home.id)
+    }
+
+    @Test
+    fun `a followed women's soccer club's own games are protected by its ESPN id (F1)`() {
+        val start = 1_800_000_000_000L
+        val followed = listOf(FollowedTeam("Portland Thorns FC", "NWSL", espnId = "15362", league = "soccer/usa.nwsl"))
+        val game = PlayerGame("999", start, "vs", "SD", "W", "2–1", emptyList(), opponentId = "21422")
+        val protection = SpoilerProtection(myTeamsResults = true, followed = followed, nowMs = start + 60_000L)
+        assertTrue(PlayerCards.protects(protection, EspnLeagueMap.NWSL, "Portland Thorns FC", game, teamId = "15362"))
+        // Another club's player: not this follow's game.
+        assertFalse(PlayerCards.protects(protection, EspnLeagueMap.NWSL, "Gotham FC", game.copy(opponentId = "1"), teamId = "15363"))
+    }
+
+    @Test
+    fun `an opponent followed by name only is protected by ESPN's full name, not the short one (F2)`() {
+        val nets = DirectoryTeam("17", "Brooklyn Nets", "Nets", "BKN", "Brooklyn", "Nets", "https://a.espncdn.com/i/teamlogos/nba/500/bkn.png")
+        val card = PlayerCards.namedOpponents(card("nba_3059318", "basketball"), listOf(nets))
+        val game = card.lastGames.first()
+        assertEquals("Nets", game.opponentName)
+        assertEquals("Brooklyn Nets", game.opponentFullName)
+        val protection = SpoilerProtection(
+            myTeamsResults = true, followed = listOf(FollowedTeam("Brooklyn Nets", "Basketball")), nowMs = game.startMs!! + 60_000L
+        )
+        assertTrue(PlayerCards.protects(protection, EspnLeagueMap.NBA, card.bio.team, game, card.bio.teamId, card.bio.teamAbbreviation))
+        // Another opponent of the same player is not protected by that follow.
+        val other = card.lastGames.first { it.opponentId != "17" }
+        assertFalse(PlayerCards.protects(protection, EspnLeagueMap.NBA, card.bio.team, other, card.bio.teamId, card.bio.teamAbbreviation))
     }
 }

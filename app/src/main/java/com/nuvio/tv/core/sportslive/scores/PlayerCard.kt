@@ -14,7 +14,10 @@ data class PlayerBio(
     /** "21", without the "#". */
     val jersey: String?,
     val headshot: String?,
-    val details: List<String>
+    val details: List<String>,
+    /** ESPN's id and abbreviation of the player's team: a team followed from ESPN is matched by id (#550 review F1). */
+    val teamId: String? = null,
+    val teamAbbreviation: String? = null
 )
 
 /** One of the last games: "@ BKN", "W", "135–123" (winner first, as ESPN), and the player's key stats. */
@@ -31,7 +34,9 @@ data class PlayerGame(
     val opponentId: String? = null,
     val opponentLogo: String? = null,
     /** "Lions" (the Team page's wording, #134), when the team directory knows the opponent; else [opponent]. */
-    val opponentName: String? = null
+    val opponentName: String? = null,
+    /** ESPN's full name of the opponent ("Brooklyn Nets"): a team followed by name is matched by it (#550 review F2). */
+    val opponentFullName: String? = null
 )
 
 /** Everything a Player card (#63) shows. [lastGames] is newest first, at most [PlayerCards.LAST_GAMES]. */
@@ -111,17 +116,35 @@ object PlayerCards {
      * event id, or a followed team's finished game under "Hide my teams' ..." (sides by the player's [team] name and the
      * opponent's ESPN id or names). Its result and line then stay hidden whatever the Scores setting or Reveal.
      */
-    fun protects(protection: SpoilerProtection, league: EspnLeague, team: String?, game: PlayerGame): Boolean =
-        protection.protects(snapshotOf(league, team, game))
+    fun protects(
+        protection: SpoilerProtection,
+        league: EspnLeague,
+        team: String?,
+        game: PlayerGame,
+        teamId: String? = null,
+        teamAbbreviation: String? = null
+    ): Boolean = protection.protects(snapshotOf(league, team, game, teamId, teamAbbreviation))
 
     /**
      * [game] as a finished ESPN game seen from the player's [team] ("@" puts the player's side away): what [protects]
-     * checks and what Reveal result ends the protection of (#550).
+     * checks and what Reveal result ends the protection of (#550). Each side carries its ESPN id when known (a team
+     * followed from ESPN matches by id) and its full name (a team followed by name matches it strongly, "Brooklyn
+     * Nets", never only "Nets").
      */
-    fun snapshotOf(league: EspnLeague, team: String?, game: PlayerGame): ScoreSnapshot {
-        fun side(id: String?, abbreviation: String?, name: String?) = ScoreTeam(id, abbreviation, name, name, name, null, null, null, emptyList())
-        val own = side(null, null, team)
-        val opponent = side(game.opponentId, game.opponent, game.opponentName ?: game.opponent)
+    fun snapshotOf(
+        league: EspnLeague,
+        team: String?,
+        game: PlayerGame,
+        teamId: String? = null,
+        teamAbbreviation: String? = null
+    ): ScoreSnapshot {
+        fun side(id: String?, abbreviation: String?, full: String?, short: String?) =
+            ScoreTeam(id, abbreviation, full, short, short, null, null, null, emptyList())
+        val own = side(teamId, teamAbbreviation, team, team)
+        val opponent = side(
+            game.opponentId, game.opponent,
+            game.opponentFullName ?: game.opponentName ?: game.opponent, game.opponentName ?: game.opponent
+        )
         val away = game.atVs == "@"
         return ScoreSnapshot(
             eventId = game.eventId, league = league, startMs = game.startMs, state = ScoreState.POST, clockText = null,
@@ -140,7 +163,9 @@ object PlayerCards {
             position = dto.position?.displayName.clean() ?: dto.position?.abbreviation.clean(),
             jersey = dto.jersey.clean()?.removePrefix("#"),
             headshot = dto.headshot?.href.clean(),
-            details = listOfNotNull(dto.displayHeight.clean(), dto.displayWeight.clean(), dto.displayExperience.clean())
+            details = listOfNotNull(dto.displayHeight.clean(), dto.displayWeight.clean(), dto.displayExperience.clean()),
+            teamId = dto.team?.id.clean(),
+            teamAbbreviation = dto.team?.abbreviation.clean()
         )
         val season = dto.statsSummary?.statistics.orEmpty().mapNotNull { stat ->
             val label = stat.abbreviation.clean() ?: return@mapNotNull null
@@ -181,6 +206,7 @@ object PlayerCards {
                 result = event.gameResult.clean(),
                 score = event.score.clean()?.let { ownScoreFirst(event.gameResult.clean(), it) },
                 opponentId = event.opponent?.id.clean(),
+                opponentFullName = event.opponent?.displayName.clean(),
                 opponentLogo = event.opponent?.logo.clean(),
                 line = columns.mapNotNull { index ->
                     val label = labels.getOrNull(index).clean() ?: return@mapNotNull null

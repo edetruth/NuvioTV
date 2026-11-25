@@ -8,6 +8,7 @@ import com.nuvio.tv.core.sportslive.scores.PlayerCardRepository
 import com.nuvio.tv.core.sportslive.scores.PlayerCardTarget
 import com.nuvio.tv.core.sportslive.scores.PlayerCards
 import com.nuvio.tv.core.sportslive.scores.PlayerGame
+import com.nuvio.tv.core.sportslive.scores.ResultSeen
 import com.nuvio.tv.core.sportslive.scores.ScoreSettings
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
@@ -21,6 +22,7 @@ import com.nuvio.tv.core.sportslive.scores.TeamDirectory
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,9 +101,16 @@ data class SportsLivePlayerCardUiState(
     /** Whether [game]'s result and stat line show: as [showsGame], never a spoiler-protected game's, whatever Reveal, until its Reveal result ([revealedGames]). */
     fun showsGame(game: PlayerGame, focused: Boolean): Boolean {
         if (game.eventId in revealedGames) return true
-        val opened = target ?: return false
         val known = protection ?: return false
-        return !PlayerCards.protects(known, opened.league, card?.bio?.team ?: opened.team, game) && showsGame(focused)
+        val event = snapshotOf(game) ?: return false
+        return !known.protects(event) && showsGame(focused)
+    }
+
+    /** [game] as the protection rules read it: the player's team with its ESPN id once the card has loaded (#550 F1). */
+    internal fun snapshotOf(game: PlayerGame): ScoreSnapshot? {
+        val opened = target ?: return null
+        val bio = card?.bio
+        return PlayerCards.snapshotOf(opened.league, bio?.team ?: opened.team, game, bio?.teamId, bio?.teamAbbreviation)
     }
 
     /**
@@ -110,9 +119,9 @@ data class SportsLivePlayerCardUiState(
      */
     fun offersRevealResult(game: PlayerGame): Boolean {
         if (game.eventId in revealedGames) return false
-        val opened = target ?: return false
         val known = protection ?: return false
-        return PlayerCards.protects(known, opened.league, card?.bio?.team ?: opened.team, game)
+        val event = snapshotOf(game) ?: return false
+        return known.protects(event)
     }
 
     /** [game] was saved with Watch later (the row says so); else a protected game is the viewer's team's. */
@@ -134,7 +143,9 @@ class SportsLivePlayerCardViewModel internal constructor(
     settings: Flow<ScoreSettings>,
     protection: Flow<SpoilerProtection> = flowOf(SpoilerProtection()),
     /** Ends a game's spoiler protection for good, on every surface and TV ([SpoilerProtectionStore.reveal]). */
-    private val endProtection: suspend (ScoreSnapshot) -> Unit = {}
+    private val endProtection: suspend (ScoreSnapshot) -> Unit = {},
+    /** The revealed final is known now ([ResultSeen.finalScoreShown]): its replay leaves Catch up (#550 review F8). */
+    private val resultSeen: (String) -> Unit = {}
 ) : ViewModel() {
 
     @Inject
@@ -148,7 +159,8 @@ class SportsLivePlayerCardViewModel internal constructor(
         },
         settings = prefs.scoreSettings,
         protection = prefs.spoilerProtection,
-        endProtection = { spoilers.reveal(it) }
+        endProtection = { spoilers.reveal(it) },
+        resultSeen = { ResultSeen.shared.finalScoreShown(it) }
     )
 
     private val state = MutableStateFlow(
@@ -208,10 +220,11 @@ class SportsLivePlayerCardViewModel internal constructor(
      */
     fun revealResult(game: PlayerGame) {
         val current = state.value
-        val opened = current.target ?: return
         if (!current.offersRevealResult(game)) return
+        val event = current.snapshotOf(game) ?: return
         state.update { it.copy(revealedGames = it.revealedGames + game.eventId) }
-        val event = PlayerCards.snapshotOf(opened.league, current.card?.bio?.team ?: opened.team, game)
-        viewModelScope.launch { endProtection(event) }
+        resultSeen(game.eventId)
+        // A Back right after Reveal result clears this view model: the write still completes (#550 review F6).
+        viewModelScope.launch { withContext(NonCancellable) { endProtection(event) } }
     }
 }

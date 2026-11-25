@@ -330,9 +330,9 @@
     <string name="sports_live_reveal_result_menu">Reveal result</string>
     <string name="sports_live_replays_saved">Saved for later</string>
     <string name="sports_live_setting_my_teams_spoilers">Hide scores for my teams only</string>
-    <string name="sports_live_setting_my_teams_spoilers_subtitle">On: only your teams\' games hide their score, until you watch them or pick Reveal result (up to 7 days). Other games show scores. Off: Hide until I reveal hides every game.</string>
+    <string name="sports_live_setting_my_teams_spoilers_subtitle">On: only your teams\' games hide their score, until you watch them or pick Reveal result (up to 48 hours after the start). Other games show scores. Off: Hide until I reveal hides every game.</string>
     <string name="sports_live_setting_my_teams_results">Hide my teams\' results until I reveal</string>
-    <string name="sports_live_setting_my_teams_results_subtitle">On: your teams\' finished games hide their result on Results, Home and the Game page until you watch them or pick Reveal result (up to 7 days). Live scores follow the Scores setting.</string>
+    <string name="sports_live_setting_my_teams_results_subtitle">On: your teams\' finished games hide their result on Results, Home and the Game page until you watch them or pick Reveal result (up to 48 hours after the start). Live scores follow the Scores setting.</string>
     <string name="sports_live_game_hidden">Score and stats are hidden</string>
     <string name="sports_live_game_hidden_reveal_note">Reveal shows the score, records, box score and highlights for this game.</string>
     <string name="sports_live_game_hidden_replay_note">Watch replay starts the game without showing the score.</string>
@@ -411,8 +411,8 @@
     <string name="sports_live_player_no_games">No recent games</string>
     <string name="sports_live_player_jersey">#%1$s</string>
     <string name="sports_live_player_opponent">%1$s %2$s</string>
-    <string name="sports_live_player_hidden_saved">Saved to watch later. OK › Reveal result shows it.</string>
-    <string name="sports_live_player_hidden_your_team">Your team: hidden until you watch. OK › Reveal result shows it.</string>
+    <string name="sports_live_player_hidden_saved">Hidden · Watch later · OK to reveal</string>
+    <string name="sports_live_player_hidden_your_team">Hidden · your team · OK to reveal</string>
     <string name="sports_live_stat_fg_pct" formatted="false">Field goal %</string>
     <string name="sports_live_stat_three_pct" formatted="false">3-point %</string>
     <string name="sports_live_stat_rebounds">Rebounds</string>

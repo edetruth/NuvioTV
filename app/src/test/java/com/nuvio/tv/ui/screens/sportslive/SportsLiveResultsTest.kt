@@ -487,4 +487,24 @@ class SportsLiveResultsTest {
         assertEquals(listOf(game.eventId), items.filter { it.hasReplay }.map { it.row.key })
         assertEquals(nba.size - 1, items.count { !it.hasReplay })
     }
+
+    @Test
+    fun `a followed team's result is hidden on Results for 48 hours after its start, then follows the Scores setting (#550)`() {
+        val start = 1_800_000_000_000L
+        val hour = 3_600_000L
+        val team = ScoreTeam("7", "BOS", "Boston Celtics", null, null, null, null, 101, emptyList())
+        val other = ScoreTeam("8", "NYK", "New York Knicks", null, null, null, null, 99, emptyList())
+        val event = ScoreSnapshot(
+            eventId = "g", league = EspnLeague("basketball", "nba"), startMs = start, state = ScoreState.POST,
+            clockText = "Final", isFinal = true, home = team, away = other
+        )
+        val hide = SpoilerProtection(myTeamsResults = true, nowMs = start + 47 * hour)
+        assertEquals(ResultHiddenReason.YOUR_TEAM, resultHiddenReason(event, true, ScoresMode.SHOW, emptySet(), hide))
+        val later = hide.copy(nowMs = start + 49 * hour)
+        assertNull(resultHiddenReason(event, true, ScoresMode.SHOW, emptySet(), later))
+        // After the window it follows the Scores setting like any row.
+        assertEquals(ResultHiddenReason.SETTING, resultHiddenReason(event, true, ScoresMode.HIDE_UNTIL_FOCUSED, emptySet(), later))
+        // No start known: still hidden, nothing shows early.
+        assertEquals(ResultHiddenReason.YOUR_TEAM, resultHiddenReason(event.copy(startMs = null), true, ScoresMode.SHOW, emptySet(), later))
+    }
 }

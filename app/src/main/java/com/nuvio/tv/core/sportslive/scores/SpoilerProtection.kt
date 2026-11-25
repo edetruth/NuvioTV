@@ -62,6 +62,13 @@ data class SpoilerProtection(
             TeamFollows.followersOf(followed, event, event.away).isNotEmpty()
     }
 
+    /**
+     * True while a followed team's game that started at [startMs] is inside the my-teams window
+     * ([MY_TEAMS_PROTECT_MS], #550); an unknown start counts as inside, so nothing shows early. Results' own
+     * "Hide my teams' results" branch reads it, so every surface stops hiding at the same time.
+     */
+    fun inMyTeamsWindow(startMs: Long?): Boolean = startMs == null || nowMs - startMs < MY_TEAMS_PROTECT_MS
+
     /** True when [eventId] was saved for later and is still protected (the More… entry reads "Reveal result"). */
     fun isSaved(eventId: String): Boolean = byId[eventId]?.let { it.endedAtMs == null && nowMs - it.savedAtMs < PROTECT_MS } == true
 

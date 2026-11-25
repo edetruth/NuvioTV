@@ -67,8 +67,9 @@ the row shows at once and the protection ends for good on every surface (`Spoile
 An ended entry is kept 8 days (`KEEP_ENDED_MS`) so it syncs to the profile's other TVs and the my-teams rule does not
 hide the game again, then dropped. Why 48 h for your teams: a replay is listed only 36 h after the start
 (`REPLAY_WINDOW_MS`), so a longer automatic hide guards a game that can no longer be watched here; Watch later is the
-viewer's explicit choice, so it keeps 7 days. Exception: a Results row of a followed team under "Hide my teams' results"
-stays hidden until revealed or watched, with no time limit (`resultHiddenReason`, its own branch after `protects`).
+viewer's explicit choice, so it keeps 7 days. Results' own "Hide my teams' results" branch (`resultHiddenReason`) uses the
+same 48 h (`SpoilerProtection.inMyTeamsWindow`; an unknown start stays hidden), so a followed final unhides on every
+surface at once; the Settings help lines say "up to 48 hours after the start".
 
 **Reaching a Game page under Off**: no ESPN match is kept (`scores` is empty), so Game stats is not offered on Live now,
 Home or the player panel (`strictGame` is null under Off); the Game page is reached only from pages that carry an ESPN

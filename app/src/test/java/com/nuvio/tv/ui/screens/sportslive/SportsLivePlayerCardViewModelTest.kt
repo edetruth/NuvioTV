@@ -19,7 +19,9 @@ import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.domain.model.FollowedTeam
 import com.nuvio.tv.core.sportslive.scores.TeamLeader
 import com.nuvio.tv.core.sportslive.scores.TeamRef
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceTimeBy
@@ -247,6 +249,73 @@ class SportsLivePlayerCardViewModelTest {
         runCurrent()
         assertTrue(ended.isEmpty())
         assertFalse(vm.uiState.value.showsGame(game, focused = true))
+    }
+
+    @Test
+    fun `Reveal result marks the final seen and its stored end survives a Back right after (#550 review F6 F8)`() = runTest(mainDispatcherRule.dispatcher) {
+        val saved = embiid.lastGames[0]
+        val now = (saved.startMs ?: 0L) + 60_000L
+        val protection = MutableStateFlow(SpoilerProtection(games = listOf(ProtectedGame(saved.eventId, null, null, saved.startMs, savedAtMs = now)), nowMs = now))
+        val gate = CompletableDeferred<Unit>()
+        var written = false
+        val seen = mutableListOf<String>()
+        val vm = SportsLivePlayerCardViewModel(
+            SportsLivePlayerCardRequest(target), { _, _ -> embiid }, settings, protection,
+            endProtection = { gate.await(); written = true },
+            resultSeen = { seen.add(it) }
+        )
+        runCurrent()
+        vm.revealResult(saved)
+        runCurrent()
+        assertEquals(listOf(saved.eventId), seen)
+        // Back: the view model is cleared while the write is still running.
+        vm.viewModelScope.cancel()
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(written)
+    }
+
+    @Test
+    fun `my teams' protection ends 48 hours after the start on the Player card, Watch later still offers Reveal result (#550)`() = runTest(mainDispatcherRule.dispatcher) {
+        val last = embiid.lastGames[0]
+        val start = last.startMs!!
+        val hour = 3_600_000L
+        val sixers = listOf(FollowedTeam("Philadelphia 76ers", "Basketball"))
+        val otherGame = embiid.lastGames[1]
+        val saved = ProtectedGame(otherGame.eventId, null, null, otherGame.startMs, savedAtMs = start + hour)
+        val protection = MutableStateFlow(SpoilerProtection(games = listOf(saved), myTeams = true, followed = sixers, nowMs = start + 47 * hour))
+        val vm = SportsLivePlayerCardViewModel(SportsLivePlayerCardRequest(target), { _, _ -> embiid }, settings, protection)
+        runCurrent()
+        assertTrue(vm.uiState.value.offersRevealResult(last))
+        assertFalse(vm.uiState.value.showsGame(last, focused = false))
+
+        protection.value = protection.value.copy(nowMs = start + 49 * hour)
+        runCurrent()
+        assertFalse(vm.uiState.value.offersRevealResult(last))
+        assertTrue(vm.uiState.value.showsGame(last, focused = false))
+        // Saved for Watch later: still protected (7 days after saving).
+        assertTrue(vm.uiState.value.offersRevealResult(otherGame))
+        assertTrue(vm.uiState.value.savedForLater(otherGame))
+    }
+
+    @Test
+    fun `spoiler-safe opener - after the page's Reveal a protected game still offers Reveal result, the others show (#550)`() = runTest(mainDispatcherRule.dispatcher) {
+        val saved = embiid.lastGames[0]
+        val other = embiid.lastGames[1]
+        val now = (saved.startMs ?: 0L) + 60_000L
+        val protection = MutableStateFlow(SpoilerProtection(games = listOf(ProtectedGame(saved.eventId, null, null, saved.startMs, savedAtMs = now)), nowMs = now))
+        val vm = SportsLivePlayerCardViewModel(SportsLivePlayerCardRequest(target, spoilerSafe = true), { _, _ -> embiid }, settings, protection)
+        runCurrent()
+        assertTrue(vm.uiState.value.showsReveal)
+        vm.reveal()
+        runCurrent()
+        assertFalse(vm.uiState.value.showsReveal)
+        assertTrue(vm.uiState.value.showsGame(other, focused = false))
+        assertFalse(vm.uiState.value.showsGame(saved, focused = true))
+        assertTrue(vm.uiState.value.offersRevealResult(saved))
+        vm.revealResult(saved)
+        runCurrent()
+        assertTrue(vm.uiState.value.showsGame(saved, focused = false))
     }
 
     @Test

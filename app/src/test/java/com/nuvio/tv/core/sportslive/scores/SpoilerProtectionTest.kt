@@ -146,6 +146,13 @@ class SpoilerProtectionTest {
             assertFalse(auto.copy(nowMs = START + 49 * hour).stamp(final).spoilerProtected)
         }
         assertEquals(48 * hour, SpoilerProtection.MY_TEAMS_PROTECT_MS)
+        // A live game under "Hide scores of my teams' games" follows the same 48 h.
+        val liveOnly = SpoilerProtection(myTeams = true, followed = followed)
+        assertTrue(liveOnly.copy(nowMs = START + 47 * hour).protects(live))
+        assertFalse(liveOnly.copy(nowMs = START + 49 * hour).protects(live))
+        assertTrue(liveOnly.copy(nowMs = START + 47 * hour).inMyTeamsWindow(START))
+        assertFalse(liveOnly.copy(nowMs = START + 49 * hour).inMyTeamsWindow(START))
+        assertTrue(liveOnly.copy(nowMs = START + 49 * hour).inMyTeamsWindow(null))
 
         // Watch later is unchanged: 7 days after it was saved, even for a followed team's game.
         val savedAt = START + 47 * hour
