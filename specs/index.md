@@ -10,6 +10,17 @@ description: Source of truth for what the Nuvio Live app (Sports & Live section 
 * [Home Live now row](/sports-live/home-live-row.md) - the synthetic Live now row on Home, its hero line and card menu
 * [Scores modes](/sports-live/scores-modes.md) - Show, Hide until I reveal, Off (Never show): what each shows, loads and times
 * [Player panel](/sports-live/player-panel.md) - the live games guide opened inside the full player
+* [Upcoming](/sports-live/upcoming.md) - the Agenda by day and start time, day bar, Remind me and Watch
+* [Results](/sports-live/results.md) - finished games by day, Jump to, hidden scores and reveals, Watch replay
+* [Replays](/sports-live/replays.md) - replays by day, Saved for later, how long a replay stays
+* [Channels](/sports-live/channels.md) - Favorites, Recent, Popular now and the browse view
+* [Alerts](/sports-live/alerts.md) - reminders, kickoff cards (also over a movie), score and full-time cards, toasts, the two homes
+* [Dual screen](/sports-live/dual-screen.md) - two games side by side: layouts, sound, key model, pane cards
+* [Game page](/sports-live/game-page.md) - header, actions, Game / Box score / Standings / Highlights, hidden scores
+* [Team page](/sports-live/team-page.md) - record, Next games, Last 5, Leaders, Follow
+* [Player card](/sports-live/player-card.md) - season tiles and last 5 games, spoiler rules
+* [Settings](/sports-live/settings.md) - Settings > Sports & Live: sections, rows, when a row is greyed out
+* [Setup](/sports-live/setup.md) - the five-step first-run setup
 
 # Writing a spec
 
