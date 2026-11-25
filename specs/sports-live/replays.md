@@ -1,0 +1,68 @@
+---
+type: feature-spec
+title: Replays (Sports & Live tab)
+description: The Replays tab: finished games' replay links grouped by day, spoiler-safe rows, Saved for later, how long a replay stays listed, and what OK does.
+status: stable
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T17:05:00Z" }
+verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
+owners: none
+sources:
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAgenda.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScreen.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveEmptyStates.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveCatchUp.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/ReplayLifetime.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/CatchUp.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/GameDay.kt
+---
+
+# Purpose
+Watch a finished game later without learning how it ended first. Rows never show a score.
+
+# Where it appears
+Sports & Live section, fourth tab. The Catch up strip on Live now and the Catch up row on Home list followed teams'
+replays with their own lifetime rule (below).
+
+# What it shows
+- **List by day** (`SportsLiveAgenda.ofReplays`): sticky day headers newest first: Today, Yesterday, then dates; within a
+  day newest first. Replays with no date close the list under "Other replays". No time-slot headers.
+- **Saved for later** comes first: the replays of games saved with Watch later, newest first, under that heading.
+- A replay's day is the game's day (`GameDay`): its ESPN game's when strictly matched, as on the Game page and Results. A
+  replay dated in the future reads as Today.
+- **Row**: the two sides with logos and league when strictly matched to ESPN (never its score), else the addon's clean
+  title. No Follow per side on this tab.
+- **Stage** (360 dp): the matchup and the buttons **Watch replay** (primary) and **More...**.
+- The sport filter applies (Replays is one of the three My-sports-scoped tabs; its header filter reads "All sports").
+- **Empty**: "No replays yet" / "Finished games show here once your sources post them", action "See Results".
+- A team folder (a series-type item from an addon) opens its detail page; a game replay plays at once.
+
+# Actions
+| Key | State | Does |
+|---|---|---|
+| Up / Down | list | row by row |
+| OK | row | plays the replay, spoiler-safe (a team folder opens its detail page instead) |
+| OK | stage **Watch replay** / **More...** | plays / opens the card menu |
+| CH+ / CH- (Page up / down) | row | previous / next day (shortcut only) |
+| Hold OK | row | the card menu: Choose stream, Watch later, Teams..., Details, Report last (unverified: exact set per row) |
+| Back | list | focus to the tab |
+
+# Rules
+- Replays refresh only when the tab opens and its last fetch is more than 10 minutes old (no timer).
+- **Lifetime of a followed team's replay** in Your teams and Catch up (`ReplayLifetime.keeps`): it leaves when the replay
+  was watched past half of the game; or the result is known (watched live 20 min, the final score was shown in Results, a
+  Full time alert or the Game page); or the team's next game has started; or 48 h after the game's end (4 days for a big
+  game). **Watch later** overrides all of these except "watched": it stays until the replay is watched or its protection
+  ends (7 days after saving, `WATCH_LATER_MS`).
+- Saving a game for later hides its result for 7 days; "Reveal result" undoes it.
+- Replay link names must not leak the result while it is hidden (`sportsLiveHidesReplayLinks`, the same rule as Results).
+- A replay's player has no zap session, so Hold OK there opens the Report a problem sheet.
+
+# Related specs
+* [Results](/sports-live/results.md)
+* [Game page](/sports-live/game-page.md)
+* [Home Live now row](/sports-live/home-live-row.md)
+
+# Known gaps
+* Unverified: the Hold OK menu's exact entries per row, where a replay starts (start or last position), and resume for a
+  partly watched replay (the Resume chip is specified for Live now and Channels only).
+* Catch up's own selection rules (`CatchUp.select`) are not specified here.

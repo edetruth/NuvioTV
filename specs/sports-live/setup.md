@@ -1,0 +1,70 @@
+---
+type: feature-spec
+title: First-run setup
+description: The five-step setup shown the first time a profile opens Sports & Live: when it appears, each step, what each Next saves, how Skip and Back end it, and where it returns to.
+status: stable
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T19:20:00Z" }
+verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
+owners: none
+sources:
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveSetupScreen.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveSetupViewModel.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/data/local/SportsLivePreferencesDataStore.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/navigation/SportsLiveNavGraph.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveTeamSearchScreen.kt
+---
+
+# Purpose
+Get a new profile to a Sports & Live that fits it in three quick choices (sports, teams, scores), every one skippable, and
+never block it from reaching Live now.
+
+# Where it appears
+Once per profile, when Sports & Live opens and the profile has not been set up. Setup then opens over the section. It can
+be run again from Settings > Sports & Live > Run setup again ([Settings](/sports-live/settings.md)).
+
+# What it shows
+A fixed footer on every step: **Skip setup** (text button, left; not on the last step), step dots, **Back**, and **Next**
+(primary). Focus starts on the step's main control and Down out of the step reaches Next. The header reads "STEP n OF 5".
+1. **Welcome** ("Set up Sports & Live": "Three quick choices. Skip any of them; everything stays in Settings."), three lines:
+   live games, schedules and results from your addons; your teams first with a reminder at kickoff; scores your way. Button
+   "Get started".
+2. **Sports and leagues**: sports list on the left (check mark), the focused sport's leagues on the right; Right enters the
+   leagues, Left returns to the sport. The picks are a draft; the last sport stays on; soccer has "All competitions".
+3. **Your teams** ("Pick your teams"): team search with the sport filter on My sports (the sports just saved); OK follows
+   in place. See the team search in [Settings](/sports-live/settings.md) (My teams > "+ Add a team").
+4. **Scores and spoilers**: four cards, each drawing a sample game row as it would read, then the score delay pills:
+   **Show**, **Only my teams** (= "Hide scores for my teams only"), **Hide until I reveal**, **Never show**; delay choices 0, 15,
+   30, 60, 90 s. Sample teams are drawn, not addon data.
+5. **Done** ("You're set"): chips for the sports, the scores choice and the delay, the line "Kickoff reminders are on for
+   your teams", and where to run setup again. Button "Go to Live now" (no Skip here).
+
+# Actions
+| Key | State | Does |
+|---|---|---|
+| OK / Next | steps 1-5 | saves this step (below) and shows the next; on Done leaves for Live now |
+| Back | step 2-5 | goes a step back, keeping its picks |
+| Back | Welcome | the same as Skip |
+| OK | Skip setup | leaves, saving nothing more; what earlier Nexts saved stays |
+| Left / Right | sports step | between a sport and its leagues |
+| Left / Right | scores step | between cards / delay pills (unverified: exact order) |
+
+# Rules
+- **When it shows** (`firstRunSetup`): a profile not yet marked done shows it only if it has no My sports change and follows
+  no team; one that already changed My sports or follows a team is marked done silently. Either way the profile is marked
+  done the first time, so it is offered once.
+- **Each Next saves its step**: step 2 saves My sports; step 4 saves the Scores choice and the delay; step 3 follows teams in
+  place as they are picked. Leaving halfway keeps what was saved; steps not reached keep today's defaults.
+- Drafts start from what is saved, so a re-run from Settings shows the current choices.
+- **Where it returns** (`sportsLiveSetupExitTarget`): opened by the section: Skip or Done returns to it (it opens on Live
+  now). Run from Settings: Skip returns to Settings; Go to Live now opens the section.
+- A double press on Next is ignored while a step saves.
+- Works with the D-pad alone; nothing needs a hold or a special key.
+
+# Related specs
+* [Settings](/sports-live/settings.md)
+* [Scores modes](/sports-live/scores-modes.md)
+* [Live Now](/sports-live/live-now.md)
+
+# Known gaps
+* Unverified: the left-right order of the Scores step's cards and pills, the exact wording of the step 2 and 4 subtitles, and
+  how setup behaves when the account sync brings My sports in after the profile was marked done.

@@ -79,4 +79,4 @@ Live now / Upcoming / Channels / Replays / Results. Reached from Home, the secti
 # Known gaps
 * Unverified: Left/Right traversal between columns, the exact Back sequence out of the section, and the stage pane's
   buttons per state; the mini player's own keys are not specified here.
-* Upcoming, Channels, Replays and Results tabs are not specified yet.
+* The other tabs are specified in their own files: [Upcoming](/sports-live/upcoming.md), [Channels](/sports-live/channels.md), [Replays](/sports-live/replays.md), [Results](/sports-live/results.md).
