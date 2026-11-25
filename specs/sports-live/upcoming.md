@@ -52,7 +52,7 @@
 `| Fast-forward / next, rewind / previous | row | next or previous time slot (shortcut only; the day bar does the same) |
 `| CH+ or Page up / CH- or Page down | row | previous (earlier) or next day (shortcut only; CH+ goes back) |
 `| OK | day tab, Earlier, Later | moves focus to that day's first game / the slot before or after |
-`| OK | row | does the stage's primary at once: toggles the reminder while **Remind me** leads, else plays (\`agendaOk\`) |
+`| OK | row | does the stage's primary at once: toggles the reminder while **Remind me** leads, else plays (`agendaOk`) |
 `| OK | stage **Remind me** / **Reminder on** | sets or cancels the reminder for this game |
 `| OK | stage **Watch** | plays the game's best stream |
 `| OK | stage **More...** | the card menu |
