@@ -252,4 +252,24 @@ class ScoreMatcherStep3Test {
         val untimed = ScoreCard("u", card.teams, ms("2026-11-25T00:00:00Z"), hasTimeOfDay = false)
         assertEquals(false, matcher.meetsInSeveralSports(untimed, listOf(football, basketball)))
     }
+
+    // --- Review #527 F1: a squad word after a club's name is no city ---
+
+    @Test
+    fun `a reserve or youth squad never takes the senior game by the city-tail rule`() {
+        val roma = team("104", "Roma", short = "Roma", name = "Roma", abbr = "ROM")
+        val lazio = team("105", "Lazio", short = "Lazio", name = "Lazio", abbr = "LAZ")
+        val senior = event("sa", roma, lazio, "2026-11-25T20:00:00Z", EspnLeague("soccer", "ita.1"))
+        for (title in listOf(
+            "Roma Primavera vs Lazio", "Roma Atletico vs Lazio", "Roma Promesas vs Lazio", "Roma Mestalla vs Lazio",
+            "Roma Amateure vs Lazio", "Roma Juvenil vs Lazio", "Roma Espoirs vs Lazio", "Roma Jong vs Lazio"
+        )) {
+            assertNull(title, match(title, "2026-11-25T17:30:00Z", listOf(senior)))
+        }
+        // A city after the club's name still reads (the Sabah Baku case).
+        assertEquals("sa", match("Roma Capitale vs Lazio", "2026-11-25T20:00:00Z", listOf(senior)))
+        // firstIsHome agrees with a city-tail match, so a score is put on the right side.
+        val sabah = ucl.single { it.eventId == "401915378" }
+        assertEquals(true, ScoreMatcher.firstIsHome("Sabah Baku", "Barcelona", sabah))
+    }
 }

@@ -576,7 +576,10 @@ class ScoreMatcher(
         private val NOT_A_CITY = setOf(
             "reserves", "res", "women", "ladies", "youth", "academy", "juniors", "futuro", "castilla", "atletic", "state",
             "city", "united", "town", "county", "rovers", "wanderers", "athletic", "albion", "hotspur", "forest", "villa",
-            "palace", "rangers", "celtic", "fc", "sc", "club", "fk", "if", "sk", "bk"
+            "palace", "rangers", "celtic", "fc", "sc", "club", "fk", "if", "sk", "bk",
+            // Review #527 F1: reserve and youth squads written after the club ("Roma Primavera", "Sevilla Atletico").
+            "primavera", "atletico", "promesas", "mestalla", "deportivo", "jong", "amateur", "amateure", "amateurs",
+            "espoirs", "juvenil", "juveniles", "dev", "sub", "b", "ii", "iii", "u19", "u21", "u23", "academia", "giovanili"
         )
 
         /** [key] without club tags at either end ([CLUB_TAGS]); null when it has none, or nothing but filler would remain. */
