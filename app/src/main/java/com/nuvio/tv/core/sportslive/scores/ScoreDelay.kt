@@ -62,6 +62,13 @@ internal class ScoreDelay {
         private set
 
     /**
+     * live.29 (G1): the event ids [apply] last served withheld by the watched game's first-seen hold. A held final reads
+     * POST with no result: the truth pass keeps it live until it is released.
+     */
+    var heldEvents: Set<String> = emptySet()
+        private set
+
+    /**
      * Records [raw] (newest data, by card key) and returns what to show with [delayMs]. Off (0) passes
      * [raw] through and forgets the history. [holdFirstSeen] are the event ids of the games being watched:
      * they keep the first-seen hold (see the class KDoc).
@@ -77,12 +84,14 @@ internal class ScoreDelay {
             history.clear()
             watchedUntil.clear()
             nextChangeAt = null
+            heldEvents = emptySet()
             return raw
         }
         val cutoff = now - delayMs
         for (id in holdFirstSeen) watchedUntil[id] = now + delayMs
         watchedUntil.values.removeAll { it <= now }
         var next: Long? = null
+        val heldNow = HashSet<String>()
         // Several cards can show one event: record each event once.
         val shownByEvent = HashMap<String, ScoreSnapshot>()
         for (snapshot in raw.values) {
@@ -101,11 +110,13 @@ internal class ScoreDelay {
                 (first.snapshot.state == ScoreState.IN || mayHaveJustEnded(first.snapshot, now))
             val due = if (held) first.at + delayMs else versions.getOrNull(1)?.let { it.at + delayMs }
             if (due != null && (next == null || due < next!!)) next = due
+            if (held) heldNow += snapshot.eventId
             shownByEvent[snapshot.eventId] = withLive(snapshot, if (held) withheld(first.snapshot) else first.snapshot)
         }
         // By age, not presence: a game that drops out for a moment (a paused feed, a re-track) keeps its history.
         history.values.removeAll { now - it.lastSeen > FORGET_AFTER_MS }
         nextChangeAt = next
+        heldEvents = heldNow
         return raw.mapValues { (_, snapshot) -> shownByEvent.getValue(snapshot.eventId) }
     }
 

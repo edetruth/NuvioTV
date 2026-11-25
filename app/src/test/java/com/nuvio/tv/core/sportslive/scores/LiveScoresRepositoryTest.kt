@@ -2733,4 +2733,94 @@ class LiveScoresRepositoryTest {
         assertTrue(provider.calls.any { it.league == ger1 && it.date == nov23 })
         assertFalse(verdicts.holds(untaggedDortmund, ms(monday)))
     }
+
+    // --- live.29 step 2a: the one attach and the served statuses (F1, F2) ---
+
+    @Test
+    fun `live29 a watched game's status never runs ahead of its served snapshot`() = runTest {
+        settings.value = ScoreSettings(delaySeconds = 60)
+        var latest = game(ScoreState.IN, 100, 98, "Q4 0:30")
+        provider.respond = { ScoreboardResult(listOf(latest)) }
+        val repo = repository("2026-11-15T20:00:00Z")
+        collect(repo)
+        val key = pacersCard.streamKey
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        watching.watch("player", setOf(key), null)
+        runCurrent()
+        assertEquals(ScoreState.IN, repo.spineStatus.value[key]?.state)
+        // ESPN says final at the next poll (30 s); the picture gets there 60 s later.
+        latest = game(ScoreState.POST, 110, 104, "Final")
+        for (step in 1..12) {
+            advanceTimeBy(10_000); runCurrent()
+            assertEquals("at ${step * 10} s", repo.scores.value[key]?.state, repo.spineStatus.value[key]?.state)
+            if (step <= 8) assertEquals("at ${step * 10} s", ScoreState.IN, repo.spineStatus.value[key]?.state)
+        }
+        assertEquals(ScoreState.POST, repo.spineStatus.value[key]?.state)
+        assertFalse(repo.spineStatus.value.getValue(key).held)
+    }
+
+    @Test
+    fun `live29 a score-only change emits no new status, a state change does`() = runTest {
+        var home = 50
+        var state = ScoreState.IN
+        provider.respond = { ScoreboardResult(listOf(game(state, home, 48, "Q2 5:00"))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        val seen = mutableListOf<Map<String, SpineStatus>>()
+        backgroundScope.launch { repo.spineStatus.collect { seen += it } }
+        val key = pacersCard.streamKey
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        val before = seen.size
+        home = 53
+        advanceTimeBy(30_000); runCurrent()
+        home = 56
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(56, repo.scores.value.getValue(key).homeScore)
+        assertEquals(before, seen.size)
+        state = ScoreState.POST
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(before + 1, seen.size)
+        assertEquals(ScoreState.POST, seen.last().getValue(key).state)
+    }
+
+    @Test
+    fun `live29 the attachment is the score chip's game, and Scores Off attaches nothing`() = runTest {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        val key = pacersCard.streamKey
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        val attach = repo.attachments.value.getValue(key)
+        assertEquals(ScoreChips.matchedEvent(pacersCard, repo.scores.value[key])?.eventId, attach.eventId)
+        assertEquals(pacers.eventId, attach.eventId)
+        assertEquals(EspnLeagueMap.NBA, attach.league)
+        assertEquals(AttachKind.FEED, attach.kind)
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        runCurrent()
+        assertTrue(repo.attachments.value.isEmpty())
+        assertTrue(repo.spineStatus.value.isEmpty())
+    }
+
+    @Test
+    fun `live29 a watched game's just-ended final served withheld reads held until released`() = runTest {
+        settings.value = ScoreSettings(delaySeconds = 30)
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.POST, 110, 100, "Final"))) }
+        // Three hours after the start: it may have ended a moment ago.
+        val repo = repository("2026-11-15T21:00:00Z")
+        collect(repo)
+        val key = pacersCard.streamKey
+        watching.watch("player", setOf(key), null)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        repo.spineStatus.value.getValue(key).let {
+            assertEquals(ScoreState.POST, it.state)
+            assertTrue(it.held)
+        }
+        assertNull(repo.scores.value.getValue(key).homeScore)
+        advanceTimeBy(30_001); runCurrent()
+        assertFalse(repo.spineStatus.value.getValue(key).held)
+    }
 }

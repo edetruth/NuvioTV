@@ -215,6 +215,24 @@ class LiveScoresRepository internal constructor(
      */
     val unmatched: StateFlow<Set<String>> = unmatchedOutput.asStateFlow()
 
+    private val attachmentsOutput = MutableStateFlow<Map<String, SpineAttachment>>(emptyMap())
+
+    /**
+     * live.29 (F1, the one attach): the ESPN game each tracked card is matched to, by card key, as [scores] serves it (the
+     * score chip's game). Empty while [scores] is empty for the profile (Scores Off, no one collecting, before its
+     * spoiler settings are read). Read-only: nothing here changes what is polled or served.
+     */
+    val attachments: StateFlow<Map<String, SpineAttachment>> = attachmentsOutput.asStateFlow()
+
+    private val spineOutput = MutableStateFlow<Map<String, SpineStatus>>(emptyMap())
+
+    /**
+     * live.29 (F2): each served card's game status by card key, read from [scores] after the delay, the watch mask and
+     * the spoiler stamp ([SportsLiveSpineView.project]); a score-only change emits nothing. Fetched only while someone
+     * collects [scores].
+     */
+    val spineStatus: StateFlow<Map<String, SpineStatus>> = spineOutput.asStateFlow()
+
     /**
      * #462: ESPN is known unreachable for [item]: every league it routes to has its latest scoreboard request failed
      * ([EspnFeedHealth.failingLeagues]). Live now, Home and the panel then skip the "not LIVE until ESPN answers" wait for
@@ -303,6 +321,8 @@ class LiveScoresRepository internal constructor(
     /** A soccer/all card's own league, learned from its match, polled instead next time (by card key). */
     private val remembered = HashMap<String, EspnLeague>()
     private var raw: Map<String, ScoreSnapshot> = emptyMap()
+    /** The keys of [raw] matched as piggyback cards (#206), for [attachments]. */
+    private var piggybackKeys: Set<String> = emptySet()
     /** The profile's Score delay, and Real-time scores (Q18): the delay while no video plays. */
     private var settingDelayMs = 0L
     private var realTime = false
@@ -416,6 +436,7 @@ class LiveScoresRepository internal constructor(
                             }
                             output.value = emptyMap()
                             watchedOutput.value = emptyMap()
+                            clearSpineLocked()
                         }
                         return@collect
                     }
@@ -446,6 +467,7 @@ class LiveScoresRepository internal constructor(
                         nextRelease.value = null
                         output.value = emptyMap()
                         watchedOutput.value = emptyMap()
+                        clearSpineLocked()
                     }
                 }
             }
@@ -1129,6 +1151,7 @@ class LiveScoresRepository internal constructor(
             kept[key] = KeptCard(last, nowMs)
         }
         raw = matched
+        piggybackKeys = piggybacks.mapNotNullTo(HashSet()) { entry -> entry.card.key.takeIf { it in matched } }
         keptShown = if (kept.isEmpty()) emptyMap() else keptLocked(matched, nowMs)
         matchedStates.value = matched.values.associate { it.eventId to it.state }
         unmatchedOutput.value = unmatchedKeys.toSet()
@@ -1377,12 +1400,14 @@ class LiveScoresRepository internal constructor(
             output.value = emptyMap()
             watchedOutput.value = emptyMap()
             holdOutput.value = null
+            clearSpineLocked()
             return
         }
         // Nothing before the profile's spoiler settings are known (live.23): a protected score must never flash.
         if (!protectionLoaded) {
             output.value = emptyMap()
             watchedOutput.value = emptyMap()
+            clearSpineLocked()
             return
         }
         // Read against the clock now, so a protection's 7 days run out without a settings change.
@@ -1403,9 +1428,18 @@ class LiveScoresRepository internal constructor(
         val stamping = protectionState.value.copy(nowMs = now())
         output.value = stamping.stampAll(served)
         watchedOutput.value = if (watched.isEmpty()) emptyMap() else stamping.stampAll(shown.filterValues { it.eventId in watched })
+        // live.29: the one attach and the served statuses, from what was just served (never ahead of it).
+        attachmentsOutput.value = SportsLiveSpineView.attachments(raw, piggybackKeys)
+        spineOutput.value = SportsLiveSpineView.project(output.value, scoreDelay.heldEvents)
         // A kept score leaves one poll after it was first served, even with no answer to replace it.
         val keptUntil = keptShown.values.mapNotNull { it.servedAt }.minOrNull()?.takeIf { keptNow.isNotEmpty() }?.let { it + ScoreCadence.LIVE_MS + 1 }
         nextRelease.value = listOfNotNull(scoreDelay.nextChangeAt, keptUntil).minOrNull()
+    }
+
+    /** live.29: no attachments or statuses (nothing served). */
+    private fun clearSpineLocked() {
+        attachmentsOutput.value = emptyMap()
+        spineOutput.value = emptyMap()
     }
 
     /**
