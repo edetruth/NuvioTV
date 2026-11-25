@@ -2456,6 +2456,8 @@ class StreamScreenViewModel @Inject constructor(
         episodeTitle: String?
     ): TrackingMediaReference? {
         val rawContentId = contentId ?: return null
+        // Sports & Live (#511): a game or replay asks no tracker question and is never sent to the trackers.
+        if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(rawContentId, videoId)) return null
         val reference = buildTrackingMediaReference(
             contentType = contentType ?: "movie",
             parentMetaId = rawContentId,

@@ -1110,6 +1110,8 @@ internal fun PlayerRuntimeController.refreshScrobbleItem() {
 
 internal fun PlayerRuntimeController.buildScrobbleItem(): TrackingMediaReference? {
     val rawContentId = contentId ?: return null
+    // Sports & Live (#511): a game or replay is never sent to the trackers by its addon title.
+    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(rawContentId, currentVideoId)) return null
     val isServerItem = ServerItemRef.isServerId(rawContentId)
     val parentMetaId = if (isServerItem) serverImdbId(rawContentId) ?: return null else rawContentId
     val reference = buildTrackingMediaReference(
