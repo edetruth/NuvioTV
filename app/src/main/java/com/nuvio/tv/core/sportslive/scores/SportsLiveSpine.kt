@@ -65,11 +65,20 @@ object SpineBudget {
         val followed = LinkedHashMap<EspnLeague, Boolean>()
         for (row in rows) {
             if (row.isChannel) continue
+            val leagues = LinkedHashSet<EspnLeague>()
             for (source in listOf(row) + row.alternates) {
-                for (league in EspnLeagueMap.leaguesFor(source)) {
-                    if (EspnIndividualResults.covers(league)) continue
-                    followed[league] = (followed[league] ?: false) || row.followed
+                val routed = EspnLeagueMap.leaguesFor(source)
+                leagues += routed
+                // An "American Football" card: college football is one of its own feeds, as track() polls it (review S11).
+                if (routed == listOf(EspnLeagueMap.NFL) && EspnLeagueMap.collegeFallbackFor(source) == EspnLeagueMap.COLLEGE_FOOTBALL) {
+                    leagues += EspnLeagueMap.COLLEGE_FOOTBALL
                 }
+            }
+            // A row one source names a soccer league for never also demands soccer/all from a generic copy (review S11).
+            if (leagues.any { it.sport == "soccer" && it != EspnLeagueMap.SOCCER_ALL }) leagues -= EspnLeagueMap.SOCCER_ALL
+            for (league in leagues) {
+                if (EspnIndividualResults.covers(league)) continue
+                followed[league] = (followed[league] ?: false) || row.followed
             }
         }
         return followed.map { (league, isFollowed) -> SpineLeague(league, isFollowed) }

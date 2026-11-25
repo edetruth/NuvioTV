@@ -118,6 +118,19 @@ class SportsLiveSpineTest {
     }
 
     @Test
+    fun `review S11 - an American Football row demands college football, a named soccer league never soccer-all`() {
+        val football = AlertFixtures.item(name = "Illinois vs Iowa", sport = "American Football", followed = true)
+        val footballLeagues = SpineBudget.leaguesOf(listOf(football)).map { it.league }
+        assertEquals(listOf(EspnLeagueMap.NFL), EspnLeagueMap.leaguesFor(football))
+        assertEquals(listOf(EspnLeagueMap.NFL, EspnLeagueMap.COLLEGE_FOOTBALL), footballLeagues)
+        val generic = AlertFixtures.item(name = "Arsenal vs Chelsea", addonId = "g", sport = "Football")
+        val named = AlertFixtures.item(name = "Arsenal vs Chelsea", sport = "Premier League", alternates = listOf(generic))
+        val soccer = SpineBudget.leaguesOf(listOf(named)).map { it.league }
+        assertTrue(soccer.any { it.sport == "soccer" && it != EspnLeagueMap.SOCCER_ALL })
+        assertFalse(EspnLeagueMap.SOCCER_ALL in soccer)
+    }
+
+    @Test
     fun `ESPN yesterday - once at cold open and once after the Eastern rollover, else only while a game there is in play`() {
         val nba = EspnLeagueMap.NBA
         val nhl = EspnLeagueMap.NHL
