@@ -218,18 +218,20 @@ internal fun sportsLiveHome(viewModel: HomeViewModel, uiState: HomeUiState, nav:
     )
     val unmatchedScores = liveScoresViewModel.unmatched.collectAsStateWithLifecycle()
     // #375: which cards wait for ESPN and which Live Now calls Probably ended, worked out in the scores' own scope.
-    val truth = remember { SportsLiveHomeTruth() }
+    val truth = remember { SportsLiveHomeTruth(lastHomeLiveWork) }
     SportsLiveHomeScores(viewModel, uiState.liveNowItems, liveScores, liveScoresMode, unmatchedScores, truth, liveScoresViewModel::espnUnreachable)
     // V2 phase 10: Live now games are drawn as the section's game card; See all counts every live game.
     val liveNowCardArt = rememberLiveNowCardArt(uiState.liveNowItems, liveScores, liveScoresMode, unmatchedScores, truth)
     val sportsCardArt = remember(catchUpCardArt, liveNowCardArt) { drawnArtOf(catchUpCardArt, liveNowCardArt) }
     val liveNowOver = uiState.liveNowOver
     // #470: games still waiting for ESPN read their start, so the "N live" line leaves them out, as Live Now's counts do.
+    // #509: no count until Home's first pass has landed (See all alone), never one that counts the waiting games.
     val waitingNow = truth.awaiting.value
-    val liveGameCount = remember(uiState.liveNowItems, liveNowOver, waitingNow) {
-        sportsLiveHomeLiveGames(viewModel.liveNowAllItems, liveNowOver).count { !it.isChannel && it.streamKey !in waitingNow }
+    val seenNow = truth.seen.value
+    val liveGameCount = remember(uiState.liveNowItems, liveNowOver, waitingNow, seenNow) {
+        homeLiveGameCount(viewModel.liveNowAllItems, liveNowOver, uiState.liveNowItems, waitingNow, seenNow)
     }
-    val liveNowSeeAll = if (liveGameCount > 0) stringResource(R.string.sports_live_home_see_all_live, liveGameCount) else null
+    val liveNowSeeAll = if (liveGameCount != null && liveGameCount > 0) stringResource(R.string.sports_live_home_see_all_live, liveGameCount) else null
     return SportsLiveHome(router = router, cardArt = sportsCardArt, seeAll = liveNowSeeAll)
 }
 
@@ -268,16 +270,18 @@ private fun SportsLiveHomeScores(
     val unmatchedNow = unmatched.value
     val wait = remember { SportsLiveScoreWait() }
     var wake by remember { mutableStateOf(0) }
-    var work by remember { mutableStateOf<HomeLiveWork?>(null) }
+    // #509: a return to Home starts from the last pass (cards it saw keep their verdict); a live card no pass has seen yet
+    // reads as waiting ([homeShownTruth]) until its own lands, never "Live" for the first frames.
+    var work by remember { mutableStateOf(lastHomeLiveWork) }
     LaunchedEffect(items, current, mode, unmatchedNow, clockMs, wake) {
         work = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             homeLiveWork(
                 items, viewModel.liveNowAllItems, current, mode, unmatchedNow, clockMs, System.currentTimeMillis(), wait,
                 SportsLiveEndedGames.shared, viewModel.sportsLiveRepository::hasRecentLinks, espnDown
             )
-        }
+        }.also { lastHomeLiveWork = it }
     }
-    val homeTruth = work?.truth ?: HomeLiveTruth(emptySet(), emptySet(), null)
+    val homeTruth = homeShownTruth(work, items)
     LaunchedEffect(work) { work?.let { viewModel.setLiveNowEnded(it.ended, it.over) } }
     LaunchedEffect(homeTruth.deadline) {
         val at = homeTruth.deadline ?: return@LaunchedEffect
@@ -299,6 +303,7 @@ private fun SportsLiveHomeScores(
     SideEffect {
         truth.awaiting.value = homeTruth.awaiting
         truth.probablyEnded.value = homeTruth.probablyEnded
+        truth.seen.value = work?.seen
     }
 }
 
@@ -307,7 +312,48 @@ private fun SportsLiveHomeScores(
  * ([ended], they leave the row at once, in the postgame grace too: a final never reads "Live now") and what the "N live"
  * count and the zap list leave out ([over]: finals past the grace, Probably ended, postponed or cancelled).
  */
-internal data class HomeLiveWork(val truth: HomeLiveTruth, val ended: Set<String>, val over: Set<String>)
+internal data class HomeLiveWork(
+    val truth: HomeLiveTruth,
+    val ended: Set<String>,
+    val over: Set<String>,
+    /** #509: the row cards this pass judged; none while the Scores setting is still loading. */
+    val seen: Set<String> = emptySet()
+)
+
+/** #509: Home's last [HomeLiveWork], so a return to Home starts from it; null before the first pass of this process. */
+@Volatile
+internal var lastHomeLiveWork: HomeLiveWork? = null
+
+/**
+ * #509: whether Home's row card [item] reads as waiting for ESPN (its start or "Checking score...", never "Live"): it is
+ * in the pass's [awaiting], or it is a live game with a score feed that no pass has judged yet ([seen]; null: no pass).
+ */
+internal fun homeCardWaits(item: SportsLiveItem, awaiting: Set<String>, seen: Set<String>?): Boolean =
+    item.streamKey in awaiting ||
+        (item.isLive && !item.isChannel && item.streamKey !in seen.orEmpty() && LiveScoresRepository.hasScoreFeed(item))
+
+/** #509: [work]'s live truth for the row [items] as shown now: the cards it has not judged yet wait ([homeCardWaits]). */
+internal fun homeShownTruth(work: HomeLiveWork?, items: List<SportsLiveItem>): HomeLiveTruth {
+    val truth = work?.truth ?: HomeLiveTruth(emptySet(), emptySet(), null)
+    val unseen = items.filter { homeCardWaits(it, truth.awaiting, work?.seen) }.mapTo(HashSet()) { it.streamKey }
+    return if (unseen.all { it in truth.awaiting }) truth else truth.copy(awaiting = truth.awaiting + unseen)
+}
+
+/**
+ * #470, #509: the "N live" count on Home's See all: every live game [allItems] but channels, those [over] and the row
+ * [rowItems] that wait ([homeCardWaits]); null (no count shown) until the first pass has landed ([seen] null).
+ */
+internal fun homeLiveGameCount(
+    allItems: List<SportsLiveItem>,
+    over: Set<String>,
+    rowItems: List<SportsLiveItem>,
+    awaiting: Set<String>,
+    seen: Set<String>?
+): Int? {
+    if (seen == null) return null
+    val waiting = rowItems.filter { homeCardWaits(it, awaiting, seen) }.mapTo(HashSet(awaiting)) { it.streamKey }
+    return sportsLiveHomeLiveGames(allItems, over).count { !it.isChannel && it.streamKey !in waiting }
+}
 
 /** #465: [HomeLiveWork] for the row [items] and every live game [allItems]; [clockMs] the 30 s clock, [nowMs] the wait's. */
 internal fun homeLiveWork(
@@ -328,7 +374,7 @@ internal fun homeLiveWork(
     val over = endedGames.confirmedEndedKeys(allItems, scores, clockMs) + truth.probablyEnded +
         // L5: a game ESPN has postponed or cancelled is no live game in the count or the zap list either.
         SportsLiveEndedGames.postponedKeys(allItems, scores)
-    return HomeLiveWork(truth, ended, over)
+    return HomeLiveWork(truth, ended, over, seen = if (mode == null) emptySet() else items.mapTo(HashSet()) { it.streamKey })
 }
 
 /** #469: every source key (a merged card's alternates too) of the cards of [items] whose card key is in [overKeys]. */
@@ -364,9 +410,11 @@ internal fun homeLiveTruth(
 }
 
 /** #375: Home's Live now cards' waiting and Probably ended keys, written by [SportsLiveHomeScores], read by each card. */
-internal class SportsLiveHomeTruth {
-    val awaiting: MutableState<Set<String>> = mutableStateOf(emptySet())
-    val probablyEnded: MutableState<Set<String>> = mutableStateOf(emptySet())
+internal class SportsLiveHomeTruth(last: HomeLiveWork? = null) {
+    val awaiting: MutableState<Set<String>> = mutableStateOf(last?.truth?.awaiting.orEmpty())
+    val probablyEnded: MutableState<Set<String>> = mutableStateOf(last?.truth?.probablyEnded.orEmpty())
+    /** #509: the row cards the last pass judged; null before any pass ([homeCardWaits]). */
+    val seen: MutableState<Set<String>?> = mutableStateOf(last?.seen)
 }
 
 /** Provides Home's content the Sports & Live drawn card art, Live now's See all line and My games today. */

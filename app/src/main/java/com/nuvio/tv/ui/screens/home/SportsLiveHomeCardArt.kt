@@ -75,7 +75,8 @@ internal fun rememberLiveNowCardArt(
                 val scheduled = remember(snapshot) { ScoreChips.matchedEvent(item, snapshot)?.state == ScoreState.PRE }
                 val kickoff = if (scheduled) art?.let { kickoffText(it) } else null
                 // #375: as on Live Now: waiting for ESPN reads its start (or "Checking score…"); Probably ended says so.
-                val waiting by remember { derivedStateOf { item.streamKey in truth.awaiting.value } }
+                // #509: a live card no pass has judged yet waits too, so the first frame never reads "Live".
+                val waiting by remember { derivedStateOf { homeCardWaits(item, truth.awaiting.value, truth.seen.value) } }
                 val probablyEnded by remember { derivedStateOf { item.streamKey in truth.probablyEnded.value } }
                 val waitingKickoff = if (waiting) art?.let { kickoffText(it) } else null
                 val awaiting = if (waiting) waitingKickoff ?: checkingWord else null

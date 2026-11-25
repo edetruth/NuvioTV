@@ -69,6 +69,30 @@ class SportsLiveHomeLiveTruthTest {
     }
 
     @Test
+    fun `#509 - before Home's pass lands a covered live card reads as waiting, never Live, and the count is held`() {
+        val channel = item("ch", "Sky Sports Main Event", "Football", null).copy(isChannel = true)
+        val row = listOf(covered, channel)
+        // No pass yet (cold open): the covered game waits, a channel never does, and See all shows no count.
+        assertTrue(homeCardWaits(covered, emptySet(), seen = null))
+        assertTrue(!homeCardWaits(channel, emptySet(), seen = null))
+        assertEquals(setOf(covered.streamKey), homeShownTruth(null, row).awaiting)
+        assertNull(homeLiveGameCount(row, emptySet(), row, emptySet(), seen = null))
+        // The pass with ESPN's live answer: Live, and counted.
+        val live = EspnFixtures.events(EspnFixtures.NBA_20261115, EspnLeagueMap.NBA).first { it.eventId == "401909985" }
+            .copy(state = ScoreState.IN, isFinal = false, startMs = covered.startMs)
+        val work = homeLiveWork(row, row, mapOf(covered.streamKey to live), ScoresMode.SHOW, emptySet(), nowMs, nowMs, SportsLiveScoreWait(), SportsLiveEndedGames(), hasRecentLinks = { false })
+        assertTrue(homeShownTruth(work, row).awaiting.isEmpty())
+        assertEquals(1, homeLiveGameCount(row, emptySet(), row, work.truth.awaiting, work.seen))
+        // A card new since that pass waits until its own pass lands; the one already seen keeps its verdict (no flicker).
+        val fresh = item("nba2", "Indiana Pacers at Philadelphia 76ers", "Basketball", nowMs - hour)
+        assertEquals(setOf(fresh.streamKey), homeShownTruth(work, row + fresh).awaiting)
+        assertEquals(1, homeLiveGameCount(row + fresh, emptySet(), row + fresh, work.truth.awaiting, work.seen))
+        // The Scores setting still loading: nothing is seen, so nothing reads Live yet.
+        val loading = homeLiveWork(row, row, emptyMap(), null, emptySet(), nowMs, nowMs, SportsLiveScoreWait(), SportsLiveEndedGames(), hasRecentLinks = { false })
+        assertEquals(setOf(covered.streamKey), homeShownTruth(loading, row).awaiting)
+    }
+
+    @Test
     fun `#469 - Hold OK on a Home card Live now has over offers no Watch with, and the picker leaves out every source`() {
         val merged = covered.copy(alternates = listOf(item("alt", "Indiana Pacers at Philadelphia 76ers", "Basketball", nowMs - hour)))
         val keys = sportsLiveHomeOverSourceKeys(listOf(merged, uncovered), setOf(merged.streamKey))
