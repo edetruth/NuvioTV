@@ -182,15 +182,17 @@ class EspnFeedHealth internal constructor(private val now: () -> Long) {
     /**
      * live.29 (#489): the spine's health at [nowMs]. DOWN once every feed in use has failed for [downAfterMs] (the truth
      * pass then reads covered rows by the uncovered rules and shows the status line once); DEGRADED while some fail;
-     * WARMING before any feed in use has answered; else UP. One answer ends DOWN.
+     * WARMING before any feed in use has answered (failures included, until DOWN); else UP. One answer ends DOWN. Only
+     * scoreboards count (review S8): a Game page's summary feed says nothing about the spine.
      */
     fun spineState(nowMs: Long, downAfterMs: Long): SpineState {
-        val inUse = relevant(nowMs)
+        val boards = relevant(nowMs).filter { it.key.family != EspnFeedFamily.SUMMARY }
+        val allFailing = boards.isNotEmpty() && boards.all { it.failing }
         return when {
-            inUse.isEmpty() -> SpineState.WARMING
-            allFailingFor(nowMs, downAfterMs) -> SpineState.DOWN
-            inUse.any { it.failing } -> SpineState.DEGRADED
-            inUse.none { it.lastSuccessAt != null } -> SpineState.WARMING
+            boards.isEmpty() -> SpineState.WARMING
+            allFailing && nowMs - boards.maxOf { it.failingSince!! } >= downAfterMs -> SpineState.DOWN
+            boards.none { it.lastSuccessAt != null } -> SpineState.WARMING
+            boards.any { it.failing } -> SpineState.DEGRADED
             else -> SpineState.UP
         }
     }

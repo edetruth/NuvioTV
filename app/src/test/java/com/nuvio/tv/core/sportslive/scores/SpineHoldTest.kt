@@ -149,4 +149,18 @@ class SpineHoldTest {
         health.recordSuccess(nhl)
         assertEquals(SpineState.UP, health.spineState(clock, down))
     }
+
+    @Test
+    fun `review S8 - a Game page summary never keeps the spine up, and a cold open failing stays warming until down`() {
+        var clock = t0
+        val health = EspnFeedHealth { clock }
+        val down = 60_000L
+        val nba = EspnFeedKey.scoreboard(EspnLeagueMap.NBA, EspnDay.of(t0))
+        health.recordFailure(nba, FeedFailureKind.NETWORK)
+        assertEquals(SpineState.WARMING, health.spineState(clock, down))
+        health.recordSuccess(EspnFeedKey.SUMMARY)
+        clock += down
+        health.recordFailure(nba, FeedFailureKind.NETWORK)
+        assertEquals(SpineState.DOWN, health.spineState(clock, down))
+    }
 }
