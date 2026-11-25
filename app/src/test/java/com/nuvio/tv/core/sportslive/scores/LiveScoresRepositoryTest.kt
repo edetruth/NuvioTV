@@ -2913,4 +2913,27 @@ class LiveScoresRepositoryTest {
         runCurrent()
         assertEquals(SpineFeedCondition.FAILING, repo.spineFeeds()[EspnLeagueMap.NBA])
     }
+
+    @Test
+    fun `review S4 - a kept score drawn on a re-open is attached as the chip shows it`() = runTest {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48, "Q2 5:00"))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        val key = pacersCard.streamKey
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        repo.untrack(SECTION)
+        runCurrent()
+        advanceTimeBy(90_000L); runCurrent()
+        val gate = CompletableDeferred<Unit>()
+        provider.gate = gate
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(repo.scores.value.getValue(key).kept)
+        assertTrue(repo.spineStatus.value.getValue(key).kept)
+        assertEquals(pacers.eventId, repo.attachments.value[key]?.eventId)
+        provider.gate = null
+        gate.complete(Unit)
+        runCurrent()
+    }
 }

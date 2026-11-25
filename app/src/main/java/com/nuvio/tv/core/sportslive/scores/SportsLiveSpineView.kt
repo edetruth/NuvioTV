@@ -48,7 +48,7 @@ object SportsLiveSpineView {
         }
     }
 
-    /** The repository's matches ([matched], by card key) as attachments; [piggybacked]: the keys matched as [AttachKind.PIGGYBACK]. */
+    /** The served games ([matched], by card key) as attachments; [piggybacked]: the keys matched as [AttachKind.PIGGYBACK]. */
     fun attachments(matched: Map<String, ScoreSnapshot>, piggybacked: Set<String>): Map<String, SpineAttachment> {
         if (matched.isEmpty()) return emptyMap()
         return matched.mapValues { (key, event) ->

@@ -218,8 +218,8 @@ class LiveScoresRepository internal constructor(
     private val attachmentsOutput = MutableStateFlow<Map<String, SpineAttachment>>(emptyMap())
 
     /**
-     * live.29 (F1, the one attach): the ESPN game each tracked card is matched to, by card key, as [scores] serves it (the
-     * score chip's game). Empty while [scores] is empty for the profile (Scores Off, no one collecting, before its
+     * live.29 (F1, the one attach): the ESPN game each card [scores] serves is on, by card key (the score chip's game; a
+     * kept score on a re-open too, review S4). Empty while [scores] is empty for the profile (Scores Off, no one collecting, before its
      * spoiler settings are read). Read-only: nothing here changes what is polled or served.
      */
     val attachments: StateFlow<Map<String, SpineAttachment>> = attachmentsOutput.asStateFlow()
@@ -1493,7 +1493,7 @@ class LiveScoresRepository internal constructor(
         output.value = stamping.stampAll(served)
         watchedOutput.value = if (watched.isEmpty()) emptyMap() else stamping.stampAll(shown.filterValues { it.eventId in watched })
         // live.29: the one attach and the served statuses, from what was just served (never ahead of it).
-        attachmentsOutput.value = SportsLiveSpineView.attachments(raw, piggybackKeys)
+        attachmentsOutput.value = SportsLiveSpineView.attachments(output.value, piggybackKeys)
         spineOutput.value = SportsLiveSpineView.project(output.value, scoreDelay.heldEvents)
         // A kept score leaves one poll after it was first served, even with no answer to replace it.
         val keptUntil = keptShown.values.mapNotNull { it.servedAt }.minOrNull()?.takeIf { keptNow.isNotEmpty() }?.let { it + ScoreCadence.LIVE_MS + 1 }
