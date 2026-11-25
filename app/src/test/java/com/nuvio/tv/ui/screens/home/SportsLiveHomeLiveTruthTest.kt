@@ -111,6 +111,10 @@ class SportsLiveHomeLiveTruthTest {
         assertNull(homeLiveWorkFor(kept, 1, null, nowMs))
         assertNull(homeLiveWorkFor(kept, 1, ScoresMode.SHOW, nowMs + HOME_LIVE_WORK_MAX_AGE_MS + 1))
         assertNull(homeLiveWorkFor(null, 1, ScoresMode.SHOW, nowMs))
+        // G7b: on screen, a switch of profile or Scores setting drops the pass at once, before the next one lands.
+        assertEquals(work, homeLiveWorkOf(kept, 1, ScoresMode.SHOW))
+        assertNull(homeLiveWorkOf(kept, 2, ScoresMode.SHOW))
+        assertNull(homeLiveWorkOf(kept, 1, ScoresMode.OFF))
     }
 
     @Test

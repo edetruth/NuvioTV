@@ -218,8 +218,10 @@ internal fun sportsLiveHome(viewModel: HomeViewModel, uiState: HomeUiState, nav:
     )
     val unmatchedScores = liveScoresViewModel.unmatched.collectAsStateWithLifecycle()
     // #375: which cards wait for ESPN and which Live Now calls Probably ended, worked out in the scores' own scope.
-    val truth = remember { SportsLiveHomeTruth(homeLiveWorkFor(lastHomeLiveWork, viewModel.profileManager.activeProfileId.value, liveScoresMode, System.currentTimeMillis())) }
-    SportsLiveHomeScores(viewModel, uiState.liveNowItems, liveScores, liveScoresMode, unmatchedScores, truth, liveScoresViewModel::espnUnreachable)
+    // G7b: the profile as a state, so a switch while Home stays composed drops the other profile's pass at once.
+    val profileId by viewModel.profileManager.activeProfileId.collectAsStateWithLifecycle()
+    val truth = remember { SportsLiveHomeTruth(homeLiveWorkFor(lastHomeLiveWork, profileId, liveScoresMode, System.currentTimeMillis())) }
+    SportsLiveHomeScores(viewModel, uiState.liveNowItems, liveScores, liveScoresMode, unmatchedScores, truth, liveScoresViewModel::espnUnreachable, profileId)
     // V2 phase 10: Live now games are drawn as the section's game card; See all counts every live game.
     val liveNowCardArt = rememberLiveNowCardArt(uiState.liveNowItems, liveScores, liveScoresMode, unmatchedScores, truth)
     val sportsCardArt = remember(catchUpCardArt, liveNowCardArt) { drawnArtOf(catchUpCardArt, liveNowCardArt) }
@@ -228,7 +230,7 @@ internal fun sportsLiveHome(viewModel: HomeViewModel, uiState: HomeUiState, nav:
     // #509: no count until Home's first pass has landed (See all alone), never one that counts the waiting games.
     val waitingNow = truth.awaiting.value
     val seenNow = truth.seen.value
-    val liveGameCount = remember(uiState.liveNowItems, liveNowOver, waitingNow, seenNow) {
+    val liveGameCount = remember(uiState.liveNowItems, liveNowOver, waitingNow, seenNow, liveScoresMode) {
         homeLiveGameCount(viewModel.liveNowAllItems, liveNowOver, uiState.liveNowItems, waitingNow, seenNow, scoresOff = liveScoresMode == ScoresMode.OFF)
     }
     val liveNowSeeAll = if (liveGameCount != null && liveGameCount > 0) stringResource(R.string.sports_live_home_see_all_live, liveGameCount) else null
@@ -247,7 +249,8 @@ private fun SportsLiveHomeScores(
     mode: ScoresMode?,
     unmatched: State<Set<String>>,
     truth: SportsLiveHomeTruth,
-    espnDown: (SportsLiveItem) -> Boolean
+    espnDown: (SportsLiveItem) -> Boolean,
+    profileId: Any?
 ) {
     val current = scores.value
     val scoreChipStrings = rememberScoreChipStrings()
@@ -273,18 +276,22 @@ private fun SportsLiveHomeScores(
     // #509: a return to Home starts from the last pass (cards it saw keep their verdict); a live card no pass has seen yet
     // reads as waiting ([homeShownTruth]) until its own lands, never "Live" for the first frames.
     // G7: only this profile's pass under the same Scores setting, from the last few minutes.
-    var work by remember { mutableStateOf(homeLiveWorkFor(lastHomeLiveWork, viewModel.profileManager.activeProfileId.value, mode, System.currentTimeMillis())) }
-    LaunchedEffect(items, current, mode, unmatchedNow, clockMs, wake) {
-        work = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+    // G7b: each pass with the profile and setting it was made for; one made for another is never shown ([homeLiveWorkOf]).
+    var pass by remember { mutableStateOf(lastHomeLiveWork?.takeIf { homeLiveWorkFor(it, profileId, mode, System.currentTimeMillis()) != null }) }
+    LaunchedEffect(items, current, mode, unmatchedNow, clockMs, wake, profileId) {
+        val runProfile = profileId
+        val done = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             homeLiveWork(
                 items, viewModel.liveNowAllItems, current, mode, unmatchedNow, clockMs, System.currentTimeMillis(), wait,
                 SportsLiveEndedGames.shared, viewModel.sportsLiveRepository::hasRecentLinks, espnDown
             )
-        }.also { pass ->
-            // G6: a pass made while the Scores setting was still loading judged nothing: never kept.
-            if (mode != null) lastHomeLiveWork = HomeLiveWorkCache(pass, viewModel.profileManager.activeProfileId.value, mode, System.currentTimeMillis())
         }
+        val made = HomeLiveWorkCache(done, runProfile, mode, System.currentTimeMillis())
+        pass = made
+        // G6: a pass made while the Scores setting was still loading judged nothing: never kept.
+        if (mode != null) lastHomeLiveWork = made
     }
+    val work = homeLiveWorkOf(pass, profileId, mode)
     val homeTruth = remember(work, items, mode) { homeShownTruth(work, items, scoresOff = mode == ScoresMode.OFF) }
     LaunchedEffect(work) { work?.let { viewModel.setLiveNowEnded(it.ended, it.over) } }
     LaunchedEffect(homeTruth.deadline) {
@@ -327,7 +334,11 @@ internal data class HomeLiveWork(
 )
 
 /** G7: Home's last [HomeLiveWork] with whose it is: the profile, the Scores setting it was made under, when. */
-internal data class HomeLiveWorkCache(val work: HomeLiveWork, val profile: Any?, val mode: ScoresMode, val atMs: Long)
+internal data class HomeLiveWorkCache(val work: HomeLiveWork, val profile: Any?, val mode: ScoresMode?, val atMs: Long)
+
+/** G7b: the pass [cache] on screen while it was made for this [profile] and Scores [mode]; else none (the cards wait). */
+internal fun homeLiveWorkOf(cache: HomeLiveWorkCache?, profile: Any?, mode: ScoresMode?): HomeLiveWork? =
+    cache?.takeIf { it.profile == profile && it.mode == mode }?.work
 
 /** #509: Home's last pass, so a return to Home starts from it ([homeLiveWorkFor]); null before the first of this process. */
 @Volatile
