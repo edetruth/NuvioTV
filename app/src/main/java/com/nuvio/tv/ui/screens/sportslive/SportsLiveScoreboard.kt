@@ -330,6 +330,8 @@ internal fun scoreboardGroupOf(status: GameStatus, item: SportsLiveItem, tab: Sp
         // started, so it did not "just end").
         is GameStatus.Postponed -> when {
             !liveNow -> ScoreboardGroup.LATER
+            // live.29 G7: a delay before play started waits under Starting soon (classic: wasIn = mayResume, unchanged).
+            status.mayResume && !status.wasIn -> ScoreboardGroup.STARTING_SOON
             status.mayResume -> ScoreboardGroup.LIVE
             else -> ScoreboardGroup.NOT_PLAYING
         }

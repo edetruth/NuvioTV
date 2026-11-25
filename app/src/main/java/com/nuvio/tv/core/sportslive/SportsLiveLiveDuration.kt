@@ -65,13 +65,23 @@ object SportsLiveLiveDuration {
      * kind is known.
      */
     fun maxLiveMsOf(item: SportsLiveItem, card: SportsLiveItem = item): Long {
-        val kind = (SportsLiveMySportsScope.kindOf(item) ?: SportsLiveMySportsScope.kindOf(card))?.let { kind ->
+        val kind = kindOf(item, card)
+        return kind?.let { limit(byKind[it] ?: DEFAULT_MAX_MS, it) } ?: maxLiveMs(item.sport ?: card.sport)
+    }
+
+    private fun kindOf(item: SportsLiveItem, card: SportsLiveItem): SportsLiveSportKind? =
+        (SportsLiveMySportsScope.kindOf(item) ?: SportsLiveMySportsScope.kindOf(card))?.let { kind ->
             // L2: a bare "Football" is read as soccer, but a guess must never cut an American football game short: with
             // nothing else saying soccer, the longer (American football) limit.
             if (kind == SportsLiveSportKind.SOCCER && saysBareFootball(item, card) && !saysSoccer(item, card)) SportsLiveSportKind.FOOTBALL else kind
         }
-        return kind?.let { limit(byKind[it] ?: DEFAULT_MAX_MS, it) } ?: maxLiveMs(item.sport ?: card.sport)
-    }
+
+    /**
+     * live.29 (review #531 F12): the sport kind [cardMaxLiveMs] reads [card]'s limit by, the source with the longest
+     * limit's (a bare "Football" as American football unless something says soccer); null when no source has a kind.
+     */
+    fun cardKind(card: SportsLiveItem): SportsLiveSportKind? =
+        (listOf(card) + card.alternates).mapNotNull { kindOf(it, card) }.maxByOrNull { limit(byKind[it] ?: DEFAULT_MAX_MS, it) }
 
     // "Football" itself is no soccer clue (it is the ambiguous word); "Football League" counts only by its other words.
     private val FOOTBALL_WORD = Regex("(?i)football")

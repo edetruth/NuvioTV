@@ -82,7 +82,9 @@ event (Team page rows, Standings rows).
 - **live.29 truth pass (built, not on screen yet)**: `SportsLiveTruth` (step 4) reads only SERVED statuses (after the
   score delay and the watched game's hold), so a status never runs ahead of the picture or the chip. Red LIVE only from a
   served IN (or a final the delay still holds back for a watched game); nothing else, and no clock turn, makes a row red.
-  Under Off a remembered final is never shown and there is no "Checking" wait. Its spoiler table (every served state x
+  Under Off a remembered final is never shown and there is no "Checking" wait. A remembered final never ends a game ESPN
+  still serves (held or in play). While ESPN is down only a served final, postponement or cancellation stands; everything
+  else is shown by start time, never red. A delay before play started waits under Starting soon, not LIVE. Its spoiler table (every served state x
   Show / Hide / Off x watched, `SportsLiveTruthSpoilerTest`): the status line carries no score outside Show, no result
   under Off, and a game graduating to red in place shows the red dot only. Surfaces move onto it in steps 6-8 behind the
   "Live Now: classic list" switch (default classic).

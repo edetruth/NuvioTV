@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sportslive.truth
 
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
 import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.SpineAttachment
 
 /**
  * live.29 "Trust what's live" (#367): the types of the one truth pass (plan `plan-live29-espn-first.md` §1). The pass
@@ -146,7 +147,12 @@ data class TruthMemory(
     /** Stream key → when an untimed live row was first seen (for [SportsLiveTruthConfig.untimedMaxMs]). */
     val firstSeenUntimed: Map<String, Long> = emptyMap(),
     /** Stream key → the ESPN event it was last served IN on, while the row is listed (a silence past the hold: #490). */
-    val attachedTo: Map<String, String> = emptyMap()
+    val attachedTo: Map<String, String> = emptyMap(),
+    /**
+     * Stream key → its last attach while served in play (review F10): a silent hold, whose card the repository no longer
+     * attaches, keeps its GameKey and event.
+     */
+    val lastAttachment: Map<String, SpineAttachment> = emptyMap()
 ) {
     companion object {
         /** The least wait before a clock-driven change: a wake never re-arms at once (the #419 class). */
@@ -161,7 +167,7 @@ data class TruthMemory(
 
         /** [firstSeenUntimed] as stored text, one "atMs,key" line each (the key last: it may hold commas). */
         fun encodeUntimed(firstSeenUntimed: Map<String, Long>): String =
-            firstSeenUntimed.entries.filter { '\n' !in it.key }.joinToString("\n") { (key, at) -> "$at,$key" }
+            firstSeenUntimed.entries.filter { '\n' !in it.key && '\r' !in it.key }.joinToString("\n") { (key, at) -> "$at,$key" }
 
         /** Reads [encodeUntimed]'s text; a line it cannot read is skipped. */
         fun decodeUntimed(stored: String?): Map<String, Long> =

@@ -8,6 +8,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoreChipStrings
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.ScoreWatch
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpineBudget
 import com.nuvio.tv.core.sportslive.scores.SpineFeedCondition
@@ -15,6 +16,8 @@ import com.nuvio.tv.core.sportslive.scores.SpineStatus
 import com.nuvio.tv.core.sportslive.scores.SportsLiveOffStatus
 import com.nuvio.tv.core.sportslive.scores.SportsLiveSpineView
 import com.nuvio.tv.core.sportslive.scores.withResultWithheld
+import com.nuvio.tv.ui.screens.sportslive.ScoreboardGroup
+import com.nuvio.tv.ui.screens.sportslive.scoreboardGroupOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -74,31 +77,41 @@ class SportsLiveTruthSpoilerTest {
     private data class Shown(val truth: TruthStatus, val status: GameStatus, val line: String)
 
     /**
-     * [shape] served to a profile in [mode], [watched] (the delay holds a just-ended final back: served POST without its
-     * result, G1). Under Off the repository serves only C-start statuses ([SportsLiveOffStatus]) and no chip.
+     * [shape] served to a profile in [mode] (null: the setting not read yet, nothing served), [watched] (the delay holds a
+     * just-ended final back, served POST without its result, G1; a game in play is served masked, no score or clock).
+     * [guarded]: a spoiler-protected game (#151). Under Off the repository serves only C-start statuses
+     * ([SportsLiveOffStatus]) and no chip.
      */
-    private fun show(shape: Shape, mode: ScoresMode, watched: Boolean, memory: TruthMemory = TruthMemory()): Shown {
-        val snapshot = snapshotOf(shape)
+    private fun show(
+        shape: Shape,
+        mode: ScoresMode?,
+        watched: Boolean,
+        memory: TruthMemory = TruthMemory(),
+        guarded: Boolean = false,
+        more: TruthInputs.() -> TruthInputs = { this }
+    ): Shown {
+        val snapshot = snapshotOf(shape).copy(spoilerProtected = guarded)
         val off = mode == ScoresMode.OFF
         val held = watched && !off && snapshot.state == ScoreState.POST
         val served: ScoreSnapshot? = when {
-            off -> null
+            mode == null || off -> null
             // What ScoreDelay serves a held final: state POST, its result withheld.
             held -> snapshot.withResultWithheld()
+            watched && snapshot.state == ScoreState.IN -> ScoreWatch.masked(snapshot)
             else -> snapshot
         }
-        val statuses: Map<String, SpineStatus> = if (off) {
-            SportsLiveOffStatus.observe(snapshot, start)?.let { SportsLiveOffStatus.served(it, busy, delayMs = 0L).first }
+        val statuses: Map<String, SpineStatus> = when {
+            off -> SportsLiveOffStatus.observe(snapshot, start)?.let { SportsLiveOffStatus.served(it, busy, delayMs = 0L).first }
                 ?.let { mapOf(key to it) } ?: emptyMap()
-        } else {
-            SportsLiveSpineView.project(mapOf(key to served!!), if (held) setOf(snapshot.eventId) else emptySet())
+            served != null -> SportsLiveSpineView.project(mapOf(key to served), if (held) setOf(snapshot.eventId) else emptySet())
+            else -> emptyMap()
         }
         val inputs = TruthInputs(
             profileId = 1, rows = listOf(item), served = statuses,
-            attachments = if (off) emptyMap() else SportsLiveSpineView.attachments(mapOf(key to served!!), emptySet()),
+            attachments = served?.let { SportsLiveSpineView.attachments(mapOf(key to it), emptySet()) } ?: emptyMap(),
             feeds = SpineBudget.leaguesOf(listOf(item)).associate { it.league to SpineFeedCondition.ANSWERED },
             scoresOff = off
-        )
+        ).more()
         val game = SportsLiveTruth.compute(inputs, memory, config, busy).snapshot.games.getValue(key)
         val chip = served?.let { ScoreChips.of(item, it, mode, revealed = false) }
         val status = GameStatus.of(game, busy, served)
@@ -109,14 +122,16 @@ class SportsLiveTruthSpoilerTest {
 
     @Test
     fun `every served shape x Show, Hide, Off x watched - red only from IN, no score outside Show, no result under Off`() {
-        for (shape in Shape.values()) for (mode in ScoresMode.values()) for (watched in listOf(false, true)) {
-            val shown = show(shape, mode, watched)
-            val case = "$shape $mode watched=$watched -> $shown"
-            val inPlay = shape == Shape.IN || shape == Shape.HALFTIME || (shape == Shape.FINAL && watched && mode != ScoresMode.OFF)
+        val modes: List<ScoresMode?> = listOf<ScoresMode?>(null) + ScoresMode.values()
+        for (shape in Shape.values()) for (mode in modes) for (watched in listOf(false, true)) for (guarded in listOf(false, true)) {
+            val shown = show(shape, mode, watched, guarded = guarded)
+            val case = "$shape $mode watched=$watched guarded=$guarded -> $shown"
+            val inPlay = mode != null &&
+                (shape == Shape.IN || shape == Shape.HALFTIME || (shape == Shape.FINAL && watched && mode != ScoresMode.OFF))
             assertEquals("red: $case", inPlay, shown.truth == TruthStatus.Confirmed.Live)
             assertEquals("Live: $case", inPlay, shown.status is GameStatus.Live)
-            if (mode != ScoresMode.SHOW) assertTrue("a score outside Show: $case", scoreDigits.none { it in shown.line })
-            if (mode == ScoresMode.OFF) {
+            if (mode != ScoresMode.SHOW || guarded) assertTrue("a score outside Show: $case", scoreDigits.none { it in shown.line })
+            if (mode == ScoresMode.OFF || mode == null) {
                 assertFalse("a result under Off: $case", shown.truth == TruthStatus.Confirmed.Final)
                 assertFalse("a final word under Off: $case", "Final" in shown.line || "FT" in shown.line)
             }
@@ -166,7 +181,56 @@ class SportsLiveTruthSpoilerTest {
         assertEquals("● Q2 5:00", show(Shape.IN, ScoresMode.SHOW, watched = false, memory = first.memory).line)
     }
 
+    @Test
+    fun `a spoiler-protected final under Show reads Score hidden, and a watched game in play reads LIVE with nothing else`() {
+        assertEquals("Score hidden", show(Shape.FINAL, ScoresMode.SHOW, watched = false, guarded = true).line)
+        for (shape in listOf(Shape.IN, Shape.HALFTIME)) {
+            val shown = show(shape, ScoresMode.SHOW, watched = true)
+            assertEquals(TruthStatus.Confirmed.Live, shown.truth)
+            assertEquals("LIVE", shown.line)
+        }
+    }
+
+    @Test
+    fun `a remembered final counts under Show and Hide after the delay, never under Off, and never as a score`() {
+        val remembered: TruthInputs.() -> TruthInputs = { copy(rememberedFinals = mapOf(key to busy - 2 * MIN), delayMs = 60_000L) }
+        for (mode in listOf(ScoresMode.SHOW, ScoresMode.HIDE_UNTIL_FOCUSED)) {
+            // Nothing served for it now (a state ESPN does not name): the remembered final stands.
+            val shown = show(Shape.UNKNOWN, mode, watched = false, more = remembered)
+            assertEquals("$mode", TruthStatus.Confirmed.Final, shown.truth)
+            assertTrue(shown.line, scoreDigits.none { it in shown.line })
+        }
+        assertEquals(TruthStatus.Probably.Live(), show(Shape.UNKNOWN, ScoresMode.OFF, watched = false, more = remembered).truth)
+        // A game served in play is ESPN's to end, the remembered final aside (review F1).
+        assertEquals(TruthStatus.Confirmed.Live, show(Shape.IN, ScoresMode.SHOW, watched = false, more = remembered).truth)
+        assertEquals(TruthStatus.Confirmed.Live, show(Shape.FINAL, ScoresMode.SHOW, watched = true, more = remembered).truth)
+    }
+
+    @Test
+    fun `before the Scores setting is read nothing is served - no red, no result`() {
+        for (shape in Shape.values()) {
+            assertFalse("$shape", show(shape, null, watched = false).truth is TruthStatus.Confirmed)
+        }
+    }
+
     // ---- #502: the ESPN state matrix ----
+
+    @Test
+    fun `every ESPN state to its Live Now group`() {
+        fun group(shape: Shape, memory: TruthMemory = TruthMemory()) =
+            scoreboardGroupOf(show(shape, ScoresMode.SHOW, false, memory).status, item)
+        assertEquals(ScoreboardGroup.LIVE, group(Shape.IN))
+        assertEquals(ScoreboardGroup.LIVE, group(Shape.HALFTIME))
+        assertEquals(ScoreboardGroup.STARTING_SOON, group(Shape.PRE))
+        assertEquals(ScoreboardGroup.JUST_ENDED, group(Shape.FINAL))
+        assertEquals(ScoreboardGroup.NOT_PLAYING, group(Shape.POSTPONED))
+        assertEquals(ScoreboardGroup.NOT_PLAYING, group(Shape.CANCELLED))
+        // G7 (review F5): a pre-game delay waits under Starting soon, a delay in play stays live.
+        assertEquals(ScoreboardGroup.STARTING_SOON, group(Shape.DELAYED))
+        val inPlay = TruthMemory(wasIn = setOf(snapshotOf(Shape.IN).eventId))
+        assertEquals(ScoreboardGroup.LIVE, group(Shape.DELAYED, inPlay))
+        assertEquals(ScoreboardGroup.LIVE, group(Shape.SUSPENDED, inPlay))
+    }
 
     @Test
     fun `every ESPN state to one status - Show`() {
@@ -177,8 +241,9 @@ class SportsLiveTruthSpoilerTest {
         assertEquals(GameStatus.Postponed("Postponed", mayResume = false), status(Shape.POSTPONED).status)
         assertEquals(GameStatus.Postponed("Canceled", mayResume = false), status(Shape.CANCELLED).status)
         // A delay or suspension may resume: never Just ended.
-        assertEquals(GameStatus.Postponed("Rain Delay", mayResume = true), status(Shape.DELAYED).status)
-        assertEquals(GameStatus.Postponed("Suspended", mayResume = true), status(Shape.SUSPENDED).status)
+        // Not seen in play before: a pre-game delay (G7).
+        assertEquals(GameStatus.Postponed("Rain Delay", mayResume = true, wasIn = false), status(Shape.DELAYED).status)
+        assertEquals(GameStatus.Postponed("Suspended", mayResume = true, wasIn = false), status(Shape.SUSPENDED).status)
         assertTrue(status(Shape.FINAL).status is GameStatus.Final)
         // A state ESPN does not name decides nothing: the row by its start, never red.
         assertEquals(TruthStatus.Probably.Live(), status(Shape.UNKNOWN).truth)
