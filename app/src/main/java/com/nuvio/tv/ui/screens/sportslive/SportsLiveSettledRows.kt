@@ -75,7 +75,8 @@ internal object SportsLiveSettledRows {
      */
     fun finalNotSeenInPlay(shown: ScoreboardRow, fresh: ScoreboardRow, inPlay: Set<String> = emptySet()): Boolean {
         val over = fresh.status is GameStatus.Final || fresh.status is GameStatus.JustEnded
-        val seenInPlay = (shown.status as? GameStatus.Live)?.event != null || shown.item.streamKey in inPlay
+        // G8: one already shown ended in its place (the focused row, kept there) stays there when focus moves on.
+        val seenInPlay = (shown.status as? GameStatus.Live)?.event != null || shown.item.streamKey in inPlay || shown.endedInPlace
         return over && fresh.group != shown.group && !seenInPlay
     }
 

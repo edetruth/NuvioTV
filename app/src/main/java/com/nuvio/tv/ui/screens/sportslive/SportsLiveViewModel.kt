@@ -426,6 +426,10 @@ class SportsLiveViewModel internal constructor(
     @Volatile
     private var liveNowInPlay: Set<String> = emptySet()
 
+    // G8: the profile [liveNowInPlay] was learned under; another profile starts with none.
+    @Volatile
+    private var liveNowInPlayProfile: Any? = null
+
     // O (live.25): when the section stopped being watched (hidden, or ambient up); null while watched.
     private var unwatchedSinceMs: Long? = null
 
@@ -996,6 +1000,10 @@ class SportsLiveViewModel internal constructor(
             val (profile, profileId, protection) = profileIdAndProtection
             val (claimed, sports, hidden) = profile
             boardCache.scopeTo(SportsLiveBoardScope(profileId, claimed.mapTo(HashSet()) { it.key }, sports, hidden, followed, scores.mode, protection))
+            if (liveNowInPlayProfile != profileId) {
+                liveNowInPlayProfile = profileId
+                liveNowInPlay = emptySet()
+            }
             lastStandings = books
             sportsLiveBoardInputsOf(
                 state = state,

@@ -96,6 +96,8 @@ class SportsLiveSettledRowsTest {
         val focused = SportsLiveSettledRows.settle(shown, built, focusedId = "a")
         assertEquals(listOf("a", "b"), focused.map { it.item.id })
         assertTrue(focused[0].endedInPlace)
+        // G8: focus moves on to b: the row a shown ended in place stays there, nothing shifts under the new focus.
+        assertEquals(listOf("a", "b"), SportsLiveSettledRows.settle(focused, built, focusedId = "b").map { it.item.id })
         // Neither: #484 as before, it goes to Just ended.
         assertEquals(listOf("b", "a"), SportsLiveSettledRows.settle(shown, built).map { it.item.id })
     }
