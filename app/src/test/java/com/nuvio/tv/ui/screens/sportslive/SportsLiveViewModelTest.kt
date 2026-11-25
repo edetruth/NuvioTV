@@ -155,6 +155,27 @@ class SportsLiveViewModelTest {
     }
 
     @Test
+    fun `a chosen tab is known at once while its state is still being built`() = runTest {
+        // #551: on the TV the state build for a new tab can take seconds while a game plays; the header shows the
+        // choice (and Results starts loading) from the chosen tab, never waiting for that build.
+        nextLoad = load(listOf(item("a", isLive = true, sport = "Soccer", name = "A")))
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.chosenTab.value)
+
+        viewModel.selectTab(SportsLiveTab.RESULTS)
+
+        assertEquals(SportsLiveTab.RESULTS, viewModel.chosenTab.value)
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.uiState.value.selectedTab)
+        assertTrue(SportsLiveTabSwitch(viewModel.chosenTab.value, viewModel.uiState.value.selectedTab).pending)
+
+        runCurrent()
+
+        assertEquals(SportsLiveTab.RESULTS, viewModel.uiState.value.selectedTab)
+        assertFalse(SportsLiveTabSwitch(viewModel.chosenTab.value, viewModel.uiState.value.selectedTab).pending)
+    }
+
+    @Test
     fun `ended games sit at the end of Live now as Just ended, and the tab counts only the live ones`() = runTest {
         nextLoad = load(
             listOf(

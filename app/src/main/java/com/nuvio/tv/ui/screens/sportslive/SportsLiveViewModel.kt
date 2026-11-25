@@ -372,6 +372,13 @@ class SportsLiveViewModel internal constructor(
 
     private val selectionState = MutableStateFlow(Selection())
 
+    // #551: the tab the user chose, set at once by [selectTab]. [uiState] names it only once the state build for it lands
+    // (seconds on a TV decoding a game), so the screen reads this to show the choice and a loading state meanwhile.
+    private val chosenTabState = MutableStateFlow(selectionState.value.tab)
+
+    /** The tab the user chose last, before its state is built (#551). */
+    val chosenTab: StateFlow<SportsLiveTab> = chosenTabState
+
     // The excitement badges (#43): what changed lately in each game (a lead change, a score).
     private val excitementHistory = ExcitementHistory()
     private var autoRefreshJob: Job? = null
@@ -1239,6 +1246,7 @@ class SportsLiveViewModel internal constructor(
                 addSportShown = it.addSport != null && tab == SportsLiveTab.LIVE_NOW
             )
         }
+        chosenTabState.value = tab
         // live.26: Upcoming kept from an older team directory while another tab showed is sorted again now.
         resortUpcomingIfStale()
         previewController.onTab(tab)

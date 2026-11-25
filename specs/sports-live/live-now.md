@@ -89,6 +89,9 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
 - Rows settle: the visible list keeps its order while it is stable, new live rows are announced rather than inserted
   under the focus (`SportsLiveSettledRows`).
 - Hold OK works on a basic D-pad; no feature depends on Play/Pause, Info or colour keys.
+- **Tab switch** (#551): focus on a tab selects it at once (underline), and the content area shows loading rows until
+  that tab's list is built (seconds on a TV that also plays a game); Results starts loading its day then. OK on a tab
+  whose list is not built yet stays on the tab (it never enters the previous tab's list).
 
 # Related specs
 * [Home Live now row](/sports-live/home-live-row.md)
