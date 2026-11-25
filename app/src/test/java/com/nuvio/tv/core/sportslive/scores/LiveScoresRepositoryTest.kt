@@ -2936,4 +2936,25 @@ class LiveScoresRepositoryTest {
         gate.complete(Unit)
         runCurrent()
     }
+
+    @Test
+    fun `review S6 - a teamless spine row starts its league's days, and an empty demand stops them`() = runTest {
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        val tomorrow = ScoreFeed(EspnLeagueMap.NBA, LocalDate.of(2026, 11, 16))
+        // No two sides: no card is tracked for it, its league is still demanded.
+        val channelLike = item("NBA TV Live", "Basketball", "2026-11-15T18:00:00Z")
+        repo.demandSpine(listOf(channelLike))
+        runCurrent()
+        assertTrue(tomorrow in provider.calls)
+        repo.demandSpine(listOf(pacersUpcoming))
+        runCurrent()
+        repo.demandSpine(listOf(channelLike))
+        runCurrent()
+        repo.demandSpine(emptyList())
+        runCurrent()
+        val asked = provider.calls.count { it.date == tomorrow.date }
+        advanceTimeBy(30 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.count { it.date == tomorrow.date })
+    }
 }

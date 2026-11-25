@@ -625,7 +625,9 @@ class LiveScoresRepository internal constructor(
                             lock.withLock { publishLocked() }
                         }
                     }
-                    tracked.collect {
+                    // live.29 (review S6): a spine demand change refreshes too (a teamless row tracks no card). Classic: the
+                    // spine never changes, so this is the tracked cards' collect as before.
+                    combine(tracked, spineLeagues) { cards, _ -> cards }.collect {
                         lock.withLock {
                             collegeMisses.clear()
                             refreshLocked(pollerScope, restartStopped = true)
