@@ -1,0 +1,82 @@
+---
+type: feature-spec
+title: Live Now (Sports & Live tab)
+description: The Live now tab of the Sports & Live section: what is listed, how rows are grouped and worded, empty and error states, and what OK, Back and Hold OK do.
+status: stable
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T15:58:04Z" }
+verified_against: ae07a6ddfaf44e7849833804797fb33f54f0da66
+owners: none
+sources:
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScreen.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScoreboard.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveBoard.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveEmptyStates.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveYourTeams.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveViewModel.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/GameStatus.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveItemBucketer.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveEndedGames.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveScoreWait.kt
+---
+
+# Purpose
+Show every game that is live now, ranked so the user's teams come first, and play one with a single press. Truth over
+speed: a game reads LIVE only when we have reason to believe it.
+
+# Where it appears
+Sports & Live section (side rail entry, or See all on Home's Live now row), first of the tabs
+Live now / Upcoming / Channels / Replays / Results. Reached from Home, the section, or Back from the player.
+
+# What it shows
+- **Header filter**: "My sports" dropdown while My sports scopes the list, with "★ My teams" when a followed team plays.
+  Games My sports leaves out sit behind the list's last row "More live: <sport counts> >" (its own view; Back returns).
+  "All sports" is a view of every live game.
+- **Your teams strip** (above the list when there is something): followed teams' live games, replays and later-today games,
+  heading "Your teams - 1 live - 2 replays - 3 tonight". Entry focus lands on its first live card, else the list's first row.
+- **Groups, in order** (`ScoreboardGroup`): LIVE, STARTING SOON, CHANNELS, JUST ENDED, NOT PLAYING. Games ESPN still has
+  as later count as Starting soon here (no Later group). Suspended or delayed games stay under LIVE; postponed and
+  cancelled go to NOT PLAYING. Just ended and Not playing rows are dimmed (60 %) until focused and never zapped to.
+- **Row status** (`GameStatus.of`, one answer for every view): Live (ESPN says in play; or, with no strict ESPN match, the
+  addon lists it live and its start passed), Starting soon (a timed start within 3 h, with a countdown), Upcoming, Just
+  ended (ESPN final kept for 10 min of postgame grace, or "Probably ended" as an estimate by the clock), Final, Postponed,
+  Channel. Waiting: an ESPN-covered game without an answer reads its start or "Checking score..." for up to 10 s, then LIVE.
+- **Row content**: two sides with logos (or a neutral card), tag (league or sport), source count, score chip per Scores
+  mode, Remind bell where it applies, "no streams yet" dimming, followed-team star.
+- **Stage pane** (right): the selected game's details and the docked mini player when one plays.
+- **Empty states** (`SportsLiveEmptyKind`): LOADING = skeleton rows (never an empty card); FILTER_EMPTY "Show all";
+  UNREACHABLE (every source failed, nothing listed) "Try again" / "Sources"; NOTHING_LIVE "Nothing live right now" naming
+  the next upcoming game, with "See Upcoming" and, when remindable, "Remind me" / "Cancel reminder". No addons: a card
+  pointing to the addons screen.
+
+# Actions
+| Key | State | Does |
+|---|---|---|
+| Up / Down | list | moves between rows; Up from the top goes to the tab bar |
+| Left / Right | list | moves between the list, the strip and the stage pane (unverified: exact column order) |
+| OK | live or starting game | plays its best stream (or opens its Stream screen per setting) with a zap session over the tab |
+| OK | Just ended row with an ESPN-ended match | opens its Game page (box score) instead of playing; a "Probably ended" row plays as usual |
+| OK | More live row / See all | opens that view |
+| OK | Your teams strip card | plays a live one; a replay card plays the replay (unverified); a later-today card has the Upcoming row's menu on Hold OK |
+| Back | list or stage | focus goes to the active tab; a further Back leaves the section (unverified: default navigation) |
+| Back | More live view | returns to Live now's list |
+| Hold OK | any row | the card menu: Watch with another game (live game or channel), Choose stream, Game stats (strict ESPN match), Follow per real team, Remind me (not started), Hide from Live Now (unmatched; "Hide this" first when no sport is known), Details, Report a problem (always last) |
+
+# Rules
+- Spoilers and scores: [Scores modes](/sports-live/scores-modes.md). Under Hide a row reveals after 1 s of focus.
+- "A wrong score is worse than none"; "Listed live" shows for games the feeds confirmed they do not have, Scores on only.
+- Under Off a game turns LIVE when ESPN says started and ends only by the clock; no estimate gate, no wait.
+- Live now and Home share one bucketing and importance order (followed first, then My sports tiers); copies of one game from
+  several addons merge into one row with a stream count.
+- Rows settle: the visible list keeps its order while it is stable, new live rows are announced rather than inserted
+  under the focus (`SportsLiveSettledRows`; details unverified).
+- Hold OK works on a basic D-pad; no feature depends on Play/Pause, Info or colour keys.
+
+# Related specs
+* [Home Live now row](/sports-live/home-live-row.md)
+* [Scores modes](/sports-live/scores-modes.md)
+* [Player panel](/sports-live/player-panel.md)
+
+# Known gaps
+* Unverified: Left/Right traversal between columns, the exact Back sequence out of the section, and the stage pane's
+  buttons per state; the mini player's own keys are not specified here.
+* Upcoming, Channels, Replays and Results tabs are not specified yet.
