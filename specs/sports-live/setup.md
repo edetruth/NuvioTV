@@ -2,9 +2,9 @@
 type: feature-spec
 title: First-run setup
 description: The five-step setup shown the first time a profile opens Sports & Live: when it appears, each step, what each Next saves, how Skip and Back end it, and where it returns to.
-status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T19:20:00Z" }
-verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
+status: draft
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:55:21Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveSetupScreen.kt
@@ -46,7 +46,7 @@ A fixed footer on every step: **Skip setup** (text button, left; not on the last
 | Back | Welcome | the same as Skip |
 | OK | Skip setup | leaves, saving nothing more; what earlier Nexts saved stays |
 | Left / Right | sports step | between a sport and its leagues |
-| Left / Right | scores step | between cards / delay pills (unverified: exact order) |
+| Left / Right | scores step | between cards / delay pills (order not yet read from code) |
 
 # Rules
 - **When it shows** (`firstRunSetup`): a profile not yet marked done shows it only if it has no My sports change and follows
@@ -66,5 +66,5 @@ A fixed footer on every step: **Skip setup** (text button, left; not on the last
 * [Live Now](/sports-live/live-now.md)
 
 # Known gaps
-* Unverified: the left-right order of the Scores step's cards and pills, the exact wording of the step 2 and 4 subtitles, and
+* Not yet read from code: the left-right order of the Scores step's cards and pills, the exact wording of the step 2 and 4 subtitles, and
   how setup behaves when the account sync brings My sports in after the profile was marked done.
