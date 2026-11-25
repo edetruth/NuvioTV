@@ -267,7 +267,9 @@ internal fun groupPanelRows(
         val liveScored = group == ZapPanelGroup.LIVE_NOW && event != null
         // No big-game or crunch-time lift (live.25, Fable sorting audit): excitement is a badge in place, never a sort key.
         val rank = lineupRankOf(item, liveScored)
-        Entry(ZapPanelRow(item, group, chip, art, teams, status, scoreboardGroupOf(status, item), matched = event != null), start, index, rank)
+        // #515: the panel keeps a postponed or cancelled game in its finished strip (Not playing is Live Now's group).
+        val section = scoreboardGroupOf(status, item).let { if (it == ScoreboardGroup.NOT_PLAYING) ScoreboardGroup.JUST_ENDED else it }
+        Entry(ZapPanelRow(item, group, chip, art, teams, status, section, matched = event != null), start, index, rank)
     }
     val order = if (keepOrder) {
         compareBy<Entry> { it.row.group.ordinal }.thenBy { it.index }

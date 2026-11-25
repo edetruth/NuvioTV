@@ -92,7 +92,7 @@ internal object SportsLiveHomeMeta {
             lead = ScoreChips.finalWords(chip.note, strings.finalNote),
             trailing = DrawnCardTrailing.Score(String.format(strings.score, chip.score.first, chip.score.second))
         )
-        is ScoreChip.Status -> DrawnCardFooter(lead = chip.text ?: strings.postponed)
+        is ScoreChip.Status -> DrawnCardFooter(lead = strings.offWord(chip.text))
         // #215, live.24 grammar: a live game with no score of ours reads "● Live · No score yet", never "Listed live".
         null -> when {
             startsAt != null -> DrawnCardFooter(lead = startsAt)

@@ -156,7 +156,7 @@ object GameStatusText {
         }
         is GameStatus.JustEnded -> if (status.estimate) strings.probablyEnded else finalText(chip, strings, sport ?: status.ended.event?.league?.sport)
         is GameStatus.Final -> finalText(chip, strings, sport ?: status.event.league.sport)
-        is GameStatus.Postponed -> status.text ?: strings.postponed
+        is GameStatus.Postponed -> strings.chip.offWord(status.text, strings.postponed)
         GameStatus.Channel -> ""
     }
 

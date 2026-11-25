@@ -90,7 +90,7 @@ internal fun rememberLiveNowCardArt(
                 // (a score under Hide) until the score next changed.
                 // #468: ESPN's postponed / cancelled / suspended word, whatever the Scores setting (no score in it).
                 val offStatus = remember(snapshot) {
-                    ScoreChips.matchedEvent(item, snapshot)?.takeIf { it.state == ScoreState.OFF }?.let { it.clockText?.takeIf { text -> text.isNotBlank() } ?: postponedWord }
+                    ScoreChips.matchedEvent(item, snapshot)?.takeIf { it.state == ScoreState.OFF }?.let { strings.offWord(it.clockText, postponedWord) }
                 }
                 val footer = remember(snapshot, confirmedUnmatched, kickoff, mode, awaiting, probablyEnded, offStatus) {
                     // #215: listed live by its addon, not found by ESPN ([listedLiveOnly]).

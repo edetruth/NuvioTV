@@ -214,7 +214,7 @@ private fun InfoScore(info: GameInfo) {
     val chipStrings = rememberScoreChipStrings()
     when (val details = info.details) {
         is ScoreDetails.Hidden -> InfoLine(chipStrings.hidden, Colors.TextSecondary)
-        is ScoreDetails.Status -> InfoLine(details.text ?: chipStrings.postponed, Colors.TextSecondary)
+        is ScoreDetails.Status -> InfoLine(chipStrings.offWord(details.text), Colors.TextSecondary)
         is ScoreDetails.Shown -> {
             Text(
                 ScoreDetailsBuilder.scorelineText(details, rememberScoreDetailsStrings()),

@@ -293,11 +293,12 @@ private fun SportsLiveHomeScores(
     val startedFormat = stringResource(R.string.sports_live_stage_started)
     val probablyEndedWord = stringResource(R.string.sports_live_probably_ended)
     val postponedWord = stringResource(R.string.sports_live_chip_postponed)
-    val starts = remember(items, current, clockMs, startsFormat, tomorrowFormat, homeTruth, checkingWord, startedFormat, probablyEndedWord, postponedWord) {
+    val starts = remember(items, current, clockMs, startsFormat, tomorrowFormat, homeTruth, checkingWord, startedFormat, probablyEndedWord, postponedWord, scoreChipStrings) {
         SportsLiveHomeRow.starts(
             items, current, startsFormat, tomorrowFormat, clockMs,
             awaiting = homeTruth.awaiting, checkingWord = checkingWord, startedFormat = startedFormat,
-            probablyEnded = homeTruth.probablyEnded, probablyEndedWord = probablyEndedWord, postponedWord = postponedWord
+            probablyEnded = homeTruth.probablyEnded, probablyEndedWord = probablyEndedWord, postponedWord = postponedWord,
+            chipStrings = scoreChipStrings
         )
     }
     LaunchedEffect(labels, tags, starts) { viewModel.setLiveNowScoreLabels(labels, tags, starts) }

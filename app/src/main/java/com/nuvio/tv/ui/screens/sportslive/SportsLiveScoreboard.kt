@@ -40,7 +40,15 @@ import com.nuvio.tv.domain.model.SportsLiveTab
  * starting soon (with a countdown), [LATER] games (Upcoming only), [CHANNELS] (channels only, never mixed
  * with games), then the dimmed [JUST_ENDED] games (#60).
  */
-enum class ScoreboardGroup { LIVE, STARTING_SOON, LATER, CHANNELS, JUST_ENDED }
+enum class ScoreboardGroup {
+    LIVE, STARTING_SOON, LATER, CHANNELS, JUST_ENDED,
+
+    /** #515 (user decision): postponed and cancelled games, a short group of their own under Just ended. */
+    NOT_PLAYING;
+
+    /** Just ended or Not playing: a game over or not happening, dimmed, never zapped to. */
+    val over: Boolean get() = this == JUST_ENDED || this == NOT_PLAYING
+}
 
 /**
  * A Scoreboard row: its [group], the score [chip] (spoiler setting applied; null when unmatched,
@@ -318,11 +326,12 @@ internal fun scoreboardGroupOf(status: GameStatus, item: SportsLiveItem, tab: Sp
         is GameStatus.Final, is GameStatus.JustEnded -> ScoreboardGroup.JUST_ENDED
         is GameStatus.Upcoming -> if (liveNow) ScoreboardGroup.STARTING_SOON else ScoreboardGroup.LATER
         // #357: on Live now a suspended or delayed game stays with the live ones (it may resume); a postponed or cancelled
-        // one leaves LIVE at once for the Just ended strip, reading "Postponed" there.
+        // one leaves LIVE at once, reading "Postponed" or "Cancelled": #515, under Not playing, below Just ended (it never
+        // started, so it did not "just end").
         is GameStatus.Postponed -> when {
             !liveNow -> ScoreboardGroup.LATER
             status.mayResume -> ScoreboardGroup.LIVE
-            else -> ScoreboardGroup.JUST_ENDED
+            else -> ScoreboardGroup.NOT_PLAYING
         }
         GameStatus.Channel -> ScoreboardGroup.CHANNELS
     }
@@ -330,7 +339,7 @@ internal fun scoreboardGroupOf(status: GameStatus, item: SportsLiveItem, tab: Sp
 
 /** A Just ended (#60) or "no streams yet" (#145) row is dimmed (60 %) until it has focus. */
 internal fun ScoreboardRow.dimmed(focused: Boolean): Boolean =
-    (group == ScoreboardGroup.JUST_ENDED || noStreams) && !focused
+    (group.over || noStreams) && !focused
 
 /**
  * The names level after a team line at level [from] did not fit: one step down, once per level, never past [max].
@@ -443,7 +452,7 @@ internal fun scoreboardStatusLines(
             ScoreboardStatusLines(GameStatusText.finalWord(sport, strings), strings.chip.hidden.takeIf { chip is ScoreChip.Hidden })
         // #468 (L9): a postponed, cancelled or suspended game reads ESPN's word in every mode: it carries no score, and
         // "Score hidden" (Hide until focused) would read as a game in play; never Final either.
-        row.status is GameStatus.Postponed -> ScoreboardStatusLines((row.status as GameStatus.Postponed).text ?: strings.postponed)
+        row.status is GameStatus.Postponed -> ScoreboardStatusLines(strings.chip.offWord((row.status as GameStatus.Postponed).text, strings.postponed))
         // Spoilers unchanged: "Score hidden", no clock and no dot, whatever the game's state.
         chip is ScoreChip.Hidden -> ScoreboardStatusLines(strings.chip.hidden)
         chip is ScoreChip.Live -> {
@@ -454,7 +463,7 @@ internal fun scoreboardStatusLines(
         chip is ScoreChip.Final -> ScoreboardStatusLines(
             ScoreChips.finalWords(chip.note, GameStatusText.finalWord(sport, strings), strings.fullTime, GameStatusText.endsAtFullTime(sport))
         )
-        chip is ScoreChip.Status -> ScoreboardStatusLines(chip.text ?: strings.postponed)
+        chip is ScoreChip.Status -> ScoreboardStatusLines(strings.chip.offWord(chip.text, strings.postponed))
         row.group == ScoreboardGroup.JUST_ENDED -> ScoreboardStatusLines(GameStatusText.finalWord(sport, strings))
         // live.28: an ESPN-covered game whose feed has not answered yet: its start time, never LIVE before ESPN says so.
         // F6: with no start to show, a quiet "Checking score…", never a blank status.

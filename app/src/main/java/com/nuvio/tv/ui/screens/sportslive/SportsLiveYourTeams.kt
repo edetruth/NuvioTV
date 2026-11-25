@@ -393,7 +393,7 @@ internal fun SportsLiveYourTeamsStrip(
                         // #468: postponed, cancelled or suspended: ESPN's word, no red dot, in every Scores mode.
                         is YourTeamsEntry.Live -> if (entry.row.status is com.nuvio.tv.core.sportslive.GameStatus.Postponed) {
                             SlimFace(
-                                status = SlimStatus.Time((entry.row.status as com.nuvio.tv.core.sportslive.GameStatus.Postponed).text ?: postponedWord),
+                                status = SlimStatus.Time(strings.offWord((entry.row.status as com.nuvio.tv.core.sportslive.GameStatus.Postponed).text, postponedWord)),
                                 corner = if (ready) SlimCorner.Ready else null
                             )
                         } else if (entry.row.awaitingScore) {

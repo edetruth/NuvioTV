@@ -162,11 +162,14 @@ object SportsLiveHomeRow {
         probablyEnded: Set<String> = emptySet(),
         probablyEndedWord: String? = null,
         /** L5: a game ESPN has postponed or cancelled reads ESPN's word ("Canceled"), else this ("Postponed"), never Live now. */
-        postponedWord: String? = null
+        postponedWord: String? = null,
+        /** #515: ESPN's word in ours ([ScoreChipStrings.offWord]); null: as ESPN gives it. */
+        chipStrings: ScoreChipStrings? = null
     ): Map<String, String> = items.mapNotNull { item ->
         val snapshot = scores[item.streamKey]
         if (postponedWord != null && SportsLiveEndedGames.isPostponed(item, snapshot)) {
-            val text = ScoreChips.matchedEvent(item, snapshot)?.clockText?.takeIf { it.isNotBlank() } ?: postponedWord
+            val raw = ScoreChips.matchedEvent(item, snapshot)?.clockText
+            val text = chipStrings?.offWord(raw, postponedWord) ?: raw?.takeIf { it.isNotBlank() } ?: postponedWord
             return@mapNotNull item.streamKey to text
         }
         if (probablyEndedWord != null && item.streamKey in probablyEnded) return@mapNotNull item.streamKey to probablyEndedWord
