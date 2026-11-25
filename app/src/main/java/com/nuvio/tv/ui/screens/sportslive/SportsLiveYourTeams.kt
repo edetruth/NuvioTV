@@ -346,6 +346,8 @@ internal fun SportsLiveYourTeamsStrip(
     val todayWord = stringResource(R.string.sports_live_agenda_today)
     val startedWord = stringResource(R.string.sports_live_your_teams_started)
     val checkingWord = stringResource(R.string.sports_live_checking_score)
+    val startedAtFormat = stringResource(R.string.sports_live_stage_started)
+    val startsAtFormat = stringResource(R.string.sports_live_waiting_starts)
     val postponedWord = stringResource(R.string.sports_live_chip_postponed)
     val listState = rememberLazyListState()
     // Focus gone from the strip: back to its first card, so the tabs' Down (which lands on it) always finds it composed,
@@ -396,7 +398,10 @@ internal fun SportsLiveYourTeamsStrip(
                             )
                         } else if (entry.row.awaitingScore) {
                             SlimFace(
-                                status = SlimStatus.Time(art.startMs?.let { agendaTimeText(it) } ?: checkingWord),
+                                // #513: "Started 2:00 PM", as its list row reads, never a bare time.
+                                status = SlimStatus.Time(
+                                    awaitingStartText(art.startMs?.let { agendaTimeText(it) }, art.startMs, System.currentTimeMillis(), startedAtFormat, startsAtFormat, checkingWord)
+                                ),
                                 corner = if (ready) SlimCorner.Ready else null
                             )
                         } else {

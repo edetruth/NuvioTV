@@ -136,7 +136,8 @@ class SportsLiveHomeLiveTruthTest {
             probablyEnded = setOf(over.streamKey), probablyEndedWord = "Probably ended"
         )
         assertEquals(
-            mapOf(covered.streamKey to time, untimed.streamKey to "Checking score…", over.streamKey to "Probably ended"),
+            // #513: "Started 7:00 PM", never a bare time that reads as not started.
+            mapOf(covered.streamKey to "Started $time", untimed.streamKey to "Checking score…", over.streamKey to "Probably ended"),
             starts
         )
         // The hero reads it in place of "Live now".

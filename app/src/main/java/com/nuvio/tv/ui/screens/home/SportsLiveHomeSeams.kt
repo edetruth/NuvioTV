@@ -290,12 +290,13 @@ private fun SportsLiveHomeScores(
     }
     // The hero's eyebrow says what the focused card says: its start while it waits, Probably ended, "Starts 7:00 PM".
     val checkingWord = stringResource(R.string.sports_live_checking_score)
+    val startedFormat = stringResource(R.string.sports_live_stage_started)
     val probablyEndedWord = stringResource(R.string.sports_live_probably_ended)
     val postponedWord = stringResource(R.string.sports_live_chip_postponed)
-    val starts = remember(items, current, clockMs, startsFormat, tomorrowFormat, homeTruth, checkingWord, probablyEndedWord, postponedWord) {
+    val starts = remember(items, current, clockMs, startsFormat, tomorrowFormat, homeTruth, checkingWord, startedFormat, probablyEndedWord, postponedWord) {
         SportsLiveHomeRow.starts(
             items, current, startsFormat, tomorrowFormat, clockMs,
-            awaiting = homeTruth.awaiting, checkingWord = checkingWord,
+            awaiting = homeTruth.awaiting, checkingWord = checkingWord, startedFormat = startedFormat,
             probablyEnded = homeTruth.probablyEnded, probablyEndedWord = probablyEndedWord, postponedWord = postponedWord
         )
     }

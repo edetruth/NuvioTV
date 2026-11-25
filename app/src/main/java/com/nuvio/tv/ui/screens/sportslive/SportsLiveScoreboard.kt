@@ -413,10 +413,27 @@ internal fun withAwaitingScore(rows: List<ScoreboardRow>, awaiting: Set<String>)
     }
 
 /**
- * [row]'s status column in the one status format (#102). [kickoff] words its start ("8:30 PM",
- * "Tomorrow 6:30 PM"); null when it has none.
+ * #513: what a game waiting for its feed's first answer reads in place of LIVE, on every surface: "Started 2:00 PM" once
+ * its start [startMs] has passed at [nowMs] (a bare "2:00 PM" under LIVE read as not started), "Starts 8:00 PM" while it
+ * is still ahead, [checking] ("Checking score…") with no [kickoff] to show.
  */
-internal fun scoreboardStatusLines(row: ScoreboardRow, strings: GameStatusStrings, kickoff: String?): ScoreboardStatusLines {
+internal fun awaitingStartText(kickoff: String?, startMs: Long?, nowMs: Long, startedFormat: String, startsFormat: String, checking: String): String =
+    when {
+        kickoff == null -> checking
+        startMs != null && startMs > nowMs -> String.format(startsFormat, kickoff)
+        else -> String.format(startedFormat, kickoff)
+    }
+
+/**
+ * [row]'s status column in the one status format (#102). [kickoff] words its start ("8:30 PM",
+ * "Tomorrow 6:30 PM"); null when it has none. [nowMs]: whether a waiting game's start has passed ([awaitingStartText]).
+ */
+internal fun scoreboardStatusLines(
+    row: ScoreboardRow,
+    strings: GameStatusStrings,
+    kickoff: String?,
+    nowMs: Long = System.currentTimeMillis()
+): ScoreboardStatusLines {
     val chip = row.chip
     val sport = GameStatusText.sportOf(row.status)
     return when {
@@ -441,7 +458,10 @@ internal fun scoreboardStatusLines(row: ScoreboardRow, strings: GameStatusString
         row.group == ScoreboardGroup.JUST_ENDED -> ScoreboardStatusLines(GameStatusText.finalWord(sport, strings))
         // live.28: an ESPN-covered game whose feed has not answered yet: its start time, never LIVE before ESPN says so.
         // F6: with no start to show, a quiet "Checking score…", never a blank status.
-        row.awaitingScore && row.group == ScoreboardGroup.LIVE -> ScoreboardStatusLines(kickoff ?: strings.checkingScore)
+        // #513: "Started 2:00 PM", never a bare time that reads as not started.
+        row.awaitingScore && row.group == ScoreboardGroup.LIVE -> ScoreboardStatusLines(
+            awaitingStartText(kickoff, row.art?.startMs ?: row.item.startMs, nowMs, strings.startedAt, strings.startsAt, strings.checkingScore)
+        )
         row.group == ScoreboardGroup.LIVE && row.status is GameStatus.Live ->
             // The game grammar's one scoreless form (live.24, audit A6): LIVE with its dot, then the muted "No score yet".
             if (row.listedOnly) ScoreboardStatusLines(strings.live, strings.listedLive, live = true, listed = true) else ScoreboardStatusLines(strings.live, live = true)

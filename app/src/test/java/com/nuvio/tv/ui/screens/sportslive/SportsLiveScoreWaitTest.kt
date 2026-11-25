@@ -123,7 +123,13 @@ class SportsLiveScoreWaitTest {
         assertTrue(row.awaitingScore)
         // Still in the live group, where it will read LIVE once ESPN says so (settled screens: no move).
         assertEquals(ScoreboardGroup.LIVE, row.group)
-        assertEquals(ScoreboardStatusLines("7:00 PM"), scoreboardStatusLines(row, strings, kickoff = "7:00 PM"))
+        // #513: its start has passed, so it says so; a bare "7:00 PM" under LIVE read as not started.
+        assertEquals(ScoreboardStatusLines("Started 7:00 PM"), scoreboardStatusLines(row, strings, kickoff = "7:00 PM", nowMs = NOW))
+        // Listed live before its start: "Starts".
+        assertEquals(ScoreboardStatusLines("Starts 7:00 PM"), scoreboardStatusLines(row, strings, kickoff = "7:00 PM", nowMs = NOW - 2 * HOUR))
+        // The stage says it once: its status line, not its facts line too.
+        assertEquals(null, sportsLiveStageFacts(row, ready = false, nowMs = NOW).startedAtMs)
+        assertEquals(NOW - HOUR, sportsLiveStageFacts(waiting.rowOf(uncovered), ready = false, nowMs = NOW).startedAtMs)
         assertEquals(board(emptySet()).rows!!.map { it.item.streamKey }, waiting.rows!!.map { it.item.streamKey })
         // #373: the LIVE header counts only what reads LIVE.
         assertEquals(1, sportsLiveGroupCounts(waiting.rows!!)[ScoreboardGroup.LIVE])
