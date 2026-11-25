@@ -2957,4 +2957,25 @@ class LiveScoresRepositoryTest {
         advanceTimeBy(30 * 60_000L); runCurrent()
         assertEquals(asked, provider.calls.count { it.date == tomorrow.date })
     }
+
+    @Test
+    fun `review S12 - a league in play today has its ESPN yesterday asked once, not again after it is answered`() = runTest {
+        val nov16 = ScoreFeed(EspnLeagueMap.NBA, LocalDate.of(2026, 11, 16))
+        val early = game(ScoreState.IN, 40, 38, "Q2 1:00").copy(eventId = "early", startMs = ms("2026-11-16T16:00:00Z"))
+        provider.respond = { feed ->
+            when (feed) {
+                nov16 -> ScoreboardResult(listOf(early))
+                nba15 -> ScoreboardResult(listOf(game(ScoreState.POST, 110, 100, "Final")))
+                else -> ScoreboardResult(emptyList())
+            }
+        }
+        val repo = repository("2026-11-16T17:00:00Z") // 12:00 ET
+        collect(repo)
+        // Tonight's game: its own days are the 16th only.
+        val tonight = item("Los Angeles Lakers at Phoenix Suns", "Basketball", "2026-11-17T01:00:00Z").copy(isLive = false)
+        repo.demandSpine(listOf(tonight))
+        runCurrent()
+        advanceTimeBy(30 * 60_000L); runCurrent()
+        assertEquals(1, provider.calls.count { it == nba15 })
+    }
 }
