@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.IOException
 import java.io.InterruptedIOException
-import java.time.Instant
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -195,7 +194,7 @@ class EspnFeedHealth internal constructor(private val now: () -> Long) {
         const val RELEVANT_MS = 20 * 60_000L
 
         /** ESPN's day (US Eastern) at [nowMs]. */
-        fun espnToday(nowMs: Long): LocalDate = Instant.ofEpochMilli(nowMs).atZone(SportsResults.EASTERN).toLocalDate()
+        fun espnToday(nowMs: Long): LocalDate = EspnDay.of(nowMs)
 
         /** Of [feeds], the live ones asked for within [RELEVANT_MS] of [nowMs]. */
         fun inUse(feeds: Collection<FeedHealth>, nowMs: Long): List<FeedHealth> {

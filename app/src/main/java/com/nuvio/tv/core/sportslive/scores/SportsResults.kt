@@ -172,5 +172,5 @@ object SportsResults {
     }
 
     /** ESPN files games under their US Eastern date. */
-    val EASTERN: ZoneId = ZoneId.of("America/New_York")
+    val EASTERN: ZoneId = EspnDay.ZONE
 }

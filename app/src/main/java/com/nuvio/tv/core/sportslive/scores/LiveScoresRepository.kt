@@ -1551,7 +1551,7 @@ class LiveScoresRepository internal constructor(
             home = event.home.copy(score = null, linescores = emptyList(), record = null, form = null),
             away = event.away.copy(score = null, linescores = emptyList(), record = null, form = null)
         )
-        private val EASTERN: ZoneId = ZoneId.of("America/New_York")
+        private val EASTERN: ZoneId = EspnDay.ZONE
 
         /**
          * The team lists asked for, in order: the leagues an unrouted two-team card may be inferred into (#132 P4) first,

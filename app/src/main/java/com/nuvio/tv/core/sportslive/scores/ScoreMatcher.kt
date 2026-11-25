@@ -381,7 +381,7 @@ class ScoreMatcher(
         private const val MAX_CACHED = 2_000
 
         /** ESPN files games under their US Eastern date. */
-        private val EASTERN: ZoneId = ZoneId.of("America/New_York")
+        private val EASTERN: ZoneId = EspnDay.ZONE
 
         private val MARKS = Regex("""\p{Mn}+""")
 

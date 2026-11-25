@@ -3,7 +3,6 @@ package com.nuvio.tv.core.sportslive.scores
 import com.nuvio.tv.core.sportslive.SportsLiveGameLength
 import com.nuvio.tv.domain.model.FollowedTeam
 import com.nuvio.tv.domain.model.SportsLiveItem
-import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -176,5 +175,5 @@ object CatchUp {
     }
 
     /** The ESPN (US Eastern) date of [ms]. */
-    fun easternDate(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(SportsResults.EASTERN).toLocalDate()
+    fun easternDate(ms: Long): LocalDate = EspnDay.of(ms)
 }
