@@ -725,7 +725,11 @@ class LiveScoresRepository internal constructor(
             for ((entry, cardFeeds) in cards) {
                 val events = cardFeeds.flatMap { answered[it]?.second.orEmpty() }.distinctBy { it.eventId }
                 if (events.isEmpty()) continue
-                val match = matcher.match(entry.card, events, nowMs)
+                // A generic American football card's college feed is held to both sides STRONG, as with Scores on (review F1).
+                val strictLeague = entry.strictLeague
+                val match = if (strictLeague == null) matcher.match(entry.card, events, nowMs)
+                else matcher.match(entry.card, events.filter { it.league != strictLeague }, nowMs)
+                    ?: strictMatcher.match(entry.card, events.filter { it.league == strictLeague }, nowMs)
                 val later = if (match != null) SportsLiveEspnStarts.laterStart(match, nowMs) else matcher.laterMeeting(entry.card, events, nowMs)?.startMs
                 if (match != null && later == null) {
                     SportsLiveOffStatus.merge(offSeen[entry.card.key], SportsLiveOffStatus.observe(match, nowMs))?.let { offSeen[entry.card.key] = it }
