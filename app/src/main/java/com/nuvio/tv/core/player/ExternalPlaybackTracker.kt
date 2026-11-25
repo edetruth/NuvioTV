@@ -1347,6 +1347,8 @@ class ExternalPlaybackTracker @Inject constructor(
         metadata: ExternalPlaybackMetadata,
         allowUnknownNextEpisode: Boolean = false
     ) {
+        // Sports & Live (G2b): no "Loading next episode" with the addon's art and title on return; it never auto-advances.
+        if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(metadata.contentId, metadata.videoId)) return
         if (metadata.contentType.equals("cloud", ignoreCase = true)) {
             val sessionToken = pendingCloudSessionToken ?: loadPersistedCloudSessionToken()
             val nextFile = cloudPlaybackSessionStore.load(sessionToken)?.nextFile
