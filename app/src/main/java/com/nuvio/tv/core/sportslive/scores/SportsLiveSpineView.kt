@@ -18,7 +18,8 @@ data class SpineAttachment(val eventId: String, val league: EspnLeague, val kind
  *
  * [held]: the delay serves a just-ended final of a game being watched withheld (POST, no result, G1); the truth pass
  * treats it as still in play until released. [kept]: drawn from the scores kept for a re-open (live.23), not a fresh
- * answer. [silent]: served no more, kept in play by the #490 hold ([SpineHold]).
+ * answer. [silent]: served no more, kept in play by the #490 hold ([SpineHold]). [startMs] only when ESPN gives a time of
+ * day (a TBD game's bare date is no kickoff).
  */
 data class SpineStatus(
     val eventId: String,
@@ -27,7 +28,11 @@ data class SpineStatus(
     val startMs: Long?,
     val mayResume: Boolean,
     val kept: Boolean,
-    val silent: Boolean = false
+    val silent: Boolean = false,
+    /** ESPN calls a POST final (a POST it does not is no final, as everywhere else: review S5). */
+    val isFinal: Boolean = false,
+    /** ESPN's words for an OFF game ("Postponed", "Rain Delay"); null for every other state, so a clock tick emits nothing. */
+    val offText: String? = null
 )
 
 /** live.29 step 2a: the read-only views of the repository's feeds the truth pass reads. Pure. */
@@ -41,9 +46,11 @@ object SportsLiveSpineView {
                 eventId = event.eventId,
                 state = event.state,
                 held = event.state == ScoreState.POST && event.eventId in heldEvents,
-                startMs = event.startMs,
+                startMs = event.startMs?.takeIf { event.timeValid },
                 mayResume = event.mayResume,
-                kept = event.kept
+                kept = event.kept,
+                isFinal = event.state == ScoreState.POST && event.isFinal,
+                offText = event.clockText?.takeIf { event.state == ScoreState.OFF && it.isNotBlank() }
             )
         }
     }
