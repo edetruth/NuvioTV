@@ -217,6 +217,24 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `a card no loaded list names is still routed and tracked (review 527 F4)`() = runTest {
+        // The league veto (TeamDirectory.foreignTo) is not wired into classic routing: a vetoed card would never reach
+        // unmatched, so it could never be estimated ended, and would wait 10 s and poll through the spine anyway.
+        provider.respond = { ScoreboardResult(emptyList()) }
+        val directory = TeamDirectory().apply {
+            put(EspnLeagueMap.NBA, nbaTeams, 0L)
+            put(EspnLeagueMap.COLLEGE_BASKETBALL, cbbTeams, 0L)
+        }
+        val repo = repository("2026-11-15T19:00:00Z", logos = TeamLogoBook(directory = directory))
+        collect(repo)
+        val euroleague = item("BC Dubai vs Partizan", "Basketball", "2026-11-15T18:00:00Z")
+        assertTrue(directory.foreignTo(listOf(EspnLeagueMap.NBA, EspnLeagueMap.COLLEGE_BASKETBALL), euroleague.teams!!))
+        repo.track(SECTION, listOf(euroleague))
+        runCurrent()
+        assertTrue(provider.calls.any { it.league == EspnLeagueMap.NBA })
+    }
+
+    @Test
     fun `My sports and followed teams' leagues get their lists too`() = runTest {
         val followed = MutableStateFlow(listOf(EspnLeague("soccer", "eng.1")))
         val repo = repository("2026-11-15T19:00:00Z", followedLeagues = followed)
@@ -829,6 +847,21 @@ class LiveScoresRepositoryTest {
             listOf(LocalDate.of(2026, 11, 17), LocalDate.of(2026, 11, 16)),
             repo.datesFor(ScoreCard.from(item("A vs B", "Basketball", null))!!)
         )
+    }
+
+    @Test
+    fun `ESPN's yesterday keeps polling on a TV whose own day is already ahead (#520)`() = runTest {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48))) }
+        // 10:30 UTC on the 16th: 00:30 on the 17th in Kiritimati (UTC+14), 05:30 on the 16th at ESPN (US Eastern).
+        val repo = repository("2026-11-16T10:30:00Z", zone = ZoneId.of("Pacific/Kiritimati"))
+        collect(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertEquals(1, provider.calls.count { it == nba15 })
+        // The 15th is ESPN's yesterday, not a past day: its live game is asked again at the live pace. Before #520 the
+        // device's 17th made the 15th "the day before yesterday" and the feed stopped after one fetch.
+        advanceTimeBy(30_001); runCurrent()
+        assertEquals(2, provider.calls.count { it == nba15 })
     }
 
     @Test

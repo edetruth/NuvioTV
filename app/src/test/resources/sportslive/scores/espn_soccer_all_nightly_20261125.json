@@ -1,0 +1,325 @@
+{
+ "leagues": [
+  {}
+ ],
+ "events": [
+  {
+   "id": "401915378",
+   "uid": "s:600~l:775~e:401915378",
+   "date": "2026-11-25T17:45Z",
+   "name": "Barcelona at Sabah FK",
+   "links": [
+    {
+     "href": "https://www.espn.com/soccer/match/_/gameId/401915378/barcelona-sabah-fk"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "pre",
+     "completed": false,
+     "shortDetail": "Scheduled",
+     "name": "STATUS_SCHEDULED",
+     "description": "Scheduled",
+     "detail": "Wed, November 25th at 12:45 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "altGameNote": "UEFA Champions League, League Phase",
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "team": {
+        "id": "21922",
+        "abbreviation": "SAB",
+        "displayName": "Sabah FK",
+        "shortDisplayName": "Sabah",
+        "name": "Sabah FK",
+        "location": "Sabah FK"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "team": {
+        "id": "83",
+        "abbreviation": "BAR",
+        "displayName": "Barcelona",
+        "shortDisplayName": "Barcelona",
+        "name": "Barcelona",
+        "location": "Barcelona"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401915291",
+   "uid": "s:600~l:775~e:401915291",
+   "date": "2026-11-25T20:00Z",
+   "name": "Viking FK at Atlético Madrid",
+   "links": [
+    {
+     "href": "https://www.espn.com/soccer/match/_/gameId/401915291/viking-fk-atletico-madrid"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "pre",
+     "completed": false,
+     "shortDetail": "Scheduled",
+     "name": "STATUS_SCHEDULED",
+     "description": "Scheduled",
+     "detail": "Wed, November 25th at 3:00 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "altGameNote": "UEFA Champions League, League Phase",
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "team": {
+        "id": "1068",
+        "abbreviation": "ATM",
+        "displayName": "Atlético Madrid",
+        "shortDisplayName": "Atlético",
+        "name": "Atlético Madrid",
+        "location": "Atlético Madrid"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "team": {
+        "id": "510",
+        "abbreviation": "VFK",
+        "displayName": "Viking FK",
+        "shortDisplayName": "Viking FK",
+        "name": "Viking FK",
+        "location": "Viking FK"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401915373",
+   "uid": "s:600~l:775~e:401915373",
+   "date": "2026-11-25T20:00Z",
+   "name": "Manchester United at Sporting CP",
+   "links": [
+    {
+     "href": "https://www.espn.com/soccer/match/_/gameId/401915373/manchester-united-sporting-cp"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "pre",
+     "completed": false,
+     "shortDetail": "Scheduled",
+     "name": "STATUS_SCHEDULED",
+     "description": "Scheduled",
+     "detail": "Wed, November 25th at 3:00 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "altGameNote": "UEFA Champions League, League Phase",
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "team": {
+        "id": "2250",
+        "abbreviation": "SCP",
+        "displayName": "Sporting CP",
+        "shortDisplayName": "Sporting",
+        "name": "Sporting CP",
+        "location": "Sporting CP"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "team": {
+        "id": "360",
+        "abbreviation": "MAN",
+        "displayName": "Manchester United",
+        "shortDisplayName": "Man Utd",
+        "name": "Manchester United",
+        "location": "Manchester United"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401912751",
+   "uid": "s:600~l:2466~e:401912751",
+   "date": "2026-11-25T13:45Z",
+   "name": "Al-Khaldiya SC at FC Nasaf",
+   "links": [
+    {
+     "href": "https://www.espn.com/soccer/match/_/gameId/401912751/al-khaldiya-sc-fc-nasaf"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "pre",
+     "completed": false,
+     "shortDetail": "Scheduled",
+     "name": "STATUS_SCHEDULED",
+     "description": "Scheduled",
+     "detail": "Wed, November 25th at 8:45 AM EST"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "altGameNote": "AFC Champions League Two, Group A",
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "team": {
+        "id": "8217",
+        "abbreviation": "NAS",
+        "displayName": "FC Nasaf",
+        "shortDisplayName": "FC Nasaf",
+        "name": "FC Nasaf",
+        "location": "FC Nasaf"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "team": {
+        "id": "22354",
+        "abbreviation": "ALK",
+        "displayName": "Al-Khaldiya SC",
+        "shortDisplayName": "Al-Khaldiya SC",
+        "name": "Al-Khaldiya SC",
+        "location": "Al-Khaldiya SC"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401912746",
+   "uid": "s:600~l:2466~e:401912746",
+   "date": "2026-11-25T18:15Z",
+   "name": "Al-Nahda Club at Al Taawoun",
+   "links": [
+    {
+     "href": "https://www.espn.com/soccer/match/_/gameId/401912746/al-nahda-club-al-taawoun"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "pre",
+     "completed": false,
+     "shortDetail": "Scheduled",
+     "name": "STATUS_SCHEDULED",
+     "description": "Scheduled",
+     "detail": "Wed, November 25th at 1:15 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "altGameNote": "AFC Champions League Two, Group C",
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "team": {
+        "id": "18459",
+        "abbreviation": "TAA",
+        "displayName": "Al Taawoun",
+        "shortDisplayName": "Al Taawoun",
+        "name": "Al Taawoun",
+        "location": "Al Taawoun"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "team": {
+        "id": "21994",
+        "abbreviation": "ALN",
+        "displayName": "Al-Nahda Club",
+        "shortDisplayName": "Al-Nahda Club",
+        "name": "Al-Nahda Club",
+        "location": "Al-Nahda Club"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401915380",
+   "uid": "s:600~l:775~e:401915380",
+   "date": "2026-11-24T17:45Z",
+   "name": "LASK Linz at Bodo/Glimt",
+   "links": [
+    {
+     "href": "https://www.espn.com/soccer/match/_/gameId/401915380/lask-linz-bodoglimt"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "pre",
+     "completed": false,
+     "shortDetail": "Scheduled",
+     "name": "STATUS_SCHEDULED",
+     "description": "Scheduled",
+     "detail": "Tue, November 24th at 12:45 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "altGameNote": "UEFA Champions League, League Phase",
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "team": {
+        "id": "2980",
+        "abbreviation": "BODO",
+        "displayName": "Bodo/Glimt",
+        "shortDisplayName": "Bodo/Glimt",
+        "name": "Bodo/Glimt",
+        "location": "Bodo/Glimt"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "team": {
+        "id": "4411",
+        "abbreviation": "LAS",
+        "displayName": "LASK Linz",
+        "shortDisplayName": "LASK Linz",
+        "name": "LASK Linz",
+        "location": "LASK Linz"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

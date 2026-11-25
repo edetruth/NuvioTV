@@ -17,8 +17,9 @@ object SportsLiveTeams {
     private val normalised = Memo(8_192) { team: String -> normaliseUncached(team) }
 
     // In order of preference. " at " / " @ " put the home side second. " x " (Portuguese and Spanish, #165)
-    // counts only between proper words ([isWordSeparatorAt]).
-    private val SEPARATORS = listOf(" vs ", " vs. ", " v ", " at ", " @ ", X_SEPARATOR, " - ")
+    // counts only between proper words ([isWordSeparatorAt]). live.29 step 3: French, German and Spanish/Portuguese
+    // "contre", "gegen", "contra".
+    private val SEPARATORS = listOf(" vs ", " vs. ", " v ", " at ", " @ ", X_SEPARATOR, " contre ", " gegen ", " contra ", " - ")
     private val AWAY_FIRST = setOf(" at ", " @ ")
     private val LEADING_RANK = Regex("^\\d+\\s+")
     private val WHITESPACE = Regex("\\s+")
@@ -72,7 +73,10 @@ object SportsLiveTeams {
      * "Espanyol Spain La Liga Football download free" is "Espanyol", #210); [withCompetition] keeps the competition
      * written after it, for the caller to read.
      */
-    private fun parseWritten(name: String, withCompetition: Boolean = false): Triple<String, String, Boolean>? {
+    private fun parseWritten(title: String, withCompetition: Boolean = false): Triple<String, String, Boolean>? {
+        // live.29 step 3: what an addon wraps around the game (a live marker in another language, a kick-off clock, a
+        // catch-up or date/time tail, text read in the wrong encoding) is no part of a side.
+        val name = SportsLiveTitleNoise.clean(title)
         for (separator in SEPARATORS) {
             val index = name.indexOf(separator, ignoreCase = true)
             if (index < 0) continue
@@ -176,8 +180,9 @@ object SportsLiveTeams {
         // A qualifier is set aside so "Arsenal FC (W)" still loses its club suffix: "arsenal (w)".
         val qualifier = QUALIFIER.find(cleaned)
         val base = if (qualifier == null) cleaned else cleaned.substring(0, qualifier.range.first)
-        // A possessive joins its word ("St. John's" is "st johns", as addons write it), before punctuation splits.
-        val words = base.replace("&", " and ").replace(POSSESSIVE, "s").replace(PUNCTUATION, " ").trim()
+        // A possessive joins its word ("St. John's" is "st johns", as addons write it), before punctuation splits; so does
+        // an apostrophe inside a word (live.29 step 3: "Hawai'i" is "hawaii", "O'Connell" is "oconnell").
+        val words = base.replace("&", " and ").replace(INNER_APOSTROPHE, "").replace(POSSESSIVE, "s").replace(PUNCTUATION, " ").trim()
         val tokens = words.replace(LEADING_RANK, "").split(WHITESPACE).filter { it.isNotEmpty() }.map { EXONYMS[it] ?: it }.toMutableList()
         while (tokens.size > 1 && tokens.first() in CLUB_PREFIXES) tokens.removeAt(0)
         while (tokens.size > 1 && tokens.last() in CLUB_SUFFIXES) tokens.removeAt(tokens.lastIndex)
@@ -190,7 +195,13 @@ object SportsLiveTeams {
         "münchen" to "munich", "munchen" to "munich", "muenchen" to "munich",
         "köln" to "cologne", "koln" to "cologne", "koeln" to "cologne",
         "praha" to "prague",
-        "københavn" to "copenhagen", "kobenhavn" to "copenhagen", "koebenhavn" to "copenhagen"
+        "københavn" to "copenhagen", "kobenhavn" to "copenhagen", "koebenhavn" to "copenhagen",
+        // live.29 step 3: more cities clubs are named after both ways (our own list).
+        "moskva" to "moscow", "warszawa" to "warsaw", "wien" to "vienna", "beograd" to "belgrade",
+        "bucuresti" to "bucharest", "goteborg" to "gothenburg", "goeteborg" to "gothenburg",
+        "nurnberg" to "nuremberg", "nuernberg" to "nuremberg", "kiev" to "kyiv",
+        // Review #527 F12: as written with their marks (normalise keeps accents).
+        "göteborg" to "gothenburg", "nürnberg" to "nuremberg", "bucurești" to "bucharest", "bucureşti" to "bucharest"
     )
 
     // Letters no accent folding takes apart (TV report #5: addons' "Bodø/Glimt" is ESPN's "Bodo/Glimt"), as plain ones.
@@ -203,6 +214,7 @@ object SportsLiveTeams {
     }
 
     private val POSSESSIVE = Regex("""['\u2019]s(?![\p{L}\p{N}])""")
+    private val INNER_APOSTROPHE = Regex("""(?<=\p{L})['\u2019`](?=\p{L})""")
     private val PUNCTUATION = Regex("""[^\p{L}\p{N}\s]+""")
 
     // "(w)" and "[u21]" as written; an unbracketed youth form as "u21".

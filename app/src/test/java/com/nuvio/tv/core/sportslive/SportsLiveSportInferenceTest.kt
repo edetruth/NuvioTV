@@ -277,7 +277,9 @@ class SportsLiveSportInferenceTest {
     @Test
     fun `a possessive name normalises as written without the apostrophe`() {
         assertEquals(SportsLiveTeams.normalise("St Johns"), SportsLiveTeams.normalise("St. John's"))
-        assertEquals("cote d ivoire", SportsLiveTeams.normalise("Cote d'Ivoire"))
+        // live.29 step 3: an apostrophe inside a word joins it ("Hawai'i" is "hawaii"); the alias still finds the nation.
+        assertEquals("cote divoire", SportsLiveTeams.normalise("Cote d'Ivoire"))
+        assertEquals(SportsLiveTeams.canonicalise("Ivory Coast"), SportsLiveTeams.canonicalise("Cote d'Ivoire"))
     }
 
     @Test

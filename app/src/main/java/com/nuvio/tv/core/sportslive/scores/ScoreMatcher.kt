@@ -5,6 +5,7 @@ import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.sportslive.Memo
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.TeamPair
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthConfig
 import com.nuvio.tv.domain.model.SportsLiveItem
 import java.text.Normalizer
 import java.time.Instant
@@ -59,17 +60,43 @@ data class ScoreCard(
  *   more (a series, a home-and-home, a back-to-back), only the one live game, or else the one
  *   scheduled for today, or else today's lone final, is, so yesterday's final never lands on
  *   tonight's card. See [undated].
- * - Best score wins; two different events tied for the best score give no match (ambiguous).
+ * - Best score wins; two different events tied for the best score give no match (ambiguous), unless exactly one of
+ *   them is named by the card's own full names (live.29 step 3: "Indiana" is the Hoosiers' own name) or, for a timed
+ *   card, one of two leagues' games starts by the card's start (#163). [SportsLiveTruthConfig.marginMin] widens "tied"
+ *   to "within that many points" (1, the default: only an exact tie).
+ * - The thresholds (window, points, totals, tie-break) come from [config]; its defaults are the constants below.
  * A dated card's match is cached per card per day, so a later poll finds the event by id. A miss
  * returns null and is not cached, so the next refresh retries.
  */
 class ScoreMatcher(
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
-    /** The least total for a match: 5 (one side STRONG) for cards; 6 (both STRONG) for stricter uses. */
-    private val minScore: Int = MIN_TOTAL,
+    /**
+     * The least total for a match: [MIN_TOTAL] (one side STRONG) for cards; [BOTH_STRONG] for stricter uses. These two
+     * named levels read [config] (live.29 step 3); any other total is used as given.
+     */
+    minScore: Int = MIN_TOTAL,
     /** False: a bare-date or undated card is matched on its own day only, never the day before. */
-    private val previousDayFallback: Boolean = true
+    private val previousDayFallback: Boolean = true,
+    /** live.29 step 3: the matcher's thresholds; every default is today's constant, the feed lab tunes them. */
+    private val config: SportsLiveTruthConfig = SportsLiveTruthConfig.DEFAULT
 ) {
+
+    private val minTotal: Int = when (minScore) {
+        MIN_TOTAL -> config.matcherMinScore
+        BOTH_STRONG -> config.matcherBothStrong
+        else -> minScore
+    }
+    private val bothStrong: Int = config.matcherBothStrong
+    private val windowMs: Long = config.matcherWindowMs
+    private val tieBreakMs: Long = config.matcherTieBreakMs
+    private val marginMin: Int = config.marginMin.coerceAtLeast(1)
+
+    /** A side's points for its match level ([STRONG], [WEAK], none), as [config] weighs them. */
+    private fun points(level: Int): Int = when (level) {
+        STRONG -> config.matcherStrong
+        WEAK -> config.matcherWeak
+        else -> 0
+    }
 
     private data class Cached(val day: LocalDate, val eventId: String)
 
@@ -93,7 +120,7 @@ class ScoreMatcher(
         }
         // The day before is tried only when the day has no candidate at all, not when it is ambiguous.
         val pick = if (timed) {
-            best(home, away, events, (start - WINDOW_MS)..(start + WINDOW_MS), reference = start, byStart = true)
+            best(home, away, events, (start - windowMs)..(start + windowMs), reference = start, byStart = true)
                 ?: offsetPick(home, away, events, start)
         } else {
             bestOnDay(home, away, events, day, zoneId)
@@ -150,7 +177,7 @@ class ScoreMatcher(
         val only = meetings.singleOrNull() ?: return null
         if (abs(only.startMs!! - start) > OFFSET_WINDOW_MS) return null
         if (isWomenFeed(only) && home.qualifier != "w" && away.qualifier != "w") return null
-        if ((score(home, away, only) ?: 0) < BOTH_STRONG) return null
+        if ((score(home, away, only) ?: 0) < bothStrong) return null
         if (BuildConfig.IS_DEBUG_BUILD) Log.d(TAG, "time-off match: ${home.base} / ${away.base}")
         return Pick(only)
     }
@@ -163,6 +190,23 @@ class ScoreMatcher(
         val home = side(card.teams.home)
         val away = side(card.teams.away)
         return events.any { score(home, away, it) != null }
+    }
+
+    /**
+     * live.29 step 3 (#493): true when [card]'s two sides meet in games of two or more sports within the matcher's window
+     * of its timed start (Real Madrid's football and basketball the same evening). A card that names no sport then takes
+     * neither game: a wrong sport's score is worse than none. False for a card with no time of day.
+     */
+    fun meetsInSeveralSports(card: ScoreCard, events: List<ScoreSnapshot>): Boolean {
+        val start = card.startMs?.takeIf { card.hasTimeOfDay } ?: return false
+        val home = side(card.teams.home)
+        val away = side(card.teams.away)
+        return events.asSequence()
+            .filter { event -> event.startMs != null && abs(event.startMs - start) <= windowMs && score(home, away, event) != null }
+            .map { it.league.sport }
+            .distinct()
+            .take(2)
+            .count() >= 2
     }
 
     /**
@@ -191,7 +235,7 @@ class ScoreMatcher(
         val start = only.startMs!!
         if (only.state != ScoreState.PRE || !only.timeValid || start <= nowMs + LATER_LEAD_MS || start > nowMs + LATER_MAX_MS) return null
         if (isWomenFeed(only) && home.qualifier != "w" && away.qualifier != "w") return null
-        if ((score(home, away, only) ?: 0) < BOTH_STRONG) return null
+        if ((score(home, away, only) ?: 0) < bothStrong) return null
         return only
     }
 
@@ -207,10 +251,11 @@ class ScoreMatcher(
 
     /**
      * The best-scoring event in [window]; null when none matches. When two different events share the
-     * best score (a doubleheader, two meetings on one day, a same-city pair) the pick has no event:
-     * no score beats a wrong one. With [byStart] (a timed card), a tie between games of different leagues
-     * (a men's and a women's college game of the same two schools that day, #163) goes to the one game that
-     * starts within [TIE_BREAK_MS] of the card's start.
+     * best score (a doubleheader, two meetings on one day, a same-city pair; with [marginMin] above 1, come within it)
+     * the pick has no event: no score beats a wrong one. Two ways out, in order: exactly one of them is named by the
+     * card's own full names ([exactWinner], live.29 step 3); with [byStart] (a timed card), the tie is between games of
+     * different leagues (a men's and a women's college game of the same two schools that day, #163) and one game
+     * starts within [SportsLiveTruthConfig.matcherTieBreakMs] of the card's start.
      */
     private fun best(
         home: Side,
@@ -227,19 +272,48 @@ class ScoreMatcher(
                 .thenBy { abs(it.first.startMs!! - reference) })
             .toList()
         val top = ranked.firstOrNull() ?: return null
-        val tied = ranked.drop(1).any { it.second == top.second && it.first.eventId != top.first.eventId }
-        if (tied) {
-            if (byStart) startTieBreak(ranked.filter { it.second == top.second }.map { it.first }, reference)?.let { return Pick(it) }
-            if (BuildConfig.IS_DEBUG_BUILD) Log.d(TAG, "ambiguous: ${ranked.size} candidates for ${home.base} / ${away.base}")
+        // The other events within the margin of the best (the default margin 1: an exact tie only).
+        val close = ranked.filter { it.first.eventId != top.first.eventId && top.second - it.second < marginMin }
+        if (close.isEmpty()) return Pick(top.first)
+        // Review #527 F2: a lower-scoring event inside the margin makes the pick ambiguous; the tie-breaks below only ever
+        // choose between events tied on the best score, never promote a runner-up over the leader.
+        if (close.any { it.second < top.second }) {
+            if (BuildConfig.IS_DEBUG_BUILD) Log.d(TAG, "within margin: ${home.base} / ${away.base}")
             return Pick(null)
         }
-        return Pick(top.first)
+        val contenders = (listOf(top) + close).map { it.first }
+        exactWinner(home, away, contenders)?.let { return Pick(it) }
+        if (byStart) startTieBreak(contenders, reference)?.let { return Pick(it) }
+        if (BuildConfig.IS_DEBUG_BUILD) Log.d(TAG, "ambiguous: ${ranked.size} candidates for ${home.base} / ${away.base}")
+        return Pick(null)
+    }
+
+    /**
+     * live.29 step 3: the one of [tied] whose teams the card names by their own full names most often (displayName,
+     * shortDisplayName or name, as written: never an abbreviation, alias or city); null when none is named so, or two
+     * are named equally (a doubleheader of the same two teams stays ambiguous).
+     */
+    private fun exactWinner(home: Side, away: Side, tied: List<ScoreSnapshot>): ScoreSnapshot? {
+        val counted = tied.distinctBy { it.eventId }.map { it to exactSides(home, away, it) }
+        val most = counted.maxOfOrNull { it.second } ?: return null
+        if (most == 0) return null
+        return counted.singleOrNull { it.second == most }?.first
+    }
+
+    // How many of the card's sides name [event]'s teams by their own full names, in the better orientation.
+    private fun exactSides(home: Side, away: Side, event: ScoreSnapshot): Int {
+        val qualifier = eventQualifier(event)
+        val college = isCollegeFeed(event)
+        val eventHome = competitor(event.home, qualifier, college)
+        val eventAway = competitor(event.away, qualifier, college)
+        fun named(team: Competitor, side: Side) = if (side.exact in team.exactKeys) 1 else 0
+        return maxOf(named(eventHome, home) + named(eventAway, away), named(eventAway, home) + named(eventHome, away))
     }
 
     // The one tied game near the card's start, when the tied games are of different leagues; else null.
     private fun startTieBreak(tied: List<ScoreSnapshot>, reference: Long): ScoreSnapshot? {
         val games = tied.distinctBy { it.eventId }
-        val near = games.singleOrNull { abs(it.startMs!! - reference) <= TIE_BREAK_MS } ?: return null
+        val near = games.singleOrNull { abs(it.startMs!! - reference) <= tieBreakMs } ?: return null
         return near.takeIf { games.all { it === near || it.league != near.league } }
     }
 
@@ -254,7 +328,16 @@ class ScoreMatcher(
         val qualifier: String?,
         val collegeKeys: Set<String> = emptySet(),
         /** [innerWordDropped]: the name with one inner word fewer ("Minnesota Lynx Timberwolves" as "minnesota timberwolves"). */
-        val looseKeys: Set<String> = emptySet()
+        val looseKeys: Set<String> = emptySet(),
+        /** The name as written, normalised only (no alias, heading removed): [exactWinner]'s key. */
+        val exact: String = "",
+        /**
+         * live.29 step 3: the codes this side may be ([writtenCode] and its [ALTERNATE_CODES]), only when written in
+         * capitals; compared with a team's abbreviation alone.
+         */
+        val codes: Set<String> = emptySet(),
+        /** live.29 step 3: [cityTail] of the name, for a soccer team's one-word name ("Sabah Baku" is Sabah). */
+        val cityTail: String? = null
     )
 
     private fun side(name: String): Side = sideOf(name)
@@ -270,14 +353,15 @@ class ScoreMatcher(
         val women = isWomenFeed(event)
         val eventHome = competitor(event.home, slugQualifier, isCollegeFeed(event))
         val eventAway = competitor(event.away, slugQualifier, isCollegeFeed(event))
-        val least = if (unknownLeague(event, eventHome, eventAway)) BOTH_STRONG else minScore
+        val least = if (unknownLeague(event, eventHome, eventAway)) bothStrong else minTotal
+        val soccer = event.league.sport == SOCCER
         return listOfNotNull(
-            pairScore(eventHome.score(home, women), eventAway.score(away, women), least),
-            pairScore(eventAway.score(home, women), eventHome.score(away, women), least)
+            pairScore(points(eventHome.level(home, women, soccer)), points(eventAway.level(away, women, soccer)), least),
+            pairScore(points(eventAway.level(home, women, soccer)), points(eventHome.level(away, women, soccer)), least)
         ).maxOrNull()
     }
 
-    private fun pairScore(first: Int, second: Int, least: Int = minScore): Int? =
+    private fun pairScore(first: Int, second: Int, least: Int = minTotal): Int? =
         if (first > 0 && second > 0 && first + second >= least) first + second else null
 
     private fun unknownLeague(event: ScoreSnapshot, home: Competitor, away: Competitor): Boolean =
@@ -321,9 +405,14 @@ class ScoreMatcher(
             if (team.location != null && team.name != null) splitQualifier(fold("${team.location} ${team.name}")).first else null
         )).filter { it.isNotEmpty() }.distinct()
 
-        // An abbreviation is only lowercased, not canonicalised: ESPN's "IND" is Indiana, not India.
+        /** The team's own names as ESPN writes them, normalised only ([exactWinner]). */
+        val exactKeys: Set<String> = names.mapTo(HashSet()) { SportsLiveTeams.normalise(it.first) } - ""
+
+        // An abbreviation is only lowercased, not canonicalised: ESPN's "IND" is Indiana, not India. live.29 step 3: it is
+        // matched only by a side written in capitals ([Side.codes]), never by a word ("Day" is not Dayton's DAY).
+        private val code: String? = team.abbreviation?.let { SportsLiveTeams.normalise(fold(it)) }?.takeIf { it.isNotEmpty() }
+
         private val strongKeys: Set<String> = buildSet {
-            team.abbreviation?.let { add(SportsLiveTeams.normalise(fold(it))) }
             for (name in fullNames) {
                 add(SportsLiveTeams.normalise(name))
                 add(SportsLiveTeams.canonicalise(name))
@@ -333,8 +422,14 @@ class ScoreMatcher(
                     SportsLiveTeams.normalise(variant).takeIf { ' ' in it }?.let(::add)
                 }
             }
+            // live.29 step 3: the same folds as a card side's ([foldedVariants]: "Bodo/Glimt" as written "Bodoe/Glimt",
+            // "Viking FK" as "Viking"), so both sides meet in one form.
+            for (key in toList()) addAll(foldedVariants(key))
             remove("")
         }
+
+        // A soccer club's one-word names ("sabah", "nasaf"): what a card's [Side.cityTail] may name.
+        private val oneWordKeys: Set<String> = strongKeys.filterTo(HashSet()) { ' ' !in it }
 
         // A city alone ("Dallas", "Los Angeles") names more than one team.
         private val locationKeys: Set<String> = team.location?.let { splitQualifier(fold(it)).first }
@@ -342,13 +437,14 @@ class ScoreMatcher(
 
         /** True when [side] names this team at all (any of [score]'s ways), its qualifier aside ([touches]). */
         fun names(side: Side): Boolean =
-            side.keys.any { it in strongKeys || it in locationKeys } || side.collegeKeys.any { it in strongKeys } ||
+            (code != null && code in side.codes) ||
+                side.keys.any { it in strongKeys || it in locationKeys } || side.collegeKeys.any { it in strongKeys } ||
                 fullNames.any { SportsLiveTeams.matches(side.base, it) }
 
         /** [womenFeed]: the event is on a women's feed, where a card's women's marker is what the feed already says. */
         fun score(side: Side, womenFeed: Boolean = false): Int = when {
-            // On a women's feed every team is women's: a "W" on either name adds nothing (live.23: "Chelsea Women" in the WSL).
-            (if (womenFeed && side.qualifier == "w") null else side.qualifier) != (if (womenFeed && qualifier == "w") null else qualifier) -> 0
+            !sameQualifier(side, womenFeed) -> 0
+            code != null && code in side.codes -> STRONG
             side.keys.any { it in strongKeys } -> STRONG
             side.collegeKeys.any { it in strongKeys } -> STRONG
             // Only a full name of two words or more (a variant has at least two), never an abbreviation or a city.
@@ -357,6 +453,22 @@ class ScoreMatcher(
             fullNames.any { SportsLiveTeams.matches(side.base, it) } -> WEAK
             else -> 0
         }
+
+        /**
+         * [score], and on a [soccer] event (live.29 step 3) WEAK when the side is this club's one-word name with its
+         * city after it ("Sabah Baku" for ESPN's "Sabah", "Nasaf Qarshi" for "FC Nasaf"; [cityTail]). WEAK only: the
+         * other side must still match STRONG.
+         */
+        fun level(side: Side, womenFeed: Boolean, soccer: Boolean): Int {
+            val level = score(side, womenFeed)
+            if (level > 0 || !soccer) return level
+            val tail = side.cityTail ?: return 0
+            return if (sameQualifier(side, womenFeed) && tail in oneWordKeys) WEAK else 0
+        }
+
+        // On a women's feed every team is women's: a "W" on either name adds nothing (live.23: "Chelsea Women" in the WSL).
+        private fun sameQualifier(side: Side, womenFeed: Boolean): Boolean =
+            (if (womenFeed && side.qualifier == "w") null else side.qualifier) == (if (womenFeed && qualifier == "w") null else qualifier)
     }
 
     companion object {
@@ -379,6 +491,7 @@ class ScoreMatcher(
         internal const val WEAK = 2
         internal const val MIN_TOTAL = 5
         private const val MAX_CACHED = 2_000
+        private const val SOCCER = "soccer"
 
         /** ESPN files games under their US Eastern date. */
         private val EASTERN: ZoneId = EspnDay.ZONE
@@ -420,15 +533,120 @@ class ScoreMatcher(
         private fun sideOfUncached(name: String): Side {
             val (base, qualifier) = splitQualifier(fold(name))
             val team = withoutHeading(base)
-            val keys = setOf(
+            val plain = setOf(
                 SportsLiveTeams.normalise(base), SportsLiveTeams.canonicalise(base),
                 SportsLiveTeams.normalise(team), SportsLiveTeams.canonicalise(team)
             ) - ""
+            // live.29 step 3: also as the team's names are folded ([foldedVariants]), on both sides.
+            val keys = plain + plain.flatMap(::foldedVariants)
+            val code = writtenCode(team)
             return Side(
                 base, keys, qualifier, collegeAlternates(SportsLiveTeams.normalise(base)) - keys,
-                innerWordDropped(SportsLiveTeams.normalise(team)) - keys
+                innerWordDropped(SportsLiveTeams.normalise(team)) - keys,
+                exact = SportsLiveTeams.normalise(team),
+                codes = if (code == null) emptySet() else setOf(code) + ALTERNATE_CODES[code].orEmpty(),
+                cityTail = cityTail(SportsLiveTeams.normalise(team))
             )
         }
+
+        /**
+         * live.29 step 3: the other forms a [key] (normalised) is compared in, on a card side and on a team alike: German
+         * and Nordic letter pairs written plain ([transliterated]: "bodoe glimt" as "bodo glimt", "koeln" as "koln") and
+         * without a club tag ([clubTrimmed]: "viking fk" as "viking", "al nahda club" as "al nahda"). Empty when none differs.
+         */
+        internal fun foldedVariants(key: String): List<String> {
+            val out = ArrayList<String>(3)
+            transliterated(key).takeIf { it != key }?.let(out::add)
+            clubTrimmed(key)?.let { trimmed ->
+                out += trimmed
+                transliterated(trimmed).takeIf { it != trimmed }?.let(out::add)
+            }
+            return out
+        }
+
+        /** [key] with "oe", "ae", "ue" as "o", "a", "u" (ö, ä, ü written out; ESPN's names drop the marks). */
+        internal fun transliterated(key: String): String =
+            if ('e' !in key) key else key.replace("oe", "o").replace("ae", "a").replace("ue", "u")
+
+        // Club tags around a name that ESPN and addons add or drop ("FK", "Club", "IF"); SportsLiveTeams already drops FC/SC/AC.
+        private val CLUB_TAGS = setOf("fk", "club", "sk", "if", "bk", "fc", "sc", "cf", "ac", "sv")
+
+        // Words that never name a club alone: a trim or a city tail leaving only these names no team.
+        private val CLUB_FILLER = setOf(
+            "the", "and", "real", "sporting", "inter", "atletico", "athletic", "racing", "united", "city", "club", "union",
+            "dynamo", "dinamo", "lokomotiv", "spartak", "olympique", "red", "new", "north", "south", "east", "west", "saint",
+            "santa", "san", "deportivo", "royal", "young", "standard", "sport", "sports", "academica", "nacional", "national",
+            // Review #527 F3: school words ("SC State" is a college, never a bare "State").
+            "state", "st", "tech", "college", "university", "univ"
+        )
+
+        // Second words that are part of a club's name or tell its squads apart, never a city added after it.
+        private val NOT_A_CITY = setOf(
+            "reserves", "res", "women", "ladies", "youth", "academy", "juniors", "futuro", "castilla", "atletic", "state",
+            "city", "united", "town", "county", "rovers", "wanderers", "athletic", "albion", "hotspur", "forest", "villa",
+            "palace", "rangers", "celtic", "fc", "sc", "club", "fk", "if", "sk", "bk",
+            // Review #527 F1: reserve and youth squads written after the club ("Roma Primavera", "Sevilla Atletico").
+            "primavera", "atletico", "promesas", "mestalla", "deportivo", "jong", "amateur", "amateure", "amateurs",
+            "espoirs", "juvenil", "juveniles", "dev", "sub", "b", "ii", "iii", "u19", "u21", "u23", "academia", "giovanili"
+        )
+
+        /** [key] without club tags at either end ([CLUB_TAGS]); null when it has none, or nothing but filler would remain. */
+        internal fun clubTrimmed(key: String): String? {
+            val words = key.split(' ').filter { it.isNotEmpty() }
+            var from = 0
+            var to = words.size
+            while (to - from > 1 && words[to - 1] in CLUB_TAGS) to--
+            while (to - from > 1 && words[from] in CLUB_TAGS) from++
+            if (from == 0 && to == words.size) return null
+            val kept = words.subList(from, to)
+            if (kept.none { it.length >= 3 && it !in CLUB_FILLER }) return null
+            return kept.joinToString(" ")
+        }
+
+        /**
+         * A two-word [normalised] side's first word when the second reads as the club's city added after its one-word
+         * name ("sabah baku" → "sabah", "nasaf qarshi" → "nasaf"): the first word has four letters or more and is no filler
+         * ("Real", "Inter", "Saint"), the second is no squad or club-name word ("II", "Reserves", "City", "State"). Null
+         * otherwise. Read only on soccer events, and only WEAK.
+         */
+        internal fun cityTail(normalised: String): String? {
+            val words = normalised.split(' ').filter { it.isNotEmpty() }
+            if (words.size != 2) return null
+            val club = words[0]
+            val city = words[1]
+            if (club.length < 4 || club in CLUB_FILLER || club.any(Char::isDigit)) return null
+            if (city.length < 3 || city in NOT_A_CITY || city.any(Char::isDigit)) return null
+            return club
+        }
+
+        /**
+         * live.29 step 3: [text] as a team code, lowercased, only when written in capitals ("PHI", "LAL", "SL"): 2 to 6
+         * letters or digits, at least one a letter, every letter a capital. Null for a word written in lower or mixed case
+         * ("Day", "Sun", "Ind"), so ordinary words never match an abbreviation.
+         */
+        internal fun writtenCode(text: String): String? {
+            val code = text.trim()
+            if (code.length !in 2..6 || !code.all(Char::isLetterOrDigit) || code.none(Char::isLetter)) return null
+            if (code.any { it.isLetter() && !it.isUpperCase() }) return null
+            return code.lowercase()
+        }
+
+        /**
+         * Codes addons write for a team that ESPN abbreviates otherwise (live.29 step 3; our own list of common
+         * broadcast and stats-site codes): the addon's code to ESPN's.
+         */
+        internal val ALTERNATE_CODES: Map<String, Set<String>> = mapOf(
+            // MLB
+            "cws" to setOf("chw"), "az" to setOf("ari"), "sfg" to setOf("sf"), "sdp" to setOf("sd"), "tbr" to setOf("tb"),
+            "kcr" to setOf("kc"), "wsn" to setOf("wsh"),
+            // NBA
+            "gsw" to setOf("gs"), "nop" to setOf("no"), "nyk" to setOf("ny"), "sas" to setOf("sa"), "uta" to setOf("utah"),
+            "pho" to setOf("phx"), "brk" to setOf("bkn"),
+            // NHL
+            "tbl" to setOf("tb"), "njd" to setOf("nj"), "sjs" to setOf("sj"), "lak" to setOf("la"), "vgk" to setOf("vgs"),
+            // NFL
+            "jac" to setOf("jax"), "was" to setOf("wsh")
+        )
 
         /**
          * [base] without a heading written before the team, "Sport: League:" (nightly 2026-11-23: "Košarka: NBA: Minnesota
@@ -489,6 +707,16 @@ class ScoreMatcher(
         }
 
         /**
+         * live.29 step 3: true when [side] names any of [teams] in any of the matcher's ways, even WEAK and whatever its
+         * women's or youth qualifier (as [touches]); [college]: a college list, where a school's location is its name.
+         * Read only to veto a league neither side of a card belongs to ([TeamDirectory.foreignTo]), never to match.
+         */
+        fun namesAnyTeam(side: String, teams: Collection<ScoreTeam>, college: Boolean): Boolean {
+            val written = sideOf(side)
+            return teams.any { team -> competitor(team, null, college).names(written) }
+        }
+
+        /**
          * True when [name] is [team] by STRONG equality (abbreviation, displayName, shortDisplayName, name,
          * location+name; never the city alone or the suffix rule) with the same (W)/U21 qualifier, the
          * event's [leagueSlug] (else its competition [leagueName]) standing in when the team's names carry
@@ -515,8 +743,9 @@ class ScoreMatcher(
             val firstSide = sideOf(first)
             val secondSide = sideOf(second)
             fun total(a: Int, b: Int) = if (a > 0 && b > 0) a + b else 0
-            val asHome = total(home.score(firstSide, women), away.score(secondSide, women))
-            val asAway = total(away.score(firstSide, women), home.score(secondSide, women))
+            val soccer = event.league.sport == SOCCER
+            val asHome = total(home.level(firstSide, women, soccer), away.level(secondSide, women, soccer))
+            val asAway = total(away.level(firstSide, women, soccer), home.level(secondSide, women, soccer))
             return when {
                 maxOf(asHome, asAway) < MIN_TOTAL || asHome == asAway -> null
                 else -> asHome > asAway

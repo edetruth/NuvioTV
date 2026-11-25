@@ -1,0 +1,472 @@
+{
+ "leagues": [
+  {
+   "slug": "mens-college-basketball",
+   "abbreviation": "NCAAM",
+   "name": "NCAA Men's Basketball"
+  }
+ ],
+ "events": [
+  {
+   "id": "401920819",
+   "uid": "s:40~l:41~e:401920819",
+   "date": "2026-11-24T17:30Z",
+   "name": "SE Louisiana Lions at Northern Colorado Bears",
+   "links": [
+    {
+     "href": "https://www.espn.com/mens-college-basketball/game/_/gameId/401920819/se-louisiana-n-colorado"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/boxscore/_/gameId/401920819"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/playbyplay/_/gameId/401920819"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/recap?gameId=401920819"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "post",
+     "completed": true,
+     "shortDetail": "Final",
+     "name": "STATUS_FINAL",
+     "description": "Final",
+     "detail": "Final"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "60",
+       "team": {
+        "id": "2458",
+        "abbreviation": "UNCO",
+        "displayName": "Northern Colorado Bears",
+        "shortDisplayName": "N Colorado",
+        "name": "Bears",
+        "location": "Northern Colorado"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "70",
+       "team": {
+        "id": "2545",
+        "abbreviation": "SELA",
+        "displayName": "SE Louisiana Lions",
+        "shortDisplayName": "SE Louisiana",
+        "name": "Lions",
+        "location": "SE Louisiana"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401906806",
+   "uid": "s:40~l:41~e:401906806",
+   "date": "2026-11-24T18:30Z",
+   "name": "Oklahoma Sooners at Pittsburgh Panthers",
+   "links": [
+    {
+     "href": "https://www.espn.com/mens-college-basketball/game/_/gameId/401906806/oklahoma-pitt"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/boxscore/_/gameId/401906806"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/playbyplay/_/gameId/401906806"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/recap?gameId=401906806"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "post",
+     "completed": true,
+     "shortDetail": "Final",
+     "name": "STATUS_FINAL",
+     "description": "Final",
+     "detail": "Final"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "79",
+       "team": {
+        "id": "221",
+        "abbreviation": "PITT",
+        "displayName": "Pittsburgh Panthers",
+        "shortDisplayName": "Pitt",
+        "name": "Panthers",
+        "location": "Pittsburgh"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "68",
+       "team": {
+        "id": "201",
+        "abbreviation": "OU",
+        "displayName": "Oklahoma Sooners",
+        "shortDisplayName": "Oklahoma",
+        "name": "Sooners",
+        "location": "Oklahoma"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401920358",
+   "uid": "s:40~l:41~e:401920358",
+   "date": "2026-11-25T00:00Z",
+   "name": "Boston University Terriers at Harvard Crimson",
+   "links": [
+    {
+     "href": "https://www.espn.com/mens-college-basketball/game/_/gameId/401920358/boston-u-harvard"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/boxscore/_/gameId/401920358"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/video?gameId=401920358"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/playbyplay/_/gameId/401920358"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/recap?gameId=401920358"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "post",
+     "completed": true,
+     "shortDetail": "Final",
+     "name": "STATUS_FINAL",
+     "description": "Final",
+     "detail": "Final"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "72",
+       "team": {
+        "id": "108",
+        "abbreviation": "HARV",
+        "displayName": "Harvard Crimson",
+        "shortDisplayName": "Harvard",
+        "name": "Crimson",
+        "location": "Harvard"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "81",
+       "team": {
+        "id": "104",
+        "abbreviation": "BU",
+        "displayName": "Boston University Terriers",
+        "shortDisplayName": "Boston U",
+        "name": "Terriers",
+        "location": "Boston University"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401911253",
+   "uid": "s:40~l:41~e:401911253",
+   "date": "2026-11-25T02:55Z",
+   "name": "Saint Louis Billikens at Grand Canyon Lopes",
+   "links": [
+    {
+     "href": "https://www.espn.com/mens-college-basketball/game/_/gameId/401911253/saint-louis-grand-canyon"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/boxscore/_/gameId/401911253"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/playbyplay/_/gameId/401911253"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "post",
+     "completed": true,
+     "shortDetail": "Final",
+     "name": "STATUS_FINAL",
+     "description": "Final",
+     "detail": "Final"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "91",
+       "team": {
+        "id": "2253",
+        "abbreviation": "GCU",
+        "displayName": "Grand Canyon Lopes",
+        "shortDisplayName": "Grand Canyon",
+        "name": "Lopes",
+        "location": "Grand Canyon"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "88",
+       "team": {
+        "id": "139",
+        "abbreviation": "SLU",
+        "displayName": "Saint Louis Billikens",
+        "shortDisplayName": "Saint Louis",
+        "name": "Billikens",
+        "location": "Saint Louis"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401909763",
+   "uid": "s:40~l:41~e:401909763",
+   "date": "2026-11-25T06:00Z",
+   "name": "Colorado Buffaloes at Stanford Cardinal",
+   "links": [
+    {
+     "href": "https://www.espn.com/mens-college-basketball/game/_/gameId/401909763/colorado-stanford"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/boxscore/_/gameId/401909763"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/playbyplay/_/gameId/401909763"
+    },
+    {
+     "href": "https://www.espn.com/mens-college-basketball/recap?gameId=401909763"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "post",
+     "completed": true,
+     "shortDetail": "Final",
+     "name": "STATUS_FINAL",
+     "description": "Final",
+     "detail": "Final"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "65",
+       "team": {
+        "id": "24",
+        "abbreviation": "STAN",
+        "displayName": "Stanford Cardinal",
+        "shortDisplayName": "Stanford",
+        "name": "Cardinal",
+        "location": "Stanford"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "70",
+       "team": {
+        "id": "38",
+        "abbreviation": "COLO",
+        "displayName": "Colorado Buffaloes",
+        "shortDisplayName": "Colorado",
+        "name": "Buffaloes",
+        "location": "Colorado"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401920547",
+   "uid": "s:40~l:41~e:401920547",
+   "date": "2026-11-25T17:30Z",
+   "name": "Northern Colorado Bears at Detroit Mercy Titans",
+   "links": [
+    {
+     "href": "https://www.espn.com/mens-college-basketball/game/_/gameId/401920547/n-colorado-detroit-mercy"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "pre",
+     "completed": false,
+     "shortDetail": "11/25 - 12:30 PM EST",
+     "name": "STATUS_SCHEDULED",
+     "description": "Scheduled",
+     "detail": "Wed, November 25th at 12:30 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "team": {
+        "id": "2174",
+        "abbreviation": "DETM",
+        "displayName": "Detroit Mercy Titans",
+        "shortDisplayName": "Detroit Mercy",
+        "name": "Titans",
+        "location": "Detroit Mercy"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "team": {
+        "id": "2458",
+        "abbreviation": "UNCO",
+        "displayName": "Northern Colorado Bears",
+        "shortDisplayName": "N Colorado",
+        "name": "Bears",
+        "location": "Northern Colorado"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401921671",
+   "uid": "s:40~l:41~e:401921671",
+   "date": "2026-11-26T02:30Z",
+   "name": "Grand Canyon Lopes at Colorado Buffaloes",
+   "links": [
+    {
+     "href": "https://www.espn.com/mens-college-basketball/game/_/gameId/401921671/grand-canyon-colorado"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "pre",
+     "completed": false,
+     "shortDetail": "11/25 - 9:30 PM EST",
+     "name": "STATUS_SCHEDULED",
+     "description": "Scheduled",
+     "detail": "Wed, November 25th at 9:30 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "team": {
+        "id": "38",
+        "abbreviation": "COLO",
+        "displayName": "Colorado Buffaloes",
+        "shortDisplayName": "Colorado",
+        "name": "Buffaloes",
+        "location": "Colorado"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "team": {
+        "id": "2253",
+        "abbreviation": "GCU",
+        "displayName": "Grand Canyon Lopes",
+        "shortDisplayName": "Grand Canyon",
+        "name": "Lopes",
+        "location": "Grand Canyon"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401921672",
+   "uid": "s:40~l:41~e:401921672",
+   "date": "2026-11-26T04:59Z",
+   "name": "Stanford Cardinal at Saint Louis Billikens",
+   "links": [
+    {
+     "href": "https://www.espn.com/mens-college-basketball/game/_/gameId/401921672/stanford-saint-louis"
+    }
+   ],
+   "status": {
+    "type": {
+     "state": "pre",
+     "completed": false,
+     "shortDetail": "11/25 - 11:59 PM EST",
+     "name": "STATUS_SCHEDULED",
+     "description": "Scheduled",
+     "detail": "Wed, November 25th at 11:59 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "timeValid": true,
+     "competitors": [
+      {
+       "homeAway": "home",
+       "score": "0",
+       "team": {
+        "id": "139",
+        "abbreviation": "SLU",
+        "displayName": "Saint Louis Billikens",
+        "shortDisplayName": "Saint Louis",
+        "name": "Billikens",
+        "location": "Saint Louis"
+       }
+      },
+      {
+       "homeAway": "away",
+       "score": "0",
+       "team": {
+        "id": "24",
+        "abbreviation": "STAN",
+        "displayName": "Stanford Cardinal",
+        "shortDisplayName": "Stanford",
+        "name": "Cardinal",
+        "location": "Stanford"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

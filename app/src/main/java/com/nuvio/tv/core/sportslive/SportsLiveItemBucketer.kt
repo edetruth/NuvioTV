@@ -65,7 +65,11 @@ object SportsLiveItemBucketer {
         val described = metas.map { describeWithSignal(it, catalog, nowMs, directory) }
         // live.24: a catalog of US networks files its channels that write no country under the US.
         val items = SportsLiveUsNetworks.wholeCatalog(described.map { it.first })
-        return if (described.any { it.second }) items else SportsLiveCatalogFallback.apply(items, claimed.catalog.name)
+        if (described.any { it.second }) return items
+        // Review #527 F6: the catalog name never makes a row live whose title states another day.
+        return SportsLiveCatalogFallback.apply(items, claimed.catalog.name).map { item ->
+            if (item.isLive && SportsLiveStatedDate.notNow(item.meta.name, nowMs)) item.copy(isLive = false) else item
+        }
     }
 
     /**
@@ -150,9 +154,11 @@ object SportsLiveItemBucketer {
                 description.contains("Live on") ||
                 meta.genres.any { SportsLiveKeywords.containsKeyword(it, SportsLiveKeywords.LIVE_TV) }
             )
+        // live.29 step 3: a title stating another day ("... (2026-01-31 19:00:00)") is never live now.
+        val statedNotNow = SportsLiveStatedDate.notNow(meta.name, nowMs)
         // A channel is live only on a signal of its own (marker, 🔴, timed window): a "Live" catalog
         // name alone would mark every channel listed beside the events live.
-        val isLive = when (status) {
+        val isLive = !statedNotNow && when (status) {
             LIVE_EMOJI -> true
             SOON_EMOJI, DONE_EMOJI -> false
             else -> liveMarker ||
@@ -179,6 +185,7 @@ object SportsLiveItemBucketer {
             // A channel is a game only when its [...] group names one; "Sky Sports - HD" is not.
             teams = if (isChannel) SportsLiveTeams.parseBracketed(meta.name) else SportsLiveTeams.parse(meta.name),
             // Nothing but its timed start says whether it is on: each list build reads the clock again ([reclock]).
+            // Review #527 F8: a row stating its date keeps its clock; [liveByClockAt] reads the stated date at every tick.
             liveByClock = status == null && !liveMarker && kind == SportsLiveKind.EVENTS && start != null && start.hasTimeOfDay
         )
         val hasSignal = status == LIVE_EMOJI || status == SOON_EMOJI || start != null || liveMarker || isChannel
@@ -365,7 +372,8 @@ object SportsLiveItemBucketer {
 
     private fun liveByClockAt(item: SportsLiveItem, nowMs: Long): Boolean {
         val start = item.startMs ?: return item.isLive
-        return liveByClockAt(start, nowMs)
+        // live.29 step 3 (review #527 F8): a title stating a day that isn't now is not live by its clock either.
+        return liveByClockAt(start, nowMs) && !SportsLiveStatedDate.notNow(item.meta.name, nowMs)
     }
 
     /** A game starting at [start] is in its live window at [nowMs]. */
@@ -1202,7 +1210,8 @@ object SportsLiveItemBucketer {
     // ([DATE_ONLY_KEEP_MS]): yesterday's date-only row leaves Upcoming.
     private fun isUpcoming(item: SportsLiveItem, nowMs: Long): Boolean =
         (item.startMs != null && item.startMs > nowMs) ||
-            (item.startMs == null && item.kind == SportsLiveKind.EVENTS) ||
+            // Review #527 F7: an untimed row stating a past day is no upcoming game ("Time TBA").
+            (item.startMs == null && item.kind == SportsLiveKind.EVENTS && !SportsLiveStatedDate.isPast(item.meta.name, nowMs)) ||
             (!item.startHasTimeOfDay && (item.startMs == null || nowMs < item.startMs + DATE_ONLY_KEEP_MS) &&
                 SportsLiveKeywords.containsKeyword(item.catalogName, SportsLiveKeywords.UPCOMING))
 

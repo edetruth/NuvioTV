@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sportslive.scores
 
 import com.nuvio.tv.core.sportslive.Memo
 import com.nuvio.tv.core.sportslive.SportsLiveSportInference
+import com.nuvio.tv.core.sportslive.TeamPair
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
@@ -64,6 +65,14 @@ class TeamDirectory(
     private val leagueGenerations = HashMap<String, Long>()
     private val reads = ThreadLocal<HashMap<String, Long>?>()
 
+    // live.29 step 3: teams seen on scoreboards already fetched (no request of their own), by league path, oldest first:
+    // what a list fetched days ago or a partial one (a Division I list lacks its non-Division I opponents) leaves out.
+    // Read only to keep a league for a card ([foreignTo]), never to resolve or merge one.
+    private val learned = HashMap<String, LinkedHashMap<String, ScoreTeam>>()
+
+    @Volatile
+    private var learnedGeneration = 0L
+
     /** Called after a league is added or replaced (the [TeamLogoBook] bumps its revision: cards redraw). */
     @Volatile
     internal var onChange: (() -> Unit)? = null
@@ -94,6 +103,55 @@ class TeamDirectory(
         revisionFlow.value = generation
         onChange?.invoke()
         return dropped
+    }
+
+    /**
+     * live.29 step 3: learns the teams of [events], a scoreboard of [league] just fetched (zero extra requests). Kept to
+     * [MAX_LEARNED] per league; nothing else (resolving, logos, merging) reads them, so no list is rebuilt.
+     */
+    fun learn(league: EspnLeague, events: List<ScoreSnapshot>) {
+        if (events.isEmpty() || !covers(league)) return
+        synchronized(this) {
+            val book = learned.getOrPut(league.path) { LinkedHashMap() }
+            var added = false
+            for (event in events) {
+                for (team in listOf(event.home, event.away)) {
+                    val id = team.id?.takeIf { it.isNotBlank() } ?: continue
+                    if (id in book) continue
+                    book[id] = team.copy(score = null, linescores = emptyList(), record = null)
+                    added = true
+                }
+            }
+            while (book.size > MAX_LEARNED) book.remove(book.keys.first())
+            if (added) learnedGeneration++
+        }
+    }
+
+    /**
+     * live.29 step 3 (Teamarr research: a league no side belongs to is vetoed): true when every one of [among] has its
+     * team list here and neither of [teams]' sides names any team of any of them, list or scoreboard ([learn]), in any
+     * of the matcher's ways ([ScoreMatcher.namesAnyTeam], even WEAK). A Czech hockey game a "Hockey" tag routes to the
+     * NHL, a EuroLeague game "Basketball" routes to the NBA and college basketball. False while a list is missing or
+     * when [among] is empty (fail open: an unknown league is never vetoed). Kept per leagues, sides and generations.
+     */
+    fun foreignTo(among: List<EspnLeague>, teams: TeamPair): Boolean {
+        if (among.isEmpty()) return false
+        return foreignMemo(ForeignKey(among, teams.home, teams.away, generationRead(), learnedGeneration))
+    }
+
+    private data class ForeignKey(val among: List<EspnLeague>, val home: String, val away: String, val generation: Long, val learned: Long)
+
+    private val foreignMemo = Memo<ForeignKey, Boolean>(HOLDING_MEMO) { key ->
+        key.among.all { league ->
+            if (!covers(league)) return@all false
+            val known = synchronized(this) {
+                noteRead(league.path)
+                val list = leagues[league.path]?.teams ?: return@synchronized null
+                list.map { it.asScoreTeam() } + learned[league.path]?.values.orEmpty()
+            } ?: return@all false
+            val college = league in COLLEGE_LEAGUES
+            !ScoreMatcher.namesAnyTeam(key.home, known, college) && !ScoreMatcher.namesAnyTeam(key.away, known, college)
+        }
     }
 
     /** When [league]'s list was fetched; null when it is not known. */
@@ -322,6 +380,9 @@ class TeamDirectory(
     companion object {
         /** Leagues kept in memory and on disk. */
         const val MAX_LEAGUES = 48
+
+        /** Teams learned from scoreboards per league ([learn]), at most. */
+        const val MAX_LEARNED = 1_024
 
         // A [reading] block's key for a read across every league (no league path has a space).
         private const val ALL_LEAGUES = "* all"

@@ -835,6 +835,8 @@ class LiveScoresRepository internal constructor(
     private fun fetchLocked(feed: ScoreFeed, retry: Boolean = false): Deferred<ScoreboardResult> = inFlight.getOrPut(feed) {
         scope.async {
             val result = provider.scoreboard(feed.league, feed.date)
+            // live.29 step 3: the teams it names keep their league for cards later (TeamDirectory.foreignTo); no request.
+            if (!result.failed) logos.directory.learn(feed.league, result.events)
             lock.withLock {
                 inFlight.remove(feed)
                 if (!retry || !result.failed) {
@@ -1483,6 +1485,8 @@ class LiveScoresRepository internal constructor(
         if (sports.isEmpty()) return null
         val feeds = polled.filter { it.league.sport in sports }
         if (feeds.isEmpty()) return null
+        // live.29 step 3 (#493): the pair meeting in two sports near the card's start (a multi-sport club) gets no score.
+        if (sports.size > 1 && matcher.meetsInSeveralSports(card, feeds.flatMap { feed -> this.feeds[feed]?.events.orEmpty() })) return null
         return matchOn(card, feeds, strictMatcher)?.takeIf { match ->
             match.startMs != null && kotlin.math.abs(match.startMs - start) <= PIGGYBACK_NEAR_MS
         }
@@ -1645,7 +1649,11 @@ class LiveScoresRepository internal constructor(
         }
     }
 
-    private fun today(): LocalDate = Instant.ofEpochMilli(now()).atZone(zone()).toLocalDate()
+    /**
+     * ESPN's (US Eastern) day now: which scoreboards are past ([ScoreCadence]). live.29 step 3 (#520): not the device's own
+     * day, so a TV ahead of US time keeps polling ESPN's yesterday while a late game there is still live.
+     */
+    private fun today(): LocalDate = EspnDay.of(now())
 
     /**
      * The scoreboard dates for [card]. ESPN files games under their US Eastern date, so a timed card
