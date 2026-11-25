@@ -51,7 +51,7 @@ No Back button and no key hints on the card: the Back key returns.
   (matrix in [Scores modes](/sports-live/scores-modes.md)). Off: no request and no games until Reveal.
 - A **spoiler-safe opener** (a Game page opened from Catch up, a replay's page, a Team page with a protected last result) keeps
   the last games behind Reveal even under Show.
-- A **protected game** (Watch later, or a followed team's game under the my-teams switches, [Scores modes](/sports-live/scores-modes.md)) never shows by focus or Reveal; it shows "Score hidden" with "Saved to watch later. OK › Reveal result shows it." or "Your team: hidden until you watch. OK › Reveal result shows it." and only Reveal result lifts it. Protection lasts 7 days (Scores modes).
+- A **protected game** (Watch later, or a followed team's game under the my-teams switches, [Scores modes](/sports-live/scores-modes.md)) never shows by focus or Reveal; it shows "Score hidden" with "Saved to watch later. OK › Reveal result shows it." or "Your team: hidden until you watch. OK › Reveal result shows it." and only Reveal result lifts it. Protection lasts 48 h after the start for your teams, 7 days after saving for Watch later (Scores modes).
 - An opener that already shows the score (Show, or revealed, and none protected) makes the card start revealed: no second
   Reveal (`revealed` in the request).
 - **After process death** the request is gone: the card goes straight back (`onBack`).
