@@ -104,6 +104,20 @@ class SportsLiveSpineTest {
     }
 
     @Test
+    fun `review S7 - a follow, kickoff or merge on the same rows is a change, and the followed copy wins`() {
+        val demand = SpineDemand()
+        val game = AlertFixtures.item()
+        assertTrue(demand.set(DemandScope.HOME, listOf(game)))
+        assertTrue(demand.set(DemandScope.HOME, listOf(game.copy(followed = true))))
+        assertTrue(demand.set(DemandScope.HOME, listOf(game.copy(followed = true, isLive = true))))
+        assertTrue(demand.set(DemandScope.HOME, listOf(game.copy(followed = true, isLive = true, alternates = listOf(AlertFixtures.item(addonId = "b"))))))
+        assertFalse(demand.set(DemandScope.HOME, listOf(game.copy(followed = true, isLive = true, alternates = listOf(AlertFixtures.item(addonId = "b"))))))
+        // LIVE_NOW holds an older, unfollowed copy: the followed one is demanded.
+        demand.set(DemandScope.LIVE_NOW, listOf(game))
+        assertTrue(demand.rows().single().followed)
+    }
+
+    @Test
     fun `ESPN yesterday - once at cold open and once after the Eastern rollover, else only while a game there is in play`() {
         val nba = EspnLeagueMap.NBA
         val nhl = EspnLeagueMap.NHL

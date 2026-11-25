@@ -19,15 +19,34 @@ enum class DemandScope { LIVE_NOW, HOME, PANEL, DUAL, ALERTS }
 class SpineDemand {
     private val byScope = LinkedHashMap<DemandScope, List<SportsLiveItem>>()
 
-    /** [scope] now renders [rows] (empty: none); true when that changed anything. */
+    /**
+     * [scope] now renders [rows] (empty: none); true when that changed anything the spine polls by (review S7): a row,
+     * its follow, live mark, start, sport or merged sources.
+     */
     fun set(scope: DemandScope, rows: List<SportsLiveItem>): Boolean {
         val before = byScope[scope].orEmpty()
         if (rows.isEmpty()) byScope -= scope else byScope[scope] = rows
-        return before.map { it.streamKey } != rows.map { it.streamKey }
+        return before.map(::signature) != rows.map(::signature)
     }
 
-    /** Every scope's rows, one per stream key, in scope order. */
-    fun rows(): List<SportsLiveItem> = byScope.values.flatten().distinctBy { it.streamKey }
+    /**
+     * Every scope's rows, one per stream key, in scope order; of two copies of a row the followed one, then the live one
+     * (a scope may hold an older copy).
+     */
+    fun rows(): List<SportsLiveItem> {
+        val best = LinkedHashMap<String, SportsLiveItem>()
+        for (row in byScope.values.flatten()) {
+            val kept = best[row.streamKey]
+            if (kept == null || rank(row) > rank(kept)) best[row.streamKey] = row
+        }
+        return best.values.toList()
+    }
+
+    private fun rank(row: SportsLiveItem): Int = (if (row.followed) 2 else 0) + (if (row.isLive) 1 else 0)
+
+    private fun signature(row: SportsLiveItem): List<Any?> = listOf(
+        row.streamKey, row.followed, row.isLive, row.isChannel, row.startMs, row.sport, row.alternates.map { it.streamKey }
+    )
 }
 
 /** A demanded league and whether a followed team's row demands it (D4: followed leagues always get a slot). */
