@@ -789,6 +789,7 @@ internal fun SportsLiveWatchingPill() {
         color = Colors.OnPrimary,
         maxLines = 1,
         softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(RoundedCornerShape(SportsLiveTokens.Radius.Badge))
             .background(Colors.PrimaryFill)
