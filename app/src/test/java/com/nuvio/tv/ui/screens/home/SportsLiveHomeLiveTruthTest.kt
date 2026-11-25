@@ -90,6 +90,27 @@ class SportsLiveHomeLiveTruthTest {
         // The Scores setting still loading: nothing is seen, so nothing reads Live yet.
         val loading = homeLiveWork(row, row, emptyMap(), null, emptySet(), nowMs, nowMs, SportsLiveScoreWait(), SportsLiveEndedGames(), hasRecentLinks = { false })
         assertEquals(setOf(covered.streamKey), homeShownTruth(loading, row).awaiting)
+        // G6: and the count stays held, not counted from a pass that judged nothing.
+        assertNull(loading.seen)
+        assertNull(homeLiveGameCount(row, emptySet(), row, loading.truth.awaiting, loading.seen))
+    }
+
+    @Test
+    fun `G10 - under Scores Off no card waits for a score, not even before Home's first pass`() {
+        assertTrue(!homeCardWaits(covered, emptySet(), seen = null, scoresOff = true))
+        assertTrue(homeShownTruth(null, listOf(covered), scoresOff = true).awaiting.isEmpty())
+    }
+
+    @Test
+    fun `G7 - Home starts from a kept pass only of the same profile and Scores setting, a few minutes old at most`() {
+        val work = homeLiveWork(all, all, emptyMap(), ScoresMode.SHOW, emptySet(), nowMs, nowMs, SportsLiveScoreWait(), SportsLiveEndedGames(), hasRecentLinks = { false })
+        val kept = HomeLiveWorkCache(work, profile = 1, mode = ScoresMode.SHOW, atMs = nowMs)
+        assertEquals(work, homeLiveWorkFor(kept, 1, ScoresMode.SHOW, nowMs + HOME_LIVE_WORK_MAX_AGE_MS))
+        assertNull(homeLiveWorkFor(kept, 2, ScoresMode.SHOW, nowMs))
+        assertNull(homeLiveWorkFor(kept, 1, ScoresMode.OFF, nowMs))
+        assertNull(homeLiveWorkFor(kept, 1, null, nowMs))
+        assertNull(homeLiveWorkFor(kept, 1, ScoresMode.SHOW, nowMs + HOME_LIVE_WORK_MAX_AGE_MS + 1))
+        assertNull(homeLiveWorkFor(null, 1, ScoresMode.SHOW, nowMs))
     }
 
     @Test
