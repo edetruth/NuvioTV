@@ -13,6 +13,7 @@ import com.nuvio.tv.core.sportslive.scores.PlayerCards
 import com.nuvio.tv.core.sportslive.scores.ProtectedGame
 import com.nuvio.tv.core.sportslive.scores.ScoreSettings
 import com.nuvio.tv.core.sportslive.scores.ScoreSide
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.domain.model.FollowedTeam
@@ -174,6 +175,78 @@ class SportsLivePlayerCardViewModelTest {
         protection.value = protection.value.copy(myTeamsResults = false)
         runCurrent()
         assertTrue(vm.uiState.value.showsGame(last, focused = false))
+    }
+
+    // #550: a protected last game (Watch later, your team's) never shows by focus or Reveal, so its row offers Reveal
+    // result, as Results' More… does: it shows at once and its protection ends for good.
+
+    @Test
+    fun `a Watch later game - its row offers Reveal result, which shows it and ends its protection (#550)`() = runTest(mainDispatcherRule.dispatcher) {
+        val saved = embiid.lastGames[0]
+        val other = embiid.lastGames[1]
+        val now = (saved.startMs ?: 0L) + 60_000L
+        val protection = MutableStateFlow(SpoilerProtection(games = listOf(ProtectedGame(saved.eventId, null, null, saved.startMs, savedAtMs = now)), nowMs = now))
+        val ended = mutableListOf<ScoreSnapshot>()
+        val vm = SportsLivePlayerCardViewModel(SportsLivePlayerCardRequest(target), { _, _ -> embiid }, settings, protection, endProtection = { ended.add(it) })
+        runCurrent()
+        val state = vm.uiState.value
+        assertTrue(state.offersRevealResult(saved))
+        assertTrue(state.savedForLater(saved))
+        assertFalse(state.offersRevealResult(other))
+        assertFalse(state.savedForLater(other))
+        assertFalse(state.showsGame(saved, focused = true))
+
+        vm.revealResult(saved)
+        runCurrent()
+        assertTrue(vm.uiState.value.showsGame(saved, focused = false))
+        assertFalse(vm.uiState.value.offersRevealResult(saved))
+        assertEquals(listOf(saved.eventId), ended.map { it.eventId })
+        // What is stored ends the protection on every surface.
+        val after = protection.value.copy(games = SpoilerProtection.ended(protection.value.games, ended.single(), now))
+        assertFalse(PlayerCards.protects(after, target.league, embiid.bio.team, saved))
+
+        // A game that is not protected has nothing to reveal: nothing is stored.
+        vm.revealResult(other)
+        runCurrent()
+        assertEquals(1, ended.size)
+    }
+
+    @Test
+    fun `your team's hidden final under Hide until I reveal - Reveal result shows it without focus (#550)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val last = embiid.lastGames[0]
+        val now = (last.startMs ?: 0L) + 60_000L
+        val sixers = listOf(FollowedTeam("Philadelphia 76ers", "Basketball"))
+        val protection = MutableStateFlow(SpoilerProtection(myTeamsResults = true, followed = sixers, nowMs = now))
+        val ended = mutableListOf<ScoreSnapshot>()
+        val vm = SportsLivePlayerCardViewModel(SportsLivePlayerCardRequest(target), { _, _ -> embiid }, settings, protection, endProtection = { ended.add(it) })
+        runCurrent()
+        assertTrue(vm.uiState.value.offersRevealResult(last))
+        assertFalse(vm.uiState.value.savedForLater(last))
+        assertFalse(vm.uiState.value.showsGame(last, focused = true))
+
+        vm.revealResult(last)
+        runCurrent()
+        assertTrue(vm.uiState.value.showsGame(last, focused = false))
+        assertEquals(listOf(last.eventId), ended.map { it.eventId })
+        // The stored end is an ended entry: "Hide my teams' results" does not protect it again.
+        val after = protection.value.copy(games = SpoilerProtection.ended(emptyList(), ended.single(), now))
+        assertFalse(PlayerCards.protects(after, target.league, embiid.bio.team, last))
+    }
+
+    @Test
+    fun `nothing offers Reveal result before the profile's spoiler protection is read (#550)`() = runTest(mainDispatcherRule.dispatcher) {
+        val ended = mutableListOf<ScoreSnapshot>()
+        val vm = SportsLivePlayerCardViewModel(
+            SportsLivePlayerCardRequest(target), { _, _ -> embiid }, settings, kotlinx.coroutines.flow.emptyFlow(), endProtection = { ended.add(it) }
+        )
+        runCurrent()
+        val game = embiid.lastGames[0]
+        assertFalse(vm.uiState.value.offersRevealResult(game))
+        vm.revealResult(game)
+        runCurrent()
+        assertTrue(ended.isEmpty())
+        assertFalse(vm.uiState.value.showsGame(game, focused = true))
     }
 
     @Test

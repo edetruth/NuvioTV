@@ -95,6 +95,25 @@ fun SportsLivePlayerCardScreen(
     // once a key has been pressed on the card, so arriving on it gives nothing away.
     val hasGames = card != null && card.lastGames.isNotEmpty() && !state.showsReveal
     var keyPressed by remember { mutableStateOf(false) }
+    // OK on a protected last game: a menu with Reveal result (#550), the Results row's More… entry.
+    var menuGame by remember { mutableStateOf<PlayerGame?>(null) }
+    menuGame?.let { game ->
+        val opponent = game.opponentName ?: game.opponent
+        val dayFormat = remember { DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()) }
+        SportsLiveCardMenu(
+            title = game.atVs?.let { stringResource(R.string.sports_live_player_opponent, it, opponent) } ?: opponent,
+            status = game.startMs?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(dayFormat) },
+            sides = emptyList(),
+            onToggleFollow = {},
+            onDetails = null,
+            onDismiss = { menuGame = null },
+            onWatchLater = {
+                menuGame = null
+                viewModel.revealResult(game)
+            },
+            savedForLater = true
+        )
+    }
     // Reveal while it shows, else the first game. Asked again once the card has loaded or a retry ended (review R7):
     // Reveal is only placed with the loaded card, so a request while the skeleton or the failure card showed was lost.
     LaunchedEffect(state.showsReveal, hasGames, card != null, state.retrying) {
@@ -146,10 +165,18 @@ fun SportsLivePlayerCardScreen(
                         }
                         card.lastGames.isEmpty() -> item(key = "no_games") { SportsLivePageMessage(stringResource(R.string.sports_live_player_no_games)) }
                         else -> itemsIndexed(card.lastGames, key = { _, game -> game.eventId }) { index, game ->
+                            // A protected game (Watch later, your team's) never shows by focus or Reveal: its row says
+                            // why, and OK offers Reveal result, as Results' More… does (#550).
+                            val protectedGame = state.offersRevealResult(game)
                             GameRow(
                                 game = game,
                                 showsGame = { focused -> state.showsGame(game, focused && keyPressed) },
-                                modifier = if (index == 0) Modifier.focusRequester(firstGameFocus) else Modifier
+                                modifier = if (index == 0) Modifier.focusRequester(firstGameFocus) else Modifier,
+                                hiddenNote = if (!protectedGame) null else stringResource(
+                                    if (state.savedForLater(game)) R.string.sports_live_player_hidden_saved
+                                    else R.string.sports_live_player_hidden_your_team
+                                ),
+                                onClick = if (protectedGame) ({ menuGame = game }) else null
                             )
                         }
                     }
@@ -267,16 +294,25 @@ private fun SeasonTiles(stats: List<PlayerStat>) {
     }
 }
 
-/** Board ⑦: a last game, a focusable 64 px row: the date, "@ Lions" with its logo, the result, the stat line. */
+/**
+ * Board ⑦: a last game, a focusable 64 px row: the date, "@ Lions" with its logo, the result, the stat line. A protected
+ * game's row shows [hiddenNote] (why it is hidden, how to see it) where the line goes, and [onClick] (null: OK does nothing).
+ */
 @Composable
-private fun GameRow(game: PlayerGame, showsGame: (Boolean) -> Boolean, modifier: Modifier) {
+private fun GameRow(
+    game: PlayerGame,
+    showsGame: (Boolean) -> Boolean,
+    modifier: Modifier,
+    hiddenNote: String? = null,
+    onClick: (() -> Unit)? = null
+) {
     val locale = Locale.getDefault()
     val dayFormat = remember(locale) { DateTimeFormatter.ofPattern("EEE d MMM", locale) }
     val separator = stringResource(R.string.sports_live_game_info_separator)
     val statFormat = stringResource(R.string.sports_live_game_performer_stat)
     var focused by remember { mutableStateOf(false) }
     val shown = showsGame(focused)
-    SportsLivePageRow(height = GAME_ROW, modifier = modifier.onFocusChanged { focused = it.isFocused }) {
+    SportsLivePageRow(height = GAME_ROW, modifier = modifier.onFocusChanged { focused = it.isFocused }, onClick = onClick ?: {}) {
         Text(
             game.startMs?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(dayFormat) }.orEmpty(),
             style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
@@ -319,6 +355,15 @@ private fun GameRow(game: PlayerGame, showsGame: (Boolean) -> Boolean, modifier:
                 game.line.joinToString(separator) { String.format(statFormat, it.value, it.label) },
                 style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta).copy(fontFeatureSettings = "tnum"),
                 color = Colors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        } else if (hiddenNote != null) {
+            Text(
+                hiddenNote,
+                style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
+                color = Colors.TextMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)

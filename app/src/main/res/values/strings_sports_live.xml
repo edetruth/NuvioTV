@@ -411,6 +411,8 @@
     <string name="sports_live_player_no_games">No recent games</string>
     <string name="sports_live_player_jersey">#%1$s</string>
     <string name="sports_live_player_opponent">%1$s %2$s</string>
+    <string name="sports_live_player_hidden_saved">Saved to watch later. OK › Reveal result shows it.</string>
+    <string name="sports_live_player_hidden_your_team">Your team: hidden until you watch. OK › Reveal result shows it.</string>
     <string name="sports_live_stat_fg_pct" formatted="false">Field goal %</string>
     <string name="sports_live_stat_three_pct" formatted="false">3-point %</string>
     <string name="sports_live_stat_rebounds">Rebounds</string>

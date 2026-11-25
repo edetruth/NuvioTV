@@ -9,8 +9,10 @@ import com.nuvio.tv.core.sportslive.scores.PlayerCardTarget
 import com.nuvio.tv.core.sportslive.scores.PlayerCards
 import com.nuvio.tv.core.sportslive.scores.PlayerGame
 import com.nuvio.tv.core.sportslive.scores.ScoreSettings
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtectionStore
 import com.nuvio.tv.core.sportslive.scores.SpoilerContext
 import com.nuvio.tv.core.sportslive.scores.SpoilerPolicy
 import com.nuvio.tv.core.sportslive.scores.SpoilerSurface
@@ -78,7 +80,9 @@ data class SportsLivePlayerCardUiState(
      */
     val protection: SpoilerProtection? = null,
     /** Try again was pressed and the load is running (#97). */
-    val retrying: Boolean = false
+    val retrying: Boolean = false,
+    /** Last games whose protection the viewer ended here with Reveal result (#550): they show at once. */
+    val revealedGames: Set<String> = emptySet()
 ) {
     private val spoilers: SpoilerVisibility
         get() = SpoilerPolicy.visibility(mode, revealed, SpoilerContext(SpoilerSurface.PLAYER_CARD, spoilerSafe = spoilerSafe))
@@ -92,12 +96,27 @@ data class SportsLivePlayerCardUiState(
     /** Whether a last game's result and stat line show, its row [focused] or not. */
     fun showsGame(focused: Boolean): Boolean = spoilers.showsRow(focused)
 
-    /** Whether [game]'s result and stat line show: as [showsGame], never a spoiler-protected game's, whatever Reveal. */
+    /** Whether [game]'s result and stat line show: as [showsGame], never a spoiler-protected game's, whatever Reveal, until its Reveal result ([revealedGames]). */
     fun showsGame(game: PlayerGame, focused: Boolean): Boolean {
+        if (game.eventId in revealedGames) return true
         val opened = target ?: return false
         val known = protection ?: return false
         return !PlayerCards.protects(known, opened.league, card?.bio?.team ?: opened.team, game) && showsGame(focused)
     }
+
+    /**
+     * [game] is spoiler-protected (Watch later, or a followed team's under "Hide my teams' ..."), so focus and Reveal
+     * never show it: OK on its row offers Reveal result, as Results' More… does (#550). False once revealed here.
+     */
+    fun offersRevealResult(game: PlayerGame): Boolean {
+        if (game.eventId in revealedGames) return false
+        val opened = target ?: return false
+        val known = protection ?: return false
+        return PlayerCards.protects(known, opened.league, card?.bio?.team ?: opened.team, game)
+    }
+
+    /** [game] was saved with Watch later (the row says so); else a protected game is the viewer's team's. */
+    fun savedForLater(game: PlayerGame): Boolean = protection?.isSaved(game.eventId) == true
 
     /** Reveal is offered while something is hidden (Off, or spoiler-safe) and not known to be unavailable. */
     val showsReveal: Boolean get() = !showsLastGames && !revealsOnFocus && status != PlayerCardStatus.FAILED
@@ -113,11 +132,13 @@ class SportsLivePlayerCardViewModel internal constructor(
     private val request: SportsLivePlayerCardRequest?,
     private val loadCard: suspend (EspnLeague, String) -> PlayerCard?,
     settings: Flow<ScoreSettings>,
-    protection: Flow<SpoilerProtection> = flowOf(SpoilerProtection())
+    protection: Flow<SpoilerProtection> = flowOf(SpoilerProtection()),
+    /** Ends a game's spoiler protection for good, on every surface and TV ([SpoilerProtectionStore.reveal]). */
+    private val endProtection: suspend (ScoreSnapshot) -> Unit = {}
 ) : ViewModel() {
 
     @Inject
-    constructor(cards: PlayerCardRepository, prefs: SportsLivePreferencesDataStore) : this(
+    constructor(cards: PlayerCardRepository, prefs: SportsLivePreferencesDataStore, spoilers: SpoilerProtectionStore) : this(
         request = SportsLivePlayerCardRequests.take(),
         // The athlete and game log JSON parse off the main thread (#107).
         loadCard = { league, athleteId ->
@@ -126,7 +147,8 @@ class SportsLivePlayerCardViewModel internal constructor(
             }
         },
         settings = prefs.scoreSettings,
-        protection = prefs.spoilerProtection
+        protection = prefs.spoilerProtection,
+        endProtection = { spoilers.reveal(it) }
     )
 
     private val state = MutableStateFlow(
@@ -178,5 +200,18 @@ class SportsLivePlayerCardViewModel internal constructor(
     /** Reveal: the last games show; under Scores Off this is when the card is first requested. */
     fun reveal() {
         revealRequested.value = true
+    }
+
+    /**
+     * OK on a protected last game → Reveal result (#550), as Results' More… → Reveal result and the Game page's: it
+     * shows here at once and its protection ends for good ([SpoilerProtection.ended]), so every surface shows it.
+     */
+    fun revealResult(game: PlayerGame) {
+        val current = state.value
+        val opened = current.target ?: return
+        if (!current.offersRevealResult(game)) return
+        state.update { it.copy(revealedGames = it.revealedGames + game.eventId) }
+        val event = PlayerCards.snapshotOf(opened.league, current.card?.bio?.team ?: opened.team, game)
+        viewModelScope.launch { endProtection(event) }
     }
 }

@@ -9,6 +9,7 @@ owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/ScoreSettings.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/SpoilerPolicy.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/SpoilerProtection.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/SportsLiveOffStatus.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/LiveScoresRepository.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/GameStatus.kt
@@ -52,6 +53,21 @@ so arriving on a row gives nothing away):
 | Game page | never by focus: Reveal / the opening row's reveal | n/a | n/a |
 
 A protected game (Watch later, your team with the protection on) is never revealed by focus anywhere.
+On the Player card a protected last game's row says why ("Saved to watch later" / "Your team: hidden until you watch")
+and OK on it opens a menu with **Reveal result** (#550), as Results' More… › Reveal result and the Game page's Reveal result:
+the row shows at once and the protection ends for good on every surface (`SpoilerProtectionStore.reveal`).
+
+**How long a protected game stays hidden** (`SpoilerProtection`, today; #550 asks the user whether to change it):
+
+| Protection | Starts | Ends on its own | Ends early |
+|---|---|---|---|
+| Watch later (no spoilers) | when saved | 7 days after it was saved (`PROTECT_MS`) | Reveal result (Results More…, a card menu, Game page, Player card); its replay played to the end |
+| Your teams ("Hide scores of my teams' games", or "Hide my teams' results" for finals only) | the game's start | 7 days after the game's start (`PROTECT_MS`) | Reveal result as above; the game watched live |
+
+An ended entry is kept 8 days (`KEEP_ENDED_MS`) so it syncs to the profile's other TVs and the my-teams rule does not
+hide the game again, then dropped. There is no shorter expiry per surface: a followed team's game stays hidden on the
+Player card, Team page and Results for the full 7 days unless revealed, although its replay is listed only 36 h after
+the start (`REPLAY_WINDOW_MS`).
 
 **Reaching a Game page under Off**: no ESPN match is kept (`scores` is empty), so Game stats is not offered on Live now,
 Home or the player panel (`strictGame` is null under Off); the Game page is reached only from pages that carry an ESPN
