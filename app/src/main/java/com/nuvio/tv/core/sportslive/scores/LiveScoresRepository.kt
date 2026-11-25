@@ -1645,7 +1645,11 @@ class LiveScoresRepository internal constructor(
         }
     }
 
-    private fun today(): LocalDate = Instant.ofEpochMilli(now()).atZone(zone()).toLocalDate()
+    /**
+     * ESPN's (US Eastern) day now: which scoreboards are past ([ScoreCadence]). live.29 step 3 (#520): not the device's own
+     * day, so a TV ahead of US time keeps polling ESPN's yesterday while a late game there is still live.
+     */
+    private fun today(): LocalDate = EspnDay.of(now())
 
     /**
      * The scoreboard dates for [card]. ESPN files games under their US Eastern date, so a timed card

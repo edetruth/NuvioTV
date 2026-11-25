@@ -832,6 +832,21 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `ESPN's yesterday keeps polling on a TV whose own day is already ahead (#520)`() = runTest {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48))) }
+        // 10:30 UTC on the 16th: 00:30 on the 17th in Kiritimati (UTC+14), 05:30 on the 16th at ESPN (US Eastern).
+        val repo = repository("2026-11-16T10:30:00Z", zone = ZoneId.of("Pacific/Kiritimati"))
+        collect(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertEquals(1, provider.calls.count { it == nba15 })
+        // The 15th is ESPN's yesterday, not a past day: its live game is asked again at the live pace. Before #520 the
+        // device's 17th made the 15th "the day before yesterday" and the feed stopped after one fetch.
+        advanceTimeBy(30_001); runCurrent()
+        assertEquals(2, provider.calls.count { it == nba15 })
+    }
+
+    @Test
     fun `re-tracking within the interval does not refetch`() = runTest {
         provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48))) }
         val repo = repository("2026-11-15T19:00:00Z")
