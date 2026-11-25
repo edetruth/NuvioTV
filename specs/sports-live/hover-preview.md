@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Hover preview (Live now and Channels)
-description: A muted video preview that starts after about 2 s on a focused live game or channel, hands over to full screen on OK without the Stream screen, and is switched by Settings and Data saver.
+description: "A muted video preview that starts after about 2 s on a focused live game or channel, hands over to full screen on OK without the Stream screen, and is switched by Settings and Data saver."
 status: draft
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:52:40Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
