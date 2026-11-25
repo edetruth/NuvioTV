@@ -2867,4 +2867,28 @@ class LiveScoresRepositoryTest {
         advanceTimeBy(30 * 60_000L); runCurrent()
         assertEquals(asked, provider.calls.count { it == nov15 })
     }
+
+    @Test
+    fun `live29 a league's boards read answered, failing, answered, then paused once nobody polls them - never failed`() = runTest {
+        var fail = false
+        provider.respond = { if (fail) ScoreboardResult.FAILED else ScoreboardResult(listOf(game(ScoreState.IN, 50, 48))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertEquals(SpineFeedCondition.ANSWERED, repo.spineFeeds()[EspnLeagueMap.NBA])
+        fail = true
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(SpineFeedCondition.FAILING, repo.spineFeeds()[EspnLeagueMap.NBA])
+        fail = false
+        advanceTimeBy(30_000); runCurrent() // the 30 s backoff
+        assertEquals(SpineFeedCondition.ANSWERED, repo.spineFeeds()[EspnLeagueMap.NBA])
+        // The screen goes (the player opens): its board is kept but polled no more.
+        repo.untrack(SECTION)
+        runCurrent()
+        val asked = provider.calls.size
+        advanceTimeBy(2 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.size)
+        assertEquals(SpineFeedCondition.PAUSED, repo.spineFeeds()[EspnLeagueMap.NBA])
+    }
 }

@@ -560,6 +560,19 @@ class LiveScoresRepository internal constructor(
     }
 
     /**
+     * live.29 (#489): how each league's boards in ESPN's window (yesterday, today, tomorrow) stand now. A failing request
+     * reads FAILING; a board answered before but polled no more (the player, a screen away) reads PAUSED, never failed.
+     * Read by the truth hub; never a request.
+     */
+    suspend fun spineFeeds(): Map<EspnLeague, SpineFeedCondition> = lock.withLock {
+        val nowMs = now()
+        val window = EspnDay.window(nowMs)
+        feeds.entries.filter { it.key.date in window }
+            .groupBy({ it.key.league }) { (_, state) -> SpineFeedCondition.of(state.failures, state.fetched, state.isFresh(nowMs)) }
+            .mapValues { (_, conditions) -> SpineFeedCondition.merge(conditions) }
+    }
+
+    /**
      * Every screen's tracked cards, one entry per card key (the same card on two screens is one), in the order they
      * claim the feed budget: followed teams' live games, the other live games, then games not live yet; followed teams'
      * games, then games in My sports within each. Live before not live (live.23 RC, TV: Live now also tracks followed

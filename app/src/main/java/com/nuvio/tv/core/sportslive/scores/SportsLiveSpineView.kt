@@ -18,7 +18,7 @@ data class SpineAttachment(val eventId: String, val league: EspnLeague, val kind
  *
  * [held]: the delay serves a just-ended final of a game being watched withheld (POST, no result, G1); the truth pass
  * treats it as still in play until released. [kept]: drawn from the scores kept for a re-open (live.23), not a fresh
- * answer.
+ * answer. [silent]: served no more, kept in play by the #490 hold ([SpineHold]).
  */
 data class SpineStatus(
     val eventId: String,
@@ -26,7 +26,8 @@ data class SpineStatus(
     val held: Boolean,
     val startMs: Long?,
     val mayResume: Boolean,
-    val kept: Boolean
+    val kept: Boolean,
+    val silent: Boolean = false
 )
 
 /** live.29 step 2a: the read-only views of the repository's feeds the truth pass reads. Pure. */

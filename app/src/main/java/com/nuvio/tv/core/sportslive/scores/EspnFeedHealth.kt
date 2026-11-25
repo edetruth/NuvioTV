@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.sportslive.scores
 
 import android.util.Log
+import com.nuvio.tv.core.sportslive.truth.SpineState
 import com.squareup.moshi.JsonDataException
 import com.squareup.moshi.JsonEncodingException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -176,6 +177,22 @@ class EspnFeedHealth internal constructor(private val now: () -> Long) {
         val inUse = relevant(nowMs)
         if (inUse.isEmpty() || !inUse.all { it.failing }) return false
         return nowMs - inUse.maxOf { it.failingSince!! } >= forMs
+    }
+
+    /**
+     * live.29 (#489): the spine's health at [nowMs]. DOWN once every feed in use has failed for [downAfterMs] (the truth
+     * pass then reads covered rows by the uncovered rules and shows the status line once); DEGRADED while some fail;
+     * WARMING before any feed in use has answered; else UP. One answer ends DOWN.
+     */
+    fun spineState(nowMs: Long, downAfterMs: Long): SpineState {
+        val inUse = relevant(nowMs)
+        return when {
+            inUse.isEmpty() -> SpineState.WARMING
+            allFailingFor(nowMs, downAfterMs) -> SpineState.DOWN
+            inUse.any { it.failing } -> SpineState.DEGRADED
+            inUse.none { it.lastSuccessAt != null } -> SpineState.WARMING
+            else -> SpineState.UP
+        }
     }
 
     companion object {
