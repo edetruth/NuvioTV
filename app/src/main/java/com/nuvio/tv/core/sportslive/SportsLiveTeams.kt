@@ -199,7 +199,9 @@ object SportsLiveTeams {
         // live.29 step 3: more cities clubs are named after both ways (our own list).
         "moskva" to "moscow", "warszawa" to "warsaw", "wien" to "vienna", "beograd" to "belgrade",
         "bucuresti" to "bucharest", "goteborg" to "gothenburg", "goeteborg" to "gothenburg",
-        "nurnberg" to "nuremberg", "nuernberg" to "nuremberg", "kiev" to "kyiv"
+        "nurnberg" to "nuremberg", "nuernberg" to "nuremberg", "kiev" to "kyiv",
+        // Review #527 F12: as written with their marks (normalise keeps accents).
+        "göteborg" to "gothenburg", "nürnberg" to "nuremberg", "bucurești" to "bucharest", "bucureşti" to "bucharest"
     )
 
     // Letters no accent folding takes apart (TV report #5: addons' "Bodø/Glimt" is ESPN's "Bodo/Glimt"), as plain ones.

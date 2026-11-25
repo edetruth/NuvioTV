@@ -300,4 +300,14 @@ class ScoreMatcherStep3Test {
         val game = event("s1", scState, morgan, "2026-11-25T23:00:00Z", EspnLeagueMap.COLLEGE_BASKETBALL)
         assertEquals("s1", match("SC State vs Morgan State", "2026-11-25T23:00:00Z", listOf(game)))
     }
+    // --- Review #527 F12 ---
+
+    @Test
+    fun `M'gladbach and accented city names still fold`() {
+        assertEquals("borussia monchengladbach", SportsLiveTeams.canonicalise("M'gladbach"))
+        assertEquals("borussia monchengladbach", SportsLiveTeams.canonicalise("Borussia M'gladbach"))
+        assertEquals("nuremberg", SportsLiveTeams.normalise("1. FC Nürnberg"))
+        assertEquals(SportsLiveTeams.normalise("IFK Gothenburg"), SportsLiveTeams.normalise("IFK Göteborg"))
+        assertEquals(SportsLiveTeams.normalise("Dinamo Bucharest"), SportsLiveTeams.normalise("Dinamo București"))
+    }
 }
