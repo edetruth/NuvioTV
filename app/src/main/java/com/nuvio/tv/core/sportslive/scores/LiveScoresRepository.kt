@@ -503,7 +503,10 @@ class LiveScoresRepository internal constructor(
             val card = ScoreCard.from(item) ?: return@mapNotNull null
             val live = item.isLive && !item.isChannel
             val sources = listOf(item) + item.alternates
-            val routed = sources.asSequence().map { it to EspnLeagueMap.leaguesFor(it) }.firstOrNull { it.second.isNotEmpty() }
+            // live.29 step 3: a source whose leagues (and college fallback) neither side belongs to routes nowhere (a Czech
+            // hockey game tagged "Hockey" never polls the NHL): the card is then no covered game.
+            val routed = sources.asSequence().map { it to EspnLeagueMap.leaguesFor(it) }
+                .firstOrNull { (source, leagues) -> leagues.isNotEmpty() && !foreignTo(source, leagues, card) }
             if (routed == null) {
                 // A tennis match (#160): its tour's feeds, matched by the players' surnames.
                 val tennis = sources.asSequence().map(EspnLeagueMap::tennisLeaguesFor).firstOrNull { it.isNotEmpty() }
@@ -835,6 +838,8 @@ class LiveScoresRepository internal constructor(
     private fun fetchLocked(feed: ScoreFeed, retry: Boolean = false): Deferred<ScoreboardResult> = inFlight.getOrPut(feed) {
         scope.async {
             val result = provider.scoreboard(feed.league, feed.date)
+            // live.29 step 3: the teams it names keep their league for cards later (TeamDirectory.foreignTo); no request.
+            if (!result.failed) logos.directory.learn(feed.league, result.events)
             lock.withLock {
                 inFlight.remove(feed)
                 if (!retry || !result.failed) {
@@ -1483,10 +1488,16 @@ class LiveScoresRepository internal constructor(
         if (sports.isEmpty()) return null
         val feeds = polled.filter { it.league.sport in sports }
         if (feeds.isEmpty()) return null
+        // live.29 step 3 (#493): the pair meeting in two sports near the card's start (a multi-sport club) gets no score.
+        if (sports.size > 1 && matcher.meetsInSeveralSports(card, feeds.flatMap { feed -> this.feeds[feed]?.events.orEmpty() })) return null
         return matchOn(card, feeds, strictMatcher)?.takeIf { match ->
             match.startMs != null && kotlin.math.abs(match.startMs - start) <= PIGGYBACK_NEAR_MS
         }
     }
+
+    /** live.29 step 3: true when neither of [card]'s sides belongs to any of [leagues] or [source]'s college fallback. */
+    private fun foreignTo(source: SportsLiveItem, leagues: List<EspnLeague>, card: ScoreCard): Boolean =
+        logos.directory.foreignTo((leagues + listOfNotNull(EspnLeagueMap.collegeFallbackFor(source))).distinct(), card.teams)
 
     /** True when [match] starts within [WOMEN_FALLBACK_NEAR_MS] of [card]'s timed start (none: false). */
     private fun nearCardStart(card: ScoreCard, match: ScoreSnapshot): Boolean {

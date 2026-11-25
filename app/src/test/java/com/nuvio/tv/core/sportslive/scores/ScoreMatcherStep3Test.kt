@@ -218,4 +218,38 @@ class ScoreMatcherStep3Test {
         assertEquals(SportsLiveTeams.normalise("Dynamo Kyiv"), SportsLiveTeams.normalise("Dynamo Kiev"))
         assertEquals(SportsLiveTeams.normalise("Rapid Vienna"), SportsLiveTeams.normalise("Rapid Wien"))
     }
+
+    // --- #493: squads must agree; a pair meeting in two sports is no one sport's game ---
+
+    @Test
+    fun `a senior card never takes the U17 game and the reverse`() {
+        val qatar = team("q", "Qatar", short = "Qatar", name = "Qatar", abbr = "QAT")
+        val japan = team("j", "Japan", short = "Japan", name = "Japan", abbr = "JPN")
+        val u17 = event("u17", qatar, japan, "2026-11-25T15:00:00Z", EspnLeagueMap.SOCCER_ALL).copy(leagueSlug = "fifa.world.u17")
+        assertNull(match("Qatar vs Japan", "2026-11-25T15:00:00Z", listOf(u17)))
+        assertEquals("u17", match("Qatar U17 vs Japan U17", "2026-11-25T15:00:00Z", listOf(u17)))
+        val bayern = team("132", "Bayern Munich", short = "Bayern", name = "Bayern Munich", abbr = "BAY")
+        val augsburg = team("481", "Augsburg", short = "Augsburg", name = "Augsburg", abbr = "AUG")
+        val senior = event("ger", bayern, augsburg, "2026-11-25T14:30:00Z", EspnLeague("soccer", "ger.1"))
+        assertNull(match("Bayern Munich II vs Augsburg", "2026-11-25T14:30:00Z", listOf(senior)))
+    }
+
+    @Test
+    fun `a pair meeting in two sports near the start is flagged`() {
+        val matcher = ScoreMatcher(zone = { ZoneOffset.UTC })
+        val madridFc = team("86", "Real Madrid", short = "Real Madrid", name = "Real Madrid", abbr = "RMA")
+        val barcaFc = team("83", "Barcelona", short = "Barcelona", name = "Barcelona", abbr = "BAR")
+        val madridBc = team("rm", "Real Madrid", short = "Real Madrid", name = "Real Madrid")
+        val barcaBc = team("fcb", "FC Barcelona", short = "Barcelona", name = "Barcelona")
+        val football = event("fb", madridFc, barcaFc, "2026-11-25T20:00:00Z", EspnLeague("soccer", "esp.1"))
+        val basketball = event("bb", madridBc, barcaBc, "2026-11-25T19:30:00Z", EspnLeague("basketball", "euroleague"))
+        val card = card("Real Madrid vs Barcelona", "2026-11-25T20:00:00Z")
+        assertEquals(true, matcher.meetsInSeveralSports(card, listOf(football, basketball)))
+        assertEquals(false, matcher.meetsInSeveralSports(card, listOf(football)))
+        // Basketball a day later is outside the window.
+        assertEquals(false, matcher.meetsInSeveralSports(card, listOf(football, basketball.copy(startMs = ms("2026-11-26T19:30:00Z")))))
+        // A card with no time of day is never flagged here (the piggyback path needs a timed start).
+        val untimed = ScoreCard("u", card.teams, ms("2026-11-25T00:00:00Z"), hasTimeOfDay = false)
+        assertEquals(false, matcher.meetsInSeveralSports(untimed, listOf(football, basketball)))
+    }
 }

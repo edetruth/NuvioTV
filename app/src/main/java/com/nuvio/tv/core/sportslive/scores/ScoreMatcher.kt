@@ -193,6 +193,23 @@ class ScoreMatcher(
     }
 
     /**
+     * live.29 step 3 (#493): true when [card]'s two sides meet in games of two or more sports within the matcher's window
+     * of its timed start (Real Madrid's football and basketball the same evening). A card that names no sport then takes
+     * neither game: a wrong sport's score is worse than none. False for a card with no time of day.
+     */
+    fun meetsInSeveralSports(card: ScoreCard, events: List<ScoreSnapshot>): Boolean {
+        val start = card.startMs?.takeIf { card.hasTimeOfDay } ?: return false
+        val home = side(card.teams.home)
+        val away = side(card.teams.away)
+        return events.asSequence()
+            .filter { event -> event.startMs != null && abs(event.startMs - start) <= windowMs && score(home, away, event) != null }
+            .map { it.league.sport }
+            .distinct()
+            .take(2)
+            .count() >= 2
+    }
+
+    /**
      * True when either of [card]'s sides names a team of any of [events], even WEAK and whatever its women's or youth
      * qualifier (live.27): a card neither of whose teams plays on a scoreboard is no game of that scoreboard. Read only to
      * keep a card live (a name that may be one of these teams counts), never to match one.
@@ -676,6 +693,16 @@ class ScoreMatcher(
                 // A leading "St" is Saint, "Mt" is Mount (#215: the addon's "St Mary's" is ESPN's "Saint Mary's").
                 LEADING_SHORT_FORMS[stripped[0]]?.let { other -> if (stripped.size >= 2) add((listOf(other) + stripped.drop(1)).joinToString(" ")) }
             }
+        }
+
+        /**
+         * live.29 step 3: true when [side] names any of [teams] in any of the matcher's ways, even WEAK and whatever its
+         * women's or youth qualifier (as [touches]); [college]: a college list, where a school's location is its name.
+         * Read only to veto a league neither side of a card belongs to ([TeamDirectory.foreignTo]), never to match.
+         */
+        fun namesAnyTeam(side: String, teams: Collection<ScoreTeam>, college: Boolean): Boolean {
+            val written = sideOf(side)
+            return teams.any { team -> competitor(team, null, college).names(written) }
         }
 
         /**
