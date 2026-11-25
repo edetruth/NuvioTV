@@ -49,10 +49,10 @@ Sports & Live section, second tab (Live now / Upcoming / Channels / Replays / Re
 |---|---|---|
 | Up / Down | list | game by game; headers are never focused |
 | Left / Right | day bar | between the day tabs, Earlier and Later |
-| Fast-forward / rewind keys | row | next or previous time slot (shortcut only; the day bar does the same) |
-| CH+ / CH- | row | next or previous day (shortcut only) |
+| Fast-forward / next, rewind / previous | row | next or previous time slot (shortcut only; the day bar does the same) |
+| CH+ or Page up / CH- or Page down | row | previous (earlier) or next day (shortcut only; CH+ goes back) |
 | OK | day tab, Earlier, Later | moves focus to that day's first game / the slot before or after |
-| OK | row | focuses the stage's primary button (unverified: exact path; OK on the stage button acts) |
+| OK | row | does the stage's primary at once: toggles the reminder while **Remind me** leads, else plays (\`agendaOk\`) |
 | OK | stage **Remind me** / **Reminder on** | sets or cancels the reminder for this game |
 | OK | stage **Watch** | plays the game's best stream |
 | OK | stage **More...** | the card menu |
@@ -76,5 +76,6 @@ always second.
 * [Game page](/sports-live/game-page.md)
 
 # Known gaps
-* Unverified: the exact focus path from a row to the stage, and how the list's end triggers sorting the next day.
+* Unverified: how the list's end triggers sorting the next day, and how Right from a row reaches the stage.
+* A code comment in SportsLiveScreen.kt (agendaJump) says the left and right arrows jump a time slot; the code binds media rewind / fast-forward, not the arrows (follow-up).
 * The Agenda's row copy for non-two-team events (races, fights) is not specified here.
