@@ -147,6 +147,15 @@ internal fun alertPlayRoute(route: String?, contentId: String?, isSports: (Strin
     else -> AlertPlayRoute.REPLACE_MOVIE
 }
 
+/**
+ * G5: a switch checked in the background goes ahead only while the viewer is still where Watch was pressed ([before]):
+ * the same content on screen, the same screen (full player, dual, mini), and a paused movie still paused. They moved on
+ * (resumed the movie, zapped, left the player, another profile): the check is dropped, nothing is yanked from under them.
+ */
+internal fun sportsLiveAlertSwitchStillWanted(before: SportsLiveWatching, now: SportsLiveWatching): Boolean =
+    before.playingIds == now.playingIds && before.inPlayer == now.inPlayer && before.dual == now.dual &&
+        before.miniPlaying == now.miniPlaying && (!before.moviePaused || now.moviePaused)
+
 /** #516: what an alert's Watch does ([sportsLiveAlertSwitch]): switch to the game, or keep what plays and say so. */
 internal enum class AlertSwitch { SWITCH, STAY }
 
@@ -326,6 +335,17 @@ fun SportsLiveAlertsHost(
     var ui by remember { mutableStateOf(CardUi(cardId = -1L)) }
     // The card before is still fading out (#101, Gemini RC F8): the new one neither takes keys nor starts its time yet.
     val swap = remember { CardSwap() }
+    // G5: the one background check of an alert's Watch (#516); a new Watch, or the viewer moving on, drops it.
+    val pendingSwitch = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    val pendingFrom = remember { arrayOfNulls<SportsLiveWatching>(1) }
+    // G5: the viewer moves on while a Watch is checked (resumes the movie, zaps, leaves the player): the check stops now.
+    LaunchedEffect(watching) {
+        val from = pendingFrom[0] ?: return@LaunchedEffect
+        if (!sportsLiveAlertSwitchStillWanted(from, watching)) {
+            pendingSwitch[0]?.cancel()
+            pendingFrom[0] = null
+        }
+    }
     fun uiFor(shown: AlertCard): CardUi = ui.takeIf { it.cardId == shown.id } ?: CardUi(shown.id)
 
     /** [item] plays here: [on]'s own way (a zap, the highlighted pane), else as Watch on a kickoff. */
@@ -400,12 +420,24 @@ fun SportsLiveAlertsHost(
         // #516: make before break: what plays keeps playing until the game has a working stream ([sportsLiveAlertSwitch]).
         val watchingNow = currentWatching
         val mark = SportsLiveGameReadiness.shared.of(item)
-        scope.launch {
-            if (sportsLiveAlertSwitch(watchingNow, mark, { alerts.probeForWatch(item) }) == AlertSwitch.SWITCH) {
+        val content = SportsLiveAlertContent.of(alert)
+        val game = content?.let { context.getString(R.string.sports_live_alert_matchup, it.first.name, it.second.name) } ?: item.displayName
+        // G5: one check at a time: a newer Watch replaces the one still checking.
+        pendingSwitch[0]?.cancel()
+        pendingFrom[0] = watchingNow
+        pendingSwitch[0] = scope.launch {
+            val decision = sportsLiveAlertSwitch(watchingNow, mark, {
+                // G5: say it is looking (the card has closed), so the wait is never silent.
+                SportsLiveToasts.show(SportsLiveToastKind.INFO, context.getString(R.string.sports_live_alert_checking_stream, game))
+                // G4: a kickoff is checked on its fresh card (the one Watch plays, with its live sources).
+                alerts.probeForWatch(if (alert is SportsLiveAlert.Kickoff) alerts.cardToWatch(item) else item)
+            })
+            pendingFrom[0] = null
+            // G5: the viewer moved on while it was checked: nothing switches, nothing is said.
+            if (!sportsLiveAlertSwitchStillWanted(watchingNow, currentWatching)) return@launch
+            if (decision == AlertSwitch.SWITCH) {
                 go(shown, choice)
             } else {
-                val content = SportsLiveAlertContent.of(alert)
-                val game = content?.let { context.getString(R.string.sports_live_alert_matchup, it.first.name, it.second.name) } ?: item.displayName
                 SportsLiveToasts.show(SportsLiveToastKind.INFO, context.getString(R.string.sports_live_alert_no_working_stream, game))
             }
         }

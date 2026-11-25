@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.sportslive
 import com.nuvio.tv.core.sportslive.SportsLiveReadyMark
 import com.nuvio.tv.core.sportslive.SportsLiveStreamThresholds
 import com.nuvio.tv.core.sportslive.alerts.SportsLiveWatching
+import com.nuvio.tv.data.repository.SportsLiveKickoffProbe
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -70,5 +71,29 @@ class SportsLiveAlertStreamGateTest {
         assertEquals(AlertSwitch.SWITCH, sportsLiveAlertSwitch(SportsLiveWatching(sportsLiveScreen = true), null, { probed = true; false }))
         assertEquals(AlertSwitch.SWITCH, sportsLiveAlertSwitch(SportsLiveWatching(), SportsLiveReadyMark.NO_STREAM, { probed = true; false }))
         assertTrue(!probed)
+    }
+
+    @Test
+    fun `G4 - a playable link the manifest check cannot judge lets Watch switch, only nothing to play stays`() {
+        assertEquals(SportsLiveKickoffProbe.WatchProbe.LIVE, SportsLiveKickoffProbe.watchProbeOf(live = true, checkable = true, unreadable = false))
+        // Not HLS (a TS or MP4 link, a debrid one): nothing the check could judge.
+        assertEquals(SportsLiveKickoffProbe.WatchProbe.PLAYABLE, SportsLiveKickoffProbe.watchProbeOf(live = false, checkable = false, unreadable = false))
+        // A torrent or prepared link beside HLS links found not live.
+        assertEquals(SportsLiveKickoffProbe.WatchProbe.PLAYABLE, SportsLiveKickoffProbe.watchProbeOf(live = false, checkable = true, unreadable = true))
+        assertEquals(SportsLiveKickoffProbe.WatchProbe.NONE, SportsLiveKickoffProbe.watchProbeOf(live = false, checkable = true, unreadable = false))
+    }
+
+    @Test
+    fun `G5 - a checked switch goes ahead only while the viewer is still where Watch was pressed`() {
+        val game = SportsLiveWatching(playingIds = setOf("game"), inPlayer = true, sportsPlayback = true)
+        assertTrue(sportsLiveAlertSwitchStillWanted(game, game.copy(streamStartedAtMs = 5L)))
+        // Zapped to another game, left the player, opened dual screen.
+        assertFalse(sportsLiveAlertSwitchStillWanted(game, game.copy(playingIds = setOf("other"))))
+        assertFalse(sportsLiveAlertSwitchStillWanted(game, game.copy(inPlayer = false)))
+        assertFalse(sportsLiveAlertSwitchStillWanted(game, game.copy(dual = true)))
+        // A paused movie resumed: the viewer chose the movie.
+        val paused = SportsLiveWatching(playingIds = setOf("movie"), inPlayer = true, moviePaused = true)
+        assertFalse(sportsLiveAlertSwitchStillWanted(paused, paused.copy(moviePaused = false)))
+        assertTrue(sportsLiveAlertSwitchStillWanted(paused, paused))
     }
 }

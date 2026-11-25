@@ -591,14 +591,15 @@ class SportsLiveAlerts @Inject constructor(
      * plays its best stream (#56).
      */
     /**
-     * #516: [item]'s links checked for an alert's Watch while something plays, with the kickoff probe (#162): true once a
-     * live link is verified and held (the game is READY, and Watch plays that link first); false when none is found or
-     * there is no probe. A link already held answers at once.
+     * #516: [item]'s links checked for an alert's Watch while something plays ([SportsLiveKickoffProbe.probeForWatch]):
+     * true once a live link is verified and held (Watch plays it first) or links are found the check cannot judge (G4:
+     * readiness is a playable link, not HLS only); false when there is nothing to play, or no probe. A held link answers
+     * at once.
      */
     suspend fun probeForWatch(item: SportsLiveItem): Boolean {
         if (SportsLiveGameReadiness.shared.heldLink(item) != null) return true
-        val outcome = kickoffProbe?.probe(item) ?: return false
-        return outcome.live != null
+        val probe = kickoffProbe ?: return false
+        return probe.probeForWatch(item) != SportsLiveKickoffProbe.WatchProbe.NONE
     }
 
     suspend fun cardToWatch(item: SportsLiveItem): SportsLiveItem {
