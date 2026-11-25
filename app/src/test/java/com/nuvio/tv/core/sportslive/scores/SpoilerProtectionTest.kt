@@ -131,6 +131,40 @@ class SpoilerProtectionTest {
     }
 
     @Test
+    fun `my teams' protection lasts 48 hours after the start, Watch later 7 days after saving (#550)`() {
+        val followed = listOf(FollowedTeam(name = "Philadelphia 76ers", sport = "Basketball"))
+        val hour = 60 * MINUTE
+        val day = 24 * hour
+        for (auto in listOf(
+            SpoilerProtection(myTeams = true, followed = followed),
+            SpoilerProtection(myTeamsResults = true, followed = followed)
+        )) {
+            assertTrue(auto.copy(nowMs = START + 47 * hour).protects(final))
+            assertTrue(auto.copy(nowMs = START + 48 * hour - 1).protects(final))
+            assertFalse(auto.copy(nowMs = START + 48 * hour).protects(final))
+            assertFalse(auto.copy(nowMs = START + 49 * hour).protects(final))
+            assertFalse(auto.copy(nowMs = START + 49 * hour).stamp(final).spoilerProtected)
+        }
+        assertEquals(48 * hour, SpoilerProtection.MY_TEAMS_PROTECT_MS)
+        // A live game under "Hide scores of my teams' games" follows the same 48 h.
+        val liveOnly = SpoilerProtection(myTeams = true, followed = followed)
+        assertTrue(liveOnly.copy(nowMs = START + 47 * hour).protects(live))
+        assertFalse(liveOnly.copy(nowMs = START + 49 * hour).protects(live))
+        assertTrue(liveOnly.copy(nowMs = START + 47 * hour).inMyTeamsWindow(START))
+        assertFalse(liveOnly.copy(nowMs = START + 49 * hour).inMyTeamsWindow(START))
+        assertTrue(liveOnly.copy(nowMs = START + 49 * hour).inMyTeamsWindow(null))
+
+        // Watch later is unchanged: 7 days after it was saved, even for a followed team's game.
+        val savedAt = START + 47 * hour
+        val later = SpoilerProtection(games = SpoilerProtection.saved(emptyList(), final, savedAt), myTeams = true, followed = followed)
+        assertTrue(later.copy(nowMs = START + 49 * hour).protects(final))
+        assertTrue(later.copy(nowMs = savedAt + 7 * day - 1).protects(final))
+        assertTrue(later.copy(nowMs = savedAt + 7 * day - 1).isSaved(final.eventId))
+        assertFalse(later.copy(nowMs = savedAt + 7 * day).protects(final))
+        assertEquals(7 * day, SpoilerProtection.PROTECT_MS)
+    }
+
+    @Test
     fun `hide my teams' results protects a followed team's finished game only, apart from the live choice (M2)`() {
         val followed = listOf(FollowedTeam(name = "Philadelphia 76ers", sport = "Basketball"))
         val results = SpoilerProtection(myTeamsResults = true, followed = followed, nowMs = now)

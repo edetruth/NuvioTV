@@ -35,7 +35,8 @@ WNBA, NFL, NHL, MLB, soccer (not college soccer), college basketball and college
 | Key | State | Does |
 |---|---|---|
 | Up / Down | last games | row by row; the first game takes focus when the card opens |
-| OK | a game row | nothing: `GameRow` passes no click (`SportsLivePageRow`'s default is a no-op); the rows are focus stops so the page always shows where focus is (and Hide reveals by focus) |
+| OK | a game row | nothing: the rows are focus stops so the page always shows where focus is (and Hide reveals by focus) |
+| OK | a protected game row (Watch later, your team's) | a menu with **Reveal result** (#550): the row shows at once and the game's protection ends for good on every surface; the row's line meanwhile says why it is hidden |
 | OK | **Reveal all** / **Reveal last games** | reveals (Reveal all when the whole card is hidden under Off; Reveal last games when only the games are); it takes focus while shown |
 | Back | any | returns; the page that opened the card puts focus back on the leader or performer |
 
@@ -50,6 +51,7 @@ No Back button and no key hints on the card: the Back key returns.
   (matrix in [Scores modes](/sports-live/scores-modes.md)). Off: no request and no games until Reveal.
 - A **spoiler-safe opener** (a Game page opened from Catch up, a replay's page, a Team page with a protected last result) keeps
   the last games behind Reveal even under Show.
+- A **protected game** (Watch later, or a followed team's game under the my-teams switches, [Scores modes](/sports-live/scores-modes.md)) never shows by focus or Reveal; its row reads "Hidden · Watch later · OK to reveal" or "Hidden · your team · OK to reveal" across the result and line columns, and only Reveal result lifts it (marking the final seen, so its replay leaves Catch up). Closing the menu puts focus back on that row. Both sides are matched as ESPN names them: the player's team by its ESPN id, the opponent by id or full name ("Brooklyn Nets", not "Nets"). Protection lasts 48 h after the start for your teams, 7 days after saving for Watch later (Scores modes).
 - An opener that already shows the score (Show, or revealed, and none protected) makes the card start revealed: no second
   Reveal (`revealed` in the request).
 - **After process death** the request is gone: the card goes straight back (`onBack`).
@@ -61,7 +63,7 @@ No Back button and no key hints on the card: the Back key returns.
 * [Scores modes](/sports-live/scores-modes.md)
 
 # Known gaps
-* OK on a last-game row does nothing, although the row looks like Team page's Last 5 (which opens the Game page); filed as a UX follow-up.
+* OK on an unprotected last-game row does nothing, although the row looks like Team page's Last 5 (which opens the Game page); filed as a UX follow-up.
 * Code comment that contradicts the code (follow-up): `SportsLivePlayerCardViewModel` says under Hide until I reveal "the
   last games wait for Reveal"; the screen and `showsGame` show each while its row has focus after a key press (the
   screen's own header says so).
