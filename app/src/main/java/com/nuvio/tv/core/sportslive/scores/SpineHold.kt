@@ -19,7 +19,8 @@ object SpineHold {
 
     /**
      * [served] now (by card key), [shown] the previous [Result.statuses], [memory] the previous [Result.memory]. A kept
-     * score (a re-open's, not an answer) never renews the hold.
+     * score (a re-open's, not an answer) never renews the hold. The caller starts afresh ([shown] and [memory] empty) on
+     * a profile switch and when Scores turns Off: an empty [served] there is no silence.
      */
     fun apply(
         served: Map<String, SpineStatus>,
@@ -36,17 +37,28 @@ object SpineHold {
             wasIn += status.eventId
             if (!status.kept) lastInAt[status.eventId] = nowMs
         }
+        // A fresh answer for the event on another card (POST, OFF, PRE) ends any hold of it (review S2).
+        val answeredOut = served.values.filter { !it.inPlay() }.mapTo(HashSet()) { it.eventId }
         for ((key, previous) in shown) {
-            if (key in served || !previous.inPlay()) continue
-            // Shown in play until this moment: its silence starts now (an earlier silent one keeps its start).
-            if (!previous.silent && !previous.kept) lastInAt[previous.eventId] = nowMs
+            if (key in served || !previous.inPlay() || previous.eventId in answeredOut) continue
+            // Shown in play until this moment: its silence starts now (an earlier silent one keeps its start), but only
+            // if it was seen in play lately (the refresh wake below keeps that true while it is served): after hours
+            // asleep, or a clock step, nothing is held (review S2).
+            val last = lastInAt[previous.eventId]
+            if (!previous.silent && !previous.kept && last != null && nowMs - last in 0..2 * liveHoldMs) {
+                lastInAt[previous.eventId] = nowMs
+            }
             val since = lastInAt[previous.eventId] ?: continue
-            if (nowMs - since < liveHoldMs) out[key] = previous.copy(silent = true)
+            if (nowMs - since in 0 until liveHoldMs) out[key] = previous.copy(silent = true)
         }
         val inPlayIds = out.values.filter { it.inPlay() }.mapTo(HashSet()) { it.eventId }
         lastInAt.keys.retainAll(inPlayIds)
         if (wasIn.size > MAX_REMEMBERED) wasIn.retainAll(inPlayIds)
-        val next = TruthMemory.nextWake(nowMs, out.values.filter { it.silent }.map { lastInAt[it.eventId]?.plus(liveHoldMs) })
+        // Silent ones wake when their hold runs out; a game served in play wakes once per hold to renew when it was
+        // last seen in play, so a silence that starts later is measured from then, not from its last emission.
+        val holdEnds = out.values.filter { it.silent }.map { lastInAt[it.eventId]?.plus(liveHoldMs) }
+        val renewals = out.values.filter { it.inPlay() && !it.silent && !it.kept }.map { nowMs + liveHoldMs }
+        val next = TruthMemory.nextWake(nowMs, holdEnds + renewals)
         return Result(out, memory.copy(lastInAt = lastInAt, wasIn = wasIn), next)
     }
 

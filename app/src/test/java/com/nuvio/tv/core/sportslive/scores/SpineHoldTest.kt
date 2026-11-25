@@ -23,7 +23,8 @@ class SpineHoldTest {
     fun `one failed poll keeps a confirmed game in play for the hold, then it drops once, with no further work`() {
         var r = SpineHold.apply(mapOf("k" to inPlay), emptyMap(), TruthMemory(), t0, hold)
         assertEquals(inPlay, r.statuses["k"])
-        assertNull(r.nextChangeAtMs)
+        // Served in play: one renewal wake per hold (S2).
+        assertEquals(t0 + hold, r.nextChangeAtMs)
         // Two minutes later the repository drops the stale score: still in play, marked silent.
         val gone = t0 + 2 * 60_000L
         r = r.next(emptyMap(), gone)
@@ -58,7 +59,7 @@ class SpineHoldTest {
         // The slot comes back with the game still in play: served again, no longer silent.
         val back = silent.next(mapOf("k" to inPlay), t0 + 2 * 60_000L)
         assertFalse(back.statuses.getValue("k").silent)
-        assertNull(back.nextChangeAtMs)
+        assertEquals(t0 + 2 * 60_000L + hold, back.nextChangeAtMs)
         assertEquals(t0 + 2 * 60_000L, back.memory.lastInAt["e1"])
     }
 
@@ -70,6 +71,24 @@ class SpineHoldTest {
         val heldFinal = inPlay.copy(state = ScoreState.POST, held = true)
         val h = SpineHold.apply(mapOf("k" to heldFinal), emptyMap(), TruthMemory(), t0, hold).next(emptyMap(), t0 + 1_000L)
         assertTrue(h.statuses.getValue("k").silent)
+    }
+
+    @Test
+    fun `review S2 - hours asleep, a clock step back or a sibling card's final hold nothing`() {
+        val served = SpineHold.apply(mapOf("k" to inPlay), emptyMap(), TruthMemory(), t0, hold)
+        // Four hours later (the TV slept, nothing woke it): no fresh red.
+        assertTrue(served.next(emptyMap(), t0 + 4 * 3_600_000L).statuses.isEmpty())
+        // The clock stepped back an hour: nothing is held either.
+        assertTrue(served.next(emptyMap(), t0 - 3_600_000L).statuses.isEmpty())
+        // Kept fresh by its renewal wakes, a game served for an hour is still held when it drops out.
+        var r = served
+        while (r.nextChangeAtMs!! < t0 + 3_600_000L) r = r.next(mapOf("k" to inPlay), r.nextChangeAtMs!!)
+        val drop = r.nextChangeAtMs!! + 30_000L
+        assertTrue(r.next(emptyMap(), drop).statuses.getValue("k").silent)
+        // Two cards of one game: one gets ESPN's final, the other drops out - no hold for it.
+        val two = SpineHold.apply(mapOf("k1" to inPlay, "k2" to inPlay), emptyMap(), TruthMemory(), t0, hold)
+        val after = two.next(mapOf("k1" to inPlay.copy(state = ScoreState.POST)), t0 + 30_000L)
+        assertEquals(setOf("k1"), after.statuses.keys)
     }
 
     @Test
