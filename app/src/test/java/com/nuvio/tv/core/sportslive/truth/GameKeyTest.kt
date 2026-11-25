@@ -99,6 +99,37 @@ class GameKeyTest {
     }
 
     @Test
+    fun `review S3 - a final ESPN takes back leaves no game-key copy, and a later or untimed game never takes it`() {
+        val endedAt = START + 2 * 60 * MINUTE
+        val saved = ArrayList<Map<String, SportsLiveEndedGames.FinalTime>>()
+        val games = SportsLiveEndedGames()
+        games.install(emptyMap(), endedAt) { saved += it }
+        val game = item()
+        games.verdict(game, AlertFixtures.final(110, 100), endedAt)
+        assertTrue(GameKey.of(game).value in saved.last())
+        // ESPN says in play again: both copies go.
+        games.verdict(game, AlertFixtures.live(100, 98), endedAt + MINUTE)
+        assertTrue(saved.last().isEmpty())
+        assertNull(games.rememberedFinal(item(addonId = "z", id = "new"), endedAt + 2 * MINUTE))
+
+        // A doubleheader: game 2 (same sides, same day) starts after game 1's final.
+        val first = SportsLiveEndedGames()
+        first.install(emptyMap(), endedAt) { }
+        first.verdict(game, AlertFixtures.final(110, 100), endedAt)
+        val second = item(addonId = "z", id = "game2", startMs = endedAt + 60 * MINUTE)
+        assertEquals(GameKey.of(game), GameKey.of(second))
+        assertNull(first.rememberedFinal(second, endedAt + 61 * MINUTE))
+        // Untimed and channel cards never read a final by the game key.
+        assertNull(first.rememberedFinal(item(addonId = "z", id = "u", startMs = null), endedAt + MINUTE))
+        assertNull(first.rememberedFinal(item(addonId = "z", id = "c", isChannel = true), endedAt + MINUTE))
+        // A merged card whose primary changed: read by an alternate's stream key as live.28 stored it.
+        val old = SportsLiveEndedGames()
+        old.install(mapOf(game.streamKey to SportsLiveEndedGames.FinalTime(endedAt, eventId = "401909985")), endedAt) { }
+        val merged = item(name = "76ers vs Pacers", addonId = "z", id = "p", alternates = listOf(game))
+        assertEquals(endedAt, old.rememberedFinal(merged, endedAt + MINUTE)?.atMs)
+    }
+
+    @Test
     fun `the zap target carries the game key`() {
         val game = item()
         val target = SportsLiveZapTarget(item = game, playback = null, returnToHomeOnBack = false)
