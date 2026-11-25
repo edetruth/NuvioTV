@@ -59,7 +59,10 @@ class SportsLiveTeamViewModelTest {
     private val items = MutableStateFlow<List<SportsLiveItem>>(emptyList())
     private val requests = mutableListOf<String>()
 
-    private fun TestScope.viewModel(request: SportsLiveTeamRequest? = SportsLiveTeamRequest(sixers)) = SportsLiveTeamViewModel(
+    private fun TestScope.viewModel(
+        request: SportsLiveTeamRequest? = SportsLiveTeamRequest(sixers),
+        protection: kotlinx.coroutines.flow.Flow<SpoilerProtection> = kotlinx.coroutines.flow.flowOf(SpoilerProtection())
+    ) = SportsLiveTeamViewModel(
         request = request,
         loadTeam = { league: EspnLeague, id: String ->
             requests += "${league.path}/$id"
@@ -70,7 +73,8 @@ class SportsLiveTeamViewModelTest {
         follow = { team -> followed.update { it + team } },
         unfollow = { team -> followed.update { list -> list.filterNot { it == team } } },
         items = items,
-        now = { TeamFixtures.NOW }
+        now = { TeamFixtures.NOW },
+        protection = protection
     ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
 
     @Test
@@ -405,10 +409,10 @@ class SportsLiveTeamViewModelTest {
         advanceTimeBy(5 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
         assertTrue(vm.recentRevealed.value.isEmpty())
 
-        // OK or Back arms the guard but starts nothing.
+        // OK or Back neither arms the guard nor starts anything (round 2 F4).
         val okFirst = ResultsRevealGuard()
         assertNull(okFirst.onKey(lone, startsReveal = teamKeyStartsReveal(android.view.KeyEvent.KEYCODE_DPAD_CENTER)))
-        assertTrue(okFirst.armed)
+        assertFalse(okFirst.armed)
         assertFalse(teamKeyStartsReveal(android.view.KeyEvent.KEYCODE_BACK))
         assertFalse(teamKeyStartsReveal(android.view.KeyEvent.KEYCODE_ENTER))
 
@@ -418,8 +422,8 @@ class SportsLiveTeamViewModelTest {
         assertTrue(vm.recentRevealed.value.isEmpty())
         advanceTimeBy(1); runCurrent()
         assertEquals(setOf(lone), vm.recentRevealed.value)
-        // Once armed, a key press starts nothing itself: the focus change it causes does.
-        assertNull(guard.onKey("other", startsReveal = true))
+        // A move on another row hands the reveal to that row (the focus change it causes moves it on at once).
+        assertEquals("other", guard.onKey("other", startsReveal = true))
         // No row focused (a next game, the list's edge): nothing to start.
         assertNull(ResultsRevealGuard().onKey(null, startsReveal = true))
     }
@@ -474,5 +478,146 @@ class SportsLiveTeamViewModelTest {
         runCurrent()
         assertEquals(ScoresMode.HIDE_UNTIL_FOCUSED, vm.uiState.value.mode)
         assertFalse(vm.uiState.value.showsResult(row, vm.recentRevealed.value))
+    }
+
+    // --- #538 round 2 review findings (Gemini) ---
+
+    private fun protectedLatest(): SpoilerProtection {
+        val latest = page.recent.first()
+        val saved = ProtectedGame(latest.eventId, home = null, away = null, startMs = latest.startMs, savedAtMs = TeamFixtures.NOW)
+        return SpoilerProtection(games = listOf(saved), nowMs = TeamFixtures.NOW)
+    }
+
+    @Test
+    fun `538 r2 F1 - a protected Last 5 row keeps no focus reveal, so the protection ending never shows its score`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val protection = MutableStateFlow(protectedLatest())
+        val vm = viewModel(protection = protection)
+        vm.setVisible(true)
+        runCurrent()
+        val saved = vm.uiState.value.data!!.recent.first()
+        assertTrue(vm.uiState.value.protection.protects(saved))
+        vm.onRecentFocus(saved.eventId)
+        advanceTimeBy(10 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertTrue(vm.recentRevealed.value.isEmpty())
+        // Unfollow, Watch later removed or the protection running out: the row stays hidden under Hide.
+        protection.value = SpoilerProtection()
+        runCurrent()
+        assertFalse(vm.uiState.value.protection.protects(saved))
+        assertFalse(vm.uiState.value.showsResult(saved, vm.recentRevealed.value))
+        // An unprotected row still reveals after the dwell; an id not on the page never does.
+        val other = vm.uiState.value.data!!.recent[1]
+        vm.onRecentFocus(other.eventId)
+        advanceTimeBy(ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertEquals(setOf(other.eventId), vm.recentRevealed.value)
+        vm.onRecentFocus("not-on-the-page")
+        advanceTimeBy(10 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertEquals(setOf(other.eventId), vm.recentRevealed.value)
+    }
+
+    @Test
+    fun `538 r2 F2 - OK or Back going down late in the dwell stops it before the release opens the Game page`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val vm = viewModel()
+        vm.setVisible(true)
+        runCurrent()
+        val recent = vm.uiState.value.data!!.recent
+        val keys = listOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_BACK)
+        for ((i, key) in keys.withIndex()) {
+            val row = recent[i].eventId
+            val guard = ResultsRevealGuard()
+            guard.onKey()
+            vm.onRecentFocus(guard.focusTarget(row))
+            advanceTimeBy(900); runCurrent()
+            // The key goes down at 900 ms and is held 400 ms: the dwell must not land before its release.
+            teamListKeyDown(guard, row, key) { vm.onRecentFocus(it) }
+            advanceTimeBy(400); runCurrent()
+            assertFalse("key $key", vm.uiState.value.showsResult(recent[i], vm.recentRevealed.value))
+        }
+        assertTrue(vm.recentRevealed.value.isEmpty())
+        // A row already revealed stays revealed through OK (the Game page opens revealed, as the row shows).
+        val guard = ResultsRevealGuard()
+        guard.onKey()
+        vm.onRecentFocus(guard.focusTarget(recent[3].eventId))
+        advanceTimeBy(ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        teamListKeyDown(guard, recent[3].eventId, android.view.KeyEvent.KEYCODE_DPAD_CENTER) { vm.onRecentFocus(it) }
+        runCurrent()
+        assertTrue(vm.uiState.value.showsResult(recent[3], vm.recentRevealed.value))
+    }
+
+    @Test
+    fun `538 r2 F3 - a setting or Reveal change mid-dwell stops the pending reveal`() = runTest(mainDispatcherRule.dispatcher) {
+        for (change in listOf("off", "show", "reveal")) {
+            settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+            val vm = viewModel()
+            vm.setVisible(true)
+            runCurrent()
+            val row = vm.uiState.value.data!!.recent.first()
+            vm.onRecentFocus(row.eventId)
+            advanceTimeBy(500); runCurrent()
+            when (change) {
+                "off" -> settings.value = ScoreSettings(mode = ScoresMode.OFF)
+                "show" -> settings.value = ScoreSettings(mode = ScoresMode.SHOW)
+                else -> vm.reveal()
+            }
+            runCurrent()
+            advanceTimeBy(10 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+            assertTrue(change, vm.recentRevealed.value.isEmpty())
+            if (change != "reveal") {
+                // Back to Hide: the row was never held for a whole dwell under Hide, so it stays hidden.
+                settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+                runCurrent()
+                assertFalse(change, vm.uiState.value.showsResult(row, vm.recentRevealed.value))
+            }
+            vm.setVisible(false)
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `538 r2 F4 - a non-move key first never strands a lone Last 5 row, the D-pad press after it still reveals it`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val vm = viewModel()
+        vm.setVisible(true)
+        runCurrent()
+        val lone = vm.uiState.value.data!!.recent.first().eventId
+        val guard = ResultsRevealGuard()
+        vm.onRecentFocus(guard.focusTarget(lone))
+        val nonMoves = listOf(
+            android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_MENU, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            android.view.KeyEvent.KEYCODE_CHANNEL_UP, android.view.KeyEvent.KEYCODE_DPAD_CENTER
+        )
+        for (key in nonMoves) {
+            teamListKeyDown(guard, lone, key) { vm.onRecentFocus(it) }
+            assertFalse("key $key", guard.armed)
+        }
+        advanceTimeBy(10 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertTrue(vm.recentRevealed.value.isEmpty())
+        // Down with nowhere to go: the row's dwell starts and lands at 1 s.
+        teamListKeyDown(guard, lone, android.view.KeyEvent.KEYCODE_DPAD_DOWN) { vm.onRecentFocus(it) }
+        assertTrue(guard.armed)
+        advanceTimeBy(ResultSpoilerReveal.REVEAL_AFTER_MS - 1); runCurrent()
+        assertTrue(vm.recentRevealed.value.isEmpty())
+        advanceTimeBy(1); runCurrent()
+        assertEquals(setOf(lone), vm.recentRevealed.value)
+        // Every D-pad direction is a move; each starts the focused row's reveal, armed or not.
+        val moves = listOf(
+            android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+        )
+        for (key in moves) {
+            assertTrue("key $key", teamKeyStartsReveal(key))
+            assertEquals("key $key", "r", ResultsRevealGuard().onKey("r", startsReveal = true))
+        }
+    }
+
+    @Test
+    fun `538 r2 F5 - the screen wires a next game's focus and every key down in the games list to the reveal`() {
+        val upcoming = teamScreenSource.substringAfter("data.upcoming.forEach").substringBefore("NextGameRow(")
+        assertTrue(upcoming.contains("focusedRecent = null"))
+        assertTrue(upcoming.contains("viewModel.onRecentFocus(null)"))
+        val chain = teamScreenSource.substringAfter("val gamesModifier =").substringBefore("LazyColumn(")
+        assertTrue(chain.contains("teamListKeyDown(revealGuard, focusedRecent, native.keyCode)"))
+        assertTrue(chain.contains("ACTION_DOWN"))
     }
 }

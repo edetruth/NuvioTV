@@ -49,7 +49,7 @@ so arriving on a row gives nothing away):
 | Live now, Your teams strip, player panel, dual screen | 1 s of focus (`ResultSpoilerReveal`) | no | no: stays revealed while the screen's view model lives |
 | Results | 1 s of focus (`ResultsRevealGuard`) | yes | no: stays while the view is open; a fresh open clears it |
 | Player card | at once on focus (`showsGame(focused && keyPressed)`) | yes | yes, when focus leaves the row |
-| Team page (Last 5) | 1 s of focus (Results' `ResultSpoilerReveal` + `ResultsRevealGuard`, #538) | yes | no: stays while the page's view model lives; a pending reveal stops when focus leaves the list, a next game takes focus, OK opens a page or the page goes off screen. The D-pad press that arms the guard also starts the focused row's dwell (a lone row can still reveal); OK and Back never do. Dwells count only while rows reveal on focus (not under Show, Off or spoiler-safe) |
+| Team page (Last 5) | 1 s of focus (Results' `ResultSpoilerReveal` + `ResultsRevealGuard`, #538) | yes | no: stays while the page's view model lives; a pending reveal stops when focus leaves the list, a next game takes focus, OK opens a page or the page goes off screen. Only a D-pad press arms the guard, and each one starts the focused row's dwell (a lone or edge row can still reveal); any other key (OK, Back, volume, media) stops a pending dwell, so OK held late never reveals. Dwells count only while the row reveals on focus (not under Show, Off, spoiler-safe or a protected game); a setting or Reveal change stops a pending one |
 | Game page | never by focus: Reveal / the opening row's reveal | n/a | n/a |
 
 A protected game (Watch later, your team with the protection on) is never revealed by focus anywhere.

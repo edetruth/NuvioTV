@@ -688,15 +688,16 @@ internal class ResultsRevealGuard {
     }
 
     /**
-     * A key pressed inside the list while [focusedKey] holds focus (Team page, #538 F3): arms the guard, and returns
-     * [focusedKey] when this press is the one that armed it, so a row focused by itself (the only row, focus coming
-     * back) starts its reveal once the viewer moves on it even when focus cannot move. Null once armed (a focus change
-     * starts the reveal then) and for a key that is not a move ([startsReveal] false: OK opens the row, Back leaves).
+     * A key pressed inside the list while [focusedKey] holds focus (Team page, #538): a D-pad move ([startsReveal]) arms
+     * the guard and returns [focusedKey], whose reveal may start, so a row focused by itself (the only row, the list's
+     * edge, focus coming back) reveals once the viewer moves on it even when focus cannot move; a move that does move
+     * focus hands the reveal on to the next row at once. Any other key (OK, Back, volume, media) neither arms the guard
+     * nor starts a reveal: null.
      */
     fun onKey(focusedKey: String?, startsReveal: Boolean): String? {
-        val arming = !armed
+        if (!startsReveal) return null
         armed = true
-        return focusedKey.takeIf { arming && startsReveal }
+        return focusedKey
     }
 
     /** Focus left the list. */

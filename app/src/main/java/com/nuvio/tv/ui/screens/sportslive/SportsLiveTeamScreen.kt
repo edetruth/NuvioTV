@@ -245,7 +245,7 @@ fun SportsLiveTeamScreen(
                         .onPreviewKeyEvent { event ->
                             val native = event.nativeKeyEvent
                             if (native.action == AndroidKeyEvent.ACTION_DOWN) {
-                                revealGuard.onKey(focusedRecent, startsReveal = teamKeyStartsReveal(native.keyCode))?.let { viewModel.onRecentFocus(it) }
+                                teamListKeyDown(revealGuard, focusedRecent, native.keyCode) { viewModel.onRecentFocus(it) }
                             }
                             false
                         }
@@ -636,6 +636,18 @@ private val TEAM_LOGO = 70.dp
 internal fun teamKeyStartsReveal(keyCode: Int): Boolean = keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP ||
     keyCode == AndroidKeyEvent.KEYCODE_DPAD_DOWN || keyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT ||
     keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
+
+/**
+ * A key going down in the Team page's games list, before focus moves (#538): a D-pad move arms [guard] and may start
+ * the reveal of [focusedRecent] (the Last 5 row holding focus, if any); any other key (OK, Back, volume, media) stops a
+ * pending reveal at once, so OK held late in the dwell never reveals the row before its release opens the Game page
+ * (round 2 F2). [onRecentFocus]: [SportsLiveTeamViewModel.onRecentFocus].
+ */
+internal fun teamListKeyDown(guard: ResultsRevealGuard, focusedRecent: String?, keyCode: Int, onRecentFocus: (String?) -> Unit) {
+    val starts = teamKeyStartsReveal(keyCode)
+    val target = guard.onKey(focusedRecent, startsReveal = starts)
+    if (target != null || !starts) onRecentFocus(target)
+}
 
 /** How close to the list's top or bottom a focused row may come before it scrolls: one next-game row. */
 private val TEAM_EDGE_KEEP = 48.dp

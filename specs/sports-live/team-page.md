@@ -54,10 +54,12 @@ from a Replays card, or from a spoiler-safe Game page (Catch up), is itself spoi
   the list (#538: Results' own `ResultSpoilerReveal` dwell and `ResultsRevealGuard`), so pressing Down through Last 5
   shows nothing and a page that opens, or focus that comes back, on an older game gives nothing away. A revealed row
   stays revealed while the page is open; focus leaving the list, a next game taking focus, OK opening the Game page or
-  the page going off screen stops a pending reveal. The D-pad press that arms the guard starts the focused row's dwell,
-  so a lone Last 5 row (no next games) can still reveal; OK and Back never start one. A held Down arms the guard too (its
-  key handler sits ahead of the D-pad repeat throttle). Dwells count only while rows reveal on focus: under Show, Off or
-  spoiler-safe nothing is kept for a later switch to Hide.
+  the page going off screen stops a pending reveal. Only a D-pad press arms the guard, and each one starts the focused
+  row's dwell, so a lone or edge Last 5 row can still reveal; any other key (OK, Back, volume, media) stops a pending
+  dwell, so OK held late in it never reveals the row before the Game page opens. A held Down arms the guard too (its key
+  handler sits ahead of the D-pad repeat throttle). Dwells count only while the row reveals on focus: under Show, Off,
+  spoiler-safe or for a protected game nothing is kept for a later switch to Hide, an unfollow or the protection
+  ending; a setting or Reveal change stops a pending dwell.
   OK opens the Game page revealed exactly when the row shows its result. See the matrix in
   [Scores modes](/sports-live/scores-modes.md). Off: nothing is requested and nothing shows until Reveal.
 - A last result of a protected game (Watch later, or your team's with "Hide my teams' results") never shows, whatever the

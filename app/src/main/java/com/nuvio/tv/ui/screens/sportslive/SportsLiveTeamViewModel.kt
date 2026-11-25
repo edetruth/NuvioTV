@@ -212,6 +212,10 @@ class SportsLiveTeamViewModel internal constructor(
                     context = SpoilerContext(SpoilerSurface.TEAM, spoilerSafe = request.spoilerSafe),
                     onChange = { mode, revealed, mayLoad ->
                         page.update { it.copy(mode = mode, revealed = revealed) }
+                        // #538 round 2 F3: a setting or Reveal change that ends reveal-on-focus stops a pending dwell.
+                        if (!TeamPageSpoilers.visibility(mode, revealed, spoilerSafe = request?.spoilerSafe == true).revealsOnFocus) {
+                            recentReveal.onFocus(null)
+                        }
                         if (!mayLoad) {
                             // A retry cut short by this (Scores Off) is over: no "Trying..." left behind (review R7).
                             page.update { it.copy(status = GameLoadStatus.WAITING_REVEAL, retrying = false) }
@@ -247,13 +251,17 @@ class SportsLiveTeamViewModel internal constructor(
 
     /**
      * A Last 5 row took focus and may start its reveal ([ResultsRevealGuard.focusTarget]); null: none may (and a pending
-     * one stops). Only while the page's rows reveal on focus (Hide until I reveal, not spoiler-safe, no Reveal yet, #538
-     * F4): a dwell under Show, Off or spoiler-safe would leave the row revealed for a later switch to Hide.
+     * one stops). Only while the row reveals on focus (Hide until I reveal, not spoiler-safe, no Reveal yet, #538 F4,
+     * and not a protected game, round 2 F1): a dwell under Show, Off, spoiler-safe or protection would leave the row
+     * revealed for a later switch to Hide, an unfollow or the protection ending.
      */
     fun onRecentFocus(eventId: String?) {
         val now = page.value
-        val reveals = TeamPageSpoilers.visibility(now.mode, now.revealed, spoilerSafe = request?.spoilerSafe == true).revealsOnFocus
-        recentReveal.onFocus(eventId?.takeIf { reveals })
+        val event = eventId?.let { id -> now.data?.recent?.firstOrNull { it.eventId == id } }
+        val reveals = event != null && TeamPageSpoilers.visibility(
+            now.mode, now.revealed, spoilerProtected = uiState.value.protection.protects(event), spoilerSafe = request?.spoilerSafe == true
+        ).revealsOnFocus
+        recentReveal.onFocus(event?.eventId?.takeIf { reveals })
     }
 
     /** Reveal: Off → the page loads and shows; Hide until focused → the last results show. */
