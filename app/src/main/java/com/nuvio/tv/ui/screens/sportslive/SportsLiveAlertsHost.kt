@@ -694,7 +694,7 @@ internal fun alertCardHome(width: Dp, height: Dp): AlertCardHome = AlertCardHome
 private const val SAFE_AREA = 0.05f
 
 /**
- * Where a score or full-time card sits (live.20: one corner for everything): its bottom left corner as [start] and
+ * Where a score or full-time card sits in dual screen (live.20: the toasts' corner): its bottom left corner as [start] and
  * [bottom] insets of the screen. [holdsCorner]: it is in the toasts' corner, so the toast stacks above it.
  */
 internal data class AlertCardPlace(val start: Dp, val bottom: Dp, val holdsCorner: Boolean)

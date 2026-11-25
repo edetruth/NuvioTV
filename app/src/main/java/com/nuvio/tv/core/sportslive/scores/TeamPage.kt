@@ -85,8 +85,8 @@ object TeamPages {
     private const val SOCCER = "soccer"
 
     /**
-     * The feed of [event]'s team pages: NBA, NFL, NHL, MLB, or a major soccer league by the event's own
-     * league slug (a `soccer/all` event too). Null for college, women's, cups, internationals and
+     * The feed of [event]'s team pages: NBA, NFL, NHL, MLB, WNBA, NCAAM, NCAAW, NCAAF, or a major soccer league by the event's own
+     * league slug (a `soccer/all` event too). Null for cups, internationals and
      * individual sports: no Team page.
      */
     fun leagueOf(event: ScoreSnapshot): EspnLeague? {
@@ -320,7 +320,7 @@ object TeamPages {
 
 /**
  * What the Scores setting lets the Team page show (decision 5). Show: everything. Hide until focused:
- * record and standings show; the last results wait for Reveal. Off: nothing is requested and nothing
+ * record and standings show; each last result shows while its row has focus. Off: nothing is requested and nothing
  * shows until Reveal, as on the Game page.
  */
 object TeamPageSpoilers {

@@ -106,7 +106,7 @@ data class SportsLivePlayerCardUiState(
 /**
  * The Player card (#63): one ESPN athlete + game log, requested only once the card is open, through
  * [PlayerCardRepository] (kept 10 min). Scores Off: no request until Reveal. Hide until focused: season
- * stats show, the last games (results and lines) wait for Reveal.
+ * stats show, each last game's result and line show while its row has focus.
  */
 @HiltViewModel
 class SportsLivePlayerCardViewModel internal constructor(

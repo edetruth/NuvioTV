@@ -11,7 +11,10 @@ enum class ScoresMode {
      */
     HIDE_UNTIL_FOCUSED,
 
-    /** No scores anywhere and no polling at all. Settings: "Never show"; the stored name is unchanged. */
+    /**
+     * No scores anywhere, and the live pollers stop. Only the schedule check runs for tracked live cards
+     * (start and status, no scores). Settings: "Never show"; the stored name is unchanged.
+     */
     OFF
 }
 
