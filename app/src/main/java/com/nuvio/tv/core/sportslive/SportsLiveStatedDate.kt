@@ -26,8 +26,13 @@ object SportsLiveStatedDate {
     /** The longest a game plays past its start (cricket and doubleheaders aside, the sport caps are shorter). */
     private const val LONGEST_GAME_MS = 6 * HOUR_MS
 
+    // Bucketing reads a title's stated date on every pass (review #527 F7/F8): each title is read once.
+    private val statedMemo = Memo(4_096) { title: String -> statedUncached(title) }
+
     /** The start [title] states, read as UTC: (epoch ms, whether a clock was given); null when it states no real date. */
-    internal fun stated(title: String): Pair<Long, Boolean>? {
+    internal fun stated(title: String): Pair<Long, Boolean>? = statedMemo(title)
+
+    private fun statedUncached(title: String): Pair<Long, Boolean>? {
         if ('-' !in title || title.none(Char::isDigit)) return null
         val match = ISO.find(title) ?: return null
         val (year, month, day, hour, minute) = match.destructured
@@ -40,6 +45,12 @@ object SportsLiveStatedDate {
                     .toInstant(ZoneOffset.UTC).toEpochMilli() to true
             }
         }.getOrNull()
+    }
+
+    /** Review #527 F7: [title] states a date that cannot be now at [nowMs] and lies before it (a past listing). */
+    fun isPast(title: String, nowMs: Long): Boolean {
+        val (at, _) = stated(title) ?: return false
+        return at < nowMs && notNow(title, nowMs)
     }
 
     /** True when [title] states a date (and clock) that cannot be now at [nowMs] in any zone. */
