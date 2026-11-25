@@ -3,8 +3,8 @@ type: feature-spec
 title: Channels (Sports & Live tab)
 description: The Channels tab: favorites, recent plays, Popular now, and the browse view with Find a channel and the region filter.
 status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T17:15:00Z" }
-verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:54:03Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveChannelList.kt
@@ -32,20 +32,26 @@ Sports & Live section, third tab. Live now also lists channels in its CHANNELS g
   most 3 feeds per family on the tab, links that all failed this session left out. Order: channels played 2+ times in the
   last 30 days on this TV first (most played first), then curated tier, rank and feed.
 - **No favorite, recent or popular channel**: the tab lists every channel A to Z instead (the fallback).
-- **Browse view** (OK on an entry row): the list for Popular, Sports or All, A to Z with letter sections, a **Find a
-  channel** field and a country panel. Back leaves browse for the tab.
-- **Region filter** in the header (default "All regions"): narrows the countries; a channel with no country shows under
-  "No country listed", and in Popular only for an international brand.
+- **Browse view** (OK on an entry row): the list for Popular, Sports or All, A to Z with letter sections and a letter
+  indicator at the right edge (display only, `SportsLiveChannelLetterRail`). Its **browse bar** (`SportsLiveChannelBrowseBar`)
+  has a title with a count ("1,204 in your countries"), **Countries: <names>** (opens the country panel), the kind chips
+  **All / Sports only / Popular** (a check on the one shown) and **Find a channel**. Back leaves browse for the tab.
+- **No region dropdown** in the header on this tab (removed in Channels phase 2, `SportsLiveScreen`): the browse view's
+  Countries panel narrows the countries instead; a channel with no country shows under "No country listed", and in
+  Popular only for an international brand.
+- **Hover preview**: a focused channel row can play muted after a dwell ([Hover preview](/sports-live/hover-preview.md)).
 - **Empty**: "No channels listed" / "Your sources list no live channels right now", action "See Live now".
 - A channel whose links all failed this session carries "Didn't work" marks (`SportsLiveLinkMarks`).
 
 # Actions
 | Key | State | Does |
 |---|---|---|
-| Up / Down | list | row by row |
+| Up / Down | list | row by row; Up from the first row goes to the browse bar (browse view) or the tab bar |
+| Left / Right | browse bar | between Countries, the kind chips and Find a channel; Up goes to the tab bar, Down to the first row |
+| OK | Countries / a kind chip / Find a channel | opens the country panel / switches the list / opens the search |
 | OK | channel row | plays the channel (best link; falls over to alternates) |
 | OK | entry row | opens that browse view |
-| Hold OK | channel row | the card menu: Add to favorites (or remove), Choose stream, Watch with another game, Details, Report last (unverified: full set) |
+| Hold OK | channel row | the card menu: Add to favorites (reads Remove from favorites on a favorite), Choose stream, Watch with another game, Details, Report last (no Follow on a channel; shared menu rules in [Live Now](/sports-live/live-now.md)) |
 | Back | browse view | back to the Channels tab |
 | Back | tab content | focus to the tab bar |
 
@@ -64,5 +70,5 @@ Sports & Live section, third tab. Live now also lists channels in its CHANNELS g
 * [Dual screen](/sports-live/dual-screen.md)
 
 # Known gaps
-* Unverified: how a favorite is removed from its row (a menu entry is assumed), the country panel's key handling, and the
-  voice input flow on devices without a microphone.
+* A favorite is removed through the card menu's Remove from favorites entry. Unverified (needs a TV): the country panel's key
+  handling and the voice input flow on devices without a microphone.
