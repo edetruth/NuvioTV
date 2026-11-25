@@ -728,7 +728,11 @@ class LiveScoresRepository internal constructor(
             // Read again after the network: a slow feed never shortens a hold or stretches a wake (review F2).
             val afterMs = now()
             for ((entry, cardFeeds) in cards) {
-                val events = cardFeeds.flatMap { answered[it]?.second.orEmpty() }.distinctBy { it.eventId }
+                // An undated card reads a league only when every one of its days answered: yesterday's postponement alone never stands for today (F8).
+                val events = entry.leagues.flatMap { league ->
+                    if (entry.card.startMs == null && feedsOf(listOf(league), datesFor(entry.card)).any { it !in answered }) emptyList()
+                    else cardFeeds.filter { it.league == league }.flatMap { answered[it]?.second.orEmpty() }
+                }.distinctBy { it.eventId }
                 if (events.isEmpty()) continue
                 // A generic American football card's college feed is held to both sides STRONG, as with Scores on (review F1).
                 val strictLeague = entry.strictLeague

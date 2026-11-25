@@ -2330,6 +2330,27 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `2c Scores Off an undated card never takes yesterday's postponement when today's feed failed`() = runTest {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        val yesterday = LocalDate.of(2026, 11, 19)
+        provider.respond = { feed ->
+            when (feed.date) {
+                yesterday -> ScoreboardResult(listOf(ligue1(ScoreState.OFF, "2026-11-19T19:00:00Z").copy(clockText = "Postponed")))
+                friday -> ScoreboardResult(emptyList(), failed = true)
+                else -> ScoreboardResult(emptyList())
+            }
+        }
+        val repo = repository("2026-11-20T15:40:00Z")
+        collect(repo)
+        val card = item("Nice vs PSG", "Ligue 1", null)
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        assertTrue(repo.spineStatus.value.isEmpty())
+        repo.untrack(SECTION)
+        runCurrent()
+    }
+
+    @Test
     fun `2c leaving Scores Off forgets the started games`() = runTest {
         settings.value = ScoreSettings(mode = ScoresMode.OFF)
         provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(ScoreState.IN, "2026-11-20T15:30:00Z")) else emptyList()) }
