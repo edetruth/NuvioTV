@@ -107,8 +107,8 @@ class SportsLiveSettledRowsTest {
         assertEquals(setOf(a.streamKey), first)
         // The gap: no snapshot for a, nothing is forgotten.
         assertEquals(setOf(a.streamKey), SportsLiveSettledRows.rememberInPlay(first, listOf(row(a), row(b))))
-        val board = board(listOf(row(b), row(a, ScoreboardGroup.JUST_ENDED, status = GameStatus.Final(final("a")))))
-        assertEquals(listOf("a", "b"), board.settledOn(board(listOf(row(a), row(b))), inPlay = first).rows!!.map { it.item.id })
+        val built = board(listOf(row(b), row(a, ScoreboardGroup.JUST_ENDED, status = GameStatus.Final(final("a")))))
+        assertEquals(listOf("a", "b"), built.settledOn(board(listOf(row(a), row(b))), inPlay = first).rows!!.map { it.item.id })
     }
 
     @Test
