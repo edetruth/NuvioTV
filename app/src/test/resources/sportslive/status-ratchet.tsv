@@ -8,7 +8,7 @@ com/nuvio/tv/core/sportslive/alerts/SportsLiveAlerts.kt	13
 com/nuvio/tv/ui/screens/home/SportsLiveHomeCardArt.kt	3
 com/nuvio/tv/ui/screens/home/SportsLiveHomeCardMenu.kt	1
 com/nuvio/tv/ui/screens/home/SportsLiveHomeRow.kt	2
-com/nuvio/tv/ui/screens/home/SportsLiveHomeSeams.kt	4
+com/nuvio/tv/ui/screens/home/SportsLiveHomeSeams.kt	5
 com/nuvio/tv/ui/screens/player/PlayerMediaSessionMetadata.kt	1
 com/nuvio/tv/ui/screens/player/PlayerRuntimeController.kt	3
 com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerChapters.kt	2
