@@ -33,6 +33,9 @@ corner, or as a small chip, and Picture-in-picture when the device has it.
   (`SportsLiveMiniGeometry`). A section tab with no stage also shows the **Now playing** card with Expand and Stop.
 - **Chip** (`sportsLiveMiniChipOn`): on every screen with content of its own (Game, Team, Player card, Home, Search, Library, Settings)
   it is a "Playing <game>" chip at the top right, at most 130 dp wide, video hidden, sound on. Not on the section root or in the player.
+- **Hidden** (`sportsLiveMiniHiddenOn`, #552): while a player is on top it shows nothing (no video, chip or caption, not focusable).
+  Opening a player (a Game page highlight, a stream) stops it a moment after the route changes, so no frame of the live game shows
+  before the new video; Back from a player starts it while the player is still on top, so it first shows on the screen below.
 
 # What it shows
 - Caption: "<game> - Play/Pause full screen"; once focus has rested on it, "OK full screen - Back stop" (a ring marks focus).

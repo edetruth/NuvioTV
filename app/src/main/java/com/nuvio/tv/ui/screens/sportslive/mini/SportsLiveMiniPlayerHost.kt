@@ -471,6 +471,8 @@ fun SportsLiveMiniPlayerHost(
      * plays on, so it never covers the page (coordinator 2026-11-20, BUG13).
      */
     chip: Boolean = false,
+    /** A player is on top ([sportsLiveMiniHiddenOn], #552): no video, chip or caption, and no focus; the sound is untouched. */
+    hidden: Boolean = false,
     viewModel: SportsLiveMiniPlayerViewModel = hiltViewModel()
 ) {
     val controller = SportsLiveMiniPlayers.controller
@@ -571,7 +573,7 @@ fun SportsLiveMiniPlayerHost(
     // decoder keeps its surface and the video flows on through a switch.
     val dock = rememberSportsLiveMiniDock()
     // On a page that shows the chip, no stage slot counts (a slot left behind by the section never places the video).
-    val stageSlot = (dock as? SportsLiveMiniDock.Docked)?.slot?.takeIf { !inPip && !chip }
+    val stageSlot = (dock as? SportsLiveMiniDock.Docked)?.slot?.takeIf { !inPip && !chip && !hidden }
     var lastDocked by remember { mutableStateOf<SportsLiveMiniSlot?>(null) }
     if (stageSlot != null) lastDocked = stageSlot
     // The host's own place in the window, so a slot (window pixels) is placed relative to it.
@@ -613,9 +615,11 @@ fun SportsLiveMiniPlayerHost(
         // With predictive back (target SDK 36) Back also reaches the back callbacks, where a screen's would leave
         // Sports Live: while the mini player has focus its own callback, added last, takes Back first (#157).
         if (focused && !inPip) BackHandler { close() }
-        val asChip = chip && !inPip
+        val asChip = chip && !inPip && !hidden
+        val asHidden = hidden && !inPip
         val placement = when {
             inPip -> Modifier.fillMaxSize()
+            asHidden -> Modifier.align(Alignment.TopEnd)
             asChip -> Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = SportsLiveTokens.Size.SafeTop, end = SportsLiveTokens.Size.SafeEnd)
@@ -667,7 +671,7 @@ fun SportsLiveMiniPlayerHost(
                         true
                     }
                     .focusRequester(SportsLiveMiniFocus.requester)
-                    .focusable()
+                    .focusable(enabled = !asHidden)
             },
             horizontalAlignment = Alignment.Start
         ) {
@@ -675,7 +679,7 @@ fun SportsLiveMiniPlayerHost(
             Box(
                 modifier = if (inPip) {
                     Modifier.fillMaxSize()
-                } else if (asChip) {
+                } else if (asChip || asHidden) {
                     // The video is hidden, its sound plays on; the same PlayerView, so it shows again on return.
                     Modifier.size(0.dp)
                 } else if (stageSlot != null) {
@@ -748,7 +752,7 @@ fun SportsLiveMiniPlayerHost(
                     hint = stringResource(R.string.sports_live_mini_watching_ok_hint).takeIf { focused && hintShown },
                     focused = focused
                 )
-            } else if (!inPip && stageSlot == null) {
+            } else if (!inPip && !asHidden && stageSlot == null) {
                 MiniCaption(
                     text = stringResource(
                         if (focused && hintShown) R.string.sports_live_mini_ok_hint else R.string.sports_live_mini_hint,

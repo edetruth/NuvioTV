@@ -239,6 +239,17 @@ class SportsLiveMiniPlayerStateTest {
     }
 
     @Test
+    fun `a player on top hides the mini player, so a chosen highlight never flashes the live game first`() {
+        // #552: OK on a Game page highlight put the player route on top a moment before the player's effect stopped
+        // the mini player; it showed its video in the corner meanwhile.
+        assertTrue(sportsLiveMiniHiddenOn(com.nuvio.tv.ui.navigation.Screen.Player.route))
+        assertTrue(sportsLiveMiniHiddenOn("player/{streamUrl}/{title}"))
+        // Everywhere else it shows as before: docked in the section, the chip on pages.
+        listOf(null, "sports_live", "sports_live_game", "sports_live_team", "sports_live_player_card", "home", "search",
+            "stream/{videoId}", "settings").forEach { assertFalse(it.toString(), sportsLiveMiniHiddenOn(it)) }
+    }
+
+    @Test
     fun `leaving Sports and Live keeps the mini player playing, Hold Back still stops it`() = runTest {
         val mini = controller()
         mini.onBackFromPlayer("a", session, stream)

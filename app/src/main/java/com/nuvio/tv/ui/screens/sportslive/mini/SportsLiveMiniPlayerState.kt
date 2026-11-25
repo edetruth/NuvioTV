@@ -88,6 +88,14 @@ fun sportsLiveMiniChipOn(route: String?): Boolean =
 private const val PLAYER_ROUTE_PREFIX = "player/"
 
 /**
+ * Whether the mini player shows nothing at all at [route] (#552): a player is on top. Opening one stops the mini player
+ * (the Player destination's effect), but the route changes a frame or more before that runs; showing the video meanwhile
+ * flashed the live game in the corner before a chosen highlight. Back from a player starts the mini player while the
+ * player is still on top, so it also first shows on the screen below. Its sound and PlayerView are untouched.
+ */
+fun sportsLiveMiniHiddenOn(route: String?): Boolean = route?.startsWith(PLAYER_ROUTE_PREFIX) == true
+
+/**
  * Keys that stop the mini player from any screen, whatever has focus: MEDIA_STOP, and Back held (a long press). A
  * short Back is the screens' own; on Sports & Live's top level it stops the mini player first ([SportsLiveMiniPlayerController.stopOnBack]).
  */

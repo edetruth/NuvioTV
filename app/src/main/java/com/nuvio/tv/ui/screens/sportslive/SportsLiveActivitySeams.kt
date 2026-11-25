@@ -43,6 +43,7 @@ import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniPlayers
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniStop
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLivePip
 import com.nuvio.tv.ui.screens.sportslive.mini.sportsLiveMiniChipOn
+import com.nuvio.tv.ui.screens.sportslive.mini.sportsLiveMiniHiddenOn
 import com.nuvio.tv.ui.screens.sportslive.mini.sportsLivePipEligible
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -282,7 +283,8 @@ fun SportsLiveActivityOverlays(navController: NavHostController, currentRoute: S
     SportsLiveMiniPlayerHost(
         onExpand = { target -> navController.navigate(sportsLiveTargetRoute(target)) },
         contentFocusRequester = contentFocus,
-        chip = sportsLiveMiniChipOn(currentRoute)
+        chip = sportsLiveMiniChipOn(currentRoute),
+        hidden = sportsLiveMiniHiddenOn(currentRoute)
     )
     // Sports & Live reminders' "Watch now?" and followed teams' toasts (#42, #44).
     SportsLiveAlertsHost(
