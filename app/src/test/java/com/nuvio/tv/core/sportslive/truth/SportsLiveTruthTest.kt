@@ -259,7 +259,7 @@ class SportsLiveTruthTest {
         // +5:45 (Nepal) too.
         val nepal = row(name = "India vs Nepal", sport = "Cricket", start = busy + 5 * HOUR + 45 * MIN)
         assertEquals(WhyCode.ZONE_SUSPECT, gameOf(pass(unattached(nepal)), nepal).why)
-        // Not on a quarter hour, or less than an hour ahead: its own start stands.
+        // Inside the trusted window (startAheadTrustMs, 3 h): its own start stands.
         val odd = row(name = "India vs Australia", sport = "Cricket", start = busy + 2 * HOUR + 7 * MIN)
         assertEquals(TruthStatus.Probably.NotStarted(busy + 2 * HOUR + 7 * MIN), statusOf(unattached(odd), odd))
         val soon = row(name = "India vs Australia", sport = "Cricket", start = busy + 45 * MIN)
@@ -844,6 +844,120 @@ class SportsLiveTruthTest {
         assertTrue(merged.streamKey in partly.snapshot.games)
         val all = pass(unattached(merged) { copy(notGames = setOf(merged.streamKey, other.streamKey)) })
         assertTrue(merged.streamKey in all.snapshot.otherStreams)
+    }
+
+    // ---- Review #531 round 2 (Gemini, 2026-11-25): each finding reproduced ----
+
+    @Test
+    fun `D1 - with no event known no snapshot lends its clock or result - a wrong score is worse than none`() {
+        // The two flows skewed: served e1, attached e2.
+        val skewed = TruthInputs(
+            profileId = 1, rows = listOf(nba),
+            served = mapOf(nba.streamKey to served(ScoreState.POST, eventId = "e1", final = true)),
+            attachments = mapOf(nba.streamKey to attach("e2"))
+        )
+        val skewedGame = gameOf(pass(skewed), nba)
+        assertEquals(TruthStatus.Confirmed.Final, skewedGame.status)
+        assertNull(skewedGame.event)
+        assertFalse(GameStatus.of(skewedGame, busy, AlertFixtures.final(101, 99).copy(eventId = "e2")) is GameStatus.Final)
+        assertFalse(GameStatus.of(skewedGame, busy, AlertFixtures.final(101, 99).copy(eventId = "e1")) is GameStatus.Final)
+        // Live: no clock from another game either.
+        val skewedLive = gameOf(pass(skewed.copy(served = mapOf(nba.streamKey to served(ScoreState.IN, eventId = "e1")))), nba)
+        assertEquals(GameStatus.Live(null), GameStatus.of(skewedLive, busy, AlertFixtures.live(55, 48).copy(eventId = "e2")))
+        // A remembered final has no event: no score lent.
+        val remembered = gameOf(pass(unattached(nba) { copy(rememberedFinals = mapOf(nba.streamKey to busy - 2 * MIN)) }), nba)
+        assertEquals(TruthStatus.Confirmed.Final, remembered.status)
+        assertFalse(GameStatus.of(remembered, busy, AlertFixtures.final(101, 99)) is GameStatus.Final)
+    }
+
+    @Test
+    fun `D2 - a zone suspect stays one past its wrong start and never comes back live`() {
+        // UTC+4: ended by its untimed max at the very moment its wrong start comes round.
+        val utc4 = row(name = "India vs Australia", sport = "Cricket", start = busy + 4 * HOUR)
+        assertEquals(
+            listOf(TruthStatus.Probably.Live(), TruthStatus.Probably.Ended(EndSignal.UNTIMED_MAX, busy + config.untimedMaxMs)),
+            runToIdle(unattached(utc4), utc4)
+        )
+        // UTC+5:30: ended at +4 h, still listed live at its wrong start: stays ended.
+        val utc530 = row(name = "India vs Australia", sport = "Cricket", start = busy + 5 * HOUR + 30 * MIN)
+        val first = pass(unattached(utc530), busy)
+        val ended = TruthStatus.Probably.Ended(EndSignal.UNTIMED_MAX, busy + config.untimedMaxMs)
+        val atStart = pass(unattached(utc530), busy + 4 * HOUR, first.memory)
+        assertEquals(ended, gameOf(atStart, utc530).status)
+        assertEquals(ended, statusOf(unattached(utc530), utc530, busy + 5 * HOUR + 30 * MIN, atStart.memory))
+        assertEquals(ended, statusOf(unattached(utc530), utc530, busy + 6 * HOUR, atStart.memory))
+        // First seen with no start, later given one inside the trusted window: no suspect.
+        val untimed = row(name = "India vs Australia", sport = "Cricket", start = null)
+        val seen = pass(unattached(untimed), busy)
+        val timed = row(name = "India vs Australia", sport = "Cricket", start = busy + 2 * HOUR)
+        assertEquals(TruthStatus.Probably.NotStarted(busy + 2 * HOUR), statusOf(unattached(timed), timed, busy + MIN, seen.memory))
+    }
+
+    @Test
+    fun `D3 - a wait after an answer gets its own Checking moment, back from the player`() {
+        val cold = pass(unattached(nba, SpineFeedCondition.WAITING), busy)
+        assertEquals(busy, cold.memory.trackedSince[nba.streamKey])
+        val answered = pass(attached(nba, served(ScoreState.PRE)), busy + 2_000L, cold.memory)
+        assertNull(answered.memory.trackedSince[nba.streamKey])
+        assertEquals(
+            TruthStatus.Checking(busy + 10 * MIN + config.checkingMaxMs),
+            statusOf(unattached(nba, SpineFeedCondition.PAUSED), nba, busy + 10 * MIN, answered.memory)
+        )
+        // An answered board without the game ends the wait too.
+        val noMatch = pass(unattached(nba, SpineFeedCondition.ANSWERED), busy + 3_000L, cold.memory)
+        assertNull(noMatch.memory.trackedSince[nba.streamKey])
+        // Under Off there is no wait to keep.
+        val off = pass(unattached(nba, SpineFeedCondition.WAITING) { copy(scoresOff = true) }, busy + 3_000L, cold.memory)
+        assertNull(off.memory.trackedSince[nba.streamKey])
+    }
+
+    @Test
+    fun `D4 - a delay after play started is never estimated over while ESPN is down`() {
+        val length = SportsLiveGameLength.of(nba)!!
+        val startedAt = busy - length - 10 * MIN
+        assertTrue(length + 10 * MIN < SportsLiveLiveDuration.cardMaxLiveMs(nba))
+        val old = row(start = startedAt)
+        val delayed = served(ScoreState.OFF, offText = "Rain Delay", mayResume = true, start = startedAt)
+        val status = statusOf(attached(old, delayed) { copy(spineState = SpineState.DOWN) }, old, memory = TruthMemory(wasIn = setOf("e1")))
+        assertEquals(TruthStatus.Probably.Live(), status)
+    }
+
+    @Test
+    fun `D4 - a delay in play survives the cap on remembered in-play events`() {
+        val many = TruthMemory(wasIn = (0 until 2_500).mapTo(HashSet()) { "old$it" } + "e1")
+        val delayed = served(ScoreState.OFF, offText = "Rain Delay", mayResume = true)
+        val first = pass(attached(nba, delayed), memory = many)
+        assertTrue(first.memory.wasIn.size <= 2_000)
+        assertTrue("e1" in first.memory.wasIn)
+        assertEquals(TruthStatus.Confirmed.Off("Rain Delay", mayResume = true, wasIn = true), statusOf(attached(nba, delayed), nba, busy + MIN, first.memory))
+    }
+
+    @Test
+    fun `D5 - under Off a remembered attach is not used`() {
+        val memory = TruthMemory(
+            wasIn = setOf("e1"), attachedTo = mapOf(cricket.streamKey to "e1"), lastAttachment = mapOf(cricket.streamKey to attach("e1"))
+        )
+        val game = gameOf(pass(unattached(cricket) { copy(scoresOff = true) }, busy, memory), cricket)
+        assertFalse(game.gameKey.value.startsWith("espn:"))
+        assertEquals(WhyCode.UNCOVERED, game.why)
+    }
+
+    @Test
+    fun `a title stating another day never kicks off by its clock`() {
+        val stated = row(name = "India vs Australia 2026-01-31", sport = "Cricket", start = busy + 30 * MIN, live = false).copy(liveByClock = true)
+        val result = pass(unattached(stated))
+        assertNull(result.snapshot.nextChangeAtMs)
+        val later = result.snapshot.games[stated.streamKey]
+        if (later != null) {
+            assertTrue(later.turns.isEmpty())
+            assertEquals(TruthStatus.Probably.NotStarted(busy + 30 * MIN), statusOf(unattached(stated), stated, busy + 35 * MIN))
+        }
+    }
+
+    @Test
+    fun `the untimed store skips keys with line breaks`() {
+        val map = mapOf("a\rb" to 1L, "c\nd" to 2L, "ok" to 3L)
+        assertEquals(mapOf("ok" to 3L), TruthMemory.decodeUntimed(TruthMemory.encodeUntimed(map)))
     }
 
     companion object {

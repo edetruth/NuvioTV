@@ -138,6 +138,11 @@ class SportsLiveYourTeamsTest {
         assertEquals(0, YourTeams.summary(YourTeams.strip(listOf(postponed), emptyList(), emptyList(), now, zone)).live)
         val suspended = liveFollowed.copy(status = com.nuvio.tv.core.sportslive.GameStatus.Postponed("Suspended", mayResume = true))
         assertEquals(1, YourTeams.summary(YourTeams.strip(listOf(suspended), emptyList(), emptyList(), now, zone)).live)
+        // live.29 G7 (review #531 D5): a delay before play started is not counted live, as the LIVE header does not.
+        val preGame = liveFollowed.copy(
+            status = com.nuvio.tv.core.sportslive.GameStatus.Postponed("Rain Delay", mayResume = true, wasIn = false)
+        )
+        assertEquals(0, YourTeams.summary(YourTeams.strip(listOf(preGame), emptyList(), emptyList(), now, zone)).live)
     }
 
     @Test

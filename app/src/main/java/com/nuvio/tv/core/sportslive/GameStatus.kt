@@ -116,12 +116,14 @@ sealed interface GameStatus {
                 else -> Upcoming(game.startMs, hasTimeOfDay = false)
             }
             return when (val status = game.status) {
-                // A held final (G1) is still in play: its withheld POST snapshot is no live clock.
-                TruthStatus.Confirmed.Live -> Live(event?.takeIf { it.state == ScoreState.IN && (game.event == null || it.eventId == game.event.eventId) })
+                // A held final (G1) is still in play: its withheld POST snapshot is no live clock. Only the very game the row is
+                // attached to lends its clock or result: no event known, none lent (review #531 D1: a wrong score is worse
+                // than none).
+                TruthStatus.Confirmed.Live -> Live(event?.takeIf { it.state == ScoreState.IN && game.event != null && it.eventId == game.event.eventId })
                 TruthStatus.Confirmed.Pre -> notStarted()
                 // Only ESPN's final of this very game carries a result (review #531 F2).
                 TruthStatus.Confirmed.Final -> event
-                    ?.takeIf { it.state == ScoreState.POST && it.isFinal && (game.event == null || it.eventId == game.event.eventId) }
+                    ?.takeIf { it.state == ScoreState.POST && it.isFinal && game.event != null && it.eventId == game.event.eventId }
                     ?.let { Final(it) }
                     ?: JustEnded(EndedGame(EndedSignal.FINAL, nowMs, null, graced = false))
                 is TruthStatus.Confirmed.Off -> Postponed(status.text, status.mayResume, wasIn = status.mayResume && status.wasIn)

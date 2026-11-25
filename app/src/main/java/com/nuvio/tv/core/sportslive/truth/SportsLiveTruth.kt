@@ -185,9 +185,11 @@ object SportsLiveTruth {
             inputs.attachments[key]?.takeIf { it.eventId == served.eventId }
                 ?: memory.lastAttachment[key]?.takeIf { it.eventId == served.eventId }
         } else {
-            inputs.attachments[key] ?: memory.lastAttachment[key]?.takeIf { it.eventId == memory.attachedTo[key] }
+            inputs.attachments[key] ?: memory.lastAttachment[key]?.takeIf { !off && it.eventId == memory.attachedTo[key] }
         }
         val down = inputs.spineState == SpineState.DOWN
+        // A delay or suspension after play started (review D4): ESPN saw it in play, and it may resume.
+        val delayedInPlay = served != null && served.state == ScoreState.OFF && served.mayResume && served.eventId in memory.wasIn
         // Only a game last served in play can fall silent (#490); a final or a postponement served is an answer. Under Off
         // no hold runs and a drop is the clock end, so nothing is remembered (review F11).
         if (!off) {
@@ -200,8 +202,9 @@ object SportsLiveTruth {
                 memory.attachedTo[key]?.let { next.attachedTo[key] = it }
                 memory.lastAttachment[key]?.let { next.lastAttachment[key] = it }
             }
+            // Kept when the remembered in-play events are capped (review D4).
+            if (served != null && delayedInPlay) next.inPlayNow += served.eventId
         }
-        memory.trackedSince[key]?.let { next.trackedSince[key] = it }
         // ESPN's own kickoff when it gave one (review F1, F4), else the row's.
         val start = served?.startMs ?: SportsLiveEndedGames.timedStart(row)
         val gameKey = attachment?.let { GameKey.espn(it.eventId, it.league, it.leagueSlug) } ?: GameKey.of(row)
@@ -254,14 +257,18 @@ object SportsLiveTruth {
         }
         // A covered league that has not answered yet: Checking for a moment, counted from when the row first needed an
         // answer (a row not started yet starts nothing, review F9). Never under Off: no wait applies there.
-        val checkingUntil = (next.trackedSince[key] ?: nowMs) + config.checkingMaxMs
+        val checkingUntil = (memory.trackedSince[key] ?: nowMs) + config.checkingMaxMs
         val waiting = covered && served == null && !down && !holdExpired && !unmatched && !off &&
             condition == SpineFeedCondition.WAITING && nowMs < checkingUntil
+        // Kept only while the row goes on waiting: once its feed answers (or under Off) the wait is over, so a later wait
+        // (back from the player, Off to Show) gets its own Checking moment (review D3).
         fun track() {
-            if (covered && served == null) next.trackedSince.getOrPut(key) { nowMs }
+            if (covered && served == null && !off && condition != SpineFeedCondition.ANSWERED) {
+                next.trackedSince[key] = memory.trackedSince[key] ?: nowMs
+            }
         }
         // ESPN saw it in play (in play now under DOWN, or silent past the hold): only ESPN or the cap ends it (review F1).
-        val seenInPlay = inPlay || holdExpired
+        val seenInPlay = inPlay || holdExpired || delayedInPlay
         // Classic's estimate gate: Off, a league no feed covers, a confirmed no-match, ESPN down.
         val estimable = row.kind == SportsLiveKind.EVENTS && !seenInPlay && (off || !covered || down || unmatched)
         val context = if (teamless) TruthStatus.Probably.Live(row.displayName) else TruthStatus.Probably.Live()
@@ -271,8 +278,14 @@ object SportsLiveTruth {
         // largest zone offset: a zone error. Sticky once seen so (its first sighting is kept), so it never flips to
         // "not started" as its wrong start comes closer (review F3).
         val ahead = start?.minus(nowMs)
-        val zoneSuspect = served == null && row.isLive && !row.liveByClock && ahead != null && ahead > 0 &&
-            ((ahead > config.startAheadTrustMs && ahead <= ZONE_MAX_MS) || key in memory.firstSeenUntimed)
+        // Sticky by its first sighting (review D2): as the wrong start comes closer, and past it, it stays what it was
+        // seen as, so it never flips to "not started" nor comes back live once its untimed max ended it. A row first
+        // seen untimed that later gets a start inside the trusted window (or a day ahead) is no suspect.
+        val firstUntimed = memory.firstSeenUntimed[key]
+        val sticky = firstUntimed != null && start != null &&
+            start - firstUntimed > config.startAheadTrustMs && start - firstUntimed <= ZONE_MAX_MS
+        val zoneSuspect = served == null && row.isLive && !row.liveByClock && ahead != null &&
+            ((ahead > config.startAheadTrustMs && ahead <= ZONE_MAX_MS) || sticky)
         if (start == null || zoneSuspect) {
             if (!row.isLive && !inPlay) return Verdict.Skip
             // A covered league answered without it and it has no start at all: not a game by D1 (closed world). A zone
