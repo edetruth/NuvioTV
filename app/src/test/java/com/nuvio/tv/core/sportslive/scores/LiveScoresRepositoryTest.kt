@@ -2820,7 +2820,10 @@ class LiveScoresRepositoryTest {
             assertTrue(it.held)
         }
         assertNull(repo.scores.value.getValue(key).homeScore)
-        advanceTimeBy(30_001); runCurrent()
+        // While a player plays, the delay is the playing one (at least 60 s), not the 30 s setting.
+        advanceTimeBy(ScoreWatch.MIN_PLAYING_DELAY_MS - 1_000L); runCurrent()
+        assertTrue(repo.spineStatus.value.getValue(key).held)
+        advanceTimeBy(1_001L); runCurrent()
         assertFalse(repo.spineStatus.value.getValue(key).held)
     }
 

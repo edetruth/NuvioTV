@@ -82,7 +82,8 @@ class SpineHoldTest {
 
     @Test
     fun `a wake is always at least a second ahead`() {
-        val r = SpineHold.apply(mapOf("k" to inPlay), emptyMap(), TruthMemory(), t0, 500L).next(emptyMap(), t0 + 1L)
+        val first = SpineHold.apply(mapOf("k" to inPlay), emptyMap(), TruthMemory(), t0, 500L)
+        val r = SpineHold.apply(emptyMap(), first.statuses, first.memory, t0 + 1L, 500L)
         assertEquals(t0 + 1L + TruthMemory.MIN_WAKE_MS, r.nextChangeAtMs)
     }
 
