@@ -1148,6 +1148,16 @@ internal fun PlayerRuntimeController.emitAddonPlayerEvent(
         addonEventDispatcher.player(active, AddonPlayerAction.STOP, positionMs, durationMs)
         return
     }
+    // G9 (#508): a Sports & Live game or replay sends addons no player event, as the external player; one still open
+    // for what played before is stopped.
+    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(contentId, currentVideoId)) {
+        if (active != null) {
+            addonEventDispatcher.player(active, AddonPlayerAction.STOP, positionMs, durationMs)
+            activeAddonPlayerEventTarget = null
+            lastAddonPlayerAction = null
+        }
+        return
+    }
     val type = contentType ?: return
     val videoId = currentVideoId?.takeIf { it.isNotBlank() } ?: contentId ?: return
     val target = AddonPlayerEventTarget(type = type, videoId = videoId)
