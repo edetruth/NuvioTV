@@ -147,15 +147,6 @@ internal fun alertPlayRoute(route: String?, contentId: String?, isSports: (Strin
     else -> AlertPlayRoute.REPLACE_MOVIE
 }
 
-/**
- * #516 (interim make-before-break, ahead of #481): whether an alert's Watch (OK, Both, or its countdown running out) keeps
- * the viewer where they are: something plays ([watching]: the full player, game or movie, dual screen, the mini player)
- * and the game holds no verified link ([mark] not READY: none found yet, or known dead). Switching then left the playing
- * game, movie or pane before the new one had a frame. With nothing playing it goes ahead as before (nothing to lose).
- */
-internal fun sportsLiveAlertHoldsSwitch(watching: SportsLiveWatching, mark: SportsLiveReadyMark?): Boolean =
-    (watching.inPlayer || watching.dual || watching.miniPlaying) && mark != SportsLiveReadyMark.READY
-
 /** A Sports & Live screen (the section, a Game page, a team), not dual screen: no close finish there (live.24). */
 internal fun isSportsLiveScreen(route: String?): Boolean =
     route != null && route.startsWith("sports_live") && route != Screen.SportsLiveDual.route
@@ -351,14 +342,6 @@ fun SportsLiveAlertsHost(
         val item = shown.alert.item
         val both = choice == AlertChoice.WATCH_BOTH
         val alert = shown.alert
-        val replay = alert is SportsLiveAlert.FullTime && alert.resultHidden
-        // #516: no verified link for the game while something plays: stay, and say so (switch only to a ready stream).
-        if (!replay && sportsLiveAlertHoldsSwitch(currentWatching, SportsLiveGameReadiness.shared.of(item))) {
-            val content = SportsLiveAlertContent.of(alert)
-            val game = content?.let { context.getString(R.string.sports_live_alert_matchup, it.first.name, it.second.name) } ?: item.displayName
-            SportsLiveToasts.show(SportsLiveToastKind.INFO, context.getString(R.string.sports_live_alert_no_working_stream, game))
-            return
-        }
         when {
             // A followed team's hidden result (review M1): its replay from the start, spoiler-safe; never a score.
             alert is SportsLiveAlert.FullTime && alert.resultHidden -> scope.launch {

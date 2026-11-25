@@ -682,8 +682,6 @@
     <string name="sports_live_alert_hint_ok_replay">OK Watch replay · Back Close</string>
     <string name="sports_live_alert_result_hidden">%1$s game is over · result hidden</string>
     <string name="sports_live_alert_no_replay_yet">No replay yet. It shows in Replays once it is up</string>
-    <!-- #516: an alert's Watch while something plays, the game holding no verified link: the viewer stays where they are. -->
-    <string name="sports_live_alert_no_working_stream">No working stream for %1$s yet</string>
     <string name="sports_live_alert_switching_into_small">Switching %1$s into the small side · %2$d</string>
     <string name="sports_live_alert_switching_into_other">Switching %1$s into the other side · %2$d</string>
     <string name="sports_live_alert_choice_watch_now">Watch now</string>
