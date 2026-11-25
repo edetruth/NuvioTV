@@ -1,7 +1,7 @@
 ---
 okf_version: "0.3"
 title: Nuvio Live specs
-description: Source of truth for what the Nuvio Live app (Sports & Live section of the NuvioTV fork) does, per screen and rule, checked against the code. Use it before changing or testing a feature.
+description: "Source of truth for what the Nuvio Live app (Sports & Live section of the NuvioTV fork) does, per screen and rule, checked against the code. Use it before changing or testing a feature."
 ---
 
 # Sports & Live

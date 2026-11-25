@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Upcoming (Sports & Live tab)
-description: The Upcoming tab, an Agenda of games by day and start time: grouping, headers, day tabs, the stage buttons, reminders and when it refreshes.
+description: "The Upcoming tab, an Agenda of games by day and start time: grouping, headers, day tabs, the stage buttons, reminders and when it refreshes."
 status: stable
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:51:23Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

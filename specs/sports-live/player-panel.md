@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Player live games panel (guide)
-description: The live games list opened over the full player so the user can switch games without leaving playback, as the Guide table (default) or the side panel.
+description: "The live games list opened over the full player so the user can switch games without leaving playback, as the Guide table (default) or the side panel."
 status: draft
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:50Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

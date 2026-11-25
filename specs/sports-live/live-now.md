@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Live Now (Sports & Live tab)
-description: The Live now tab of the Sports & Live section: what is listed, how rows are grouped and worded, empty and error states, and what OK, Back and Hold OK do.
+description: "The Live now tab of the Sports & Live section: what is listed, how rows are grouped and worded, empty and error states, and what OK, Back and Hold OK do."
 status: stable
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:18Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

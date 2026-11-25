@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Sports & Live settings
-description: Settings > Sports & Live: sections, every row and its choices, when a row is greyed out and how the help line says why, the sub-pages and the defaults.
+description: "Settings > Sports & Live: sections, every row and its choices, when a row is greyed out and how the help line says why, the sub-pages and the defaults."
 status: draft
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:55:14Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

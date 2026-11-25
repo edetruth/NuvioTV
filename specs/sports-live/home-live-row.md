@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Home Live now row
-description: The Live now row Sports & Live adds to Home, with its cards, hero line, OK and Hold OK behaviour, and when it appears or leaves.
+description: "The Live now row Sports & Live adds to Home, with its cards, hero line, OK and Hold OK behaviour, and when it appears or leaves."
 status: stable
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:33Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

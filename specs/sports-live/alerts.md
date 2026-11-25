@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Alerts (kickoff cards, score alerts, toasts)
-description: What Sports & Live raises over any screen while the app is open: reminders and the kickoff card (also over a movie), score, full-time and close-finish cards, toasts, and the two homes on screen.
+description: "What Sports & Live raises over any screen while the app is open: reminders and the kickoff card (also over a movie), score, full-time and close-finish cards, toasts, and the two homes on screen."
 status: stable
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:51:58Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

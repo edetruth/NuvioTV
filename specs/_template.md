@@ -7,7 +7,7 @@ title: Template for a feature spec (copy, then change type to feature-spec)
 ---
 type: feature-spec
 title: <Name>
-description: <one sentence>
+description: "<one sentence>"
 status: draft            # stable | draft | deprecated (OKF; absent = stable)
 verified: { by: claude/<model>, at: "<YYYY-MM-DDTHH:MM:SSZ>" }   # human:<id> once a person confirmed
 verified_against: <git sha of the code checked>

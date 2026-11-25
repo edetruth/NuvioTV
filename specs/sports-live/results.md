@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Results (Sports & Live tab)
-description: The Results tab, finished games by day with league sections and a Jump to filter: day choice, spoiler hiding and reveals, the stage, and what OK does on a row.
+description: "The Results tab, finished games by day with league sections and a Jump to filter: day choice, spoiler hiding and reveals, the stage, and what OK does on a row."
 status: stable
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:54:34Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: First-run setup
-description: The five-step setup shown the first time a profile opens Sports & Live: when it appears, each step, what each Next saves, how Skip and Back end it, and where it returns to.
+description: "The five-step setup shown the first time a profile opens Sports & Live: when it appears, each step, what each Next saves, how Skip and Back end it, and where it returns to."
 status: draft
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:55:21Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

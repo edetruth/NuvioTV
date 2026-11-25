@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Player card
-description: One player's card: header, season tiles, last 5 games; which players have one, where it opens from, and how Scores settings and spoiler-safe openers hide the last games.
+description: "One player's card: header, season tiles, last 5 games; which players have one, where it opens from, and how Scores settings and spoiler-safe openers hide the last games."
 status: stable
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:55:05Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

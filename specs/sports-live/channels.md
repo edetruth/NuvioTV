@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Channels (Sports & Live tab)
-description: The Channels tab: favorites, recent plays, Popular now, and the browse view with Find a channel and the Countries panel.
+description: "The Channels tab: favorites, recent plays, Popular now, and the browse view with Find a channel and the Countries panel."
 status: stable
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:54:08Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

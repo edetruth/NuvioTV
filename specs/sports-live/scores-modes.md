@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Scores modes (Show, Hide until I reveal, Off)
-description: What the Settings > Sports & Live > Scores choice does on every surface, including the Off rule (a game is live once ESPN says it started, ends only by the clock).
+description: "What the Settings > Sports & Live > Scores choice does on every surface, including the Off rule (a game is live once ESPN says it started, ends only by the clock)."
 status: stable
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:52:55Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Team page
-description: One team's page: header and Follow, Next games, Last 5 results, Leaders; which teams have one, how Scores settings and protected games hide results, and where it opens from.
+description: "One team's page: header and Follow, Next games, Last 5 results, Leaders; which teams have one, how Scores settings and protected games hide results, and where it opens from."
 status: stable
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:54:57Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

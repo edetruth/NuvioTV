@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Game page
-description: The page for one game: header and hero score, action row, the Game / Box score / Standings / Highlights tabs, how scores stay hidden, loading and refresh, and where it opens from.
+description: "The page for one game: header and hero score, action row, the Game / Box score / Standings / Highlights tabs, how scores stay hidden, loading and refresh, and where it opens from."
 status: draft
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:54:46Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

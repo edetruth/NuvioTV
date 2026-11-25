@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Dual screen (two games side by side)
-description: Watching two live games at once: how it opens, the Split and Big + small layouts, which pane has sound, the D-pad key model, pane cards and how it ends.
+description: "Watching two live games at once: how it opens, the Split and Big + small layouts, which pane has sound, the D-pad key model, pane cards and how it ends."
 status: stable
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:52:21Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0

@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Replays (Sports & Live tab)
-description: The Replays tab: finished games' replay links grouped by day, spoiler-safe rows, Saved for later, how long a replay stays listed, and what OK does.
+description: "The Replays tab: finished games' replay links grouped by day, spoiler-safe rows, Saved for later, how long a replay stays listed, and what OK does."
 status: draft
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:54:16Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
