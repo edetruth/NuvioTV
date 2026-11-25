@@ -1,7 +1,7 @@
 ---
 type: feature-spec
 title: Mini player and picture-in-picture
-description: The Sports & Live mini player (docked in a stage, a corner card, or a small chip outside the section), when it starts and stops, Picture-in-picture, and what Play/Pause, OK, Back and the stop keys do.
+description: "The Sports & Live mini player (docked in a stage, a corner card, or a small chip outside the section), when it starts and stops, Picture-in-picture, and what Play/Pause, OK, Back and the stop keys do."
 status: draft
 verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:23Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
