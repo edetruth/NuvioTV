@@ -82,7 +82,7 @@ internal fun rememberLiveNowCardArt(
                 val waitingKickoff = if (waiting) art?.let { kickoffText(it) } else null
                 // #513: "Started 2:00 PM", as Live Now's waiting row reads, never a bare time.
                 val awaiting = if (waiting) {
-                    com.nuvio.tv.ui.screens.sportslive.awaitingStartText(waitingKickoff, art?.startMs, System.currentTimeMillis(), startedFormat, startsFormat, checkingWord)
+                    com.nuvio.tv.ui.screens.sportslive.awaitingStartText(waitingKickoff, art?.startMs, art?.hasTimeOfDay == true, System.currentTimeMillis(), startedFormat, startsFormat, checkingWord)
                 } else null
                 // Home has no focus reveal: Hide until focused shows "Score hidden" on every game.
                 // live.26 TV (spoiler): keyed on the Scores setting too. A setting change rebuilds this lookup, but the new

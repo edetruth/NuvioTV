@@ -400,7 +400,7 @@ internal fun SportsLiveYourTeamsStrip(
                             SlimFace(
                                 // #513: "Started 2:00 PM", as its list row reads, never a bare time.
                                 status = SlimStatus.Time(
-                                    awaitingStartText(art.startMs?.let { agendaTimeText(it) }, art.startMs, System.currentTimeMillis(), startedAtFormat, startsAtFormat, checkingWord)
+                                    awaitingStartText(art.startMs?.let { agendaTimeText(it) }, art.startMs, art.hasTimeOfDay, System.currentTimeMillis(), startedAtFormat, startsAtFormat, checkingWord)
                                 ),
                                 corner = if (ready) SlimCorner.Ready else null
                             )

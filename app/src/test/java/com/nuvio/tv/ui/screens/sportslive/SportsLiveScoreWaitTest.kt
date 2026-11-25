@@ -127,6 +127,9 @@ class SportsLiveScoreWaitTest {
         assertEquals(ScoreboardStatusLines("Started 7:00 PM"), scoreboardStatusLines(row, strings, kickoff = "7:00 PM", nowMs = NOW))
         // Listed live before its start: "Starts".
         assertEquals(ScoreboardStatusLines("Starts 7:00 PM"), scoreboardStatusLines(row, strings, kickoff = "7:00 PM", nowMs = NOW - 2 * HOUR))
+        // G3: a start with no time of day (a bare date) is no start time: "Checking score…", never "Started 11/25/26".
+        assertEquals("Checking score…", awaitingStartText("11/25/26", NOW - HOUR, hasTimeOfDay = false, nowMs = NOW, startedFormat = "Started %1\$s", startsFormat = "Starts %1\$s", checking = "Checking score…"))
+        assertEquals("Started 7:00 PM", awaitingStartText("7:00 PM", NOW - HOUR, hasTimeOfDay = true, nowMs = NOW, startedFormat = "Started %1\$s", startsFormat = "Starts %1\$s", checking = "Checking score…"))
         // The stage says it once: its status line, not its facts line too.
         assertEquals(null, sportsLiveStageFacts(row, ready = false, nowMs = NOW).startedAtMs)
         assertEquals(NOW - HOUR, sportsLiveStageFacts(waiting.rowOf(uncovered), ready = false, nowMs = NOW).startedAtMs)

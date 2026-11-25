@@ -424,11 +424,20 @@ internal fun withAwaitingScore(rows: List<ScoreboardRow>, awaiting: Set<String>)
 /**
  * #513: what a game waiting for its feed's first answer reads in place of LIVE, on every surface: "Started 2:00 PM" once
  * its start [startMs] has passed at [nowMs] (a bare "2:00 PM" under LIVE read as not started), "Starts 8:00 PM" while it
- * is still ahead, [checking] ("Checking score…") with no [kickoff] to show.
+ * is still ahead, [checking] ("Checking score…") with no [kickoff] to show, or a start with no time of day (G3: a
+ * bare date, never "Started 11/25/26" or a made-up "12:00 AM").
  */
-internal fun awaitingStartText(kickoff: String?, startMs: Long?, nowMs: Long, startedFormat: String, startsFormat: String, checking: String): String =
+internal fun awaitingStartText(
+    kickoff: String?,
+    startMs: Long?,
+    hasTimeOfDay: Boolean,
+    nowMs: Long,
+    startedFormat: String,
+    startsFormat: String,
+    checking: String
+): String =
     when {
-        kickoff == null -> checking
+        kickoff == null || !hasTimeOfDay -> checking
         startMs != null && startMs > nowMs -> String.format(startsFormat, kickoff)
         else -> String.format(startedFormat, kickoff)
     }
@@ -469,7 +478,13 @@ internal fun scoreboardStatusLines(
         // F6: with no start to show, a quiet "Checking score…", never a blank status.
         // #513: "Started 2:00 PM", never a bare time that reads as not started.
         row.awaitingScore && row.group == ScoreboardGroup.LIVE -> ScoreboardStatusLines(
-            awaitingStartText(kickoff, row.art?.startMs ?: row.item.startMs, nowMs, strings.startedAt, strings.startsAt, strings.checkingScore)
+            awaitingStartText(
+                // G11: a one-line row (no drawn art) words its own start when it has a time of day.
+                kickoff ?: row.item.startMs?.takeIf { row.art == null && row.item.startHasTimeOfDay }?.let { agendaTimeText(it) },
+                row.art?.startMs ?: row.item.startMs,
+                row.art?.hasTimeOfDay ?: row.item.startHasTimeOfDay,
+                nowMs, strings.startedAt, strings.startsAt, strings.checkingScore
+            )
         )
         row.group == ScoreboardGroup.LIVE && row.status is GameStatus.Live ->
             // The game grammar's one scoreless form (live.24, audit A6): LIVE with its dot, then the muted "No score yet".

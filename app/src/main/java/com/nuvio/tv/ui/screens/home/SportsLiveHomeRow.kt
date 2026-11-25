@@ -188,7 +188,7 @@ object SportsLiveHomeRow {
         when {
             pre -> time?.let { item.streamKey to String.format(startsFormat, it) }
             // #513: the same words as Live Now's waiting row ([awaitingStartText]).
-            else -> (time?.let { awaitingStartText(it, art?.startMs, nowMs, startedFormat, startsFormat, it) } ?: checkingWord)?.let { item.streamKey to it }
+            else -> (time?.let { awaitingStartText(it, art?.startMs, art?.hasTimeOfDay == true, nowMs, startedFormat, startsFormat, it) } ?: checkingWord)?.let { item.streamKey to it }
         }
     }.toMap()
 
