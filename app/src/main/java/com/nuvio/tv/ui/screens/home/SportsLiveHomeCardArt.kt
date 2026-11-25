@@ -77,7 +77,9 @@ internal fun rememberLiveNowCardArt(
                 val kickoff = if (scheduled) art?.let { kickoffText(it) } else null
                 // #375: as on Live Now: waiting for ESPN reads its start (or "Checking score…"); Probably ended says so.
                 // #509: a live card no pass has judged yet waits too, so the first frame never reads "Live".
-                val waiting by remember { derivedStateOf { homeCardWaits(item, truth.awaiting.value, truth.seen.value, scoresOff = mode == ScoresMode.OFF) } }
+                // G10b: keyed, as the footer below: a new lookup is drawn in the old card's slot, so an unkeyed remember kept
+                // the Scores setting the card was first drawn with (null on a cold open, so Off still waited).
+                val waiting by remember(item, mode, truth) { derivedStateOf { homeCardWaits(item, truth.awaiting.value, truth.seen.value, scoresOff = mode == ScoresMode.OFF) } }
                 val probablyEnded by remember { derivedStateOf { item.streamKey in truth.probablyEnded.value } }
                 val waitingKickoff = if (waiting) art?.let { kickoffText(it) } else null
                 // #513: "Started 2:00 PM", as Live Now's waiting row reads, never a bare time.
