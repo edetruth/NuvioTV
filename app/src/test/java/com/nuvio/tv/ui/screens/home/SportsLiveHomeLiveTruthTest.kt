@@ -169,6 +169,13 @@ class SportsLiveHomeLiveTruthTest {
             mapOf(covered.streamKey to "Started $time", untimed.streamKey to "Checking score…", over.streamKey to "Probably ended"),
             starts
         )
+        // G3b: a waiting game with only a date reads "Checking score…", never the bare date.
+        val dateOnly = covered.copy(meta = covered.meta.copy(id = "dated"), startHasTimeOfDay = false)
+        val dated = SportsLiveHomeRow.starts(
+            listOf(dateOnly), emptyMap(), "Starts %1\$s", "Tomorrow %1\$s", nowMs, ZoneOffset.UTC, Locale.US,
+            awaiting = setOf(dateOnly.streamKey), checkingWord = "Checking score…"
+        )
+        assertEquals(mapOf(dateOnly.streamKey to "Checking score…"), dated)
         // The hero reads it in place of "Live now".
         val words = SportsLiveHomeRow.Words(liveNow = "Live now", yourTeam = "★ Your team", streams = { "$it streams" })
         val eyebrow = SportsLiveHomeRow.build(listOf(covered), "Live now", emptyMap(), words, emptyMap(), starts).items.single().genres.single()
