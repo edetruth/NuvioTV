@@ -791,6 +791,8 @@ private fun SportsLiveContent(
             GameStatus.Channel -> baseStateLabelOf(item)
             // Not started: an addon-live card ESPN still has as scheduled reads its kickoff, never LIVE (F5).
             is GameStatus.StartingSoon, is GameStatus.Upcoming, is GameStatus.Postponed -> baseStateLabelOf(item.copy(isLive = false))
+            // live.29: truth-pass statuses (not built here before step 6): never LIVE, its kickoff as a waiting card reads.
+            is GameStatus.ProbablyLive, is GameStatus.Checking -> baseStateLabelOf(item.copy(isLive = false))
         }
     }
     // Just ended cards with a strict replay match carry the Replay tag.

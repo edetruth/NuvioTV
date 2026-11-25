@@ -5,6 +5,8 @@ import com.nuvio.tv.core.sportslive.scores.ScoreChipStrings
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.truth.TruthGame
+import com.nuvio.tv.core.sportslive.truth.TruthStatus
 import com.nuvio.tv.domain.model.SportsLiveItem
 
 /**
@@ -38,11 +40,28 @@ sealed interface GameStatus {
     data class Postponed(
         val text: String?,
         /** Suspended or delayed: it may resume ([com.nuvio.tv.core.sportslive.scores.ScoreSnapshot.mayResume]); postponed or cancelled: not. */
-        val mayResume: Boolean = false
+        val mayResume: Boolean = false,
+        /**
+         * live.29 (G7, review #531 F5): it was in play before the delay. False for a pre-game delay, which waits under
+         * Starting soon with no red; the classic list knows no difference, so it defaults to [mayResume].
+         */
+        val wasIn: Boolean = mayResume
     ) : GameStatus
 
     /** A 24/7 channel with no game ESPN places. */
     data object Channel : GameStatus
+
+    /**
+     * live.29 (truth pass only, never built under the classic Live Now): not confirmed by ESPN, shown by start time
+     * ([startMs] when known; null: "No start time"). Never red, never counted live. [eventContext]: a teamless event's name.
+     */
+    data class ProbablyLive(val startMs: Long?, val eventContext: String? = null) : GameStatus
+
+    /**
+     * live.29 (truth pass only): a covered game waiting for its feed's first answer, at most a few seconds. Never red, never
+     * counted live; graduates in place.
+     */
+    data class Checking(val startMs: Long?) : GameStatus
 
     companion object {
         /** How far ahead a game counts as starting soon. */
@@ -81,6 +100,37 @@ sealed interface GameStatus {
                     listedLive -> Live(null)
                     else -> notStarted()
                 }
+            }
+        }
+
+        /**
+         * live.29: [game]'s status at [nowMs] from the truth pass (read it through `snapshot.at(nowMs)`). Red ([Live]) only
+         * for [TruthStatus.Confirmed.Live]. [event] is the row's served snapshot, the score chip's (null under Off), for the
+         * live clock and the final note only: it never changes the status.
+         */
+        fun of(game: TruthGame, nowMs: Long, event: ScoreSnapshot? = null): GameStatus {
+            val start = game.startMs?.takeIf { game.startKnown }
+            fun notStarted(): GameStatus = when {
+                start != null && start <= nowMs + SOON_WINDOW_MS -> StartingSoon(start, startsIn(start, nowMs))
+                start != null -> Upcoming(start, hasTimeOfDay = true)
+                else -> Upcoming(game.startMs, hasTimeOfDay = false)
+            }
+            return when (val status = game.status) {
+                // A held final (G1) is still in play: its withheld POST snapshot is no live clock. Only the very game the row is
+                // attached to lends its clock or result: no event known, none lent (review #531 D1: a wrong score is worse
+                // than none).
+                TruthStatus.Confirmed.Live -> Live(event?.takeIf { it.state == ScoreState.IN && game.event != null && it.eventId == game.event.eventId })
+                TruthStatus.Confirmed.Pre -> notStarted()
+                // Only ESPN's final of this very game carries a result (review #531 F2).
+                TruthStatus.Confirmed.Final -> event
+                    ?.takeIf { it.state == ScoreState.POST && it.isFinal && game.event != null && it.eventId == game.event.eventId }
+                    ?.let { Final(it) }
+                    ?: JustEnded(EndedGame(EndedSignal.FINAL, nowMs, null, graced = false))
+                is TruthStatus.Confirmed.Off -> Postponed(status.text, status.mayResume, wasIn = status.mayResume && status.wasIn)
+                is TruthStatus.Checking -> Checking(start)
+                is TruthStatus.Probably.Live -> ProbablyLive(start, status.eventContext)
+                is TruthStatus.Probably.Ended -> JustEnded(EndedGame(EndedSignal.ESTIMATE, status.atMs ?: nowMs))
+                is TruthStatus.Probably.NotStarted -> notStarted()
             }
         }
 
@@ -124,7 +174,9 @@ data class GameStatusStrings(
     /** "Started %1$s" (#513): a game waiting for its feed whose start has passed, never a bare time that reads as not started. */
     val startedAt: String = "Started %1\$s",
     /** "Starts %1$s" (#513): one waiting for its feed whose start is still ahead (listed live early). */
-    val startsAt: String = "Starts %1\$s"
+    val startsAt: String = "Starts %1\$s",
+    /** "No start time" (live.29, brief G13): an unconfirmed game listed live with no start we trust. Never "Listed live". */
+    val noStartTime: String = "No start time"
 )
 
 /**
@@ -158,6 +210,9 @@ object GameStatusText {
         is GameStatus.Final -> finalText(chip, strings, sport ?: status.event.league.sport)
         is GameStatus.Postponed -> strings.chip.offWord(status.text, strings.postponed)
         GameStatus.Channel -> ""
+        // live.29 (Q-D2): past tense says why we think it is on; never a bare time that reads as not started (#513).
+        is GameStatus.ProbablyLive -> status.startMs?.let { String.format(strings.startedAt, timeOf(it, true)) } ?: strings.noStartTime
+        is GameStatus.Checking -> status.startMs?.let { String.format(strings.startedAt, timeOf(it, true)) } ?: strings.checkingScore
     }
 
     /** "9:51 - 2nd Half" (ESPN) → "9:51 · 2nd half"; "Q3 4:12" and "67'" stay as they are. */

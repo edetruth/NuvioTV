@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sportslive.truth
 
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
 import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.SpineAttachment
 
 /**
  * live.29 "Trust what's live" (#367): the types of the one truth pass (plan `plan-live29-espn-first.md` §1). The pass
@@ -16,8 +17,11 @@ sealed interface TruthStatus {
         data object Live : Confirmed
         data object Pre : Confirmed
         data object Final : Confirmed
-        /** Postponed, cancelled, delayed or suspended; [mayResume]: delayed/suspended (it can still be played today). */
-        data class Off(val text: String?, val mayResume: Boolean) : Confirmed
+        /**
+         * Postponed, cancelled, delayed or suspended; [mayResume]: delayed/suspended (it can still be played today).
+         * [wasIn]: seen in play before (a delay in play reads "Delayed" under LIVE; a pre-game delay under Starting soon).
+         */
+        data class Off(val text: String?, val mayResume: Boolean, val wasIn: Boolean = false) : Confirmed
     }
 
     /** A covered league that has not answered yet, for at most [SportsLiveTruthConfig.checkingMaxMs]. Never counted live. */
@@ -27,7 +31,8 @@ sealed interface TruthStatus {
     sealed interface Probably : TruthStatus {
         /** [eventContext]: a teamless event's name ("UFC 310", "Brazilian Grand Prix"); null for a two-sided game. */
         data class Live(val eventContext: String? = null) : Probably
-        data class Ended(val signal: EndSignal) : Probably
+        /** [atMs]: when it was thought over (the threshold passed, or the dead link's check); null when not known. */
+        data class Ended(val signal: EndSignal, val atMs: Long? = null) : Probably
         data class NotStarted(val startMs: Long) : Probably
     }
 }
@@ -89,8 +94,16 @@ data class TruthGame(
     val status: TruthStatus,
     val why: WhyCode,
     val startMs: Long?,
-    val startKnown: Boolean
+    val startKnown: Boolean,
+    /**
+     * What the clock alone turns this status into, earliest first, each strictly later than the pass that built it
+     * ([TruthSnapshot.at] applies the ones due). Never [TruthStatus.Confirmed.Live]: only a served IN is red.
+     */
+    val turns: List<TruthTurn> = emptyList()
 )
+
+/** At [atMs] the row's status becomes [status], by the clock alone. */
+data class TruthTurn(val atMs: Long, val status: TruthStatus)
 
 /**
  * The truth pass's output for one profile, read through `at(nowMs)` (step 4). [nextChangeAtMs]: when a status turns by
@@ -106,6 +119,14 @@ data class TruthSnapshot(
     val leagueStreams: Map<String, Set<String>> = emptyMap(),
     val nextChangeAtMs: Long? = null
 ) {
+    /**
+     * This snapshot read at [nowMs] (plan §1.5, F8): the clock turns that are due applied, and a confirmed live game
+     * no pass refreshed for two holds aged out (Checking, then Probably live in place). Cheap and pure: every surface reads
+     * through it, so a snapshot that stopped hours ago never paints a stale red. See [SportsLiveTruth.at].
+     */
+    fun at(nowMs: Long, config: SportsLiveTruthConfig = SportsLiveTruthConfig.DEFAULT): TruthSnapshot =
+        SportsLiveTruth.at(this, nowMs, config)
+
     companion object {
         /** Before anything is known (cold open, a profile switch). */
         fun warming(nowMs: Long, profileId: Int?) = TruthSnapshot(nowMs, profileId, SpineState.WARMING, emptyMap())
@@ -124,7 +145,14 @@ data class TruthMemory(
     /** Stream key → when a covered row was first tracked (for [TruthStatus.Checking]). */
     val trackedSince: Map<String, Long> = emptyMap(),
     /** Stream key → when an untimed live row was first seen (for [SportsLiveTruthConfig.untimedMaxMs]). */
-    val firstSeenUntimed: Map<String, Long> = emptyMap()
+    val firstSeenUntimed: Map<String, Long> = emptyMap(),
+    /** Stream key → the ESPN event it was last served IN on, while the row is listed (a silence past the hold: #490). */
+    val attachedTo: Map<String, String> = emptyMap(),
+    /**
+     * Stream key → its last attach while served in play (review F10): a silent hold, whose card the repository no longer
+     * attaches, keeps its GameKey and event.
+     */
+    val lastAttachment: Map<String, SpineAttachment> = emptyMap()
 ) {
     companion object {
         /** The least wait before a clock-driven change: a wake never re-arms at once (the #419 class). */
@@ -136,5 +164,20 @@ data class TruthMemory(
          */
         fun nextWake(nowMs: Long, candidates: Iterable<Long?>): Long? =
             candidates.filterNotNull().filter { it > nowMs }.minOrNull()?.coerceAtLeast(nowMs + MIN_WAKE_MS)
+
+        /** [firstSeenUntimed] as stored text, one "atMs,key" line each (the key last: it may hold commas). */
+        fun encodeUntimed(firstSeenUntimed: Map<String, Long>): String =
+            firstSeenUntimed.entries.filter { '\n' !in it.key && '\r' !in it.key }.joinToString("\n") { (key, at) -> "$at,$key" }
+
+        /** Reads [encodeUntimed]'s text; a line it cannot read is skipped. */
+        fun decodeUntimed(stored: String?): Map<String, Long> =
+            stored.orEmpty().lineSequence().mapNotNull { line ->
+                val at = line.substringBefore(',', "").toLongOrNull() ?: return@mapNotNull null
+                val key = line.substringAfter(',', "").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                key to at
+            }.toMap()
+
+        /** The memory a cold open starts from: only the untimed rows' first sightings survive a restart (F11). */
+        fun restored(stored: String?): TruthMemory = TruthMemory(firstSeenUntimed = decodeUntimed(stored))
     }
 }

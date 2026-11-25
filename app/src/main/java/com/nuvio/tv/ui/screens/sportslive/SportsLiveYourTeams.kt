@@ -201,8 +201,10 @@ internal object YourTeams {
         // F5: only games that read live: not one waiting for ESPN, nor one ended in its place.
         live = strip.count {
             it is YourTeamsEntry.Live && !it.row.awaitingScore && !it.row.endedInPlace &&
-                // L4: a game postponed or cancelled in its shown place is no live game.
-                !(it.row.status is com.nuvio.tv.core.sportslive.GameStatus.Postponed && !(it.row.status as com.nuvio.tv.core.sportslive.GameStatus.Postponed).mayResume)
+                // L4: a game postponed or cancelled in its shown place is no live game; live.29 G7 (review #531 D5): nor a
+                // delay before play started (classic: wasIn = mayResume, unchanged).
+                !(it.row.status is com.nuvio.tv.core.sportslive.GameStatus.Postponed &&
+                    (it.row.status as com.nuvio.tv.core.sportslive.GameStatus.Postponed).let { off -> !(off.mayResume && off.wasIn) })
         },
         replays = strip.count { it is YourTeamsEntry.Replay },
         later = strip.count { it is YourTeamsEntry.LaterToday }

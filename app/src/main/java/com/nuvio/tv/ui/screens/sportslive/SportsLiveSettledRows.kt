@@ -129,7 +129,8 @@ internal fun SportsLiveBoard.settledOn(
 }
 
 /** L4: a row that reads live under LIVE: in play, or suspended / delayed (it may resume, and stays with the live games). */
-private fun readsLive(status: GameStatus): Boolean = status is GameStatus.Live || (status is GameStatus.Postponed && status.mayResume)
+private fun readsLive(status: GameStatus): Boolean =
+    status is GameStatus.Live || (status is GameStatus.Postponed && status.mayResume && status.wasIn)
 
 /**
  * The rows a Live now header counts: an ended game kept in place ([endedInPlace]) no longer counts as live, so "Live

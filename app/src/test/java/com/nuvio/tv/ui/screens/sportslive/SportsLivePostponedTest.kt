@@ -65,6 +65,11 @@ class SportsLivePostponedTest {
         // Settled in its LIVE place after ESPN called it postponed: not counted.
         val postponed = row.copy(status = GameStatus.Postponed("Postponed", mayResume = false))
         assertEquals(null, sportsLiveGroupCounts(listOf(postponed))[ScoreboardGroup.LIVE])
+        // live.29 G7 (review #531 D6): a delay before play started is no live game; one in play is.
+        val preGame = row.copy(status = GameStatus.Postponed("Rain Delay", mayResume = true, wasIn = false))
+        assertEquals(null, sportsLiveGroupCounts(listOf(preGame))[ScoreboardGroup.LIVE])
+        val inPlay = row.copy(status = GameStatus.Postponed("Rain Delay", mayResume = true, wasIn = true))
+        assertEquals(1, sportsLiveGroupCounts(listOf(inPlay))[ScoreboardGroup.LIVE])
     }
 
     @Test

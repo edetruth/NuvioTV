@@ -330,10 +330,14 @@ internal fun scoreboardGroupOf(status: GameStatus, item: SportsLiveItem, tab: Sp
         // started, so it did not "just end").
         is GameStatus.Postponed -> when {
             !liveNow -> ScoreboardGroup.LATER
+            // live.29 G7: a delay before play started waits under Starting soon (classic: wasIn = mayResume, unchanged).
+            status.mayResume && !status.wasIn -> ScoreboardGroup.STARTING_SOON
             status.mayResume -> ScoreboardGroup.LIVE
             else -> ScoreboardGroup.NOT_PLAYING
         }
         GameStatus.Channel -> ScoreboardGroup.CHANNELS
+        // live.29: built only by the truth pass, which Live Now does not read yet (step 6 adds the PROBABLY LIVE lane).
+        is GameStatus.ProbablyLive, is GameStatus.Checking -> ScoreboardGroup.STARTING_SOON
     }
 }
 

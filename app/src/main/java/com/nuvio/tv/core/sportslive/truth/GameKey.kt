@@ -37,13 +37,16 @@ data class GameKey(val value: String) {
          * The key of ESPN [event]: soccer/all's games under their own competition (as [com.nuvio.tv.core.sportslive.SportsLiveMatchedEvents]
          * keeps them), so a game attached through soccer/all and through its league is one key.
          */
-        fun espn(event: ScoreSnapshot): GameKey {
-            val league = if (event.league == EspnLeagueMap.SOCCER_ALL && event.leagueSlug != event.league.league) {
-                EspnLeague("soccer", event.leagueSlug)
+        fun espn(event: ScoreSnapshot): GameKey = espn(event.eventId, event.league, event.leagueSlug)
+
+        /** The key of ESPN game [eventId] on [league], [leagueSlug] its own competition (soccer/all's games); see [espn]. */
+        fun espn(eventId: String, league: EspnLeague, leagueSlug: String?): GameKey {
+            val own = if (league == EspnLeagueMap.SOCCER_ALL && leagueSlug != null && leagueSlug != league.league) {
+                EspnLeague("soccer", leagueSlug)
             } else {
-                event.league
+                league
             }
-            return GameKey("espn:${league.path}:${event.eventId}")
+            return GameKey("espn:${own.path}:$eventId")
         }
 
         private fun stream(item: SportsLiveItem) = GameKey("stream:${item.streamKey}")

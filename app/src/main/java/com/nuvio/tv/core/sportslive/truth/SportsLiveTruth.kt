@@ -1,0 +1,421 @@
+package com.nuvio.tv.core.sportslive.truth
+
+import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
+import com.nuvio.tv.core.sportslive.SportsLiveGameLength
+import com.nuvio.tv.core.sportslive.SportsLiveLiveDuration
+import com.nuvio.tv.core.sportslive.SportsLiveOtherEvents
+import com.nuvio.tv.core.sportslive.SportsLiveOtherStreams
+import com.nuvio.tv.core.sportslive.SportsLiveSportKind
+import com.nuvio.tv.core.sportslive.SportsLiveStatedDate
+import com.nuvio.tv.core.sportslive.displayName
+import com.nuvio.tv.core.sportslive.scores.EspnLeague
+import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.SpineAttachment
+import com.nuvio.tv.core.sportslive.scores.SpineBudget
+import com.nuvio.tv.core.sportslive.scores.SpineFeedCondition
+import com.nuvio.tv.core.sportslive.scores.SpineStatus
+import com.nuvio.tv.domain.model.SportsLiveItem
+import com.nuvio.tv.domain.model.SportsLiveKind
+import java.util.Locale
+
+/**
+ * What the truth pass reads for one profile at one moment (plan §1.2). Everything ESPN says comes in SERVED: after the
+ * score delay, the watched game's hold and mask (F2), and the #490 hold ([com.nuvio.tv.core.sportslive.scores.SpineHold]),
+ * so a status never runs ahead of the picture or the chip.
+ */
+data class TruthInputs(
+    val profileId: Int?,
+    /** The bounded rows (plan §5): live-listed rows and upcoming rows inside the spine window; merged cards, primaries only. */
+    val rows: List<SportsLiveItem>,
+    /** Card key → served status, through [com.nuvio.tv.core.sportslive.scores.SpineHold.apply] (its memory is the pass's). */
+    val served: Map<String, SpineStatus> = emptyMap(),
+    /** Card key → the one attach ([com.nuvio.tv.core.sportslive.scores.LiveScoresRepository.attachments]). */
+    val attachments: Map<String, SpineAttachment> = emptyMap(),
+    /** How each league's ESPN board stands ([com.nuvio.tv.core.sportslive.scores.LiveScoresRepository.spineFeeds]). */
+    val feeds: Map<EspnLeague, SpineFeedCondition> = emptyMap(),
+    /** Card keys every feed answered afresh without ([com.nuvio.tv.core.sportslive.scores.LiveScoresRepository.unmatched]). */
+    val unmatched: Set<String> = emptySet(),
+    val spineState: SpineState = SpineState.UP,
+    /** Scores Off ("C-start", step 2c): no wait for a feed, no remembered final ever shown, every row may be estimated. */
+    val scoresOff: Boolean = false,
+    /** The profile's score delay: a remembered final counts only this long after it was first seen (G1). */
+    val delayMs: Long = 0L,
+    /** Card key → when its final was first seen (remembered finals, device-wide; gated here per profile). */
+    val rememberedFinals: Map<String, Long> = emptyMap(),
+    /** Card key → when its link check found every link dead. */
+    val deadLinks: Map<String, Long> = emptyMap(),
+    /** Card keys whose link check found no link at all. */
+    val noLinks: Set<String> = emptySet(),
+    /** Card keys with links found recently: never ended by the sport cap. */
+    val recentLinks: Set<String> = emptySet(),
+    /** Card keys a stateful check found no game ([com.nuvio.tv.core.sportslive.SportsLiveNoEspnGames]): Other streams. */
+    val notGames: Set<String> = emptySet()
+)
+
+/**
+ * live.29 step 4: the one truth pass (plan §1.4). Pure: the same inputs, memory, config and clock give the same snapshot.
+ *
+ * Red LIVE ([TruthStatus.Confirmed.Live]) comes only from a served IN (or a final the delay still holds back, G1) while the
+ * spine is not DOWN; nothing else, and no clock turn, ever makes a row red. Every other row is shown by its start time:
+ * Checking (a covered league not answered yet, at most [SportsLiveTruthConfig.checkingMaxMs]), Probably live, Probably
+ * not started, Probably ended. Each clock-driven change is a [TruthTurn] on its row, and the snapshot's
+ * [TruthSnapshot.nextChangeAtMs] is the next one: the hub wakes once then, and a pass with no turns ahead wants no wake.
+ *
+ * Rows it does not judge (a row neither listed live nor timed, a replay) are in no set: Upcoming's own rules keep them.
+ */
+object SportsLiveTruth {
+
+    /** The pass's snapshot and the memory to hand to the next pass. */
+    data class Result(val snapshot: TruthSnapshot, val memory: TruthMemory)
+
+    /** Kept first sightings of untimed rows, at most (persisted beside the list snapshot). */
+    const val MAX_UNTIMED = 2_000
+
+    fun compute(inputs: TruthInputs, memory: TruthMemory, config: SportsLiveTruthConfig, nowMs: Long): Result {
+        val games = LinkedHashMap<String, TruthGame>()
+        val others = LinkedHashSet<String>()
+        val channels = LinkedHashSet<String>()
+        val next = Memory(memory)
+        for (row in inputs.rows) {
+            val key = row.streamKey
+            if (row.isChannel) {
+                channels += key
+                continue
+            }
+            when (val verdict = judge(row, inputs, memory, config, nowMs, next)) {
+                is Verdict.Game -> games[key] = verdict.game
+                Verdict.Other -> others += key
+                Verdict.Skip -> Unit
+            }
+        }
+        val listed = inputs.rows.mapTo(HashSet()) { it.streamKey }
+        val snapshot = TruthSnapshot(
+            builtAtMs = nowMs,
+            profileId = inputs.profileId,
+            spineState = inputs.spineState,
+            games = games,
+            otherStreams = others,
+            channels = channels,
+            nextChangeAtMs = TruthMemory.nextWake(nowMs, games.values.flatMap { game -> game.turns.map { it.atMs } })
+        )
+        // An empty pass (cold open, warming) says nothing about which rows left: the memory stands (review F8).
+        return Result(snapshot, if (inputs.rows.isEmpty()) memory else next.build(memory, listed, config, nowMs))
+    }
+
+    /**
+     * [snapshot] read at [nowMs] ([TruthSnapshot.at]): each row's due turns applied, and a [TruthStatus.Confirmed.Live] no
+     * pass refreshed for two holds (the hub stopped: a TV process lives for days) turned Checking for
+     * [SportsLiveTruthConfig.checkingMaxMs], then Probably live (HOLD_EXPIRED), in place. Never makes a row red.
+     */
+    fun at(snapshot: TruthSnapshot, nowMs: Long, config: SportsLiveTruthConfig): TruthSnapshot {
+        if (nowMs <= snapshot.builtAtMs) return snapshot
+        val staleAfter = snapshot.builtAtMs + 2 * config.liveHoldMs
+        var changed = false
+        val games = snapshot.games.mapValues { (_, game) ->
+            aged(game, nowMs, staleAfter, config).also { if (it !== game) changed = true }
+        }
+        if (!changed) return snapshot
+        val next = TruthMemory.nextWake(nowMs, games.values.flatMap { game -> game.turns.map { it.atMs } })
+        return snapshot.copy(games = games, nextChangeAtMs = next)
+    }
+
+    private fun aged(game: TruthGame, nowMs: Long, staleAfter: Long, config: SportsLiveTruthConfig): TruthGame {
+        if (game.status == TruthStatus.Confirmed.Live) {
+            if (nowMs <= staleAfter) return game
+            val until = staleAfter + config.checkingMaxMs
+            val later = TruthStatus.Probably.Live()
+            return if (nowMs < until) {
+                game.copy(status = TruthStatus.Checking(until), why = WhyCode.HOLD_EXPIRED, turns = listOf(TruthTurn(until, later)))
+            } else {
+                game.copy(status = later, why = WhyCode.HOLD_EXPIRED, turns = emptyList())
+            }
+        }
+        val due = game.turns.lastOrNull { it.atMs <= nowMs } ?: return game
+        return game.copy(status = due.status, turns = game.turns.filter { it.atMs > nowMs })
+    }
+
+    private sealed interface Verdict {
+        data class Game(val game: TruthGame) : Verdict
+        data object Other : Verdict
+        data object Skip : Verdict
+    }
+
+    /** The memory the pass builds as it goes; [build] prunes it to the rows still listed. */
+    private class Memory(previous: TruthMemory) {
+        val wasIn = HashSet(previous.wasIn)
+        val attachedTo = HashMap<String, String>()
+        val lastAttachment = HashMap<String, SpineAttachment>()
+        val trackedSince = HashMap<String, Long>()
+        val untimed = HashMap(previous.firstSeenUntimed)
+        /** Event ids served in play by this pass: kept when [wasIn] is capped. */
+        val inPlayNow = HashSet<String>()
+
+        fun build(previous: TruthMemory, listed: Set<String>, config: SportsLiveTruthConfig, nowMs: Long): TruthMemory {
+            // An untimed row that left the list keeps its first sighting for two of its maxes (review F8): a row that comes
+            // back after a restart or from another scope is still over by its first sighting, never "live again for 4 h".
+            untimed.entries.removeAll { (key, at) -> key !in listed && nowMs - at > 2 * config.untimedMaxMs }
+            val kept = if (untimed.size <= MAX_UNTIMED) untimed else untimed.entries.sortedByDescending { it.value }
+                .take(MAX_UNTIMED).associate { it.key to it.value }
+            // Bounded on a TV process that lives for days (review F11): the games still in play or followed are kept.
+            if (wasIn.size > MAX_REMEMBERED) wasIn.retainAll(attachedTo.values.toHashSet() + inPlayNow)
+            return previous.copy(
+                wasIn = wasIn, trackedSince = trackedSince, firstSeenUntimed = HashMap(kept), attachedTo = attachedTo,
+                lastAttachment = lastAttachment
+            )
+        }
+    }
+
+    private fun judge(
+        row: SportsLiveItem,
+        inputs: TruthInputs,
+        memory: TruthMemory,
+        config: SportsLiveTruthConfig,
+        nowMs: Long,
+        next: Memory
+    ): Verdict {
+        if (row.kind == SportsLiveKind.REPLAY) return Verdict.Skip
+        val key = row.streamKey
+        val off = inputs.scoresOff
+        val served = inputs.served[key]?.takeIf { it.state != ScoreState.UNKNOWN }
+        val inPlay = served != null && served.inPlay()
+        // The attach of the very event served (its flow and the statuses' may skew for a moment, review F2); a silent hold,
+        // which the repository no longer attaches, keeps the last one (review F10).
+        val attachment = if (served != null) {
+            inputs.attachments[key]?.takeIf { it.eventId == served.eventId }
+                ?: memory.lastAttachment[key]?.takeIf { it.eventId == served.eventId }
+        } else {
+            inputs.attachments[key] ?: memory.lastAttachment[key]?.takeIf { !off && it.eventId == memory.attachedTo[key] }
+        }
+        val down = inputs.spineState == SpineState.DOWN
+        // A delay or suspension after play started (review D4): ESPN saw it in play, and it may resume.
+        val delayedInPlay = served != null && served.state == ScoreState.OFF && served.mayResume && served.eventId in memory.wasIn
+        // Only a game last served in play can fall silent (#490); a final or a postponement served is an answer. Under Off
+        // no hold runs and a drop is the clock end, so nothing is remembered (review F11).
+        if (!off) {
+            if (served != null && inPlay) {
+                next.attachedTo[key] = served.eventId
+                next.wasIn += served.eventId
+                next.inPlayNow += served.eventId
+                attachment?.let { next.lastAttachment[key] = it }
+            } else if (served == null) {
+                memory.attachedTo[key]?.let { next.attachedTo[key] = it }
+                memory.lastAttachment[key]?.let { next.lastAttachment[key] = it }
+            }
+            // Kept when the remembered in-play events are capped (review D4).
+            if (served != null && delayedInPlay) next.inPlayNow += served.eventId
+        }
+        // ESPN's own kickoff when it gave one (review F1, F4), else the row's.
+        val start = served?.startMs ?: SportsLiveEndedGames.timedStart(row)
+        val gameKey = attachment?.let { GameKey.espn(it.eventId, it.league, it.leagueSlug) } ?: GameKey.of(row)
+        val event = if (served != null && attachment != null) {
+            // A held final is still in play: its event never says POST before the picture (review F2).
+            val state = if (served.held) ScoreState.IN else served.state
+            SpineEvent(served.eventId, attachment.league, state, served.startMs, sides = null, eventName = null)
+        } else {
+            null
+        }
+        fun game(status: TruthStatus, why: WhyCode, startMs: Long?, startKnown: Boolean, turns: List<TruthTurn> = emptyList()) =
+            Verdict.Game(TruthGame(key, gameKey, GameKey.legacyKeys(row), event, status, why, startMs, startKnown, turns))
+
+        // 1. ESPN's served state (a title rule never overrules ESPN). Under DOWN only what can no longer change stands, a
+        //    final, a postponement or a cancellation (review F4); in play, scheduled and a delay that may resume are shown
+        //    by start time (no red anywhere).
+        if (served != null) {
+            val status = confirmed(served, next.wasIn)
+            val stands = !down || status == TruthStatus.Confirmed.Final || (status is TruthStatus.Confirmed.Off && !status.mayResume)
+            if (status != null && stands) return game(status, WhyCode.ATTACHED, start, start != null)
+        } else if (isNotGame(row, inputs)) {
+            return Verdict.Other
+        }
+
+        // 2. A remembered final (device-wide), only when nothing is served (a served game, held or in play, is ESPN's to
+        //    end: review F1), counted for this profile only after its delay; never under Off (C-start).
+        val finalShownAt = inputs.rememberedFinals[key]?.takeIf { !off && served == null }?.plus(inputs.delayMs)
+        if (finalShownAt != null && nowMs >= finalShownAt) {
+            return game(TruthStatus.Confirmed.Final, WhyCode.ATTACHED, start, start != null)
+        }
+
+        // 3. Not confirmed: shown by start time.
+        val teamless = row.teams == null && row.alternates.all { it.teams == null }
+        val leagues = SpineBudget.leaguesOf(listOf(row)).map { it.league }
+        // ESPN saw it in play and serves it no more past the hold (#490); under Off a drop is the clock end, no silence.
+        val holdExpired = served == null && !off && memory.attachedTo[key]?.let { it in memory.wasIn } == true
+        val covered = !teamless && (leagues.isNotEmpty() || served != null || attachment != null || holdExpired)
+        val condition = feedCondition(leagues, inputs.feeds)
+        // The repository keeps its no-match set across a switch to Off (review F11): not read under Off.
+        val unmatched = !off && key in inputs.unmatched
+        val why = when {
+            // Before coverage: a piggyback or tennis game (no league of its own) too (review F10).
+            holdExpired -> WhyCode.HOLD_EXPIRED
+            teamless -> WhyCode.TEAMLESS_EVENT
+            !covered -> WhyCode.UNCOVERED
+            down -> WhyCode.SPINE_DOWN
+            unmatched -> WhyCode.COVERED_NO_MATCH
+            condition != SpineFeedCondition.ANSWERED -> WhyCode.SPINE_DOWN
+            else -> WhyCode.COVERED_NO_MATCH
+        }
+        // A covered league that has not answered yet: Checking for a moment, counted from when the row first needed an
+        // answer (a row not started yet starts nothing, review F9). Never under Off: no wait applies there.
+        val checkingUntil = (memory.trackedSince[key] ?: nowMs) + config.checkingMaxMs
+        val waiting = covered && served == null && !down && !holdExpired && !unmatched && !off &&
+            condition == SpineFeedCondition.WAITING && nowMs < checkingUntil
+        // Kept only while the row goes on waiting: once its feed answers (or under Off) the wait is over, so a later wait
+        // (back from the player, Off to Show) gets its own Checking moment (review D3).
+        fun track() {
+            if (covered && served == null && !off && condition != SpineFeedCondition.ANSWERED) {
+                next.trackedSince[key] = memory.trackedSince[key] ?: nowMs
+            }
+        }
+        // ESPN saw it in play (in play now under DOWN, or silent past the hold): only ESPN or the cap ends it (review F1).
+        val seenInPlay = inPlay || holdExpired || delayedInPlay
+        // Classic's estimate gate: Off, a league no feed covers, a confirmed no-match, ESPN down.
+        val estimable = row.kind == SportsLiveKind.EVENTS && !seenInPlay && (off || !covered || down || unmatched)
+        val context = if (teamless) TruthStatus.Probably.Live(row.displayName) else TruthStatus.Probably.Live()
+        val finalTurn = finalShownAt?.let { TruthTurn(it, TruthStatus.Confirmed.Final) }
+
+        // #503: listed live by its own mark with its start further ahead than a start is trusted, and no more than the
+        // largest zone offset: a zone error. Sticky once seen so (its first sighting is kept), so it never flips to
+        // "not started" as its wrong start comes closer (review F3).
+        val ahead = start?.minus(nowMs)
+        // Sticky by its first sighting (review D2): as the wrong start comes closer, and past it, it stays what it was
+        // seen as, so it never flips to "not started" nor comes back live once its untimed max ended it. A row first
+        // seen untimed that later gets a start inside the trusted window (or a day ahead) is no suspect.
+        val firstUntimed = memory.firstSeenUntimed[key]
+        val sticky = firstUntimed != null && start != null &&
+            start - firstUntimed > config.startAheadTrustMs && start - firstUntimed <= ZONE_MAX_MS
+        val zoneSuspect = served == null && row.isLive && !row.liveByClock && ahead != null &&
+            ((ahead > config.startAheadTrustMs && ahead <= ZONE_MAX_MS) || sticky)
+        if (start == null || zoneSuspect) {
+            if (!row.isLive && !inPlay) return Verdict.Skip
+            // A covered league answered without it and it has no start at all: not a game by D1 (closed world). A zone
+            // suspect has two sides and a start: never (review F3).
+            val closed = config.closedWorldLeagues?.let { set -> leagues.any { it.path in set } } ?: true
+            if (start == null && covered && unmatched && closed && !down && !holdExpired) return Verdict.Other
+            track()
+            val first = next.untimed.getOrPut(key) { nowMs }
+            val end = first + config.untimedMaxMs
+            val ends = listOf(end to TruthStatus.Probably.Ended(EndSignal.UNTIMED_MAX, end))
+            val untimedWhy = when (why) {
+                WhyCode.TEAMLESS_EVENT, WhyCode.SPINE_DOWN, WhyCode.HOLD_EXPIRED -> why
+                else -> if (zoneSuspect) WhyCode.ZONE_SUSPECT else WhyCode.NO_START
+            }
+            val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil)
+            return game(status, untimedWhy, null, startKnown = false, turns = withFinal(turns, finalTurn))
+        }
+
+        val cap = capOf(row, attachment, leagues, config)
+        val length = if (estimable) SportsLiveGameLength.of(row) else null
+        val ends = buildList<Pair<Long, TruthStatus.Probably.Ended>> {
+            if (length != null) add(start + length to TruthStatus.Probably.Ended(EndSignal.OVERDUE, start + length))
+            if (key !in inputs.recentLinks) add(start + cap to TruthStatus.Probably.Ended(EndSignal.SPORT_CAP, start + cap))
+        }.sortedBy { it.first }
+        val endTurns = ends.take(1).map { TruthTurn(it.first, it.second) }
+        if (start > nowMs && !inPlay) {
+            // Not started yet. Listed live early, or live by its clock alone (a timed row with no mark: review F7), it
+            // turns Probably live at its start, then ends by the clock.
+            val kickoff = row.isLive || (row.liveByClock && !SportsLiveStatedDate.notNow(row.meta.name, start))
+            val turns = if (kickoff) listOf(TruthTurn(start, context)) + endTurns else emptyList()
+            return game(TruthStatus.Probably.NotStarted(start), why, start, true, withFinal(turns, finalTurn))
+        }
+        // Live by its listing, by its clock (a row the lists have not reclocked yet), or by ESPN under DOWN.
+        val clockLive = row.liveByClock && !SportsLiveStatedDate.notNow(row.meta.name, nowMs)
+        if (!row.isLive && !clockLive && !inPlay) {
+            // Its start passed and nobody lists it live: a late start, still waiting.
+            return game(TruthStatus.Probably.NotStarted(start), why, start, true, withFinal(emptyList(), finalTurn))
+        }
+        track()
+        val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil)
+        return game(status, why, start, true, withFinal(turns, finalTurn))
+    }
+
+    /**
+     * A row thought live by its listing: ended once the first of [ends] has passed (or its link check says so), else
+     * Probably live ([context]) with its ends as turns; while its covered league has not answered, Checking first.
+     */
+    private fun live(
+        context: TruthStatus.Probably.Live,
+        ends: List<Pair<Long, TruthStatus.Probably.Ended>>,
+        row: SportsLiveItem,
+        inputs: TruthInputs,
+        nowMs: Long,
+        waiting: Boolean,
+        checkingUntil: Long
+    ): Pair<TruthStatus, List<TruthTurn>> {
+        val key = row.streamKey
+        inputs.deadLinks[key]?.let { return TruthStatus.Probably.Ended(EndSignal.DEAD_LINK, it) to emptyList() }
+        if (key in inputs.noLinks) return TruthStatus.Probably.Ended(EndSignal.NO_LINK) to emptyList()
+        ends.firstOrNull { nowMs >= it.first }?.let { return it.second to emptyList() }
+        val endTurns = ends.take(1).map { TruthTurn(it.first, it.second) }
+        if (waiting && (endTurns.isEmpty() || checkingUntil < endTurns.first().atMs)) {
+            return TruthStatus.Checking(checkingUntil) to listOf(TruthTurn(checkingUntil, context)) + endTurns
+        }
+        return context to endTurns
+    }
+
+    /** [turns] with a remembered final's release, earliest first; a final ends every later turn. */
+    private fun withFinal(turns: List<TruthTurn>, final: TruthTurn?): List<TruthTurn> {
+        final ?: return turns
+        return turns.filter { it.atMs < final.atMs } + final
+    }
+
+    /** ESPN's served [status] as a confirmed status, or null for a state it does not name (a POST it does not call final). */
+    private fun confirmed(status: SpineStatus, wasIn: Set<String>): TruthStatus.Confirmed? = when {
+        status.inPlay() -> TruthStatus.Confirmed.Live
+        status.state == ScoreState.PRE -> TruthStatus.Confirmed.Pre
+        status.state == ScoreState.POST && status.isFinal -> TruthStatus.Confirmed.Final
+        status.state == ScoreState.OFF -> TruthStatus.Confirmed.Off(status.offText, status.mayResume, wasIn = status.eventId in wasIn)
+        else -> null
+    }
+
+    private fun SpineStatus.inPlay(): Boolean = state == ScoreState.IN || held
+
+    /**
+     * Not a game (plan §2.4): a listing that is no event of its own ("BKFC", "ATP"), every source's title saying so (a
+     * season, a show), or a stateful no-game verdict. Never asked for a row ESPN serves.
+     */
+    private fun isNotGame(row: SportsLiveItem, inputs: TruthInputs): Boolean {
+        if (SportsLiveOtherEvents.isOtherEvent(row)) return true
+        // Per source, as Live now's Other streams decide (review F13): every source's title, or its no-game verdict.
+        val sources = (listOf(row) + row.alternates).filter { !it.isChannel }
+        return sources.isNotEmpty() && sources.all { it.streamKey in inputs.notGames || SportsLiveOtherStreams.isNotGameTitle(it) }
+    }
+
+    /**
+     * An unattached card's boards for the truth pass (review F6): answered only when every league it routes to answered;
+     * any failing, failing; else (one still waiting, or paused since the player) waiting. A league not asked yet waits.
+     * Not [SpineFeedCondition.merge], whose any-answer rule is right for a league's own days, not for a card's leagues.
+     */
+    private fun feedCondition(leagues: List<EspnLeague>, feeds: Map<EspnLeague, SpineFeedCondition>): SpineFeedCondition {
+        val each = leagues.map { feeds[it] ?: SpineFeedCondition.WAITING }
+        return when {
+            each.isEmpty() -> SpineFeedCondition.WAITING
+            SpineFeedCondition.FAILING in each -> SpineFeedCondition.FAILING
+            each.all { it == SpineFeedCondition.ANSWERED } -> SpineFeedCondition.ANSWERED
+            else -> SpineFeedCondition.WAITING
+        }
+    }
+
+    /**
+     * The longest [row] plausibly stays live: the config's cap for its ESPN sport, else today's limit (#454). The sport is
+     * its attached game's, else a league of its own (never soccer/all, which a bare "Football" routes to), else the kind
+     * today's limit is read by, a bare "Football" as American football (review F12).
+     */
+    private fun capOf(row: SportsLiveItem, attachment: SpineAttachment?, leagues: List<EspnLeague>, config: SportsLiveTruthConfig): Long {
+        val today = SportsLiveLiveDuration.cardMaxLiveMs(row)
+        if (config.sportCapMs.isEmpty()) return today
+        val sport = attachment?.league?.sport
+            ?: leagues.firstOrNull { it != EspnLeagueMap.SOCCER_ALL }?.sport
+            ?: SportsLiveLiveDuration.cardKind(row)?.let(::sportOf)
+        return sport?.let { config.sportCapMs[it] } ?: today
+    }
+
+    /** ESPN's sport slug for [kind] (the keys of [SportsLiveTruthConfig.sportCapMs]): racing for motorsport, else its name. */
+    internal fun sportOf(kind: SportsLiveSportKind): String =
+        if (kind == SportsLiveSportKind.MOTORSPORT) "racing" else kind.name.lowercase(Locale.ROOT)
+
+    /** The largest zone offset: a listed start further ahead than this is no zone error (review F3). */
+    private const val ZONE_MAX_MS = 14 * 60 * 60_000L
+
+    private const val MAX_REMEMBERED = 2_000
+}
