@@ -2291,6 +2291,28 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `2c Scores Off a game past its clock end is not revived or asked about again`() = runTest {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(ScoreState.IN, "2026-11-20T15:30:00Z")) else emptyList()) }
+        val repo = repository("2026-11-20T15:40:00Z")
+        collect(repo)
+        val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        assertTrue(repo.spineStatus.value.isNotEmpty())
+        // Soccer: start 15:30 + 225 min = 19:15 (now 15:40).
+        advanceTimeBy(216 * 60_000L); runCurrent()
+        assertTrue(repo.spineStatus.value.isEmpty())
+        val calls = provider.calls.size
+        advanceTimeBy(60 * 60_000L); runCurrent()
+        assertTrue(repo.spineStatus.value.isEmpty())
+        // Only the 15 min check: at most 2 feeds an interval, never the 2 min cadence.
+        assertTrue(provider.calls.size - calls <= 8)
+        repo.untrack(SECTION)
+        runCurrent()
+    }
+
+    @Test
     fun `2c leaving Scores Off forgets the started games`() = runTest {
         settings.value = ScoreSettings(mode = ScoresMode.OFF)
         provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(ScoreState.IN, "2026-11-20T15:30:00Z")) else emptyList()) }

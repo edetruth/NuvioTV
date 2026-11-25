@@ -772,6 +772,7 @@ class LiveScoresRepository internal constructor(
         val statuses = HashMap<String, SpineStatus>()
         val attached = HashMap<String, SpineAttachment>()
         var wake: Long? = null
+        val trackedKeys by lazy { tracked.value.values.flatMapTo(HashSet()) { cards -> cards.map { it.card.key } } }
         val iterator = offSeen.entries.iterator()
         while (iterator.hasNext()) {
             val (key, seen) = iterator.next()
@@ -779,7 +780,8 @@ class LiveScoresRepository internal constructor(
             if (status != null) {
                 statuses[key] = status
                 attached[key] = SpineAttachment(seen.eventId, seen.league, AttachKind.FEED)
-            } else if (next == null) {
+            } else if (next == null && key !in trackedKeys) {
+                // Past its clock end a game stays remembered while its card is tracked: never revived, never asked again (F5).
                 iterator.remove()
             }
             if (next != null) wake = minOf(wake ?: next, next)
