@@ -2313,6 +2313,23 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `2c Scores Off a game ESPN already calls over is not asked every 2 min`() = runTest {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(ScoreState.POST, "2026-11-20T15:30:00Z")) else emptyList()) }
+        val repo = repository("2026-11-20T17:40:00Z")
+        collect(repo)
+        val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        val before = fridayCalls()
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        assertEquals(before, fridayCalls())
+        assertTrue(repo.spineStatus.value.isEmpty())
+        repo.untrack(SECTION)
+        runCurrent()
+    }
+
+    @Test
     fun `2c leaving Scores Off forgets the started games`() = runTest {
         settings.value = ScoreSettings(mode = ScoresMode.OFF)
         provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(ScoreState.IN, "2026-11-20T15:30:00Z")) else emptyList()) }

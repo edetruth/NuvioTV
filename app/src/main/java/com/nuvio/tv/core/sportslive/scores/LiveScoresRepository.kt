@@ -356,6 +356,8 @@ class LiveScoresRepository internal constructor(
     private val scoreDelay = ScoreDelay()
     /** live.29 2c: what ESPN told a Scores Off profile, by card key ([SportsLiveOffStatus]); empty while Scores is on. */
     private val offSeen = HashMap<String, SportsLiveOffStatus.Seen>()
+    /** live.29 2c: timed cards whose game ESPN already calls final: never in play, so never asked every 2 min (review F6). Never served. */
+    private val offEnded = HashSet<String>()
     /** When the next [offSeen] status is due to appear or leave; null: none. */
     private var offWakeAt: Long? = null
     private val nextRelease = MutableStateFlow<Long?>(null)
@@ -608,6 +610,7 @@ class LiveScoresRepository internal constructor(
                 val pollerScope = this
                 lock.withLock {
                     offSeen.clear()
+                    offEnded.clear()
                     settingDelayMs = current.delaySeconds * 1_000L
                     realTime = current.realTime
                     sports = picked
@@ -733,6 +736,7 @@ class LiveScoresRepository internal constructor(
                 else matcher.match(entry.card, events.filter { it.league != strictLeague }, afterMs)
                     ?: strictMatcher.match(entry.card, events.filter { it.league == strictLeague }, afterMs)
                 val later = if (match != null) SportsLiveEspnStarts.laterStart(match, afterMs) else matcher.laterMeeting(entry.card, events, afterMs)?.startMs
+                if (match != null && later == null && match.state == ScoreState.POST && entry.card.startMs != null) offEnded += entry.card.key
                 if (match != null && later == null) {
                     SportsLiveOffStatus.merge(offSeen[entry.card.key], SportsLiveOffStatus.observe(match, afterMs))?.let { offSeen[entry.card.key] = it }
                 }
@@ -755,7 +759,7 @@ class LiveScoresRepository internal constructor(
      * said nothing of it yet, its clock end has not come and ESPN's own start (if later than listed) is near.
      */
     private fun needsStatusLocked(entry: TrackedCard, nowMs: Long): Boolean {
-        if (entry.card.key in offSeen) return false
+        if (entry.card.key in offSeen || entry.card.key in offEnded) return false
         val start = entry.card.startMs
         if (start != null && entry.card.hasTimeOfDay && nowMs >= start + SportsLiveOffStatus.limitMs(entry.leagues.firstOrNull()?.sport)) return false
         val espnStart = entry.liveKeys.firstNotNullOfOrNull { espnStarts.startOf(it, nowMs) }
