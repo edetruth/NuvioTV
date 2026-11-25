@@ -2,9 +2,9 @@
 type: feature-spec
 title: Player live games panel (guide)
 description: The live games list opened over the full player so the user can switch games without leaving playback, as the Guide table (default) or the side panel.
-status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T15:58:04Z" }
-verified_against: ae07a6ddfaf44e7849833804797fb33f54f0da66
+status: draft
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:50Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/player/SportsLiveZapOverlay.kt
@@ -16,6 +16,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveShortPressKeys.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLivePlayKeys.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveHoldOk.kt
 ---
 
 # Purpose
@@ -49,21 +50,25 @@ replay for the OK shortcut). Style is a setting: **Guide table** (default, `TABL
 | Left / Right | guide table | previous / next sport |
 | CH+/CH-, Page Up/Down | guide table | move a page of rows |
 | OK | a row | zaps to that game and keeps the list's chip; on a Just ended row with an ESPN match opens its box score (Game page) |
-| Hold OK | a row | row menu: Watch both (dual screen with the playing game), Choose stream, Game stats (strict match), Follow per real team; Watch postgame first on a Just ended row; Add/Remove favorite on a channel |
+| Hold OK | a row | row menu (`panelMenuEntries`; the shared menu rules, 7-entry cap and `Teams...` collapse are in [Live Now](/sports-live/live-now.md)): Watch both (dual screen with the playing game) first, Choose stream, Game stats (strict match), Follow / `Teams...`; Watch postgame first on a Just ended row; Add/Remove favorite on a channel |
 | Menu key | guide table | the More menu (a shortcut; Hold OK is the basic route) |
 | Back | panel or guide open | closes it, never leaves the player; Back again leaves per the session's return target |
-| Hold OK | player, nothing else open | player menu: Choose stream, Scores ahead (games only), Report a problem last |
+| Hold OK | player with a zap session, nothing else open | player menu: Choose stream, Scores ahead (games only), Report a problem last |
+| Hold OK | replay player (no zap session) | the Hold OK sheet: Report a problem, Cancel |
 | (no key) | guide table | closes itself after 20 s with no key; stays open while its Hold OK menu is up |
 
 # Rules
 - The list is Live Now's list (same bucketing and My sports scope), whatever filter the game was started under (#68),
   with ended games out and followed teams first; the game playing is always scored even when the chip hides it.
-- Spoilers: the banner and rows never reveal a score by themselves; under Hide a focused row reveals after 1 s; under Off
-  no score chips and the rows read start / status only; no game opens Game stats under Off.
+- Spoilers: the banner and rows never reveal a score by themselves; under Hide a focused row reveals after 1 s and stays
+  revealed while the panel's view model lives ([matrix](/sports-live/scores-modes.md)); under Off no score chips and the rows
+  read start / status only; no row opens Game stats or a box score under Off (`strictGame` is null).
 - A zap looking for streams over a few seconds shows "Looking for streams..." with Skip on OK (basic key).
-- Hold OK exists in every player state (a replay, the end card): a hold opens the player menu, so Report a problem is
-  reachable on any remote.
+- Hold OK exists in every player state, so Report a problem is reachable on any remote: with a zap session (a live game, the
+  end card) a hold opens the player menu; a **replay** has no zap session, so a hold there opens the app-wide Hold OK sheet
+  (Report a problem and Cancel only, `SportsLiveHoldOkHost`), as in [Replays](/sports-live/replays.md).
 - Zap keys are inactive during a watch party.
+- Key priority when an alert card also shows: the card's OK and Back first, then the screens ([Alerts](/sports-live/alerts.md)); the guide closes itself after 20 s without a key, and an alert card waits while the guide is open.
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)
@@ -74,4 +79,4 @@ replay for the OK shortcut). Style is a setting: **Guide table** (default, `TABL
 * The `SportsLiveGuideStyle` doc comment still says "PANEL (default)"; the code default is `TABLE_SMOOTH`.
 * Unverified: whether Up/Down zap on remotes with no CH keys while the controls are hidden on every device; the exact
   position of channel rows in the order; the dual-screen picker keys ("Watch both") are not specified.
-* Unverified: the exact wording of the player menu's entries and when "Scores ahead" is offered.
+* Not yet read from code: the exact wording of the player menu's entries and when "Scores ahead" is offered (it is offered on games only).
