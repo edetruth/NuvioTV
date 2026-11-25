@@ -57,6 +57,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SportsResults
 import com.nuvio.tv.core.sportslive.scores.TeamLogoUrls
 import com.nuvio.tv.domain.model.FollowedTeam
+import com.nuvio.tv.core.sportslive.SportsLivePlayingGame
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.ui.screens.home.SportsLiveHomeMeta
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveFocus
@@ -210,6 +211,22 @@ internal object YourTeams {
         later = strip.count { it is YourTeamsEntry.LaterToday }
     )
 
+    /**
+     * The mini player's game (#555, review F4): a live card of the game [playing], by the rule OK on the card uses
+     * ([SportsLivePlayingGame.isSameGame]: a merged copy or another source of it counts). Other cards never are.
+     */
+    fun isWatching(entry: YourTeamsEntry, playing: SportsLiveItem?): Boolean =
+        playing != null && entry is YourTeamsEntry.Live && SportsLivePlayingGame.isSameGame(entry.row.item, playing)
+
+    /**
+     * Whether the card reads "Watching" (the list row's pill) in place of its status: the watched live game, whether it
+     * reads live or still waits for ESPN (review F3). Never over ESPN's word for a delay, suspension or postponement,
+     * which is information. It then carries no score (Q18, review F1) and no Ready corner (review F2: as the list
+     * row's badge, Watching wins over Ready).
+     */
+    fun readsWatching(entry: YourTeamsEntry, playing: SportsLiveItem?): Boolean =
+        isWatching(entry, playing) && (entry as YourTeamsEntry.Live).row.status !is com.nuvio.tv.core.sportslive.GameStatus.Postponed
+
     /** The stage for a focused strip card: a live card selects its list row, the others take the stage over. */
     fun stageOf(entry: YourTeamsEntry): YourTeamsStage = when (entry) {
         is YourTeamsEntry.Live -> YourTeamsStage.ListRow(entry.row.item.streamKey)
@@ -323,6 +340,8 @@ internal fun SportsLiveYourTeamsStrip(
     reminded: (SportsLiveItem) -> Boolean,
     /** Where a replay resumes (its card reads "Resume 1:12:30"); null: from the start. */
     resumeOf: (CatchUpItem) -> Long? = { null },
+    /** The mini player's game: its live card reads "Watching" (#555). */
+    playing: SportsLiveItem? = null,
     onFocus: (YourTeamsEntry) -> Unit,
     onClick: (YourTeamsEntry) -> Unit,
     onLongClick: (YourTeamsEntry) -> Unit,
@@ -397,6 +416,9 @@ internal fun SportsLiveYourTeamsStrip(
                                 status = SlimStatus.Time(strings.offWord((entry.row.status as com.nuvio.tv.core.sportslive.GameStatus.Postponed).text, postponedWord)),
                                 corner = if (ready) SlimCorner.Ready else null
                             )
+                        } else if (YourTeams.readsWatching(entry, playing)) {
+                            // #555: no score, no Ready corner beside it.
+                            SlimFace(status = SlimStatus.Watching, corner = null)
                         } else if (entry.row.awaitingScore) {
                             SlimFace(
                                 // #513: never a bare time that reads as not started. G11: the slim card says "Started" alone, as its
@@ -501,6 +523,9 @@ private sealed interface SlimStatus {
     /** The kickoff ("7:30 PM"). */
     data class Time(val text: String) : SlimStatus
 
+    /** The list row's "▶ Watching" pill (#555). */
+    data object Watching : SlimStatus
+
     /** The green Replay pill. */
     data object Replay : SlimStatus
 }
@@ -592,6 +617,8 @@ private fun YourTeamsSlimFace(art: GameArt, face: SlimFace) {
                     SlimText(status.text, tag.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), Colors.TextPrimary)
                     Spacer(modifier = Modifier.weight(1f))
                 }
+                // #555: the mini player's game, the list row's own pill, alone on the line (no corner, no spacer to cost room).
+                SlimStatus.Watching -> SportsLiveWatchingPill()
                 SlimStatus.Replay -> {
                     Text(
                         text = stringResource(R.string.sports_live_results_replay),

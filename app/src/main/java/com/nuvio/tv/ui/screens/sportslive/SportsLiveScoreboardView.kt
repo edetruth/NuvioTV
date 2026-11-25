@@ -782,13 +782,14 @@ private fun TennisSetsCell(columns: TennisColumns, live: Boolean, compact: Boole
 
 /** "▶ Watching" (#157): the mini player's game. Small, filled in the primary colour, one line. */
 @Composable
-private fun SportsLiveWatchingPill() {
+internal fun SportsLiveWatchingPill() {
     Text(
         text = stringResource(R.string.sports_live_row_watching),
         style = SportsLiveTokens.style(SportsLiveTokens.Type.Pill),
         color = Colors.OnPrimary,
         maxLines = 1,
         softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(RoundedCornerShape(SportsLiveTokens.Radius.Badge))
             .background(Colors.PrimaryFill)

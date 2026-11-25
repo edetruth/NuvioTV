@@ -33,6 +33,9 @@ Live now / Upcoming / Channels / Replays / Results. Reached from Home, the secti
   "All sports" is a view of every live game.
 - **Your teams strip** (above the list when there is something): followed teams' live games, replays and later-today games,
   heading "Your teams - 1 live - 2 replays - 3 tonight". Entry focus lands on its first live card, else the list's first row.
+  The live card of the game playing in the mini player (same game rule as OK on it, `SportsLivePlayingGame.isSameGame`) reads
+  "Watching" (the list row's pill) alone on its top line: in place of the red dot and clock, or of "Checking score", with no score
+  and no Ready corner. A delay or suspension keeps ESPN's word. Other live cards keep theirs (`YourTeams.readsWatching`).
 - **Groups, in order** (`ScoreboardGroup`): LIVE, STARTING SOON, CHANNELS, JUST ENDED, NOT PLAYING. Games ESPN still has
   as later count as Starting soon here (no Later group). Suspended or delayed games stay under LIVE; postponed and
   cancelled go to NOT PLAYING. Just ended and Not playing rows are dimmed (60 %) until focused and never zapped to.

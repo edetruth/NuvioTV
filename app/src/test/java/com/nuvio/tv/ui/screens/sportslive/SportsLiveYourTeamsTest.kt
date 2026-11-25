@@ -240,6 +240,44 @@ class SportsLiveYourTeamsTest {
         assertEquals(LiveNowEntry.RESUME, YourTeams.entry(resumeShown = true, strip = strip, listHasRows = true))
     }
 
+    @Test
+    fun `the live card of the mini player's game is watching and another live card is not`() {
+        val other = row("live-g", followed = true, group = ScoreboardGroup.LIVE).let {
+            it.copy(item = it.item.copy(teams = SportsLiveTeams.parse("Lakers vs Suns"), sport = "NBA"))
+        }
+        assertTrue(YourTeams.isWatching(YourTeamsEntry.Live(liveFollowed), liveFollowed.item))
+        assertFalse(YourTeams.isWatching(YourTeamsEntry.Live(other), liveFollowed.item))
+    }
+
+    @Test
+    fun `another source of the playing game counts as watching`() {
+        val copy = item("copy-of-live-f", isLive = true)
+        val merged = liveFollowed.copy(item = liveFollowed.item.copy(alternates = listOf(copy)))
+        assertTrue(YourTeams.isWatching(YourTeamsEntry.Live(merged), copy))
+    }
+
+    @Test
+    fun `nothing is watching without a mini player and only live cards can be`() {
+        assertFalse(YourTeams.isWatching(YourTeamsEntry.Live(liveFollowed), null))
+        val later = YourTeamsEntry.LaterToday(tonight, tonight.item.startMs ?: 0L)
+        assertFalse(YourTeams.isWatching(later, tonight.item))
+        assertFalse(YourTeams.isWatching(YourTeamsEntry.Replay(replay("r", hoursAgo = 5.0)), liveFollowed.item))
+    }
+
+    @Test
+    fun `a watched card reads Watching also while it waits for its score`() {
+        val waiting = liveFollowed.copy(awaitingScore = true)
+        assertTrue(YourTeams.readsWatching(YourTeamsEntry.Live(waiting), liveFollowed.item))
+        assertTrue(YourTeams.readsWatching(YourTeamsEntry.Live(liveFollowed), liveFollowed.item))
+    }
+
+    @Test
+    fun `a watched card keeps ESPN's word for a delay or suspension`() {
+        val delayed = liveFollowed.copy(status = com.nuvio.tv.core.sportslive.GameStatus.Postponed("Delayed", mayResume = true, wasIn = true))
+        assertFalse(YourTeams.readsWatching(YourTeamsEntry.Live(delayed), liveFollowed.item))
+        assertFalse(YourTeams.readsWatching(YourTeamsEntry.Live(liveFollowed), null))
+    }
+
     private fun row(id: String, followed: Boolean, group: ScoreboardGroup, startMs: Long? = null): ScoreboardRow {
         val item = item(id, followed = followed, startMs = startMs, isLive = group == ScoreboardGroup.LIVE)
         return ScoreboardRow(
