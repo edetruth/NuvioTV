@@ -39,7 +39,9 @@ object SportsLiveTitleNoise {
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
             val fixed = decoder.decode(ByteBuffer.wrap(bytes)).toString()
-            if ('�' in fixed) text else fixed
+            // Review #527 F11: a real repair yields Latin letters (ü, é, ø...); anything else ("MALMÖ" + a no-break space
+            // read as Hebrew) means the text was fine as it was.
+            if (fixed.all { it.code < 0x80 || it == '\u00A0' || (it.code in 0xC0..0x24F && it.isLetter()) }) fixed else text
         } catch (e: CharacterCodingException) {
             text
         }
@@ -55,7 +57,8 @@ object SportsLiveTitleNoise {
 
     // Live markers in other languages; English "LIVE:" is SportsLiveTeams' own rule (a club may be named "Live Oak").
     private val LIVE_WORDS = listOf("en directo", "en vivo", "ao vivo", "en direct", "directo", "diretta", "direkt", "em direto")
-    private val MARKER_PUNCTUATION = charArrayOf(':', '|', '-', '–', '—', '•', '·')
+    // Review #527 F13: a bracketed marker's closing "]" or ")" goes with it ("[EN DIRECTO] Real Madrid vs Barcelona").
+    private val MARKER_PUNCTUATION = charArrayOf(':', '|', '-', '\u2013', '\u2014', '\u2022', '\u00B7', ']', ')')
 
     /** [text] without a leading non-English live marker (at most an emoji or bullet before it), and the punctuation after it. */
     fun withoutLiveWords(text: String): String {
@@ -86,7 +89,8 @@ object SportsLiveTitleNoise {
     /** [text] without a trailing UK kick-off clock (": Kick-off 7.45pm", "(KO 19:45)"). */
     fun withoutKickOff(text: String): String {
         val lower = text.lowercase()
-        if (!lower.contains("kick") && !lower.contains("ko ") && !lower.contains("k.o")) return text
+        // Review #527 F13: "KO 19:45", "KO: 19:45", "KO:19:45", "K.O. 19:45".
+        if (!lower.contains("kick") && !lower.contains("ko ") && !lower.contains("ko:") && !lower.contains("k.o")) return text
         return text.replace(KICK_OFF, "").trim().ifEmpty { text }
     }
 

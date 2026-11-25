@@ -72,4 +72,21 @@ class SportsLiveTitleNoiseTest {
         assertEquals("São Paulo x Grêmio", SportsLiveTitleNoise.repairMojibake("São Paulo x Grêmio"))
         assertEquals("Plain", SportsLiveTitleNoise.repairMojibake("Plain"))
     }
+    // --- Review #527 F11, F13 ---
+
+    @Test
+    fun `valid capitals with an accent before a no-break space or middle dot are never re-read (F11)`() {
+        for (title in listOf("MALM\u00D6\u00A0VS AIK", "BOD\u00D8\u00A0GLIMT vs LASK", "SAN JOS\u00C9\u00A0vs LA", "K\u00D6LN\u00B7Bayern")) {
+            assertEquals(title, SportsLiveTitleNoise.repairMojibake(title))
+        }
+        assertEquals("Malm\u00F6 vs AIK", SportsLiveTitleNoise.repairMojibake("Malm\u00C3\u00B6 vs AIK"))
+    }
+
+    @Test
+    fun `a KO clock with a colon and a bracketed live marker go whole (F13)`() {
+        assertEquals(TeamPair("Celtic", "Rangers"), parse("Celtic v Rangers KO: 12:30"))
+        assertEquals("Celtic v Rangers", SportsLiveTitleNoise.withoutKickOff("Celtic v Rangers KO:12:30"))
+        assertEquals(TeamPair("Real Madrid", "Barcelona"), parse("[EN DIRECTO] Real Madrid vs Barcelona"))
+        assertEquals(TeamPair("Flamengo", "Palmeiras"), parse("(AO VIVO) Flamengo x Palmeiras"))
+    }
 }
