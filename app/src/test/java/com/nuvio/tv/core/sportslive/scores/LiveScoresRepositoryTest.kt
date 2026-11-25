@@ -2140,7 +2140,7 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
-    fun `with Scores Off only live cards are read, each feed once per check interval`() = runTest {
+    fun `with Scores Off only live cards are read, a card ESPN has not started again every 2 min`() = runTest {
         settings.value = ScoreSettings(mode = ScoresMode.OFF)
         val repo = repository("2026-11-20T15:40:00Z")
         collect(repo)
@@ -2159,13 +2159,157 @@ class LiveScoresRepositoryTest {
         repo.track(HOME, listOf(live))
         runCurrent()
         assertEquals(first, provider.calls.size)
-        advanceTimeBy(LiveScoresRepository.SCHEDULE_CHECK_MS); runCurrent()
-        assertEquals(2 * first, provider.calls.size)
+        // live.29 2c: a live-listed card ESPN has not said is in play has its own day asked again every 2 min (its other
+        // days stay on the 15 min check), so one check interval holds more requests than a full re-read of every feed.
+        advanceTimeBy(SportsLiveOffStatus.CHECK_MS); runCurrent()
+        assertTrue(provider.calls.size > first)
+        assertTrue(provider.calls.size < 2 * first)
         // Untracked: nothing more.
         repo.untrack(SECTION); repo.untrack(HOME)
         runCurrent()
+        val untracked = provider.calls.size
         advanceTimeBy(60 * 60_000L); runCurrent()
-        assertEquals(2 * first, provider.calls.size)
+        assertEquals(untracked, provider.calls.size)
+    }
+
+    // --- live.29 step 2c: Scores Off "C-start" ---
+
+    private val friday = LocalDate.of(2026, 11, 20)
+
+    private fun fridayCalls() = provider.calls.count { it.date == friday }
+
+    @Test
+    fun `2c Scores Off a started game turns live within 2 min of ESPN saying so, with no score`() = runTest {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        var state = ScoreState.PRE
+        provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(state, "2026-11-20T15:30:00Z")) else emptyList()) }
+        val repo = repository("2026-11-20T15:40:00Z")
+        collect(repo)
+        val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        assertTrue(repo.spineStatus.value.isEmpty())
+        // Still scheduled: asked again every 2 min.
+        val before = fridayCalls()
+        advanceTimeBy(SportsLiveOffStatus.CHECK_MS); runCurrent()
+        assertEquals(before + 1, fridayCalls())
+        assertTrue(repo.spineStatus.value.isEmpty())
+        state = ScoreState.IN
+        advanceTimeBy(SportsLiveOffStatus.CHECK_MS); runCurrent()
+        val status = repo.spineStatus.value.getValue(card.streamKey)
+        assertEquals(ScoreState.IN, status.state)
+        assertEquals("nice-psg", repo.attachments.value.getValue(card.streamKey).eventId)
+        assertTrue(repo.scores.value.isEmpty())
+        // Confirmed: no more status reads on its day within the 2 min cadence (only the 15 min check).
+        val confirmed = fridayCalls()
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        assertEquals(confirmed, fridayCalls())
+        repo.untrack(SECTION)
+        runCurrent()
+    }
+
+    @Test
+    fun `2c Scores Off an early ESPN final or a silent feed never ends it, only the clock does`() = runTest {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        var state = ScoreState.IN
+        var failing = false
+        provider.respond = { feed ->
+            if (failing) ScoreboardResult(emptyList(), failed = true)
+            else ScoreboardResult(if (feed.date == friday) listOf(ligue1(state, "2026-11-20T15:30:00Z")) else emptyList())
+        }
+        val repo = repository("2026-11-20T15:40:00Z")
+        collect(repo)
+        val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        assertEquals(ScoreState.IN, repo.spineStatus.value.getValue(card.streamKey).state)
+        // The feed says final at 16:40 and then fails: still in play.
+        state = ScoreState.POST
+        advanceTimeBy(LiveScoresRepository.SCHEDULE_CHECK_MS * 4); runCurrent()
+        assertEquals(ScoreState.IN, repo.spineStatus.value.getValue(card.streamKey).state)
+        failing = true
+        advanceTimeBy(LiveScoresRepository.SCHEDULE_CHECK_MS * 4); runCurrent()
+        assertEquals(ScoreState.IN, repo.spineStatus.value.getValue(card.streamKey).state)
+        // Soccer: start 15:30 + 175 + 20 + 30 min = 19:15 (now is 17:40).
+        val end = ms("2026-11-20T19:15:00Z")
+        advanceTimeBy(end - 1 - (ms("2026-11-20T15:40:00Z") + testScheduler.currentTime)); runCurrent()
+        assertEquals(ScoreState.IN, repo.spineStatus.value.getValue(card.streamKey).state)
+        advanceTimeBy(1L); runCurrent()
+        assertTrue(repo.spineStatus.value.isEmpty())
+        assertTrue(repo.attachments.value.isEmpty())
+        assertTrue(repo.scores.value.isEmpty())
+        // Run to idle: past its clock end it is not asked for a status again.
+        val after = provider.calls.size
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        assertTrue(provider.calls.size - after <= 3)
+        repo.untrack(SECTION)
+        runCurrent()
+    }
+
+    @Test
+    fun `2c Scores Off the profile's score delay holds the started status back`() = runTest {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF, delaySeconds = 60)
+        provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(ScoreState.IN, "2026-11-20T15:30:00Z")) else emptyList()) }
+        val repo = repository("2026-11-20T15:40:00Z")
+        collect(repo)
+        val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        assertTrue(repo.spineStatus.value.isEmpty())
+        advanceTimeBy(59_000L); runCurrent()
+        assertTrue(repo.spineStatus.value.isEmpty())
+        advanceTimeBy(1_000L); runCurrent()
+        assertEquals(ScoreState.IN, repo.spineStatus.value.getValue(card.streamKey).state)
+        repo.untrack(SECTION)
+        runCurrent()
+    }
+
+    @Test
+    fun `2c Scores Off only the approved Postponed and Cancelled words are told`() = runTest {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        var word = "Postponed"
+        provider.respond = { feed ->
+            ScoreboardResult(if (feed.date == friday) listOf(ligue1(ScoreState.OFF, "2026-11-20T15:30:00Z").copy(clockText = word)) else emptyList())
+        }
+        val repo = repository("2026-11-20T15:40:00Z")
+        collect(repo)
+        val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        repo.spineStatus.value.getValue(card.streamKey).let {
+            assertEquals(ScoreState.OFF, it.state)
+            assertEquals("Postponed", it.offText)
+        }
+        assertTrue(repo.scores.value.isEmpty())
+        repo.untrack(SECTION)
+        runCurrent()
+
+        val other = repository("2026-11-20T15:40:00Z")
+        word = "Rain Delay"
+        collect(other)
+        other.track(SECTION, listOf(card))
+        runCurrent()
+        assertTrue(other.spineStatus.value.isEmpty())
+        other.untrack(SECTION)
+        runCurrent()
+    }
+
+    @Test
+    fun `2c leaving Scores Off forgets the started games`() = runTest {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(ScoreState.IN, "2026-11-20T15:30:00Z")) else emptyList()) }
+        val repo = repository("2026-11-20T15:40:00Z")
+        collect(repo)
+        val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        assertTrue(repo.spineStatus.value.isNotEmpty())
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW)
+        runCurrent()
+        // The score chip's own statuses replace them: a served score, not the Off memory.
+        assertTrue(repo.scores.value.isNotEmpty())
+        repo.untrack(SECTION)
+        runCurrent()
     }
 
     @Test
