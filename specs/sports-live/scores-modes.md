@@ -1,10 +1,10 @@
 ---
 type: feature-spec
 title: Scores modes (Show, Hide until I reveal, Off)
-description: What the Settings > Sports & Live > Scores choice does on every surface, including the Off rule (a game is live once ESPN says it started, ends only by the clock).
+description: "What the Settings > Sports & Live > Scores choice does on every surface, including the Off rule (a game is live once ESPN says it started, ends only by the clock)."
 status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T15:58:04Z" }
-verified_against: ae07a6ddfaf44e7849833804797fb33f54f0da66
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:52:55Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/ScoreSettings.kt
@@ -14,6 +14,8 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/GameStatus.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/settings/SportsLiveSettingsSections.kt
   - resource: repo:app/src/main/res/values/strings_sports_live.xml
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/EspnFeedHealth.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveResultsViewModel.kt
 ---
 
 # Purpose
@@ -29,21 +31,39 @@ Results, Upcoming cards, Game page, Team page, the player panel and banner, aler
 | Mode | Score / result | Data loaded | Statuses shown |
 |---|---|---|---|
 | Show (default) | everywhere, except spoiler-safe games (opened from Catch up / a replay, "my teams" protection) until Reveal | polled as normal | LIVE with clock, Final/FT, Postponed |
-| Hide until I reveal | a card reads "Score hidden"; a focused row reveals after 1 s on it (Results rows, strip cards, panel rows) or via Reveal; Home never reveals | polled as for Show | same words, scores masked |
-| Off (Never show) | never on a card, row, chip or Home; only a page's Reveal loads a result (Game, Team, Player card) | no score feed; only start times, see Rules | "started" (red LIVE), "Postponed", "Cancelled" |
+| Hide until I reveal | a card reads "Score hidden"; a focused row reveals after a dwell or via Reveal, per surface (matrix below); Home never reveals | polled as for Show | same words, scores masked |
+| Off (Never show) | never on a card, row, chip or Home; only a page's Reveal loads a result (Game, Team, Player card); the Results tab is not shown at all | no score feed; only start times, see Rules | "started" (red LIVE), "Postponed", "Cancelled" (delays and suspensions are dropped) |
 
 Option "Hide scores for my teams only" is stored as Show plus the "my teams" switch (nothing else changes in storage).
 Per surface switches live in `SpoilerSurface`; Home has no reveal (`HOME_HERO`: Show only). Under Off, season record,
 standing and stats follow the same load rule: Game page hides them with the score, Team page and Player card show them
-whenever data may load (unverified: whether a page's Reveal is offered with nothing loaded under Off).
+whenever data may load; their Reveal button is what loads data under Off (they request nothing before it).
+
+**Hide until I reveal, surface by surface** (what a focused row does; "guard" = only after a key was pressed on the screen,
+so arriving on a row gives nothing away):
+
+| Surface | Reveals after | Key-press guard | Hides again |
+|---|---|---|---|
+| Home | never ("Score hidden") | n/a | n/a |
+| Live now, Your teams strip, player panel, dual screen | 1 s of focus (`ResultSpoilerReveal`) | no | no: stays revealed while the screen's view model lives |
+| Results | 1 s of focus (`ResultsRevealGuard`) | yes | no: stays while the view is open; a fresh open clears it |
+| Player card | at once on focus (`showsGame(focused && keyPressed)`) | yes | yes, when focus leaves the row |
+| Team page | at once on focus (`TeamPageSpoilers.showsResult`) | no | yes, when focus leaves the row |
+| Game page | never by focus: Reveal / the opening row's reveal | n/a | n/a |
+
+A protected game (Watch later, your team with the protection on) is never revealed by focus anywhere.
+
+**Reaching a Game page under Off**: no ESPN match is kept (`scores` is empty), so Game stats is not offered on Live now,
+Home or the player panel (`strictGame` is null under Off); the Game page is reached only from pages that carry an ESPN
+event (Team page rows, Standings rows).
 
 # Actions
 | Key | State | Does |
 |---|---|---|
 | OK on the Scores row | Settings | opens the picker; OK picks, Back closes without change |
 | Up / Down | picker | moves between the three choices |
-| focus dwell 1 s (no key) | Hide, on a row that reveals on focus | shows that game's result (unverified: it hides again on leaving) |
-| OK on Reveal / "Reveal result" | Hide or Off, on a page or menu that offers it | reveals one game's result (Off: loads it; unverified: which menus offer it) |
+| focus dwell (no key) | Hide, on a row that reveals on focus | shows that game's result (timing and re-hide per surface in the matrix above) |
+| OK on Reveal / "Reveal result" | Hide or Off, on a Game, Team or Player card page, or a card menu on a saved game ("Reveal result" takes the place of Watch later), or Results' "Reveal all for this day" | reveals the result (Off: loads it) |
 
 # Rules
 - Spoiler policy: `SpoilerPolicy.visibility(mode, revealed, context)`. Mode unknown (null) shows nothing. A postponed or
@@ -53,8 +73,8 @@ whenever data may load (unverified: whether a page's Reveal is offered with noth
   sport + late start + buffer, from its start; from first seen if ESPN gave no time), never early from a final, a grey or
   a feed that stops answering. No score, clock or result is ever kept. The only other words are "Postponed" and
   "Cancelled" (delays and suspensions are dropped).
-- **No score delay under Off**: the Score delay row is hidden under Off (`SCORE_DELAY` needs mode != Off), and the status is
-  served at once (`served(..., delayMs = 0)`; review finding F9). Once ESPN said "started" the game is not asked for a status
+- **No score delay under Off**: the Score delay row is greyed out under Off but stays focusable, its help line saying why
+  (`SCORE_DELAY` needs mode != Off, [Settings](/sports-live/settings.md)), and the status is served at once (`served(..., delayMs = 0)`; review finding F9). Once ESPN said "started" the game is not asked for a status
   again until its clock end.
 - Polling under Off: schedule reads every 15 min (`SCHEDULE_CHECK_MS`); a game started per its addon but not yet
   confirmed is asked again every 2 min (`SportsLiveOffStatus.CHECK_MS`), about 10-60 requests an hour.
@@ -62,6 +82,10 @@ whenever data may load (unverified: whether a page's Reveal is offered with noth
   about a minute behind ESPN); "Real-time scores" (opt-in) has no delay even while video plays.
 - Under Off: Score delay, full-time and close-game alerts, my-teams switches and the Catch up row are disabled with the
   reason "Off because Scores is set to Never show"; score alerts need Show.
+- **ESPN unreachable** (`LiveScoresRepository.espnUnreachable`: every league a card routes to has its latest request failed):
+  Live now, Home and the panel skip the 10 s wait for that card (an answer is not coming). After 10 minutes of every feed
+  failing while the section or panel is in use, a one-time outage toast shows per app session (`ScoresOutageNotice`; never
+  under Off).
 - "Listed live" (addon lists it, ESPN cannot place it) is never shown under Off. Live now without an ESPN answer: a game in a
   feed-covered league reads its start time, not LIVE, for up to 10 s ([SportsLiveScoreWait]); under Off no wait applies.
 
@@ -73,5 +97,5 @@ whenever data may load (unverified: whether a page's Reveal is offered with noth
 # Known gaps
 * The `ScoresMode.OFF` doc comment in `ScoreSettings.kt` still says "no polling at all"; since step 2c Off does read
   statuses (above). The Settings help text says "only start times are checked", which is the same idea.
-* Unverified: exact words/behaviour of the Reveal entry under Off on every page; whether Results shows anything under Off.
+* Results shows nothing under Off: the tab is hidden and a selected Results tab redirects to Live now.
 * The step 2c TV check (silent, real device) is not recorded in this spec.

@@ -1,7 +1,7 @@
 ---
 okf_version: "0.3"
 title: Nuvio Live specs
-description: Source of truth for what the Nuvio Live app (Sports & Live section of the NuvioTV fork) does, per screen and rule, checked against the code. Use it before changing or testing a feature.
+description: "Source of truth for what the Nuvio Live app (Sports & Live section of the NuvioTV fork) does, per screen and rule, checked against the code. Use it before changing or testing a feature."
 ---
 
 # Sports & Live
@@ -14,6 +14,10 @@ description: Source of truth for what the Nuvio Live app (Sports & Live section 
 * [Results](/sports-live/results.md) - finished games by day, Jump to, hidden scores and reveals, Watch replay
 * [Replays](/sports-live/replays.md) - replays by day, Saved for later, how long a replay stays
 * [Channels](/sports-live/channels.md) - Favorites, Recent, Popular now and the browse view
+* [Catch up](/sports-live/catch-up.md) - Home's Catch up row and the Your teams replay cards: what qualifies, how long it stays
+* [Hover preview](/sports-live/hover-preview.md) - the muted preview on a focused game or channel, and its handoff
+* [Mini player](/sports-live/mini-player.md) - the docked or corner mini player and Picture-in-picture: keys, start and stop
+* [Player cards](/sports-live/player-cards.md) - starting, waiting, recovery and end-of-game cards over a sports stream
 * [Alerts](/sports-live/alerts.md) - reminders, kickoff cards (also over a movie), score and full-time cards, toasts, the two homes
 * [Dual screen](/sports-live/dual-screen.md) - two games side by side: layouts, sound, key model, pane cards
 * [Game page](/sports-live/game-page.md) - header, actions, Game / Box score / Standings / Highlights, hidden scores
@@ -24,4 +28,4 @@ description: Source of truth for what the Nuvio Live app (Sports & Live section 
 
 # Writing a spec
 
-* [Template](/_template.md) - copy this for a new spec; conventions in the private notes (docs/design/okf-conventions.md)
+To write a spec, copy `_template.md` (it is not a concept, so it is not listed above); conventions are in the private notes (docs/design/okf-conventions.md).

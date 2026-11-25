@@ -1,10 +1,10 @@
 ---
 type: feature-spec
 title: Results (Sports & Live tab)
-description: The Results tab, finished games by day with league sections and a Jump to filter: day choice, spoiler hiding and reveals, the stage, and what OK does on a row.
+description: "The Results tab, finished games by day with league sections and a Jump to filter: day choice, spoiler hiding and reveals, the stage, and what OK does on a row."
 status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:55:00Z" }
-verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:54:34Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveResults.kt
@@ -20,7 +20,9 @@ Let the user check how games ended, one day at a time, without being spoiled aga
 wants hidden stay hidden until they ask, and a hidden game can go straight to its replay.
 
 # Where it appears
-Sports & Live section, last tab. Data comes from ESPN (not from addons); the tab has no timer refresh.
+Sports & Live section, last tab. Data comes from ESPN (not from addons); the tab has no timer refresh. **Under Scores = Never
+show the tab is not in the tab bar at all** (shown only once the setting is read, so it never flashes in), and a selected
+Results tab redirects to Live now (`SportsLiveScreen`).
 
 # What it shows
 - **Header title** "Results - Yesterday < >": the day sits in the title; OK on an arrow steps a day older (<) or newer (>)
@@ -32,10 +34,10 @@ Sports & Live section, last tab. Data comes from ESPN (not from addons); the tab
 - **Jump to**: narrows the list to every league, Your teams, one of My sports' leagues, or Other sports (fetched only when
   asked for, when the jump needs them, or when a past day has nothing from My sports). Counts show under every Scores
   setting (a count is no score). Back returns to all leagues.
-- **List** (400 dp): YOUR TEAMS first (gold), then My sports' league sections. A section over its limit collapses to its
-  first games and a dashed "+ N more <league> games" row; OK lists the rest. Followed teams that did not play sit on one
-  compact line (logo, code, next game, or "No game" / "Didn't play"); too many collapse to "N of your teams didn't
-  play >". Only teams followed from ESPN (by id) can read "didn't play".
+- **List** (400 dp): YOUR TEAMS first (gold), then My sports' league sections. A section of more than 8 games
+  (`RESULTS_COLLAPSE_ABOVE`) collapses to its first 5 (`RESULTS_SHOWN_COLLAPSED`) and a dashed "+ N more <league> games" row;
+  OK lists the rest. Followed teams that did not play (at most 9, `RESULTS_NOT_PLAYED_MAX`) sit on compact lines of 3 teams
+  (logo, code, next game, or "No game" / "Didn't play"); more than 3 collapse to "N of your teams didn't play >". Only teams followed from ESPN (by id) can read "didn't play".
 - **Row**: two sides with logos (winner in bold), stacked scores, note ("Final", "FT", "Final - OT", "FT - Pens"), a green
   Replay pill when a strict replay match exists, a gold bar for a followed team.
 - **Stage** (360 dp): drawn matchup, the final score or "Score hidden" with why and how to reveal, "Final - NBA - Yesterday",
@@ -54,7 +56,7 @@ Sports & Live section, last tab. Data comes from ESPN (not from addons); the tab
 | OK | golf row | folds or unfolds its top five (never while hidden) |
 | OK | "+ N more" / "N teams didn't play" | expands the section |
 | Hold OK | row | the card menu; here Follow / Team page, Watch later, Reveal all for this day, Report last |
-| Back | list | focus to the tab |
+| Back | list or stage | with a Jump to narrowing active, returns to every league first; else focus goes to the tab |
 
 # Rules
 - Why a score is hidden (`resultHiddenReason`, the one rule for a row and for replay link names): **SAVED** (Watch later),
@@ -76,6 +78,5 @@ Sports & Live section, last tab. Data comes from ESPN (not from addons); the tab
 * [Team page](/sports-live/team-page.md)
 
 # Known gaps
-* Unverified: the exact limits (games per section before collapsing, number of "didn't play" lines shown), the older-days
-  rail's length, and what Back does from the stage.
+* The Earlier control opens days 2 to 6 back (`SportsResults.EARLIER`); Results never goes further than 6 days.
 * The Game page's own reveal behavior is in its spec.

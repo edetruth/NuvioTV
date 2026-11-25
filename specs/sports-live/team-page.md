@@ -1,10 +1,10 @@
 ---
 type: feature-spec
 title: Team page
-description: One team's page: header and Follow, Next games, Last 5 results, Leaders; which teams have one, how Scores settings and protected games hide results, and where it opens from.
+description: "One team's page: header and Follow, Next games, Last 5 results, Leaders; which teams have one, how Scores settings and protected games hide results, and where it opens from."
 status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T18:35:00Z" }
-verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:54:57Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveTeamScreen.kt
@@ -24,12 +24,13 @@ and the Follow flow. It is offered only for pro or major teams ESPN serves a tea
 from a Replays card, or from a spoiler-safe Game page (Catch up), is itself spoiler-safe.
 
 # What it shows
-- **Header** (no card): logo (140 px), league in caps ("NFL"), name (52 px), one line "record - standing - streak - home".
+- **Header** (no card): logo (70 dp), league in caps ("NFL"), name (the bold page-title style), one 14 sp line "record - standing - streak - home".
   **Follow** is the primary; once followed it reads "Following" with a gold star and becomes secondary. Under Scores Off,
   **Reveal** is primary and Follow sits beside it.
 - **Next games** (left, up to 4; a live game first): date and time, "vs Pacers" / "@ Celtics" with the opponent's logo. OK
-  plays a live game that has a card, toggles the reminder (Remind me / Cancel reminder) of an upcoming one that has a
-  card, else opens its Game page. A card is attached only when both teams match strongly and the time window fits; a tie
+  (`upcomingAction`) plays a live game that has a card; toggles the reminder (Remind me / Cancel reminder) of an upcoming one
+  that can be reminded: the card's reminder when there is a card, else the ESPN game's own (matched by its sides at
+  kickoff); else opens its Game page. A card is attached only when both teams match strongly and the time window fits; a tie
   gives none (a wrong game is worse than none).
 - **Last 5** (left, up to 5): date, opponent, "W 31-13" (a win in bold white), and the Replay pill on a strict replay
   match. OK opens the Game page.
@@ -49,7 +50,9 @@ from a Replays card, or from a spoiler-safe Game page (Catch up), is itself spoi
 # Rules
 - Loaded when the page is on screen through `TeamPageRepository` (cached 10 minutes, finals also on disk); never polls.
 - **Scores** (`TeamPageSpoilers`, see [Scores modes](/sports-live/scores-modes.md)): Show: everything. Hide until I reveal:
-  record and standing show, each last result shows only while its row has focus. Off: nothing is requested and nothing
+  record and standing show, each last result shows only while its row has focus: at once on focus, with no dwell and no
+  key-press guard, and hides again when focus leaves (so pressing Down through Last 5 flashes each score as focus passes;
+  Results and the Player card guard against this, see the matrix in [Scores modes](/sports-live/scores-modes.md)). Off: nothing is requested and nothing
   shows until Reveal.
 - A last result of a protected game (Watch later, or your team's with "Hide my teams' results") never shows, whatever the
   page's Reveal. If any of the last results is protected, a Player card opened from here is spoiler-safe too.
@@ -58,6 +61,7 @@ from a Replays card, or from a spoiler-safe Game page (Catch up), is itself spoi
   individual sports have none.
 - A game that stayed "scheduled" 6 h past its start is left out of Next games (ESPN never updated it).
 - Follow follows by ESPN's name, id and league, the same as on the Game page and Results.
+- **After process death** the page's team is gone: it goes straight back (`onBack`).
 
 # Related specs
 * [Game page](/sports-live/game-page.md)
@@ -66,8 +70,8 @@ from a Replays card, or from a spoiler-safe Game page (Catch up), is itself spoi
 * [Settings](/sports-live/settings.md)
 
 # Known gaps
-* Unverified: the full list of entry points and the Team search entry ("+ Add a team" in Settings, specified in
-  [Settings](/sports-live/settings.md) and [Setup](/sports-live/setup.md)).
+* The Team search entry ("+ Add a team") is specified in [Settings](/sports-live/settings.md) and [Setup](/sports-live/setup.md); the
+  page itself opens from the entry points listed above.
 * Code comments that contradict the code (follow-ups): the doc of `TeamPages.teamFeedOf` says college, women's leagues
   have no Team page, but the `PRO` map lists them (since live.20 BUG12); `TeamPageSpoilers`' header says under Hide
   until I reveal the last results "wait for Reveal", but `showsResult` shows each while its row has focus (and

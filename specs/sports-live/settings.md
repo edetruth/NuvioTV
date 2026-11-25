@@ -1,10 +1,10 @@
 ---
 type: feature-spec
 title: Sports & Live settings
-description: Settings > Sports & Live: sections, every row and its choices, when a row is greyed out and how the help line says why, the sub-pages and the defaults.
-status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T19:05:00Z" }
-verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
+description: "Settings > Sports & Live: sections, every row and its choices, when a row is greyed out and how the help line says why, the sub-pages and the defaults."
+status: draft
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:55:14Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/settings/SportsLiveSettingsSections.kt
@@ -27,7 +27,7 @@ My teams, My sports (and a sport's leagues), Teams I'm reminded about, Hidden, C
 sports on its own (Back returns to Results, which reloads).
 
 # What it shows
-Flat 72 px rows, section titles in caps, a fixed one-line-or-two **help line** at the bottom for the focused row. Switches
+Flat rows, section titles in caps, a fixed one-line-or-two **help line** at the bottom for the focused row. Switches
 read On / Off; other rows show their value or a chevron. Sections in order, rows in order:
 - **Scores and spoilers**: **Scores** (Show / Hide until I reveal / Never show), **Score delay** (0, 15, 30, 60, 90 s),
   **Hide scores for my teams only**, **Hide my teams' results until I reveal** (on until the profile sets it).
@@ -52,7 +52,7 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
 |---|---|---|
 | Up / Down | list | row by row; focus lands first on a sub-page's first row, the row that opened another screen, else Scores (or Show Sports & Live while the section is hidden) |
 | OK | switch row | toggles it |
-| OK | picker row | opens a small choice dialog (Scores, Score delay, When I open a game) |
+| OK | picker row | opens a small choice dialog (`ScorePicker`: Scores, Score delay, When I open a game, When a game ends, OK on live, In-player guide, At tip-off, Score alerts, Scores status) |
 | OK | page row | opens the sub-page in the pane |
 | OK | greyed row | nothing; the row keeps focus so the help line can say why |
 | Back | sub-page | returns to the row that opened it; from the main page, leaves Settings |
@@ -68,7 +68,13 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
 - **Score delay**: a profile that never set it gets 60 s (addon streams run about a minute behind ESPN); the stored default
   of the setting object is 0. **Real-time scores** (opt-in) removes every delay, also while video plays; the game on screen
   never shows our score.
-- **Never show** keeps no score data and checks only start times; a game page still shows its result on Reveal.
+- **Never show** keeps no score data and checks only start times; the Results tab disappears and no Game stats entry is offered
+  on Live now, Home or the panel, so a Game page (which shows its result on Reveal) is reached only from Team page and
+  Standings rows ([Scores modes](/sports-live/scores-modes.md)).
+- **Hide scores for my teams only** is coupled to the Scores row (`ScoresChoice`): turning it ON stores Show plus the my-teams
+  protection, yet the Scores row then reads "Hide until I reveal" and Score alerts stays enabled (storage is Show); turning it
+  OFF switches the profile to Hide until I reveal for all games, not back to Show. First-run setup offers it as its own fourth
+  card ([Setup](/sports-live/setup.md)).
 - Rows marked "This TV only" in their help (Show section, Home row, Hover preview, PiP, Data saver, Hide unplayable) are
   per device; the rest are per profile (unverified: exact sync set, see `SportsLiveSettingsSync`).
 - Stopping to follow a team is never one press (Cancel has focus).
@@ -81,6 +87,6 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
 * [Player panel](/sports-live/player-panel.md)
 
 # Known gaps
-* Unverified: the exact set of settings synced to the account, and each picker dialog's wording.
+* Not yet read from code: the exact set of settings synced to the account (`SportsLiveSettingsSync`), and each picker dialog's wording.
 * Code comment that contradicts the code (already listed on the issue): `SportsLiveGuideStyle` documentation versus its
   default `TABLE_SMOOTH` (the in-player guide spec follows the code).

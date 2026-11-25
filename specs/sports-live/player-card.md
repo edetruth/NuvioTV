@@ -1,10 +1,10 @@
 ---
 type: feature-spec
 title: Player card
-description: One player's card: header, season tiles, last 5 games; which players have one, where it opens from, and how Scores settings and spoiler-safe openers hide the last games.
+description: "One player's card: header, season tiles, last 5 games; which players have one, where it opens from, and how Scores settings and spoiler-safe openers hide the last games."
 status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T18:45:00Z" }
-verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:55:05Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLivePlayerCardScreen.kt
@@ -23,9 +23,9 @@ Opened by OK on a Top performer or a Box score player in the [Game page](/sports
 WNBA, NFL, NHL, MLB, soccer (not college soccer), college basketball and college football. Others do nothing on OK.
 
 # What it shows
-- **Header** (no card): the headshot (140 px) only when ESPN has one and it loads (else the name moves left, no empty
-  circle), name (52 px), position and number, team, and a bio line (height, weight, experience) when ESPN gives it.
-- **Last games** (left column, up to 5, newest first): focusable 64 px rows: date, "@ Lions" or "vs Lions" with the
+- **Header** (no card): the headshot (70 dp) only when ESPN has one and it loads (else the name moves left, no empty
+  circle), name (bold page-title style), position and number, team, and a bio line (height, weight, experience) when ESPN gives it.
+- **Last games** (left column, up to 5, newest first): focusable 32 dp rows: date, "@ Lions" or "vs Lions" with the
   opponent's logo, the result ("W 135-123", winner first as ESPN) and the player's key stat line (three stats).
 - **Season tiles** (right column, up to 6, two a row, not focusable): a caps label ("PTS") over a tabular value ("19.5").
 - A failed bio is not kept, so the next open tries again; a failed game log leaves the card without last games.
@@ -35,7 +35,7 @@ WNBA, NFL, NHL, MLB, soccer (not college soccer), college basketball and college
 | Key | State | Does |
 |---|---|---|
 | Up / Down | last games | row by row; the first game takes focus when the card opens |
-| OK | a game row | no action found (rows are focus stops so the page always shows where focus is; unverified) |
+| OK | a game row | nothing: `GameRow` passes no click (`SportsLivePageRow`'s default is a no-op); the rows are focus stops so the page always shows where focus is (and Hide reveals by focus) |
 | OK | **Reveal all** / **Reveal last games** | reveals (Reveal all when the whole card is hidden under Off; Reveal last games when only the games are); it takes focus while shown |
 | Back | any | returns; the page that opened the card puts focus back on the leader or performer |
 
@@ -45,12 +45,14 @@ No Back button and no key hints on the card: the Back key returns.
 - Requested only once the card is open (never in the background); kept in memory for 10 minutes (up to 20 cards); the
   athlete and game log load in parallel.
 - **Scores** (`SpoilerSurface.PLAYER_CARD`, [Scores modes](/sports-live/scores-modes.md)): Show: everything. Hide until I
-  reveal: season tiles show; each game's result and line shows while its row has focus, but only after a key has been
-  pressed on the card (the first row's focus on opening gives nothing away). Off: no request and no games until Reveal.
+  reveal: season tiles show; each game's result and line shows while its row has focus, at once, but only after a key has been
+  pressed on the card (the first row's focus on opening gives nothing away), and hides again when focus leaves the row
+  (matrix in [Scores modes](/sports-live/scores-modes.md)). Off: no request and no games until Reveal.
 - A **spoiler-safe opener** (a Game page opened from Catch up, a replay's page, a Team page with a protected last result) keeps
   the last games behind Reveal even under Show.
 - An opener that already shows the score (Show, or revealed, and none protected) makes the card start revealed: no second
   Reveal (`revealed` in the request).
+- **After process death** the request is gone: the card goes straight back (`onBack`).
 - Works with the D-pad alone.
 
 # Related specs
@@ -59,7 +61,7 @@ No Back button and no key hints on the card: the Back key returns.
 * [Scores modes](/sports-live/scores-modes.md)
 
 # Known gaps
-* Unverified: whether OK on a last-game row does anything.
+* OK on a last-game row does nothing, although the row looks like Team page's Last 5 (which opens the Game page); filed as a UX follow-up.
 * Code comment that contradicts the code (follow-up): `SportsLivePlayerCardViewModel` says under Hide until I reveal "the
   last games wait for Reveal"; the screen and `showsGame` show each while its row has focus after a key press (the
   screen's own header says so).

@@ -1,10 +1,10 @@
 ---
 type: feature-spec
 title: Alerts (kickoff cards, score alerts, toasts)
-description: What Sports & Live raises over any screen while the app is open: reminders and the kickoff card (also over a movie), score, full-time and close-finish cards, toasts, and the two homes on screen.
+description: "What Sports & Live raises over any screen while the app is open: reminders and the kickoff card (also over a movie), score, full-time and close-finish cards, toasts, and the two homes on screen."
 status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T17:40:00Z" }
-verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:51:58Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/SportsLiveAlerts.kt
@@ -16,6 +16,8 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAlertsHost.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveToastHost.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveOverMovie.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveActivitySeams.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAlertSurfaces.kt
 ---
 
 # Purpose
@@ -50,7 +52,10 @@ from the delayed ESPN scores; no extra polling beyond followed teams' live games
 - **Two homes**: cards (kickoff, score, full time, close finish) sit **top right** inside the 5 % TV safe area, on every
   screen except dual screen. Toasts sit **bottom left** (over video: the player's corner, lifted above its controls; beside
   the games panel when it is open), above any card holding that corner (the player's starting / waiting / error card).
-  In dual screen a card about the left game sits bottom left of the right pane, so it never covers its game.
+  In dual screen (`SportsLiveAlertPlacement`, `alertCardPlace`) the Kickoff card always sits bottom left (`promptPlace`),
+  whatever the layout. Another card, Split: about the left game it sits bottom left of the right pane (inside it, so it
+  never covers its game); about the right game or neither it takes dual screen's own bottom-left corner. Big + small: every
+  non-kickoff card takes that corner (the big tile; the small tile is narrower than a card).
 
 # Actions
 | Key | State | Does |
@@ -59,8 +64,11 @@ from the delayed ESPN scores; no extra polling beyond followed teams' live games
 | OK | no-stream note | Remind me in 10 min |
 | OK | Full time card | none (every key works as normal), except the hidden-result card, where OK plays the replay |
 | Back | card | closes it; on the countdown card, "Stay here" |
-| Right / Down to Watch both | countdown | stops the countdown (the user is choosing) |
+| Left / Right | countdown card, Watch both offered | moves between Watch now and Watch both; moving off Watch now stops the countdown for good (`AlertCountdown.move`); every other key but the volume is swallowed |
 | Hold OK | anywhere | never an alert's: goes back to its owner (player menu, Hold OK sheet) |
+| Up | card over a paused movie, not focused | focuses the card's Watch button (any other key stays the movie's) |
+| OK / Back | card over a paused movie, focused | Watch / close the card |
+| Down / Left | card over a paused movie, focused | gives focus back to the movie |
 
 A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff 8 s), scaled by Android's "Time to take action".
 
@@ -69,12 +77,23 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
 - A card never covers a screen's own overlay (guide, controls, menu, dialog, Hold OK sheet): it waits there and its time
   counts only while it shows. A first look at a game never alerts; nothing in a stream's first 10 s.
 - **Over a movie or show** (the full player on non-sports content): toasts and the report shortcut stay out; only kickoff
-  cards show. **A movie that plays**: the card is passive ("Pause to watch it"), takes no key (OK is the pause key), and the
-  game's one deferred offer is kept. **A paused movie**: the compact card takes OK; Watch switches to the game after the
-  countdown and saves the movie's place. Pausing or leaving the movie while the game is live raises the one deferred offer.
+  cards show. OK and Back stay the movie's (`SportsLiveAlertKeys.needsFocus`, true for any movie or show, playing or
+  paused) until the viewer moves onto the card. **A movie that plays**: the card is passive ("Pause to watch it"), takes
+  no key at all (OK is the pause key), and the game's one deferred offer is kept. **A paused movie**: the compact card
+  waits for focus: **Up** (toward the card in the top right; Right still seeks) focuses its Watch button, then **OK** is
+  Watch (it switches to the game after the countdown and saves the movie's place) and **Back** closes the card; **Down**
+  or **Left** gives focus back to the movie. Until Up is pressed, OK resumes the movie. Pausing or leaving the movie while
+  the game is live raises the one deferred offer.
 - **Over a sports stream** the card is compact; Watch zaps, Watch both opens dual screen.
 - "At tip-off" setting: Remind me (default) or Switch automatically (10 s countdown, never over a live game on screen,
   never for the no-stream note).
+- **Key precedence** (`SportsLiveActivitySeams.dispatchKeyEvent`): an alert card's keys (`SportsLiveAlertSurfaces`: a plain
+  OK and Back on a card that shows "OK", every key but the volume on its countdown card) come first, before the screens;
+  then the mini player's Play/Pause (expands it) and stop keys; then the screens through Hold OK
+  (`SportsLiveHoldOk`). A held OK that a card held back is replayed to the screens, so the player menu or Hold OK sheet
+  opens as without a card.
+- **Profile or Scores change**: a card shown or queued is cut at once, without its fade, so a score never carries over to
+  another profile or a stricter Scores setting.
 - Settings that change this: see [Settings](/sports-live/settings.md) (Remind my teams, Score alerts level, Full time,
   Close finish, At tip-off).
 - Scores under Hide / Off follow [Scores modes](/sports-live/scores-modes.md); an alert that waited in the queue is
@@ -85,9 +104,10 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
 * [Dual screen](/sports-live/dual-screen.md)
 * [Upcoming](/sports-live/upcoming.md)
 * [Settings](/sports-live/settings.md)
+* [Player cards](/sports-live/player-cards.md)
 
 # Known gaps
-* Unverified: the player-side cards (starting, waiting, error) beyond their corner, and the exact keys that reach Watch both.
+* The player-side cards (starting, waiting, error) are in [Player cards](/sports-live/player-cards.md). Nothing in this file is left unverified.
 * Code comments that contradict the code (follow-ups): `alertCardPlace` and `AlertCardPlace` say score and full-time cards
   take the toasts' bottom-left corner ("one corner for everything", live.20), but outside dual screen
   `SportsLiveAlertsHost` places every card top right (`alertCardHome`, design audit A3); only dual screen uses the pane /

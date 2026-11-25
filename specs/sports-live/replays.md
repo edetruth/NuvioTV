@@ -1,10 +1,10 @@
 ---
 type: feature-spec
 title: Replays (Sports & Live tab)
-description: The Replays tab: finished games' replay links grouped by day, spoiler-safe rows, Saved for later, how long a replay stays listed, and what OK does.
-status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T17:05:00Z" }
-verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
+description: "The Replays tab: finished games' replay links grouped by day, spoiler-safe rows, Saved for later, how long a replay stays listed, and what OK does."
+status: draft
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:54:16Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAgenda.kt
@@ -32,7 +32,7 @@ replays with their own lifetime rule (below).
 - **Row**: the two sides with logos and league when strictly matched to ESPN (never its score), else the addon's clean
   title. No Follow per side on this tab.
 - **Stage** (360 dp): the matchup and the buttons **Watch replay** (primary) and **More...**.
-- The sport filter applies (Replays is one of the three My-sports-scoped tabs; its header filter reads "All sports").
+- The sport filter applies (Replays is one of the three My-sports-scoped tabs; its header filter reads "My sports" while My sports scopes the tab, and "All sports" only when it does not: `SportsLiveScreen` checks `mySportsScoped` first).
 - **Empty**: "No replays yet" / "Finished games show here once your sources post them", action "See Results".
 - A team folder (a series-type item from an addon) opens its detail page; a game replay plays at once.
 
@@ -43,7 +43,7 @@ replays with their own lifetime rule (below).
 | OK | row | plays the replay, spoiler-safe (a team folder opens its detail page instead) |
 | OK | stage **Watch replay** / **More...** | plays / opens the card menu |
 | CH+ / CH- (Page up / down) | row | previous / next day (shortcut only) |
-| Hold OK | row | the card menu: Choose stream, Watch later, Teams..., Details, Report last (unverified: exact set per row) |
+| Hold OK | row | the card menu (shared rules, 7-entry cap and `Teams...` in [Live Now](/sports-live/live-now.md)): Choose stream, Game stats and Team pages from the replay's strict ESPN game, Watch later (reads Reveal result on a saved game), Details, Report last; no Follow per side here |
 | Back | list | focus to the tab |
 
 # Rules
@@ -55,14 +55,15 @@ replays with their own lifetime rule (below).
   ends (7 days after saving, `WATCH_LATER_MS`).
 - Saving a game for later hides its result for 7 days; "Reveal result" undoes it.
 - Replay link names must not leak the result while it is hidden (`sportsLiveHidesReplayLinks`, the same rule as Results).
-- A replay's player has no zap session, so Hold OK there opens the Report a problem sheet.
+- A replay's player has no zap session, so Hold OK there opens the app-wide Hold OK sheet (Report a problem and Cancel only, `SportsLiveHoldOkHost`).
 
 # Related specs
 * [Results](/sports-live/results.md)
 * [Game page](/sports-live/game-page.md)
 * [Home Live now row](/sports-live/home-live-row.md)
+* [Catch up](/sports-live/catch-up.md)
 
 # Known gaps
-* Unverified: the Hold OK menu's exact entries per row, where a replay starts (start or last position), and resume for a
-  partly watched replay (the Resume chip is specified for Live now and Channels only).
-* Catch up's own selection rules (`CatchUp.select`) are not specified here.
+* Not yet read from code: where a replay starts (start or last position), and resume for a partly watched replay (the Resume
+  chip is specified for Live now and Channels only).
+* Catch up's own selection rules (`CatchUp.select`) are in [Catch up](/sports-live/catch-up.md).
