@@ -1560,6 +1560,7 @@ private fun SportsLiveContent(
             scoresMode = scoresMode,
             reminded = { item -> reminders.isReminded(item) },
             resumeOf = { item -> replayResume[item.key] },
+            watchingKey = ((SportsLiveMiniPlayers.controller.state.collectAsStateWithLifecycle().value) as? SportsLiveMiniState.Playing)?.item?.listKey,
             onFocus = { entry ->
                 if (entry is YourTeamsEntry.Live) cardFocused(entry.row.item) else onCardFocus(null)
                 stripStageKey = entry.key

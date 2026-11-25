@@ -210,6 +210,13 @@ internal object YourTeams {
         later = strip.count { it is YourTeamsEntry.LaterToday }
     )
 
+    /**
+     * The mini player's game (#555): its live card says "Watching" where it would say "Live", as the list row does
+     * ([SportsLiveBoardMarks.watchingKey]: the same listKey of the mini player's item). Other cards never do.
+     */
+    fun isWatching(entry: YourTeamsEntry, watchingKey: String?): Boolean =
+        watchingKey != null && entry is YourTeamsEntry.Live && entry.row.item.listKey == watchingKey
+
     /** The stage for a focused strip card: a live card selects its list row, the others take the stage over. */
     fun stageOf(entry: YourTeamsEntry): YourTeamsStage = when (entry) {
         is YourTeamsEntry.Live -> YourTeamsStage.ListRow(entry.row.item.streamKey)
@@ -323,6 +330,8 @@ internal fun SportsLiveYourTeamsStrip(
     reminded: (SportsLiveItem) -> Boolean,
     /** Where a replay resumes (its card reads "Resume 1:12:30"); null: from the start. */
     resumeOf: (CatchUpItem) -> Long? = { null },
+    /** The mini player's game ([SportsLiveItem.listKey]); its live card reads "Watching" (#555). */
+    watchingKey: String? = null,
     onFocus: (YourTeamsEntry) -> Unit,
     onClick: (YourTeamsEntry) -> Unit,
     onLongClick: (YourTeamsEntry) -> Unit,
@@ -415,7 +424,8 @@ internal fun SportsLiveYourTeamsStrip(
                                 // L4: the red dot only for a game the footer reads live ("Suspended", "Postponed": no dot).
                                 status = if (footer.live) SlimStatus.Live(footer.lead) else SlimStatus.Time(footer.lead),
                                 corner = if (ready) SlimCorner.Ready else null,
-                                score = (footer.trailing as? DrawnCardTrailing.Score)?.text
+                                score = (footer.trailing as? DrawnCardTrailing.Score)?.text,
+                                watching = YourTeams.isWatching(entry, watchingKey)
                             )
                         }
                         // Ready: OK is Watch now (the held link), the pill says so; else OK is Remind me, the bell.
@@ -515,7 +525,7 @@ private sealed interface SlimCorner {
 }
 
 /** What a slim card says besides the teams; [score] (Show only) takes the short names' line. */
-private data class SlimFace(val status: SlimStatus, val corner: SlimCorner?, val score: String? = null, val resume: String? = null)
+private data class SlimFace(val status: SlimStatus, val corner: SlimCorner?, val score: String? = null, val resume: String? = null, val watching: Boolean = false)
 
 @Composable
 private fun YourTeamsCard(
@@ -582,9 +592,14 @@ private fun YourTeamsSlimFace(art: GameArt, face: SlimFace) {
         ) {
             when (val status = face.status) {
                 is SlimStatus.Live -> {
-                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Colors.LiveRed))
-                    // #214: the clock is measured first and kept whole ("● ..." when ▶ Ready took the room); the corner gives way.
-                    SlimText(status.clock, tag.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), Colors.TextPrimary)
+                    if (face.watching) {
+                        // #555: the mini player's game, the list row's own pill, in the place of the live dot and clock.
+                        SportsLiveWatchingPill()
+                    } else {
+                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Colors.LiveRed))
+                        // #214: the clock is measured first and kept whole ("● ..." when ▶ Ready took the room); the corner gives way.
+                        SlimText(status.clock, tag.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), Colors.TextPrimary)
+                    }
                     Spacer(modifier = Modifier.weight(1f))
                 }
                 is SlimStatus.Time -> {

@@ -240,6 +240,21 @@ class SportsLiveYourTeamsTest {
         assertEquals(LiveNowEntry.RESUME, YourTeams.entry(resumeShown = true, strip = strip, listHasRows = true))
     }
 
+    @Test
+    fun `the live card of the mini player's game is watching and another live card is not`() {
+        val other = row("live-g", followed = true, group = ScoreboardGroup.LIVE)
+        val watchingKey = liveFollowed.item.listKey
+        assertTrue(YourTeams.isWatching(YourTeamsEntry.Live(liveFollowed), watchingKey))
+        assertFalse(YourTeams.isWatching(YourTeamsEntry.Live(other), watchingKey))
+    }
+
+    @Test
+    fun `nothing is watching without a mini player and only live cards can be`() {
+        assertFalse(YourTeams.isWatching(YourTeamsEntry.Live(liveFollowed), null))
+        val later = YourTeamsEntry.LaterToday(tonight, tonight.item.startMs ?: 0L)
+        assertFalse(YourTeams.isWatching(later, tonight.item.listKey))
+    }
+
     private fun row(id: String, followed: Boolean, group: ScoreboardGroup, startMs: Long? = null): ScoreboardRow {
         val item = item(id, followed = followed, startMs = startMs, isLive = group == ScoreboardGroup.LIVE)
         return ScoreboardRow(
