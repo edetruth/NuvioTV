@@ -12,8 +12,6 @@ import com.nuvio.tv.domain.repository.StreamRepository
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveResolveCache
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveZapResolver
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -41,26 +39,14 @@ class SportsLiveKickoffProbe @Inject constructor(
         return outcome
     }
 
-    /**
-     * #516, G4: whether an alert's Watch may leave what plays for [item]: a live link verified and held ([WatchProbe.LIVE]),
-     * links found that the manifest check cannot judge (not HLS, a torrent, a prepared or debrid link: playable as far
-     * as anyone can tell, [WatchProbe.PLAYABLE]), or nothing to play ([WatchProbe.NONE]: no link, every check said not
-     * live, or the search failed).
-     */
-    suspend fun probeForWatch(item: SportsLiveItem): WatchProbe {
-        val streams = streamsOf(item) ?: return WatchProbe.NONE
-        if (streams.isEmpty()) return WatchProbe.NONE
-        val outcome = liveCheck.firstLive(streams)
-        val live = outcome.live
-        val held = live != null && resolver.verifyAndHold(item, live) != ProbeVerdict.DEAD
-        if (held && live != null) resolveCache.put(item.streamKey, live)
-        return watchProbeOf(live = held, checkable = outcome.checkable, unreadable = streams.any { !SportsLiveLiveCheck.readable(it) })
-    }
-
-    /** The sources' searches run side by side (G4: one slow addon no longer starves the next source's search). */
-    private suspend fun streamsOf(item: SportsLiveItem): List<Stream>? = kotlinx.coroutines.coroutineScope {
-        val found = (listOf(item) + item.alternates).map { source -> async { search(source) } }.awaitAll()
-        if (found.all { it == null }) null else found.flatMap { it.orEmpty() }
+    private suspend fun streamsOf(item: SportsLiveItem): List<Stream>? {
+        var any = false
+        val streams = (listOf(item) + item.alternates).flatMap { source ->
+            val found = search(source) ?: return@flatMap emptyList()
+            any = true
+            found
+        }
+        return if (any) streams else null
     }
 
     private suspend fun search(source: SportsLiveItem): List<Stream>? {
@@ -84,22 +70,8 @@ class SportsLiveKickoffProbe @Inject constructor(
         return data.flatMap { it.streams }.filterNot { SportsLiveNoticeEntries.isNotice(it) || SportsLiveZapResolver.isNonStream(it) }
     }
 
-    /** What [probeForWatch] found. */
-    enum class WatchProbe { LIVE, PLAYABLE, NONE }
-
     companion object {
         private const val SEARCH_TIMEOUT_MS = 10_000L
-
-        /**
-         * G4: [probeForWatch]'s verdict from the check: a [live] link held; else, with no link the check could judge
-         * ([checkable] false) or any link it cannot read at all ([unreadable]), playable; else (every judged link not live)
-         * none.
-         */
-        fun watchProbeOf(live: Boolean, checkable: Boolean, unreadable: Boolean): WatchProbe = when {
-            live -> WatchProbe.LIVE
-            !checkable || unreadable -> WatchProbe.PLAYABLE
-            else -> WatchProbe.NONE
-        }
 
         /** The live check every sports player shares (the full player's waiting card too). */
         val liveCheck: SportsLiveLiveCheck by lazy { SportsLiveLiveCheck(SportsLiveManifestFetcher()::fetch) }
