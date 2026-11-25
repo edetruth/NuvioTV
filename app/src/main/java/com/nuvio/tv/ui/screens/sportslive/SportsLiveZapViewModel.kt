@@ -140,7 +140,10 @@ data class SportsLiveZapTarget(
      * replays' raw addon titles (they can carry the result), no live guide over it and no mini player on Back.
      */
     val replay: Boolean = false
-)
+) {
+    /** live.29 #433: the game's key ([com.nuvio.tv.core.sportslive.truth.GameKey]), for marks that outlive a primary change. */
+    val gameKey: com.nuvio.tv.core.sportslive.truth.GameKey get() = com.nuvio.tv.core.sportslive.truth.GameKey.of(item)
+}
 
 sealed interface SportsLiveZapEvent {
     data class Navigate(val target: SportsLiveZapTarget) : SportsLiveZapEvent

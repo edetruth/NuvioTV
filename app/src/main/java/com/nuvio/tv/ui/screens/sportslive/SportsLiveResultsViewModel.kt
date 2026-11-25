@@ -674,7 +674,7 @@ internal fun defaultResultsDay(today: ResultsLoad): Int =
  */
 internal fun resultsDayExpired(leftAtMs: Long, nowMs: Long, awayMs: Long = nowMs - leftAtMs): Boolean {
     if (awayMs >= SportsLiveRefreshPlan.OPEN_STALE_MS) return true
-    fun espnDay(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(SportsResults.EASTERN).toLocalDate()
+    fun espnDay(ms: Long) = com.nuvio.tv.core.sportslive.scores.EspnDay.of(ms)
     return espnDay(leftAtMs) != espnDay(nowMs)
 }
 

@@ -5,6 +5,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoreTeam
 import com.nuvio.tv.core.sportslive.scores.TeamFollows
+import com.nuvio.tv.core.sportslive.truth.GameKey
 import com.nuvio.tv.domain.model.FollowedTeam
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
@@ -206,6 +207,13 @@ object GameReminders {
     fun current(entries: List<GameReminder>, nowMs: Long): List<GameReminder> =
         entries.filter { nowMs - it.startMs <= KEEP_AFTER_START_MS }
 
+    /**
+     * Every source's stream key and (live.29 #433) a two-sided game's [GameKey]: stored with a reminder, and read, so a
+     * reminder saved before live.29 (stream keys only) still matches by its keys or sides, and a new one also by its game.
+     * Only the `teams:` key, which says no more than the sides rule below: a reminder never matches a game it did not before.
+     */
     private fun sourceKeys(item: SportsLiveItem): Set<String> =
-        (listOf(item) + item.alternates).mapTo(LinkedHashSet()) { it.streamKey }
+        (listOf(item) + item.alternates).mapTo(LinkedHashSet()) { it.streamKey }.apply {
+            GameKey.of(item).value.takeIf { it.startsWith("teams:") }?.let(::add)
+        }
 }

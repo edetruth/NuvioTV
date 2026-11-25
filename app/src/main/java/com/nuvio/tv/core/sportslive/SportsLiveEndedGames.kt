@@ -5,6 +5,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.SportsResults
+import com.nuvio.tv.core.sportslive.truth.GameKey
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import java.time.Instant
@@ -149,13 +150,13 @@ class SportsLiveEndedGames {
             val event = ScoreChips.matchedEvent(item, snapshot) ?: return finals[key]?.toEnded()
             return when {
                 event.state == ScoreState.IN || event.state == ScoreState.PRE -> {
-                    forget(key)
+                    forget(key, item)
                     if (seenUnfinished.size >= MAX_REMEMBERED) seenUnfinished.clear()
                     seenUnfinished += key
                     null
                 }
                 event.state == ScoreState.OFF -> {
-                    forget(key)
+                    forget(key, item)
                     null
                 }
                 isFinalWithScore(event) -> {
@@ -164,6 +165,8 @@ class SportsLiveEndedGames {
                     val at = stored ?: firstFinalAt(item, event, key, nowMs).also { first ->
                         if (times.size >= MAX_REMEMBERED) prune(nowMs)
                         times[key] = first
+                        // live.29 #433: also under the game's key, so a final survives a primary change after a restart.
+                        gameKeyOf(item)?.let { times[it] = first }
                         publishTimes()
                     }
                     if (finals.size >= MAX_REMEMBERED) prune(nowMs)
@@ -328,9 +331,11 @@ class SportsLiveEndedGames {
         onTimesChanged?.invoke(HashMap(times))
     }
 
-    private fun forget(key: String) {
+    private fun forget(key: String, item: SportsLiveItem) {
         finals.remove(key)
-        if (times.remove(key) != null) publishTimes()
+        // live.29: the copy under the game's key goes too, so it never outlives the stream key's (review S3).
+        val byGame = gameKeyOf(item)?.let { times.remove(it) }
+        if (times.remove(key) != null || byGame != null) publishTimes()
     }
 
     /**
@@ -366,6 +371,27 @@ class SportsLiveEndedGames {
     }
 
     private fun SeenFinal.toEnded() = EndedGame(EndedSignal.FINAL, atMs, event, graced)
+
+    /**
+     * live.29 dual-read (#433): when [item]'s final was first seen, as remembered (restored ones included): by its stream
+     * key, as stored before live.29, else by its [GameKey] (a merged card whose primary changed across a restart). Null
+     * when none, or past [FORGET_AFTER_MS]. For the truth pass; the classic rules keep reading by stream key alone.
+     */
+    @Synchronized
+    fun rememberedFinal(item: SportsLiveItem, nowMs: Long): FinalTime? {
+        if (item.isChannel) return null
+        // As [remembered]: only a card with a timed start no later than that final (a doubleheader's second game, a
+        // reused key or an untimed card never takes an earlier final).
+        val start = timedStart(item) ?: return null
+        val time = (listOf(item) + item.alternates).firstNotNullOfOrNull { times[it.streamKey] }
+            ?: gameKeyOf(item)?.let { times[it] }
+            ?: return null
+        return time.takeIf { nowMs - it.atMs in 0..FORGET_AFTER_MS && start <= it.atMs }
+    }
+
+    /** [item]'s [GameKey] when it names a game (two sides or an event); null for a bare stream key. */
+    private fun gameKeyOf(item: SportsLiveItem): String? =
+        if (item.startMs == null) null else GameKey.of(item).value.takeUnless { it.startsWith("stream:") }
 
     /**
      * #267: [item]'s final as remembered from an earlier run ([install]) when no snapshot is in hand: the score feeds have

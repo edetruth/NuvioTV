@@ -1,13 +1,12 @@
 package com.nuvio.tv.core.sportslive
 
+import com.nuvio.tv.core.sportslive.scores.EspnDay
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 
 /**
  * The ESPN game each source ([com.nuvio.tv.domain.model.SportsLiveItem.streamKey]) was matched to, by the score repository
@@ -78,10 +77,8 @@ class SportsLiveMatchedEvents {
     companion object {
         private const val MAX_KEPT = 2_000
 
-        private val EASTERN: ZoneId = ZoneId.of("America/New_York")
-
-        /** ESPN's day at [nowMs]: its scoreboards are filed by US Eastern date. */
-        internal fun espnDay(nowMs: Long): LocalDate = Instant.ofEpochMilli(nowMs).atZone(EASTERN).toLocalDate()
+        /** ESPN's day at [nowMs]: its scoreboards are filed by US Eastern date ([EspnDay]). */
+        internal fun espnDay(nowMs: Long): LocalDate = EspnDay.of(nowMs)
 
         /** What every list uses. */
         val shared = SportsLiveMatchedEvents()

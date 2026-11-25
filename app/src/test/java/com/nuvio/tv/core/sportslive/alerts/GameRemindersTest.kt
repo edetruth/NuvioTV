@@ -29,7 +29,8 @@ class GameRemindersTest {
     fun `a reminder keeps every source's key, the sides and the start`() {
         val merged = item(alternates = listOf(item(id = "b1", addonId = "b")))
         val reminder = GameReminders.of(merged)!!
-        assertEquals(setOf("a|Pacers @ 76ers", "b|b1"), reminder.keys)
+        // live.29 #433: and the game's key.
+        assertEquals(setOf("a|Pacers @ 76ers", "b|b1", com.nuvio.tv.core.sportslive.truth.GameKey.of(merged).value), reminder.keys)
         assertEquals("Pacers @ 76ers", reminder.title)
         assertEquals(START, reminder.startMs)
         assertNull(GameReminders.of(item(startMs = null)))
@@ -87,7 +88,10 @@ class GameRemindersTest {
     fun `an addon reusing an id for a later rematch is another game`() {
         val reminder = GameReminders.of(item())!!
         val rematch = item(startMs = START + 2 * 24 * 60 * MINUTE)
-        assertEquals(reminder.keys, GameReminders.of(rematch)!!.keys)
+        // Same source keys; the game's key (live.29 #433) differs, as it is another game.
+        val streamKeys = { keys: Set<String> -> keys.filterNot { it.startsWith("teams:") }.toSet() }
+        assertEquals(streamKeys(reminder.keys), streamKeys(GameReminders.of(rematch)!!.keys))
+        assertFalse(reminder.keys == GameReminders.of(rematch)!!.keys)
         assertFalse(GameReminders.matches(reminder, rematch))
         assertFalse(RemindersState(reminders = listOf(reminder), remindMyTeams = false).isReminded(rematch))
         // Nor is the rematch opted out by the first game's opt-out.

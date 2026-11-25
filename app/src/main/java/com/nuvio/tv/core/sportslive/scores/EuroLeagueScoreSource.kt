@@ -150,7 +150,7 @@ class EuroLeagueScoreSource internal constructor(
         internal fun seasonCode(competition: String, date: LocalDate): String =
             competition + (if (date.monthValue >= 7) date.year else date.year - 1)
 
-        private fun espnDay(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(SportsResults.EASTERN).toLocalDate()
+        private fun espnDay(ms: Long): LocalDate = EspnDay.of(ms)
 
         private fun parseDate(text: String): Long? = runCatching { Instant.parse(text.trim()).toEpochMilli() }.getOrNull()
 

@@ -2733,4 +2733,249 @@ class LiveScoresRepositoryTest {
         assertTrue(provider.calls.any { it.league == ger1 && it.date == nov23 })
         assertFalse(verdicts.holds(untaggedDortmund, ms(monday)))
     }
+
+    // --- live.29 step 2a: the one attach and the served statuses (F1, F2) ---
+
+    @Test
+    fun `live29 a watched game's status never runs ahead of its served snapshot`() = runTest {
+        settings.value = ScoreSettings(delaySeconds = 60)
+        var latest = game(ScoreState.IN, 100, 98, "Q4 0:30")
+        provider.respond = { ScoreboardResult(listOf(latest)) }
+        val repo = repository("2026-11-15T20:00:00Z")
+        collect(repo)
+        val key = pacersCard.streamKey
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        watching.watch("player", setOf(key), null)
+        runCurrent()
+        assertEquals(ScoreState.IN, repo.spineStatus.value[key]?.state)
+        // ESPN says final at the next poll (30 s); the picture gets there 60 s later.
+        latest = game(ScoreState.POST, 110, 104, "Final")
+        for (step in 1..12) {
+            advanceTimeBy(10_000); runCurrent()
+            assertEquals("at ${step * 10} s", repo.scores.value[key]?.state, repo.spineStatus.value[key]?.state)
+            if (step <= 8) assertEquals("at ${step * 10} s", ScoreState.IN, repo.spineStatus.value[key]?.state)
+        }
+        assertEquals(ScoreState.POST, repo.spineStatus.value[key]?.state)
+        assertFalse(repo.spineStatus.value.getValue(key).held)
+    }
+
+    @Test
+    fun `live29 a score-only change emits no new status, a state change does`() = runTest {
+        var home = 50
+        var state = ScoreState.IN
+        provider.respond = { ScoreboardResult(listOf(game(state, home, 48, "Q2 5:00"))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        val seen = mutableListOf<Map<String, SpineStatus>>()
+        backgroundScope.launch { repo.spineStatus.collect { seen += it } }
+        val key = pacersCard.streamKey
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        val before = seen.size
+        home = 53
+        advanceTimeBy(30_000); runCurrent()
+        home = 56
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(56, repo.scores.value.getValue(key).homeScore)
+        assertEquals(before, seen.size)
+        state = ScoreState.POST
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(before + 1, seen.size)
+        assertEquals(ScoreState.POST, seen.last().getValue(key).state)
+    }
+
+    @Test
+    fun `live29 the attachment is the score chip's game, and Scores Off attaches nothing`() = runTest {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        val key = pacersCard.streamKey
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        val attach = repo.attachments.value.getValue(key)
+        assertEquals(ScoreChips.matchedEvent(pacersCard, repo.scores.value[key])?.eventId, attach.eventId)
+        assertEquals(pacers.eventId, attach.eventId)
+        assertEquals(EspnLeagueMap.NBA, attach.league)
+        assertEquals(AttachKind.FEED, attach.kind)
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        runCurrent()
+        assertTrue(repo.attachments.value.isEmpty())
+        assertTrue(repo.spineStatus.value.isEmpty())
+    }
+
+    @Test
+    fun `live29 a watched game's just-ended final served withheld reads held until released`() = runTest {
+        settings.value = ScoreSettings(delaySeconds = 30)
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.POST, 110, 100, "Final"))) }
+        // Three hours after the start: it may have ended a moment ago.
+        val repo = repository("2026-11-15T21:00:00Z")
+        collect(repo)
+        val key = pacersCard.streamKey
+        watching.watch("player", setOf(key), null)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        repo.spineStatus.value.getValue(key).let {
+            assertEquals(ScoreState.POST, it.state)
+            assertTrue(it.held)
+        }
+        assertNull(repo.scores.value.getValue(key).homeScore)
+        // While a player plays, the delay is the playing one (at least 60 s), not the 30 s setting.
+        advanceTimeBy(ScoreWatch.MIN_PLAYING_DELAY_MS - 1_000L); runCurrent()
+        assertTrue(repo.spineStatus.value.getValue(key).held)
+        advanceTimeBy(1_001L); runCurrent()
+        assertFalse(repo.spineStatus.value.getValue(key).held)
+    }
+
+    // --- live.29 step 2b: the spine's demand seam (#491, #494) ---
+
+    @Test
+    fun `live29 the spine asks for a demanded league's ESPN tomorrow, classic tracking does not`() = runTest {
+        val repo = repository("2026-11-15T19:00:00Z") // 14:00 ET
+        collect(repo)
+        val tomorrow = ScoreFeed(EspnLeagueMap.NBA, LocalDate.of(2026, 11, 16))
+        repo.track(SECTION, listOf(pacersUpcoming))
+        runCurrent()
+        assertTrue(nba15 in provider.calls)
+        assertFalse(tomorrow in provider.calls)
+        repo.demandSpine(listOf(pacersUpcoming))
+        runCurrent()
+        assertTrue(tomorrow in provider.calls)
+        // Demand gone: the spine's own feed stops.
+        repo.demandSpine(emptyList())
+        runCurrent()
+        val asked = provider.calls.count { it == tomorrow }
+        advanceTimeBy(30 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.count { it == tomorrow })
+    }
+
+    @Test
+    fun `live29 a West-coast game in play past Eastern midnight is found on ESPN's yesterday, which is not asked again once it ended`() = runTest {
+        val nov15 = nba15
+        var lateState = ScoreState.IN
+        // Tip-off 22:30 ET on the 15th (19:30 in Los Angeles).
+        val late = { game(lateState, if (lateState == ScoreState.IN) 70 else 110, 68, "Q3 2:00").copy(startMs = ms("2026-11-16T03:30:00Z")) }
+        provider.respond = { feed -> ScoreboardResult(if (feed == nov15) listOf(late()) else emptyList()) }
+        val repo = repository("2026-11-16T05:30:00Z") // 00:30 ET on the 16th
+        collect(repo)
+        val row = item("Indiana Pacers at Philadelphia 76ers", "Basketball", "2026-11-16T03:30:00Z")
+        repo.demandSpine(listOf(row))
+        runCurrent()
+        assertTrue(nov15 in provider.calls)
+        assertEquals(ScoreState.IN, repo.spineStatus.value[row.streamKey]?.state)
+        lateState = ScoreState.POST
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(ScoreState.POST, repo.spineStatus.value[row.streamKey]?.state)
+        val asked = provider.calls.count { it == nov15 }
+        advanceTimeBy(30 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.count { it == nov15 })
+    }
+
+    @Test
+    fun `live29 a league's boards read answered, failing, answered, then paused once nobody polls them - never failed`() = runTest {
+        var fail = false
+        provider.respond = { if (fail) ScoreboardResult.FAILED else ScoreboardResult(listOf(game(ScoreState.IN, 50, 48))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertEquals(SpineFeedCondition.ANSWERED, repo.spineFeeds()[EspnLeagueMap.NBA])
+        fail = true
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(SpineFeedCondition.FAILING, repo.spineFeeds()[EspnLeagueMap.NBA])
+        fail = false
+        advanceTimeBy(30_000); runCurrent() // the 30 s backoff
+        assertEquals(SpineFeedCondition.ANSWERED, repo.spineFeeds()[EspnLeagueMap.NBA])
+        // The screen goes (the player opens): its board is kept but polled no more.
+        repo.untrack(SECTION)
+        runCurrent()
+        val asked = provider.calls.size
+        advanceTimeBy(2 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.size)
+        assertEquals(SpineFeedCondition.PAUSED, repo.spineFeeds()[EspnLeagueMap.NBA])
+    }
+
+    @Test
+    fun `review S1 - a fresh ESPN tomorrow never hides today still waiting or failing`() = runTest {
+        val tomorrow = ScoreFeed(EspnLeagueMap.NBA, LocalDate.of(2026, 11, 16))
+        val todayGate = CompletableDeferred<Unit>()
+        provider.gateFor = mapOf(nba15 to todayGate)
+        var fail = false
+        provider.respond = { feed -> if (feed == nba15 && fail) ScoreboardResult.FAILED else ScoreboardResult(emptyList()) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        repo.demandSpine(listOf(pacersUpcoming))
+        runCurrent()
+        assertTrue(tomorrow in provider.calls)
+        assertEquals(SpineFeedCondition.WAITING, repo.spineFeeds()[EspnLeagueMap.NBA])
+        fail = true
+        todayGate.complete(Unit)
+        runCurrent()
+        assertEquals(SpineFeedCondition.FAILING, repo.spineFeeds()[EspnLeagueMap.NBA])
+    }
+
+    @Test
+    fun `review S4 - a kept score drawn on a re-open is attached as the chip shows it`() = runTest {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48, "Q2 5:00"))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        val key = pacersCard.streamKey
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        repo.untrack(SECTION)
+        runCurrent()
+        advanceTimeBy(90_000L); runCurrent()
+        val gate = CompletableDeferred<Unit>()
+        provider.gate = gate
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(repo.scores.value.getValue(key).kept)
+        assertTrue(repo.spineStatus.value.getValue(key).kept)
+        assertEquals(pacers.eventId, repo.attachments.value[key]?.eventId)
+        provider.gate = null
+        gate.complete(Unit)
+        runCurrent()
+    }
+
+    @Test
+    fun `review S6 - a teamless spine row starts its league's days, and an empty demand stops them`() = runTest {
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        val tomorrow = ScoreFeed(EspnLeagueMap.NBA, LocalDate.of(2026, 11, 16))
+        // No two sides: no card is tracked for it, its league is still demanded.
+        val channelLike = item("NBA TV Live", "Basketball", "2026-11-15T18:00:00Z")
+        repo.demandSpine(listOf(channelLike))
+        runCurrent()
+        assertTrue(tomorrow in provider.calls)
+        repo.demandSpine(listOf(pacersUpcoming))
+        runCurrent()
+        repo.demandSpine(listOf(channelLike))
+        runCurrent()
+        repo.demandSpine(emptyList())
+        runCurrent()
+        val asked = provider.calls.count { it.date == tomorrow.date }
+        advanceTimeBy(30 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.count { it.date == tomorrow.date })
+    }
+
+    @Test
+    fun `review S12 - a league in play today has its ESPN yesterday asked once, not again after it is answered`() = runTest {
+        val nov16 = ScoreFeed(EspnLeagueMap.NBA, LocalDate.of(2026, 11, 16))
+        val early = game(ScoreState.IN, 40, 38, "Q2 1:00").copy(eventId = "early", startMs = ms("2026-11-16T16:00:00Z"))
+        provider.respond = { feed ->
+            when (feed) {
+                nov16 -> ScoreboardResult(listOf(early))
+                nba15 -> ScoreboardResult(listOf(game(ScoreState.POST, 110, 100, "Final")))
+                else -> ScoreboardResult(emptyList())
+            }
+        }
+        val repo = repository("2026-11-16T17:00:00Z") // 12:00 ET
+        collect(repo)
+        // Tonight's game: its own days are the 16th only.
+        val tonight = item("Los Angeles Lakers at Phoenix Suns", "Basketball", "2026-11-17T01:00:00Z").copy(isLive = false)
+        repo.demandSpine(listOf(tonight))
+        runCurrent()
+        advanceTimeBy(30 * 60_000L); runCurrent()
+        assertEquals(1, provider.calls.count { it == nba15 })
+    }
 }

@@ -395,7 +395,8 @@ class SportsLiveEndedGamesTest {
 
         // Times older than 6 h are not restored; unreadable lines are skipped.
         val old = SportsLiveEndedGames.decodeTimes(stored + "\nnot a line\n1,x,k")
-        assertEquals(setOf(card.streamKey), old.keys)
+        // live.29 #433: kept under the game's key too.
+        assertEquals(setOf(card.streamKey, com.nuvio.tv.core.sportslive.truth.GameKey.of(card).value), old.keys)
         val late = SportsLiveEndedGames()
         val saw = ArrayList<Map<String, SportsLiveEndedGames.FinalTime>>()
         late.install(old, endedAt + SportsLiveEndedGames.FORGET_AFTER_MS + MINUTE) { saw += it }

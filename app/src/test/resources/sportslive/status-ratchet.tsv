@@ -1,0 +1,36 @@
+# live.29 status ratchet (SportsLiveStatusRatchetTest): uses of .isLive / ScoreState. / SportsLiveEndedGames. per file,
+# live.28 baseline. Lower a line when a step moves that file to the truth snapshot; never raise one.
+com/nuvio/tv/core/sportslive/alerts/GameReminders.kt	2
+com/nuvio/tv/core/sportslive/alerts/ScoreAlertCadence.kt	1
+com/nuvio/tv/core/sportslive/alerts/SportsLiveAlertContent.kt	3
+com/nuvio/tv/core/sportslive/alerts/SportsLiveAlertEngine.kt	8
+com/nuvio/tv/core/sportslive/alerts/SportsLiveAlerts.kt	13
+com/nuvio/tv/ui/screens/home/SportsLiveHomeCardArt.kt	3
+com/nuvio/tv/ui/screens/home/SportsLiveHomeCardMenu.kt	1
+com/nuvio/tv/ui/screens/home/SportsLiveHomeRow.kt	2
+com/nuvio/tv/ui/screens/home/SportsLiveHomeSeams.kt	5
+com/nuvio/tv/ui/screens/player/PlayerMediaSessionMetadata.kt	1
+com/nuvio/tv/ui/screens/player/PlayerRuntimeController.kt	3
+com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerChapters.kt	2
+com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMetadata.kt	1
+com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerMpv.kt	1
+com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerPlaybackEvents.kt	11
+com/nuvio/tv/ui/screens/player/PlayerScreen.kt	7
+com/nuvio/tv/ui/screens/sportslive/SportsLiveBoard.kt	2
+com/nuvio/tv/ui/screens/sportslive/SportsLiveCards.kt	2
+com/nuvio/tv/ui/screens/sportslive/SportsLiveDebugProbe.kt	1
+com/nuvio/tv/ui/screens/sportslive/SportsLiveGameScreen.kt	12
+com/nuvio/tv/ui/screens/sportslive/SportsLiveGameViewModel.kt	6
+com/nuvio/tv/ui/screens/sportslive/SportsLivePlay.kt	1
+com/nuvio/tv/ui/screens/sportslive/SportsLiveReadyKeeper.kt	1
+com/nuvio/tv/ui/screens/sportslive/SportsLiveReporter.kt	1
+com/nuvio/tv/ui/screens/sportslive/SportsLiveScreen.kt	4
+com/nuvio/tv/ui/screens/sportslive/SportsLiveTeamScreen.kt	3
+com/nuvio/tv/ui/screens/sportslive/SportsLiveUiState.kt	4
+com/nuvio/tv/ui/screens/sportslive/SportsLiveUpcomingShown.kt	4
+com/nuvio/tv/ui/screens/sportslive/SportsLiveViewModel.kt	6
+com/nuvio/tv/ui/screens/sportslive/SportsLiveYourTeams.kt	1
+com/nuvio/tv/ui/screens/sportslive/SportsLiveZapViewModel.kt	8
+com/nuvio/tv/ui/screens/sportslive/dual/SportsLiveDualViewModel.kt	2
+com/nuvio/tv/ui/screens/sportslive/dual/SportsLiveNextGame.kt	1
+com/nuvio/tv/ui/screens/sportslive/dual/SportsLiveSecondGame.kt	2

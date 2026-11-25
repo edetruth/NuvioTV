@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.sportslive.scores
 
 import android.util.Log
+import com.nuvio.tv.core.sportslive.truth.SpineState
 import com.squareup.moshi.JsonDataException
 import com.squareup.moshi.JsonEncodingException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,7 +10,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.IOException
 import java.io.InterruptedIOException
-import java.time.Instant
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -179,6 +179,24 @@ class EspnFeedHealth internal constructor(private val now: () -> Long) {
         return nowMs - inUse.maxOf { it.failingSince!! } >= forMs
     }
 
+    /**
+     * live.29 (#489): the spine's health at [nowMs]. DOWN once every feed in use has failed for [downAfterMs] (the truth
+     * pass then reads covered rows by the uncovered rules and shows the status line once); DEGRADED while some fail;
+     * WARMING before any feed in use has answered (failures included, until DOWN); else UP. One answer ends DOWN. Only
+     * scoreboards count (review S8): a Game page's summary feed says nothing about the spine.
+     */
+    fun spineState(nowMs: Long, downAfterMs: Long): SpineState {
+        val boards = relevant(nowMs).filter { it.key.family != EspnFeedFamily.SUMMARY }
+        val allFailing = boards.isNotEmpty() && boards.all { it.failing }
+        return when {
+            boards.isEmpty() -> SpineState.WARMING
+            allFailing && nowMs - boards.maxOf { it.failingSince!! } >= downAfterMs -> SpineState.DOWN
+            boards.none { it.lastSuccessAt != null } -> SpineState.WARMING
+            boards.any { it.failing } -> SpineState.DEGRADED
+            else -> SpineState.UP
+        }
+    }
+
     companion object {
         /** The log tag of [recordDataError]. */
         const val DATA_TAG = "NuvioFeedData"
@@ -195,7 +213,7 @@ class EspnFeedHealth internal constructor(private val now: () -> Long) {
         const val RELEVANT_MS = 20 * 60_000L
 
         /** ESPN's day (US Eastern) at [nowMs]. */
-        fun espnToday(nowMs: Long): LocalDate = Instant.ofEpochMilli(nowMs).atZone(SportsResults.EASTERN).toLocalDate()
+        fun espnToday(nowMs: Long): LocalDate = EspnDay.of(nowMs)
 
         /** Of [feeds], the live ones asked for within [RELEVANT_MS] of [nowMs]. */
         fun inUse(feeds: Collection<FeedHealth>, nowMs: Long): List<FeedHealth> {

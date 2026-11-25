@@ -364,24 +364,24 @@ class ScoreMatcher(
         const val BOTH_STRONG = 6
 
         private const val TAG = "ScoreMatcher"
-        private const val WINDOW_MS = 3 * 60 * 60 * 1000L
+        internal const val WINDOW_MS = 3 * 60 * 60 * 1000L
         /** How far a timed card's start may be off its one strongly matched game (#181). */
         private const val OFFSET_WINDOW_MS = 14 * 60 * 60 * 1000L
         /** No other meeting of the pair may be this close to the card's start for [OFFSET_WINDOW_MS] to apply. */
         private const val UNIQUE_WINDOW_MS = OFFSET_WINDOW_MS + 24 * 60 * 60 * 1000L
         /** How close to a timed card's start a game must be to win a tie with another league's game (#163). */
-        private const val TIE_BREAK_MS = 45 * 60 * 1000L
+        internal const val TIE_BREAK_MS = 45 * 60 * 1000L
         /** A game ESPN schedules further ahead than this is not live, whatever its addon says (live.20). */
         const val LATER_LEAD_MS = 30 * 60 * 1000L
         /** [laterMeeting] looks this far ahead at most. */
         private const val LATER_MAX_MS = 48 * 60 * 60 * 1000L
-        private const val STRONG = 3
-        private const val WEAK = 2
-        private const val MIN_TOTAL = 5
+        internal const val STRONG = 3
+        internal const val WEAK = 2
+        internal const val MIN_TOTAL = 5
         private const val MAX_CACHED = 2_000
 
         /** ESPN files games under their US Eastern date. */
-        private val EASTERN: ZoneId = ZoneId.of("America/New_York")
+        private val EASTERN: ZoneId = EspnDay.ZONE
 
         private val MARKS = Regex("""\p{Mn}+""")
 
