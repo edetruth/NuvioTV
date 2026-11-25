@@ -334,6 +334,8 @@ internal fun scoreboardGroupOf(status: GameStatus, item: SportsLiveItem, tab: Sp
             else -> ScoreboardGroup.NOT_PLAYING
         }
         GameStatus.Channel -> ScoreboardGroup.CHANNELS
+        // live.29: built only by the truth pass, which Live Now does not read yet (step 6 adds the PROBABLY LIVE lane).
+        is GameStatus.ProbablyLive, is GameStatus.Checking -> ScoreboardGroup.STARTING_SOON
     }
 }
 

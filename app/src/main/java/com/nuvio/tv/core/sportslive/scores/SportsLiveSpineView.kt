@@ -8,8 +8,11 @@ enum class AttachKind {
     PIGGYBACK
 }
 
-/** The ESPN game a tracked card is attached to, by card key ([LiveScoresRepository.attachments]). */
-data class SpineAttachment(val eventId: String, val league: EspnLeague, val kind: AttachKind)
+/**
+ * The ESPN game a tracked card is attached to, by card key ([LiveScoresRepository.attachments]). [leagueSlug]: the
+ * game's own competition when [league] is soccer/all (for its [com.nuvio.tv.core.sportslive.truth.GameKey]); null when not known.
+ */
+data class SpineAttachment(val eventId: String, val league: EspnLeague, val kind: AttachKind, val leagueSlug: String? = null)
 
 /**
  * A card's game status as SERVED (live.29 F2, plan §1.2): after the score delay, the watched game's hold and mask, and
@@ -59,7 +62,7 @@ object SportsLiveSpineView {
     fun attachments(matched: Map<String, ScoreSnapshot>, piggybacked: Set<String>): Map<String, SpineAttachment> {
         if (matched.isEmpty()) return emptyMap()
         return matched.mapValues { (key, event) ->
-            SpineAttachment(event.eventId, event.league, if (key in piggybacked) AttachKind.PIGGYBACK else AttachKind.FEED)
+            SpineAttachment(event.eventId, event.league, if (key in piggybacked) AttachKind.PIGGYBACK else AttachKind.FEED, event.leagueSlug)
         }
     }
 }

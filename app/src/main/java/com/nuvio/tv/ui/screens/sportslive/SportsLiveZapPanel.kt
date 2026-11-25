@@ -302,6 +302,8 @@ internal fun panelGroupOf(status: GameStatus): ZapPanelGroup = when (status) {
     is GameStatus.StartingSoon -> ZapPanelGroup.STARTING_SOON
     is GameStatus.JustEnded -> ZapPanelGroup.JUST_ENDED
     is GameStatus.Upcoming, is GameStatus.Final, is GameStatus.Postponed, GameStatus.Channel -> ZapPanelGroup.OTHER
+    // live.29: truth-pass statuses (the panel reads them from step 7b): never in the live group.
+    is GameStatus.ProbablyLive, is GameStatus.Checking -> ZapPanelGroup.STARTING_SOON
 }
 
 /**

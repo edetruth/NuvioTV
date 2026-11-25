@@ -1,0 +1,604 @@
+package com.nuvio.tv.core.sportslive.truth
+
+import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.SportsLiveGameLength
+import com.nuvio.tv.core.sportslive.SportsLiveLiveDuration
+import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
+import com.nuvio.tv.core.sportslive.displayName
+import com.nuvio.tv.core.sportslive.scores.AttachKind
+import com.nuvio.tv.core.sportslive.scores.EspnLeague
+import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.SpineAttachment
+import com.nuvio.tv.core.sportslive.scores.SpineBudget
+import com.nuvio.tv.core.sportslive.scores.SpineFeedCondition
+import com.nuvio.tv.core.sportslive.scores.SpineStatus
+import com.nuvio.tv.domain.model.SportsLiveItem
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import kotlin.random.Random
+
+/**
+ * live.29 step 4 (#531): the truth pass's rules table (plan §1.4) at the plan's pinned clocks, the clock turns and their
+ * wakes ("no further work" per timer), `at(nowMs)`, the untimed memory across a restart, and red only from a served IN.
+ */
+class SportsLiveTruthTest {
+
+    private fun et(y: Int, m: Int, d: Int, h: Int, min: Int) =
+        ZonedDateTime.of(y, m, d, h, min, 0, 0, ZoneId.of("America/New_York")).toInstant().toEpochMilli()
+
+    /** Saturday 2026-11-22 19:30 ET (busy). */
+    private val busy = et(2026, 11, 22, 19, 30)
+    private val beforeMidnight = et(2026, 11, 22, 23, 55)
+    private val afterMidnight = et(2026, 11, 23, 0, 5)
+    private val earlyMorning = et(2026, 11, 23, 4, 0)
+
+    private val config = SportsLiveTruthConfig.DEFAULT
+
+    private fun row(
+        name: String = "Pacers @ 76ers",
+        sport: String? = "Basketball",
+        start: Long? = busy - 30 * MIN,
+        live: Boolean = true,
+        isChannel: Boolean = false
+    ): SportsLiveItem = AlertFixtures.item(name = name, id = name, startMs = start, isLive = live, sport = sport, isChannel = isChannel)
+
+    private val nba = row()
+    private val cricket = row(name = "India vs Australia", sport = "Cricket")
+    private val ufc = row(name = "UFC 310", sport = "MMA")
+
+    private fun served(
+        state: ScoreState,
+        eventId: String = "e1",
+        held: Boolean = false,
+        final: Boolean = false,
+        offText: String? = null,
+        mayResume: Boolean = false,
+        silent: Boolean = false,
+        start: Long? = busy - 30 * MIN
+    ) = SpineStatus(eventId, state, held, start, mayResume, kept = false, silent = silent, isFinal = final, offText = offText)
+
+    private fun attach(eventId: String = "e1") = SpineAttachment(eventId, EspnLeagueMap.NBA, AttachKind.FEED)
+
+    private fun leaguesOf(item: SportsLiveItem): List<EspnLeague> = SpineBudget.leaguesOf(listOf(item)).map { it.league }
+
+    private fun feeds(item: SportsLiveItem, condition: SpineFeedCondition) = leaguesOf(item).associateWith { condition }
+
+    private fun attached(item: SportsLiveItem, status: SpineStatus, more: TruthInputs.() -> TruthInputs = { this }) =
+        TruthInputs(
+            profileId = 1, rows = listOf(item), served = mapOf(item.streamKey to status),
+            attachments = mapOf(item.streamKey to attach(status.eventId)), feeds = feeds(item, SpineFeedCondition.ANSWERED)
+        ).more()
+
+    private fun unattached(item: SportsLiveItem, condition: SpineFeedCondition = SpineFeedCondition.ANSWERED, more: TruthInputs.() -> TruthInputs = { this }) =
+        TruthInputs(profileId = 1, rows = listOf(item), feeds = feeds(item, condition)).more()
+
+    private fun pass(inputs: TruthInputs, nowMs: Long = busy, memory: TruthMemory = TruthMemory()) =
+        SportsLiveTruth.compute(inputs, memory, config, nowMs)
+
+    private fun gameOf(result: SportsLiveTruth.Result, item: SportsLiveItem): TruthGame =
+        result.snapshot.games[item.streamKey] ?: throw AssertionError("no game for ${item.streamKey}")
+
+    private fun statusOf(inputs: TruthInputs, item: SportsLiveItem, nowMs: Long = busy, memory: TruthMemory = TruthMemory()) =
+        gameOf(pass(inputs, nowMs, memory), item).status
+
+    // ---- The rules table (plan §1.4) ----
+
+    @Test
+    fun `a served IN is the only red, attached`() {
+        val game = gameOf(pass(attached(nba, served(ScoreState.IN))), nba)
+        assertEquals(TruthStatus.Confirmed.Live, game.status)
+        assertEquals(WhyCode.ATTACHED, game.why)
+        assertEquals(GameKey("espn:basketball/nba:e1"), game.gameKey)
+        assertEquals("e1", game.event?.eventId)
+        assertTrue(game.turns.isEmpty())
+    }
+
+    @Test
+    fun `served PRE, final, postponed and an in-play silence each keep ESPN's word`() {
+        assertEquals(TruthStatus.Confirmed.Pre, statusOf(attached(nba, served(ScoreState.PRE)), nba))
+        assertEquals(TruthStatus.Confirmed.Final, statusOf(attached(nba, served(ScoreState.POST, final = true)), nba))
+        assertEquals(
+            TruthStatus.Confirmed.Off("Postponed", mayResume = false, wasIn = false),
+            statusOf(attached(nba, served(ScoreState.OFF, offText = "Postponed")), nba)
+        )
+        // #490: kept in play by the hold, still red.
+        assertEquals(TruthStatus.Confirmed.Live, statusOf(attached(nba, served(ScoreState.IN, silent = true)), nba))
+    }
+
+    @Test
+    fun `a final the delay or the watch hold still holds back stays red until released (G1)`() {
+        assertEquals(TruthStatus.Confirmed.Live, statusOf(attached(nba, served(ScoreState.POST, held = true, final = true)), nba))
+    }
+
+    @Test
+    fun `a delay in play is Delayed under LIVE, a pre-game delay is not`() {
+        val delayed = served(ScoreState.OFF, offText = "Rain Delay", mayResume = true)
+        val inPlay = TruthMemory(wasIn = setOf("e1"))
+        assertEquals(TruthStatus.Confirmed.Off("Rain Delay", mayResume = true, wasIn = true), statusOf(attached(nba, delayed), nba, memory = inPlay))
+        assertEquals(TruthStatus.Confirmed.Off("Rain Delay", mayResume = true, wasIn = false), statusOf(attached(nba, delayed), nba))
+        // Seen in play on an earlier pass: remembered by the pass's own memory.
+        val first = pass(attached(nba, served(ScoreState.IN)))
+        assertTrue("e1" in first.memory.wasIn)
+        assertEquals(TruthStatus.Confirmed.Off("Rain Delay", mayResume = true, wasIn = true), statusOf(attached(nba, delayed), nba, busy + MIN, first.memory))
+    }
+
+    @Test
+    fun `a POST ESPN does not call final is no final - the row is shown by start time`() {
+        val game = gameOf(pass(attached(nba, served(ScoreState.POST, final = false))), nba)
+        assertEquals(TruthStatus.Probably.Live(), game.status)
+        assertEquals(WhyCode.COVERED_NO_MATCH, game.why)
+    }
+
+    @Test
+    fun `a covered league not answered yet is Checking for at most checkingMaxMs, never counted live`() {
+        val game = gameOf(pass(unattached(nba, SpineFeedCondition.WAITING)), nba)
+        assertEquals(TruthStatus.Checking(busy + config.checkingMaxMs), game.status)
+        assertEquals(TruthTurn(busy + config.checkingMaxMs, TruthStatus.Probably.Live()), game.turns.first())
+        // Its feed never answers: Probably live once the wait is over, without restarting the wait.
+        val first = pass(unattached(nba, SpineFeedCondition.WAITING))
+        assertEquals(busy, first.memory.trackedSince[nba.streamKey])
+        val later = gameOf(pass(unattached(nba, SpineFeedCondition.WAITING), busy + config.checkingMaxMs, first.memory), nba)
+        assertEquals(TruthStatus.Probably.Live(), later.status)
+        assertEquals(WhyCode.SPINE_DOWN, later.why)
+    }
+
+    @Test
+    fun `a failing feed shows its rows Probably live at once with the unavailable reason`() {
+        val game = gameOf(pass(unattached(nba, SpineFeedCondition.FAILING)), nba)
+        assertEquals(TruthStatus.Probably.Live(), game.status)
+        assertEquals(WhyCode.SPINE_DOWN, game.why)
+    }
+
+    @Test
+    fun `D1 - a covered league answered without the game, two sides and a timed start past - Probably live`() {
+        val game = gameOf(pass(unattached(nba) { copy(unmatched = setOf(nba.streamKey)) }), nba)
+        assertEquals(TruthStatus.Probably.Live(), game.status)
+        assertEquals(WhyCode.COVERED_NO_MATCH, game.why)
+    }
+
+    @Test
+    fun `closed world - a covered no-match with no timed start is no game`() {
+        val untimed = row(start = null)
+        val result = pass(unattached(untimed) { copy(unmatched = setOf(untimed.streamKey)) })
+        assertTrue(untimed.streamKey in result.snapshot.otherStreams)
+        assertFalse(untimed.streamKey in result.snapshot.games)
+        // A league outside the closed-world list keeps it as a game.
+        val open = SportsLiveTruth.compute(
+            unattached(untimed) { copy(unmatched = setOf(untimed.streamKey)) }, TruthMemory(),
+            config.copy(closedWorldLeagues = setOf("soccer/eng.1")), busy
+        )
+        assertEquals(TruthStatus.Probably.Live(), open.snapshot.games.getValue(untimed.streamKey).status)
+    }
+
+    @Test
+    fun `an uncovered league is Probably live by its start, with its own reason`() {
+        assertTrue(leaguesOf(cricket).isEmpty())
+        val game = gameOf(pass(unattached(cricket)), cricket)
+        assertEquals(TruthStatus.Probably.Live(), game.status)
+        assertEquals(WhyCode.UNCOVERED, game.why)
+        assertEquals(busy - 30 * MIN, game.startMs)
+        assertTrue(game.startKnown)
+    }
+
+    @Test
+    fun `a teamless known event is Probably live with its name, never Checking`() {
+        val game = gameOf(pass(unattached(ufc, SpineFeedCondition.WAITING)), ufc)
+        assertEquals(TruthStatus.Probably.Live(ufc.displayName), game.status)
+        assertEquals(WhyCode.TEAMLESS_EVENT, game.why)
+    }
+
+    @Test
+    fun `channels and listings that are no game are not games`() {
+        val channel = row(name = "Sports Channel 1", isChannel = true)
+        val promotion = row(name = "BKFC", sport = "MMA", start = null)
+        val result = pass(TruthInputs(profileId = 1, rows = listOf(channel, promotion)))
+        assertEquals(setOf(channel.streamKey), result.snapshot.channels)
+        assertEquals(setOf(promotion.streamKey), result.snapshot.otherStreams)
+        assertTrue(result.snapshot.games.isEmpty())
+        // A stateful no-game verdict too.
+        val verdict = pass(unattached(cricket) { copy(notGames = setOf(cricket.streamKey)) })
+        assertEquals(setOf(cricket.streamKey), verdict.snapshot.otherStreams)
+    }
+
+    @Test
+    fun `an untimed live row is Probably live with no start time and remembers when it was first seen`() {
+        val untimed = row(name = "India vs Australia", sport = "Cricket", start = null)
+        val result = pass(unattached(untimed))
+        val game = gameOf(result, untimed)
+        assertEquals(TruthStatus.Probably.Live(), game.status)
+        assertEquals(WhyCode.NO_START, game.why)
+        assertFalse(game.startKnown)
+        assertNull(game.startMs)
+        assertEquals(busy, result.memory.firstSeenUntimed[untimed.streamKey])
+        val end = busy + config.untimedMaxMs
+        assertEquals(listOf(TruthTurn(end, TruthStatus.Probably.Ended(EndSignal.UNTIMED_MAX, end))), game.turns)
+    }
+
+    @Test
+    fun `a row neither listed live nor timed is not judged`() {
+        val result = pass(unattached(row(start = null, live = false)))
+        assertTrue(result.snapshot.games.isEmpty())
+        assertTrue(result.snapshot.otherStreams.isEmpty())
+    }
+
+    @Test
+    fun `listed live with a start a little ahead is not started yet and turns Probably live at its start`() {
+        val early = row(name = "India vs Australia", sport = "Cricket", start = busy + 30 * MIN)
+        val game = gameOf(pass(unattached(early)), early)
+        assertEquals(TruthStatus.Probably.NotStarted(busy + 30 * MIN), game.status)
+        assertEquals(TruthTurn(busy + 30 * MIN, TruthStatus.Probably.Live()), game.turns.first())
+    }
+
+    @Test
+    fun `a not-listed row whose start passed is a late start still waiting`() {
+        val late = row(name = "India vs Australia", sport = "Cricket", live = false)
+        val game = gameOf(pass(unattached(late)), late)
+        assertEquals(TruthStatus.Probably.NotStarted(busy - 30 * MIN), game.status)
+        assertTrue(game.turns.isEmpty())
+    }
+
+    @Test
+    fun `503 - listed live with its start an exact quarter-hour multiple at least an hour ahead stays Probably live with no start time`() {
+        // +5:30: a zone error (India), not a start five hours away.
+        assertEquals(0L, (busy + 5 * HOUR + 30 * MIN) % config.zoneSuspectStepMs)
+        val shifted = row(name = "India vs Australia", sport = "Cricket", start = busy + 5 * HOUR + 30 * MIN)
+        val game = gameOf(pass(unattached(shifted)), shifted)
+        assertEquals(TruthStatus.Probably.Live(), game.status)
+        assertEquals(WhyCode.ZONE_SUSPECT, game.why)
+        assertFalse(game.startKnown)
+        assertNull(game.startMs)
+        // +5:45 (Nepal) too.
+        val nepal = row(name = "India vs Nepal", sport = "Cricket", start = busy + 5 * HOUR + 45 * MIN)
+        assertEquals(WhyCode.ZONE_SUSPECT, gameOf(pass(unattached(nepal)), nepal).why)
+        // Not on a quarter hour, or less than an hour ahead: its own start stands.
+        val odd = row(name = "India vs Australia", sport = "Cricket", start = busy + 2 * HOUR + 7 * MIN)
+        assertEquals(TruthStatus.Probably.NotStarted(busy + 2 * HOUR + 7 * MIN), statusOf(unattached(odd), odd))
+        val soon = row(name = "India vs Australia", sport = "Cricket", start = busy + 45 * MIN)
+        assertEquals(TruthStatus.Probably.NotStarted(busy + 45 * MIN), statusOf(unattached(soon), soon))
+        // Live by the clock alone (no live mark of its own) is no explicit live mark.
+        val byClock = shifted.copy(liveByClock = true)
+        assertEquals(TruthStatus.Probably.NotStarted(busy + 5 * HOUR + 30 * MIN), statusOf(unattached(byClock), byClock))
+    }
+
+    @Test
+    fun `past its sport cap an unconfirmed game is probably ended, unless its links were found recently`() {
+        val cap = SportsLiveLiveDuration.cardMaxLiveMs(cricket)
+        val old = row(name = "India vs Australia", sport = "Cricket", start = busy - cap - MIN)
+        assertEquals(TruthStatus.Probably.Ended(EndSignal.SPORT_CAP, busy - MIN), statusOf(unattached(old), old))
+        val linked = unattached(old) { copy(recentLinks = setOf(old.streamKey)) }
+        assertEquals(TruthStatus.Probably.Live(), statusOf(linked, old))
+    }
+
+    @Test
+    fun `a covered no-match past its estimate is probably ended - overdue`() {
+        val length = SportsLiveGameLength.of(nba)!!
+        val old = row(start = busy - length - MIN)
+        val status = statusOf(unattached(old) { copy(unmatched = setOf(old.streamKey)) }, old)
+        assertEquals(TruthStatus.Probably.Ended(EndSignal.OVERDUE, busy - MIN), status)
+        // A covered game merely waiting is never estimated: only its cap ends it.
+        assertEquals(TruthStatus.Probably.Live(), statusOf(unattached(old, SpineFeedCondition.FAILING), old))
+    }
+
+    @Test
+    fun `a dead link or no link ends an unconfirmed live row, never one not started`() {
+        assertEquals(
+            TruthStatus.Probably.Ended(EndSignal.DEAD_LINK, busy - MIN),
+            statusOf(unattached(cricket) { copy(deadLinks = mapOf(cricket.streamKey to busy - MIN)) }, cricket)
+        )
+        assertEquals(TruthStatus.Probably.Ended(EndSignal.NO_LINK), statusOf(unattached(cricket) { copy(noLinks = setOf(cricket.streamKey)) }, cricket))
+        val early = row(name = "India vs Australia", sport = "Cricket", start = busy + 30 * MIN)
+        assertEquals(
+            TruthStatus.Probably.NotStarted(busy + 30 * MIN),
+            statusOf(unattached(early) { copy(deadLinks = mapOf(early.streamKey to busy)) }, early)
+        )
+    }
+
+    @Test
+    fun `spine DOWN - no red anywhere, covered rows by start time`() {
+        val game = gameOf(pass(attached(nba, served(ScoreState.IN)) { copy(spineState = SpineState.DOWN) }), nba)
+        assertEquals(TruthStatus.Probably.Live(), game.status)
+        assertEquals(WhyCode.SPINE_DOWN, game.why)
+        // ESPN's last non-red word stands.
+        assertEquals(TruthStatus.Confirmed.Pre, statusOf(attached(nba, served(ScoreState.PRE)) { copy(spineState = SpineState.DOWN) }, nba))
+    }
+
+    @Test
+    fun `490 - served no more past the hold, Probably live in place, never back to Checking`() {
+        val first = pass(attached(nba, served(ScoreState.IN)))
+        assertEquals("e1", first.memory.attachedTo[nba.streamKey])
+        val silent = gameOf(pass(unattached(nba, SpineFeedCondition.WAITING), busy + 5 * MIN, first.memory), nba)
+        assertEquals(TruthStatus.Probably.Live(), silent.status)
+        assertEquals(WhyCode.HOLD_EXPIRED, silent.why)
+        // A final served last is an answer, not a silence: the row waits for its feed like any other.
+        val ended = pass(attached(nba, served(ScoreState.POST, final = true)))
+        assertTrue(ended.memory.attachedTo.isEmpty())
+        val after = gameOf(pass(unattached(nba, SpineFeedCondition.FAILING), busy + 5 * MIN, ended.memory), nba)
+        assertEquals(WhyCode.SPINE_DOWN, after.why)
+    }
+
+    @Test
+    fun `a remembered final counts only after this profile's delay, and never under Off`() {
+        val remembered = unattached(nba) { copy(rememberedFinals = mapOf(nba.streamKey to busy - 30_000L), delayMs = 60_000L) }
+        val early = gameOf(pass(remembered), nba)
+        assertEquals(TruthStatus.Probably.Live(), early.status)
+        assertEquals(TruthTurn(busy + 30_000L, TruthStatus.Confirmed.Final), early.turns.last())
+        assertEquals(TruthStatus.Confirmed.Final, statusOf(remembered, nba, busy + 30_000L))
+        val off = remembered.copy(scoresOff = true)
+        assertEquals(TruthStatus.Probably.Live(), statusOf(off, nba, busy + HOUR))
+        assertTrue(gameOf(pass(off, busy + HOUR), nba).turns.none { it.status == TruthStatus.Confirmed.Final })
+    }
+
+    @Test
+    fun `Scores Off - no wait for a feed, Probably live at once`() {
+        val off = unattached(nba, SpineFeedCondition.WAITING) { copy(scoresOff = true) }
+        assertEquals(TruthStatus.Probably.Live(), statusOf(off, nba))
+        // ESPN said it started (C-start): red.
+        assertEquals(TruthStatus.Confirmed.Live, statusOf(attached(nba, served(ScoreState.IN)) { copy(scoresOff = true) }, nba))
+    }
+
+    @Test
+    fun `the plan's pinned clocks - midnight and the small hours`() {
+        // A West-coast game started 22:30 ET, still listed live past Eastern midnight: no day rule ends it.
+        val west = row(name = "Lakers @ Kings", start = et(2026, 11, 22, 22, 30))
+        assertEquals(TruthStatus.Probably.Live(), statusOf(unattached(west, SpineFeedCondition.FAILING), west, beforeMidnight))
+        assertEquals(TruthStatus.Probably.Live(), statusOf(unattached(west, SpineFeedCondition.FAILING), west, afterMidnight))
+        // ESPN serves it in play across midnight: red on both sides.
+        assertEquals(TruthStatus.Confirmed.Live, statusOf(attached(west, served(ScoreState.IN)), west, afterMidnight))
+        // 04:00 ET: last evening's 19:30 game, still listed live, is past its cap.
+        val cap = SportsLiveLiveDuration.cardMaxLiveMs(nba)
+        val stale = row(start = busy)
+        assertTrue(earlyMorning - busy > cap)
+        assertEquals(TruthStatus.Probably.Ended(EndSignal.SPORT_CAP, busy + cap), statusOf(unattached(stale, SpineFeedCondition.FAILING), stale, earlyMorning))
+    }
+
+    @Test
+    fun `memory keeps only the rows still listed`() {
+        val first = pass(TruthInputs(profileId = 1, rows = listOf(nba, cricket), feeds = feeds(nba, SpineFeedCondition.WAITING)))
+        assertTrue(nba.streamKey in first.memory.trackedSince)
+        val second = pass(TruthInputs(profileId = 1, rows = listOf(cricket)), busy + MIN, first.memory)
+        assertTrue(second.memory.trackedSince.isEmpty())
+        assertTrue(second.memory.attachedTo.isEmpty())
+    }
+
+    // ---- Untimed memory across a restart (F11) ----
+
+    @Test
+    fun `an untimed row after a restart keeps its first sighting`() {
+        val untimed = row(name = "India vs Australia", sport = "Cricket", start = null)
+        val before = pass(unattached(untimed), busy)
+        val stored = TruthMemory.encodeUntimed(before.memory.firstSeenUntimed)
+        val restored = TruthMemory.restored(stored)
+        assertEquals(mapOf(untimed.streamKey to busy), restored.firstSeenUntimed)
+        assertTrue(restored.wasIn.isEmpty() && restored.trackedSince.isEmpty() && restored.lastInAt.isEmpty())
+        // Three hours later, a cold open: still ends at the first sighting plus the max, not four hours from now.
+        val later = gameOf(pass(unattached(untimed), busy + 3 * HOUR, restored), untimed)
+        assertEquals(TruthStatus.Probably.Live(), later.status)
+        assertEquals(busy + config.untimedMaxMs, later.turns.single().atMs)
+        assertEquals(
+            TruthStatus.Probably.Ended(EndSignal.UNTIMED_MAX, busy + config.untimedMaxMs),
+            statusOf(unattached(untimed), untimed, busy + config.untimedMaxMs, restored)
+        )
+    }
+
+    @Test
+    fun `the untimed store reads keys with commas and skips bad lines`() {
+        val map = mapOf("a|x,y" to 5L, "b|z" to 7L)
+        assertEquals(map, TruthMemory.decodeUntimed(TruthMemory.encodeUntimed(map)))
+        assertEquals(mapOf("k" to 3L), TruthMemory.decodeUntimed("junk\n3,k\n,nokey\n4,"))
+        assertTrue(TruthMemory.decodeUntimed(null).isEmpty())
+    }
+
+    @Test
+    fun `an untimed row that leaves the list is remembered while it could still be live`() {
+        val untimed = row(name = "India vs Australia", sport = "Cricket", start = null)
+        val first = pass(unattached(untimed), busy)
+        val gone = pass(TruthInputs(profileId = 1, rows = emptyList()), busy + HOUR, first.memory)
+        assertEquals(busy, gone.memory.firstSeenUntimed[untimed.streamKey])
+        val longGone = pass(TruthInputs(profileId = 1, rows = emptyList()), busy + config.untimedMaxMs + MIN, gone.memory)
+        assertTrue(longGone.memory.firstSeenUntimed.isEmpty())
+    }
+
+    // ---- Timers: each runs to idle at pinned clocks, with no further work ----
+
+    /** Runs passes at each wake until none is left (at most [maxSteps]); the statuses seen, one per pass. */
+    private fun runToIdle(inputs: TruthInputs, item: SportsLiveItem, start: Long = busy, maxSteps: Int = 6): List<TruthStatus> {
+        var now = start
+        var memory = TruthMemory()
+        val seen = ArrayList<TruthStatus>()
+        repeat(maxSteps) {
+            val result = SportsLiveTruth.compute(inputs, memory, config, now)
+            val game = result.snapshot.games.getValue(item.streamKey)
+            seen += game.status
+            // at() of the previous snapshot agrees with a fresh pass at the wake (clock turns only).
+            val next = result.snapshot.nextChangeAtMs ?: return seen
+            assertTrue("a wake is strictly ahead", next >= now + TruthMemory.MIN_WAKE_MS)
+            assertEquals(
+                SportsLiveTruth.compute(inputs, result.memory, config, next).snapshot.games.getValue(item.streamKey).status,
+                result.snapshot.at(next, config).games.getValue(item.streamKey).status
+            )
+            memory = result.memory
+            now = next
+        }
+        throw AssertionError("still waking after $maxSteps passes: $seen")
+    }
+
+    @Test
+    fun `timer - Checking expires once, then the cap, then no further work`() {
+        val seen = runToIdle(unattached(nba, SpineFeedCondition.WAITING), nba)
+        val cap = SportsLiveLiveDuration.cardMaxLiveMs(nba)
+        assertEquals(
+            listOf(
+                TruthStatus.Checking(busy + config.checkingMaxMs),
+                TruthStatus.Probably.Live(),
+                TruthStatus.Probably.Ended(EndSignal.SPORT_CAP, busy - 30 * MIN + cap)
+            ),
+            seen
+        )
+    }
+
+    @Test
+    fun `timer - not started, then live at its start, then the cap, then no further work`() {
+        val early = row(name = "India vs Australia", sport = "Cricket", start = busy + 30 * MIN)
+        val cap = SportsLiveLiveDuration.cardMaxLiveMs(early)
+        assertEquals(
+            listOf(
+                TruthStatus.Probably.NotStarted(busy + 30 * MIN),
+                TruthStatus.Probably.Live(),
+                TruthStatus.Probably.Ended(EndSignal.SPORT_CAP, busy + 30 * MIN + cap)
+            ),
+            runToIdle(unattached(early), early)
+        )
+    }
+
+    @Test
+    fun `timer - the estimate ends a covered no-match once, then no further work`() {
+        val length = SportsLiveGameLength.of(nba)!!
+        assertEquals(
+            listOf(TruthStatus.Probably.Live(), TruthStatus.Probably.Ended(EndSignal.OVERDUE, busy - 30 * MIN + length)),
+            runToIdle(unattached(nba) { copy(unmatched = setOf(nba.streamKey)) }, nba)
+        )
+    }
+
+    @Test
+    fun `timer - an untimed row ends at its max once, then no further work`() {
+        val untimed = row(name = "India vs Australia", sport = "Cricket", start = null)
+        assertEquals(
+            listOf(TruthStatus.Probably.Live(), TruthStatus.Probably.Ended(EndSignal.UNTIMED_MAX, busy + config.untimedMaxMs)),
+            runToIdle(unattached(untimed), untimed)
+        )
+    }
+
+    @Test
+    fun `timer - a zone suspect ends like an untimed row, then no further work`() {
+        val shifted = row(name = "India vs Australia", sport = "Cricket", start = busy + 5 * HOUR + 30 * MIN)
+        val seen = runToIdle(unattached(shifted), shifted)
+        assertEquals(TruthStatus.Probably.Live(), seen.first())
+        assertEquals(TruthStatus.Probably.Ended(EndSignal.UNTIMED_MAX, busy + config.untimedMaxMs), seen.last())
+    }
+
+    @Test
+    fun `timer - a remembered final's release, then no further work`() {
+        val remembered = unattached(cricket) { copy(rememberedFinals = mapOf(cricket.streamKey to busy - 30_000L), delayMs = 60_000L) }
+        assertEquals(listOf(TruthStatus.Probably.Live(), TruthStatus.Confirmed.Final), runToIdle(remembered, cricket))
+    }
+
+    @Test
+    fun `confirmed games want no wake of their own`() {
+        listOf(served(ScoreState.IN), served(ScoreState.PRE), served(ScoreState.POST, final = true), served(ScoreState.OFF, offText = "Postponed"))
+            .forEach { status -> assertNull(pass(attached(nba, status)).snapshot.nextChangeAtMs) }
+    }
+
+    // ---- at(nowMs) ----
+
+    @Test
+    fun `at - a confirmed live snapshot no pass refreshed ages to Checking, then Probably live, in place`() {
+        val snapshot = pass(attached(nba, served(ScoreState.IN))).snapshot
+        val staleAfter = busy + 2 * config.liveHoldMs
+        assertEquals(TruthStatus.Confirmed.Live, snapshot.at(staleAfter, config).games.getValue(nba.streamKey).status)
+        val checking = snapshot.at(staleAfter + 1, config).games.getValue(nba.streamKey)
+        assertEquals(TruthStatus.Checking(staleAfter + config.checkingMaxMs), checking.status)
+        assertEquals(WhyCode.HOLD_EXPIRED, checking.why)
+        val hoursLater = snapshot.at(busy + 6 * HOUR, config).games.getValue(nba.streamKey)
+        assertEquals(TruthStatus.Probably.Live(), hoursLater.status)
+        assertEquals(WhyCode.HOLD_EXPIRED, hoursLater.why)
+        // A clock stepped back: as built.
+        assertTrue(snapshot.at(busy - HOUR, config) === snapshot)
+    }
+
+    @Test
+    fun `at - applies every due turn, the latest wins`() {
+        val early = row(name = "India vs Australia", sport = "Cricket", start = busy + 30 * MIN)
+        val snapshot = pass(unattached(early)).snapshot
+        val cap = SportsLiveLiveDuration.cardMaxLiveMs(early)
+        val read = snapshot.at(busy + 30 * MIN + cap + HOUR, config)
+        assertEquals(TruthStatus.Probably.Ended(EndSignal.SPORT_CAP, busy + 30 * MIN + cap), read.games.getValue(early.streamKey).status)
+        assertNull(read.nextChangeAtMs)
+        assertEquals(busy + 30 * MIN + cap, snapshot.at(busy + 31 * MIN, config).nextChangeAtMs)
+    }
+
+    // ---- Red only from a served IN (property) ----
+
+    @Test
+    fun `red LIVE only from a served IN, in any pass and any later read`() {
+        val random = Random(531)
+        val states = ScoreState.values().toList()
+        val rows = listOf(nba, cricket, ufc, row(name = "Celtics @ Knicks"), row(name = "Lakers @ Suns", start = null), row(name = "Heat @ Magic", start = busy + 2 * HOUR))
+        repeat(400) {
+            val servedMap = rows.filter { random.nextBoolean() }.associate { item ->
+                item.streamKey to served(
+                    states.random(random), eventId = "e${random.nextInt(4)}", held = random.nextInt(5) == 0,
+                    final = random.nextBoolean(), mayResume = random.nextBoolean(), silent = random.nextInt(4) == 0
+                )
+            }
+            val inputs = TruthInputs(
+                profileId = 1, rows = rows, served = servedMap,
+                attachments = servedMap.mapValues { attach(it.value.eventId) },
+                feeds = rows.flatMap { leaguesOf(it) }.associateWith { SpineFeedCondition.values().random(random) },
+                unmatched = rows.filter { random.nextBoolean() }.mapTo(HashSet()) { it.streamKey },
+                spineState = SpineState.values().random(random),
+                scoresOff = random.nextBoolean(),
+                rememberedFinals = rows.filter { random.nextInt(4) == 0 }.associate { it.streamKey to busy - random.nextLong(HOUR) },
+                delayMs = random.nextLong(120_000L)
+            )
+            val memory = TruthMemory(wasIn = setOf("e0", "e1"), attachedTo = rows.associate { it.streamKey to "e${random.nextInt(4)}" })
+            val now = busy + random.nextLong(-HOUR, HOUR)
+            val snapshot = SportsLiveTruth.compute(inputs, memory, config, now).snapshot
+            for ((key, game) in snapshot.games) {
+                assertTrue("no turn is ever red", game.turns.none { it.status == TruthStatus.Confirmed.Live })
+                assertTrue("turns are ahead and in order", game.turns.zipWithNext().all { (a, b) -> a.atMs <= b.atMs } && game.turns.all { it.atMs > now })
+                if (game.status != TruthStatus.Confirmed.Live) continue
+                val status = servedMap[key]
+                assertNotNull("red with nothing served: $key", status)
+                assertTrue("red from ${status!!.state}", status.state == ScoreState.IN || status.held)
+                assertTrue("red while the spine is down", inputs.spineState != SpineState.DOWN)
+            }
+            for (later in listOf(now + MIN, now + config.liveHoldMs * 3, now + 12 * HOUR)) {
+                for ((key, game) in snapshot.at(later, config).games) {
+                    if (game.status == TruthStatus.Confirmed.Live) {
+                        assertEquals("a read made $key red", TruthStatus.Confirmed.Live, snapshot.games.getValue(key).status)
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- GameStatus.of(truthGame) ----
+
+    @Test
+    fun `GameStatus of a truth game - only Confirmed Live is Live`() {
+        fun of(status: TruthStatus, startMs: Long? = busy - 30 * MIN, known: Boolean = true) = GameStatus.of(
+            TruthGame(nba.streamKey, GameKey.of(nba), emptySet(), null, status, WhyCode.UNCOVERED, startMs, known), busy
+        )
+        assertEquals(GameStatus.Live(null), of(TruthStatus.Confirmed.Live))
+        assertEquals(GameStatus.StartingSoon(busy + 30 * MIN, 0 to 30), of(TruthStatus.Confirmed.Pre, busy + 30 * MIN))
+        assertEquals(GameStatus.Upcoming(busy + 5 * HOUR, hasTimeOfDay = true), of(TruthStatus.Probably.NotStarted(busy + 5 * HOUR), busy + 5 * HOUR))
+        assertEquals(GameStatus.Postponed("Postponed", mayResume = false), of(TruthStatus.Confirmed.Off("Postponed", mayResume = false)))
+        assertEquals(GameStatus.Checking(busy - 30 * MIN), of(TruthStatus.Checking(busy + 4_000L)))
+        assertEquals(GameStatus.ProbablyLive(busy - 30 * MIN), of(TruthStatus.Probably.Live()))
+        assertEquals(GameStatus.ProbablyLive(null, "UFC 310"), of(TruthStatus.Probably.Live("UFC 310"), startMs = null, known = false))
+        // A start not known (zone suspect) is never shown.
+        assertEquals(GameStatus.ProbablyLive(null), of(TruthStatus.Probably.Live(), startMs = busy + 5 * HOUR, known = false))
+        val ended = of(TruthStatus.Probably.Ended(EndSignal.SPORT_CAP, busy - MIN))
+        assertTrue(ended is GameStatus.JustEnded && ended.estimate && ended.ended.endedAtMs == busy - MIN)
+        val final = of(TruthStatus.Confirmed.Final)
+        assertTrue(final is GameStatus.JustEnded && !final.estimate)
+        val statuses = listOf(
+            TruthStatus.Confirmed.Pre, TruthStatus.Confirmed.Final, TruthStatus.Confirmed.Off(null, true, wasIn = true),
+            TruthStatus.Checking(busy), TruthStatus.Probably.Live(), TruthStatus.Probably.Ended(EndSignal.DEAD_LINK),
+            TruthStatus.Probably.NotStarted(busy + MIN)
+        )
+        statuses.forEach { assertFalse("$it read as Live", of(it) is GameStatus.Live) }
+    }
+
+    companion object {
+        const val MIN = 60_000L
+        const val HOUR = 60 * MIN
+    }
+}

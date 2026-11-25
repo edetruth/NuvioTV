@@ -12,6 +12,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/SportsLiveOffStatus.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/LiveScoresRepository.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/GameStatus.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruth.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/settings/SportsLiveSettingsSections.kt
   - resource: repo:app/src/main/res/values/strings_sports_live.xml
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/EspnFeedHealth.kt
@@ -78,6 +79,13 @@ event (Team page rows, Standings rows).
   again until its clock end.
 - Polling under Off: schedule reads every 15 min (`SCHEDULE_CHECK_MS`); a game started per its addon but not yet
   confirmed is asked again every 2 min (`SportsLiveOffStatus.CHECK_MS`), about 10-60 requests an hour.
+- **live.29 truth pass (built, not on screen yet)**: `SportsLiveTruth` (step 4) reads only SERVED statuses (after the
+  score delay and the watched game's hold), so a status never runs ahead of the picture or the chip. Red LIVE only from a
+  served IN (or a final the delay still holds back for a watched game); nothing else, and no clock turn, makes a row red.
+  Under Off a remembered final is never shown and there is no "Checking" wait. Its spoiler table (every served state x
+  Show / Hide / Off x watched, `SportsLiveTruthSpoilerTest`): the status line carries no score outside Show, no result
+  under Off, and a game graduating to red in place shows the red dot only. Surfaces move onto it in steps 6-8 behind the
+  "Live Now: classic list" switch (default classic).
 - Show / Hide delay: Score delay choices 0, 15, 30, 60, 90 s; a profile that never set it gets 60 s (addon streams run
   about a minute behind ESPN); "Real-time scores" (opt-in) has no delay even while video plays.
 - Under Off: Score delay, full-time and close-game alerts, my-teams switches and the Catch up row are disabled with the
