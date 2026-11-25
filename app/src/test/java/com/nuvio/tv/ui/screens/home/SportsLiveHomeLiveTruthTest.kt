@@ -69,6 +69,55 @@ class SportsLiveHomeLiveTruthTest {
     }
 
     @Test
+    fun `#509 - before Home's pass lands a covered live card reads as waiting, never Live, and the count is held`() {
+        val channel = item("ch", "Sky Sports Main Event", "Football", null).copy(isChannel = true)
+        val row = listOf(covered, channel)
+        // No pass yet (cold open): the covered game waits, a channel never does, and See all shows no count.
+        assertTrue(homeCardWaits(covered, emptySet(), seen = null))
+        assertTrue(!homeCardWaits(channel, emptySet(), seen = null))
+        assertEquals(setOf(covered.streamKey), homeShownTruth(null, row).awaiting)
+        assertNull(homeLiveGameCount(row, emptySet(), row, emptySet(), seen = null))
+        // The pass with ESPN's live answer: Live, and counted.
+        val live = EspnFixtures.events(EspnFixtures.NBA_20261115, EspnLeagueMap.NBA).first { it.eventId == "401909985" }
+            .copy(state = ScoreState.IN, isFinal = false, startMs = covered.startMs)
+        val work = homeLiveWork(row, row, mapOf(covered.streamKey to live), ScoresMode.SHOW, emptySet(), nowMs, nowMs, SportsLiveScoreWait(), SportsLiveEndedGames(), hasRecentLinks = { false })
+        assertTrue(homeShownTruth(work, row).awaiting.isEmpty())
+        assertEquals(1, homeLiveGameCount(row, emptySet(), row, work.truth.awaiting, work.seen))
+        // A card new since that pass waits until its own pass lands; the one already seen keeps its verdict (no flicker).
+        val fresh = item("nba2", "Indiana Pacers at Philadelphia 76ers", "Basketball", nowMs - hour)
+        assertEquals(setOf(fresh.streamKey), homeShownTruth(work, row + fresh).awaiting)
+        assertEquals(1, homeLiveGameCount(row + fresh, emptySet(), row + fresh, work.truth.awaiting, work.seen))
+        // The Scores setting still loading: nothing is seen, so nothing reads Live yet.
+        val loading = homeLiveWork(row, row, emptyMap(), null, emptySet(), nowMs, nowMs, SportsLiveScoreWait(), SportsLiveEndedGames(), hasRecentLinks = { false })
+        assertEquals(setOf(covered.streamKey), homeShownTruth(loading, row).awaiting)
+        // G6: and the count stays held, not counted from a pass that judged nothing.
+        assertNull(loading.seen)
+        assertNull(homeLiveGameCount(row, emptySet(), row, loading.truth.awaiting, loading.seen))
+    }
+
+    @Test
+    fun `G10 - under Scores Off no card waits for a score, not even before Home's first pass`() {
+        assertTrue(!homeCardWaits(covered, emptySet(), seen = null, scoresOff = true))
+        assertTrue(homeShownTruth(null, listOf(covered), scoresOff = true).awaiting.isEmpty())
+    }
+
+    @Test
+    fun `G7 - Home starts from a kept pass only of the same profile and Scores setting, a few minutes old at most`() {
+        val work = homeLiveWork(all, all, emptyMap(), ScoresMode.SHOW, emptySet(), nowMs, nowMs, SportsLiveScoreWait(), SportsLiveEndedGames(), hasRecentLinks = { false })
+        val kept = HomeLiveWorkCache(work, profile = 1, mode = ScoresMode.SHOW, atMs = nowMs)
+        assertEquals(work, homeLiveWorkFor(kept, 1, ScoresMode.SHOW, nowMs + HOME_LIVE_WORK_MAX_AGE_MS))
+        assertNull(homeLiveWorkFor(kept, 2, ScoresMode.SHOW, nowMs))
+        assertNull(homeLiveWorkFor(kept, 1, ScoresMode.OFF, nowMs))
+        assertNull(homeLiveWorkFor(kept, 1, null, nowMs))
+        assertNull(homeLiveWorkFor(kept, 1, ScoresMode.SHOW, nowMs + HOME_LIVE_WORK_MAX_AGE_MS + 1))
+        assertNull(homeLiveWorkFor(null, 1, ScoresMode.SHOW, nowMs))
+        // G7b: on screen, a switch of profile or Scores setting drops the pass at once, before the next one lands.
+        assertEquals(work, homeLiveWorkOf(kept, 1, ScoresMode.SHOW))
+        assertNull(homeLiveWorkOf(kept, 2, ScoresMode.SHOW))
+        assertNull(homeLiveWorkOf(kept, 1, ScoresMode.OFF))
+    }
+
+    @Test
     fun `#469 - Hold OK on a Home card Live now has over offers no Watch with, and the picker leaves out every source`() {
         val merged = covered.copy(alternates = listOf(item("alt", "Indiana Pacers at Philadelphia 76ers", "Basketball", nowMs - hour)))
         val keys = sportsLiveHomeOverSourceKeys(listOf(merged, uncovered), setOf(merged.streamKey))
@@ -100,6 +149,14 @@ class SportsLiveHomeLiveTruthTest {
             postponedWord = "Postponed"
         )
         assertEquals(mapOf(covered.streamKey to "Canceled"), starts)
+        // G12: a suspended game (it may resume) reads its word too, as its card does, never Live now; in our words.
+        val delayed = off.copy(clockText = "Rain Delay", mayResume = true)
+        val chipStrings = com.nuvio.tv.core.sportslive.scores.ScoreChipStrings("%1\$d–%2\$d", "%1\$s · %2\$s", "%1\$s %2\$s", "Final", "Postponed", "Score hidden")
+        val paused = SportsLiveHomeRow.starts(
+            listOf(covered), mapOf(covered.streamKey to delayed), "Starts %1\$s", "Tomorrow %1\$s", nowMs, ZoneOffset.UTC, Locale.US,
+            postponedWord = "Postponed", chipStrings = chipStrings
+        )
+        assertEquals(mapOf(covered.streamKey to "Delayed"), paused)
     }
 
     @Test
@@ -112,9 +169,17 @@ class SportsLiveHomeLiveTruthTest {
             probablyEnded = setOf(over.streamKey), probablyEndedWord = "Probably ended"
         )
         assertEquals(
-            mapOf(covered.streamKey to time, untimed.streamKey to "Checking score…", over.streamKey to "Probably ended"),
+            // #513: "Started 7:00 PM", never a bare time that reads as not started.
+            mapOf(covered.streamKey to "Started $time", untimed.streamKey to "Checking score…", over.streamKey to "Probably ended"),
             starts
         )
+        // G3b: a waiting game with only a date reads "Checking score…", never the bare date.
+        val dateOnly = covered.copy(meta = covered.meta.copy(id = "dated"), startHasTimeOfDay = false)
+        val dated = SportsLiveHomeRow.starts(
+            listOf(dateOnly), emptyMap(), "Starts %1\$s", "Tomorrow %1\$s", nowMs, ZoneOffset.UTC, Locale.US,
+            awaiting = setOf(dateOnly.streamKey), checkingWord = "Checking score…"
+        )
+        assertEquals(mapOf(dateOnly.streamKey to "Checking score…"), dated)
         // The hero reads it in place of "Live now".
         val words = SportsLiveHomeRow.Words(liveNow = "Live now", yourTeam = "★ Your team", streams = { "$it streams" })
         val eyebrow = SportsLiveHomeRow.build(listOf(covered), "Live now", emptyMap(), words, emptyMap(), starts).items.single().genres.single()

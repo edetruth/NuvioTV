@@ -624,6 +624,7 @@ private fun GameStatusLine(summary: GameSummary?, event: ScoreSnapshot, showsSco
     val separator = stringResource(R.string.sports_live_game_info_separator)
     val finalNote = stringResource(R.string.sports_live_chip_final_note)
     val postponed = stringResource(R.string.sports_live_chip_postponed)
+    val chipStrings = rememberScoreChipStrings()
     val state = summary?.state ?: event.state
     val clock = summary?.clockText ?: event.clockText
     val startMs = summary?.startMs ?: event.startMs
@@ -636,10 +637,11 @@ private fun GameStatusLine(summary: GameSummary?, event: ScoreSnapshot, showsSco
         }
     }
     val status = when {
+        // G12 (#468): postponed, cancelled, suspended: its word whatever the Scores setting (it carries no score).
+        state == ScoreState.OFF -> chipStrings.offWord(clock, postponed)
         !showsScore -> null
         state == ScoreState.IN -> clock
         state == ScoreState.POST -> clock ?: finalNote
-        state == ScoreState.OFF -> clock ?: postponed
         else -> null
     }
     val style = SportsLiveTokens.style(STATUS_STYLE)

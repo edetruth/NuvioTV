@@ -139,6 +139,11 @@
     <string name="sports_live_chip_final">%1$s %2$s</string>
     <string name="sports_live_chip_final_note">Final</string>
     <string name="sports_live_chip_postponed">Postponed</string>
+    <!-- #515: ESPN's words for a game not playing, in our own words on every surface. -->
+    <string name="sports_live_chip_cancelled">Cancelled</string>
+    <string name="sports_live_chip_suspended">Suspended</string>
+    <string name="sports_live_chip_delayed">Delayed</string>
+    <string name="sports_live_chip_abandoned">Abandoned</string>
     <!-- Home Live now card label with a live score. -->
     <string name="sports_live_chip_home_live">● %1$s</string>
     <!-- Details pane score block: "ARS 2–1 CHE", linescore headings, soccer scorers "Saka 23', 67' (pen)". -->
@@ -441,6 +446,8 @@
     <string name="sports_live_group_later">LATER</string>
     <string name="sports_live_group_channels">CHANNELS · %1$d</string>
     <string name="sports_live_group_just_ended">JUST ENDED</string>
+    <!-- #515: postponed and cancelled games, their own short group under Just ended. -->
+    <string name="sports_live_group_not_playing">NOT PLAYING</string>
     <string name="sports_live_channel_now">Now: %1$s</string>
     <!-- Channels phase 1: favorites and recent plays above the regions. -->
     <string name="sports_live_channels_favorites">★ Favorites</string>

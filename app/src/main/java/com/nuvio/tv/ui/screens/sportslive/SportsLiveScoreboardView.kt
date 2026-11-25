@@ -105,6 +105,7 @@ internal fun SportsLiveScoreboardHeader(group: ScoreboardGroup, count: Int, modi
         ScoreboardGroup.LATER -> stringResource(R.string.sports_live_group_later)
         ScoreboardGroup.CHANNELS -> stringResource(R.string.sports_live_group_channels, count)
         ScoreboardGroup.JUST_ENDED -> stringResource(R.string.sports_live_group_just_ended)
+        ScoreboardGroup.NOT_PLAYING -> stringResource(R.string.sports_live_group_not_playing)
     }
     Text(
         text = text,
@@ -136,7 +137,7 @@ internal fun scoreboardRowHeight(group: ScoreboardGroup, twoSided: Boolean = tru
     group == ScoreboardGroup.CHANNELS -> Size.RowChannel
     !twoSided -> SINGLE_LINE_ROW_HEIGHT
     group == ScoreboardGroup.LIVE -> Size.RowLive
-    group == ScoreboardGroup.JUST_ENDED -> Size.RowJustEnded
+    group.over -> Size.RowJustEnded
     else -> Size.RowSoon
 }
 
@@ -255,7 +256,7 @@ private fun GameCells(row: ScoreboardRow, reminded: Boolean, hasReplay: Boolean,
     val live = row.group == ScoreboardGroup.LIVE
     val scores = scoreboardScoresOf(row.chip)
     // Just ended rows are 40 dp: their names sit a little closer.
-    val compact = row.group == ScoreboardGroup.JUST_ENDED
+    val compact = row.group.over
     val identity = rememberGameIdentity(row)
     Row(
         modifier = Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp),

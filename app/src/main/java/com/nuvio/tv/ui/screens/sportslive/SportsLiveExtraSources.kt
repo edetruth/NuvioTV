@@ -643,6 +643,17 @@ internal fun honoursAutoPlayFilters(settings: PlayerSettings): Boolean =
 fun sportsLiveKeepsWatchProgress(contentId: String?): Boolean = !SportsLiveExtraSources.isSportsPlayback(contentId)
 
 /**
+ * #508, #511: whether a playback of [contentId] (its video [videoId]) is saved as watch progress or reported to the
+ * trackers by any player, internal or external, or by the Stream screen's pre-play question. Not for a Sports & Live
+ * game or replay ([sportsLiveKeepsWatchProgress]) nor any spoiler-safe replay or its episode: the item carries the
+ * addon's title (it may name the result) and a hidden replay is never recorded.
+ */
+fun sportsLiveKeepsTracking(contentId: String?, videoId: String?): Boolean =
+    sportsLiveKeepsWatchProgress(contentId) &&
+        !SportsLiveExtraSources.isSpoilerSafe(contentId) &&
+        !SportsLiveExtraSources.isSpoilerSafe(videoId)
+
+/**
  * Whether the player for [contentId] offers no post-play recommendations (S3): a Sports & Live game or replay, or any
  * spoiler-safe replay. Their lookups (the addon's raw meta, More like this, trailers) may show the result, and a film
  * after a match is no next step.

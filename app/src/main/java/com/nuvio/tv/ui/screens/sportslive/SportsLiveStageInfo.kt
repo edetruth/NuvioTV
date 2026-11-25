@@ -210,7 +210,8 @@ internal fun sportsLiveStageFacts(row: ScoreboardRow, ready: Boolean, nowMs: Lon
     val start = row.art?.takeIf { it.hasTimeOfDay }?.startMs ?: item.startMs?.takeIf { item.startHasTimeOfDay }
     return StageFacts(
         ready = ready,
-        startedAtMs = start?.takeIf { live && !item.isChannel && it <= nowMs }
+        // #513: a game waiting for ESPN already reads "Started 7:30 PM" on its status line: said once.
+        startedAtMs = start?.takeIf { live && !item.isChannel && it <= nowMs && !row.awaitingScore }
     )
 }
 

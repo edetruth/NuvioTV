@@ -23,7 +23,9 @@ internal fun rememberGameStatusStrings(): GameStatusStrings {
     val chip = rememberScoreChipStrings()
     val listedLive = stringResource(R.string.sports_live_listed_live)
     val checkingScore = stringResource(R.string.sports_live_checking_score)
-    return remember(liveClock, live, clockPeriod, timeCountdown, inHm, inH, inM, final, fullTime, probablyEnded, postponed, chip, listedLive, checkingScore) {
-        GameStatusStrings(liveClock, live, clockPeriod, timeCountdown, inHm, inH, inM, final, fullTime, probablyEnded, postponed, chip, listedLive, checkingScore)
+    val startedAt = stringResource(R.string.sports_live_stage_started)
+    val startsAt = stringResource(R.string.sports_live_waiting_starts)
+    return remember(liveClock, live, clockPeriod, timeCountdown, inHm, inH, inM, final, fullTime, probablyEnded, postponed, chip, listedLive, checkingScore, startedAt, startsAt) {
+        GameStatusStrings(liveClock, live, clockPeriod, timeCountdown, inHm, inH, inM, final, fullTime, probablyEnded, postponed, chip, listedLive, checkingScore, startedAt, startsAt)
     }
 }

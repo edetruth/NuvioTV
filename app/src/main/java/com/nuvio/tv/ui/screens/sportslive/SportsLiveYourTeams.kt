@@ -346,6 +346,7 @@ internal fun SportsLiveYourTeamsStrip(
     val todayWord = stringResource(R.string.sports_live_agenda_today)
     val startedWord = stringResource(R.string.sports_live_your_teams_started)
     val checkingWord = stringResource(R.string.sports_live_checking_score)
+    val startsAtFormat = stringResource(R.string.sports_live_waiting_starts)
     val postponedWord = stringResource(R.string.sports_live_chip_postponed)
     val listState = rememberLazyListState()
     // Focus gone from the strip: back to its first card, so the tabs' Down (which lands on it) always finds it composed,
@@ -391,12 +392,16 @@ internal fun SportsLiveYourTeamsStrip(
                         // #468: postponed, cancelled or suspended: ESPN's word, no red dot, in every Scores mode.
                         is YourTeamsEntry.Live -> if (entry.row.status is com.nuvio.tv.core.sportslive.GameStatus.Postponed) {
                             SlimFace(
-                                status = SlimStatus.Time((entry.row.status as com.nuvio.tv.core.sportslive.GameStatus.Postponed).text ?: postponedWord),
+                                status = SlimStatus.Time(strings.offWord((entry.row.status as com.nuvio.tv.core.sportslive.GameStatus.Postponed).text, postponedWord)),
                                 corner = if (ready) SlimCorner.Ready else null
                             )
                         } else if (entry.row.awaitingScore) {
                             SlimFace(
-                                status = SlimStatus.Time(art.startMs?.let { agendaTimeText(it) } ?: checkingWord),
+                                // #513: never a bare time that reads as not started. G11: the slim card says "Started" alone, as its
+                                // started Later today cards do ("Started 10:30 PM" ellipsized there); its start ahead: "Starts 8:00 PM".
+                                status = SlimStatus.Time(
+                                    awaitingStartText(art.startMs?.let { agendaTimeText(it) }, art.startMs, art.hasTimeOfDay, System.currentTimeMillis(), startedWord, startsAtFormat, checkingWord)
+                                ),
                                 corner = if (ready) SlimCorner.Ready else null
                             )
                         } else {

@@ -84,6 +84,36 @@ class SportsLiveSettledRowsTest {
     }
 
     @Test
+    fun `#510 - a game ESPN had in play ends in its place after a gap in ESPN's answer, and a focused row never moves`() {
+        val (a, b) = listOf("a", "b").map(::item)
+        // ESPN had a in play on an earlier board; the shown board came after a gap (snapshots dropped on Back from the player).
+        val shown = listOf(row(a), row(b))
+        val built = listOf(row(b), row(a, ScoreboardGroup.JUST_ENDED, status = GameStatus.Final(final("a"))))
+        val remembered = SportsLiveSettledRows.settle(shown, built, inPlay = setOf(a.streamKey))
+        assertEquals(listOf("a", "b"), remembered.map { it.item.id })
+        assertTrue(remembered[0].endedInPlace)
+        // Never seen in play, but focused: it ends in its place too, never moves from under the user.
+        val focused = SportsLiveSettledRows.settle(shown, built, focusedId = "a")
+        assertEquals(listOf("a", "b"), focused.map { it.item.id })
+        assertTrue(focused[0].endedInPlace)
+        // G8: focus moves on to b: the row a shown ended in place stays there, nothing shifts under the new focus.
+        assertEquals(listOf("a", "b"), SportsLiveSettledRows.settle(focused, built, focusedId = "b").map { it.item.id })
+        // Neither: #484 as before, it goes to Just ended.
+        assertEquals(listOf("b", "a"), SportsLiveSettledRows.settle(shown, built).map { it.item.id })
+    }
+
+    @Test
+    fun `#510 - each shown board adds the games ESPN has in play to the memory, a gap removes none`() {
+        val (a, b) = listOf("a", "b").map(::item)
+        val first = SportsLiveSettledRows.rememberInPlay(emptySet(), listOf(row(a, status = GameStatus.Live(inPlay("a"))), row(b)))
+        assertEquals(setOf(a.streamKey), first)
+        // The gap: no snapshot for a, nothing is forgotten.
+        assertEquals(setOf(a.streamKey), SportsLiveSettledRows.rememberInPlay(first, listOf(row(a), row(b))))
+        val built = board(listOf(row(b), row(a, ScoreboardGroup.JUST_ENDED, status = GameStatus.Final(final("a")))))
+        assertEquals(listOf("a", "b"), built.settledOn(board(listOf(row(a), row(b))), inPlay = first).rows!!.map { it.item.id })
+    }
+
+    @Test
     fun `F7 - a row settled under LIVE that ESPN has as not started is not counted as live`() {
         val (a, b) = listOf("a", "b").map(::item)
         val shown = listOf(row(a), row(b))

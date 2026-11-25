@@ -79,7 +79,8 @@ class ScoreChipsTest {
     fun `postponed and cancelled games show their status and never a score`() {
         val postponed = pacers.copy(state = ScoreState.OFF, isFinal = false, clockText = "Postponed")
         assertEquals(ScoreChip.Status("Postponed"), ScoreChips.of(item("76ers vs Pacers"), postponed, ScoresMode.SHOW, false))
-        assertEquals("Canceled", chipText(item("76ers vs Pacers"), postponed.copy(clockText = "Canceled")))
+        // #515: ESPN's word in ours.
+        assertEquals("Cancelled", chipText(item("76ers vs Pacers"), postponed.copy(clockText = "Canceled")))
         assertEquals("Postponed", chipText(item("76ers vs Pacers"), postponed.copy(clockText = null)))
         // Not a score, so it is no spoiler either.
         assertEquals("Postponed", chipText(item("76ers vs Pacers"), postponed, ScoresMode.HIDE_UNTIL_FOCUSED))

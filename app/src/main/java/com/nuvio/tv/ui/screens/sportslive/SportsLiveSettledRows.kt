@@ -31,9 +31,15 @@ internal object SportsLiveSettledRows {
      * [built]'s rows laid out as [previous] showed them: [previous]'s order, each row as built but in its shown place
      * ([inPlace]); [previous]'s rows [built] no longer has go; [built]'s rows [previous] did not show join the end of
      * their group's last run (after the last row of an earlier group when their group has none). Nothing shown yet, an
-     * emptied list, or nothing of [previous] left: [built] as it is.
+     * emptied list, or nothing of [previous] left: [built] as it is. [inPlay]: the games ESPN had in play on a board shown
+     * before ([rememberInPlay], #510); [focusedId]: the focused card's id, which never moves.
      */
-    fun settle(previous: List<ScoreboardRow>, built: List<ScoreboardRow>): List<ScoreboardRow> {
+    fun settle(
+        previous: List<ScoreboardRow>,
+        built: List<ScoreboardRow>,
+        inPlay: Set<String> = emptySet(),
+        focusedId: String? = null
+    ): List<ScoreboardRow> {
         if (previous.isEmpty() || built.isEmpty()) return built
         val builtByKey = HashMap<String, ScoreboardRow>(built.size * 2)
         built.forEach { builtByKey[it.item.streamKey] = it }
@@ -43,7 +49,8 @@ internal object SportsLiveSettledRows {
             val key = old.item.streamKey
             val fresh = builtByKey[key] ?: continue
             // #484: a final the shown row never had in play goes to its own group (below, as a new row would).
-            if (finalNotSeenInPlay(old, fresh)) continue
+            // #510: never one ESPN had in play on an earlier board (a gap in its answer since), nor the focused row.
+            if (fresh.item.id != focusedId && finalNotSeenInPlay(old, fresh, inPlay)) continue
             if (placedKeys.add(key)) placed += inPlace(old, fresh)
         }
         if (placed.isEmpty()) return built
@@ -66,10 +73,26 @@ internal object SportsLiveSettledRows {
      * over all along. It leaves the Live rows for Just ended, as built; a final never sits among live games on a fresh
      * order. A game ESPN had in play on the shown board still ends in its place (amendment 1).
      */
-    fun finalNotSeenInPlay(shown: ScoreboardRow, fresh: ScoreboardRow): Boolean {
+    fun finalNotSeenInPlay(shown: ScoreboardRow, fresh: ScoreboardRow, inPlay: Set<String> = emptySet()): Boolean {
         val over = fresh.status is GameStatus.Final || fresh.status is GameStatus.JustEnded
-        val seenInPlay = (shown.status as? GameStatus.Live)?.event != null
+        // G8: one already shown ended in its place (the focused row, kept there) stays there when focus moves on.
+        val seenInPlay = (shown.status as? GameStatus.Live)?.event != null || shown.item.streamKey in inPlay || shown.endedInPlace
         return over && fresh.group != shown.group && !seenInPlay
+    }
+
+    /** At most this many games are remembered in play ([rememberInPlay]), the newest. */
+    private const val MAX_IN_PLAY = 300
+
+    /**
+     * #510 (post-release review A3): [remembered] plus the games ESPN has in play on a shown board's [rows]. A board with
+     * no snapshot for a game (a failed poll, snapshots dropped on Back from the player) forgets nothing, so a gap in ESPN's
+     * answer never turns a game it had in play into one "never seen in play" ([finalNotSeenInPlay]).
+     */
+    fun rememberInPlay(remembered: Set<String>, rows: List<ScoreboardRow>): Set<String> {
+        val now = rows.filter { (it.status as? GameStatus.Live)?.event != null }.map { it.item.streamKey }
+        if (remembered.containsAll(now)) return remembered
+        val all = LinkedHashSet(remembered).apply { addAll(now) }
+        return if (all.size <= MAX_IN_PLAY) all else all.drop(all.size - MAX_IN_PLAY).toSet()
     }
 
     fun inPlace(shown: ScoreboardRow, fresh: ScoreboardRow): ScoreboardRow =
@@ -88,7 +111,11 @@ internal val ScoreboardRow.endedInPlace: Boolean
  * This board's rows settled on [previous] ([SportsLiveSettledRows.settle]): only for the same tab and filter, and never
  * for More live's view or an Agenda (whose days are laid out by date). [previous] null: as built.
  */
-internal fun SportsLiveBoard.settledOn(previous: SportsLiveBoard?): SportsLiveBoard {
+internal fun SportsLiveBoard.settledOn(
+    previous: SportsLiveBoard?,
+    inPlay: Set<String> = emptySet(),
+    focusedId: String? = null
+): SportsLiveBoard {
     val built = rows ?: return this
     if (agenda != null || moreLive) return this
     // A board from before "N new" or a follow (another epoch) never lends its order (gemini review #7).
@@ -96,7 +123,7 @@ internal fun SportsLiveBoard.settledOn(previous: SportsLiveBoard?): SportsLiveBo
         it.tab == tab && it.filter == filter && !it.moreLive && it.agenda == null && it.settleEpoch == settleEpoch
     }?.rows
     if (before.isNullOrEmpty()) return this
-    val settled = SportsLiveSettledRows.settle(before, built)
+    val settled = SportsLiveSettledRows.settle(before, built, inPlay, focusedId)
     if (settled === built) return this
     return copy(rows = settled, items = settled.map { it.item })
 }

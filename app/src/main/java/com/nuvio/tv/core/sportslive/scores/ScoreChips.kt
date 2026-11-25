@@ -34,8 +34,30 @@ data class ScoreChipStrings(
     val final: String,
     val finalNote: String,
     val postponed: String,
-    val hidden: String
-)
+    val hidden: String,
+    /** #515: our words for ESPN's "Canceled", "Suspended", "Delayed", "Abandoned" ([offWord]). */
+    val cancelled: String = "Cancelled",
+    val suspended: String = "Suspended",
+    val delayed: String = "Delayed",
+    val abandoned: String = "Abandoned"
+) {
+    /**
+     * #515: a game not playing in our own words, the same on every surface: ESPN's [text] ("Canceled", "Rain Delay",
+     * "Postponed") mapped to ours; a word we do not know shown as ESPN gives it; none: [fallback] ("Postponed").
+     */
+    fun offWord(text: String?, fallback: String = postponed): String {
+        val word = text?.trim()?.takeIf { it.isNotEmpty() } ?: return fallback
+        val lower = word.lowercase(java.util.Locale.ROOT)
+        return when {
+            "cancel" in lower -> cancelled
+            "abandon" in lower -> abandoned
+            "postpon" in lower -> postponed
+            "suspend" in lower -> suspended
+            "delay" in lower -> delayed
+            else -> word
+        }
+    }
+}
 
 /**
  * The score chip of a game card. Precision first (a wrong score is worse than none):
@@ -95,7 +117,7 @@ object ScoreChips {
         }
         is ScoreChip.Final ->
             String.format(strings.final, finalWords(chip.note, strings.finalNote), String.format(strings.score, chip.score.first, chip.score.second))
-        is ScoreChip.Status -> chip.text ?: strings.postponed
+        is ScoreChip.Status -> strings.offWord(chip.text)
         is ScoreChip.Hidden -> strings.hidden
     }
 

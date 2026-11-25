@@ -49,6 +49,7 @@ internal fun rememberLiveNowCardArt(
     val watchingWord = stringResource(R.string.sports_live_row_watching)
     val startsFormat = stringResource(R.string.sports_live_waiting_starts)
     val checkingWord = stringResource(R.string.sports_live_checking_score)
+    val startedFormat = stringResource(R.string.sports_live_stage_started)
     val probablyEndedWord = stringResource(R.string.sports_live_probably_ended)
     val postponedWord = stringResource(R.string.sports_live_chip_postponed)
     // Live Now's tag words (RC TV finding): the same league tag as its row, else the sport word, never a catalog's name.
@@ -59,7 +60,7 @@ internal fun rememberLiveNowCardArt(
     // #207: the lookup changes with the cards only, never with a score. Every card on Home reads it, so a new one on
     // each score update redrew them all; each drawn card reads its own game's score instead, and only a card whose game
     // changed is drawn again.
-    return remember(items, scores, mode, strings, liveWord, unmatched, listedWord, startsFormat, sportWord, watchingWord, truth, checkingWord, probablyEndedWord, postponedWord) {
+    return remember(items, scores, mode, strings, liveWord, unmatched, listedWord, startsFormat, sportWord, watchingWord, truth, checkingWord, startedFormat, probablyEndedWord, postponedWord) {
         val cards = HashMap<String, @Composable () -> Unit>()
         for (item in items) {
             if (item.id in cards || !SportsLiveHomeMeta.drawsCard(item)) continue
@@ -75,17 +76,23 @@ internal fun rememberLiveNowCardArt(
                 val scheduled = remember(snapshot) { ScoreChips.matchedEvent(item, snapshot)?.state == ScoreState.PRE }
                 val kickoff = if (scheduled) art?.let { kickoffText(it) } else null
                 // #375: as on Live Now: waiting for ESPN reads its start (or "Checking score…"); Probably ended says so.
-                val waiting by remember { derivedStateOf { item.streamKey in truth.awaiting.value } }
+                // #509: a live card no pass has judged yet waits too, so the first frame never reads "Live".
+                // G10b: keyed, as the footer below: a new lookup is drawn in the old card's slot, so an unkeyed remember kept
+                // the Scores setting the card was first drawn with (null on a cold open, so Off still waited).
+                val waiting by remember(item, mode, truth) { derivedStateOf { homeCardWaits(item, truth.awaiting.value, truth.seen.value, scoresOff = mode == ScoresMode.OFF) } }
                 val probablyEnded by remember { derivedStateOf { item.streamKey in truth.probablyEnded.value } }
                 val waitingKickoff = if (waiting) art?.let { kickoffText(it) } else null
-                val awaiting = if (waiting) waitingKickoff ?: checkingWord else null
+                // #513: "Started 2:00 PM", as Live Now's waiting row reads, never a bare time.
+                val awaiting = if (waiting) {
+                    com.nuvio.tv.ui.screens.sportslive.awaitingStartText(waitingKickoff, art?.startMs, art?.hasTimeOfDay == true, System.currentTimeMillis(), startedFormat, startsFormat, checkingWord)
+                } else null
                 // Home has no focus reveal: Hide until focused shows "Score hidden" on every game.
                 // live.26 TV (spoiler): keyed on the Scores setting too. A setting change rebuilds this lookup, but the new
                 // card is drawn in the old card's place, so a footer keyed on the score alone kept the old setting's
                 // (a score under Hide) until the score next changed.
                 // #468: ESPN's postponed / cancelled / suspended word, whatever the Scores setting (no score in it).
                 val offStatus = remember(snapshot) {
-                    ScoreChips.matchedEvent(item, snapshot)?.takeIf { it.state == ScoreState.OFF }?.let { it.clockText?.takeIf { text -> text.isNotBlank() } ?: postponedWord }
+                    ScoreChips.matchedEvent(item, snapshot)?.takeIf { it.state == ScoreState.OFF }?.let { strings.offWord(it.clockText, postponedWord) }
                 }
                 val footer = remember(snapshot, confirmedUnmatched, kickoff, mode, awaiting, probablyEnded, offStatus) {
                     // #215: listed live by its addon, not found by ESPN ([listedLiveOnly]).

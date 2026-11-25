@@ -63,7 +63,7 @@ internal fun SportsLiveScoreDetails(
             modifier = modifier
         )
         is ScoreDetails.Status -> Text(
-            text = details.text ?: chipStrings.postponed,
+            text = chipStrings.offWord(details.text),
             style = MaterialTheme.typography.titleMedium,
             color = NuvioTheme.colors.TextSecondary,
             modifier = modifier

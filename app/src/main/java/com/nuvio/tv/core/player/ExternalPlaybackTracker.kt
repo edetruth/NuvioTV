@@ -748,6 +748,8 @@ class ExternalPlaybackTracker @Inject constructor(
      */
     private suspend fun resolveFallbackDurationMs(metadata: ExternalPlaybackMetadata): Long {
         if (metadata.contentType.equals("cloud", ignoreCase = true)) return 0L
+        // Sports & Live (G2): nothing is saved for it, so no raw meta lookup either.
+        if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(metadata.contentId, metadata.videoId)) return 0L
         val existing = currentSavedProgress(metadata)
         if (existing != null && existing.duration > 0L) return existing.duration
         return fetchRuntimeMsFromMeta(metadata)
@@ -886,6 +888,8 @@ class ExternalPlaybackTracker @Inject constructor(
     // ===================== Completion + auto-next =====================
 
     private fun startNextEpisodePrefetch(metadata: ExternalPlaybackMetadata) {
+        // Sports & Live (G2): no next-episode lookup of the addon's raw meta (a hidden replay's may carry the result).
+        if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(metadata.contentId, metadata.videoId)) return
         if (!ExternalAutoNextPolicy.shouldAttemptAdvance(
                 episode = metadata.episode,
                 contentType = metadata.contentType,
@@ -991,6 +995,11 @@ class ExternalPlaybackTracker @Inject constructor(
      * [metadata] is captured by value so it survives stopTracking() clearing it.
      */
     private fun maybeTriggerAutoNextEpisode(metadata: ExternalPlaybackMetadata) {
+        // Sports & Live (G2): an external player never auto-advances a replay folder to its next (maybe later) game.
+        if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(metadata.contentId, metadata.videoId)) {
+            _autoNextOverlay.value = null
+            return
+        }
         if (profileManager.activeProfileId.value != metadata.profileId) {
             _autoNextOverlay.value = null
             return
@@ -1338,6 +1347,8 @@ class ExternalPlaybackTracker @Inject constructor(
         metadata: ExternalPlaybackMetadata,
         allowUnknownNextEpisode: Boolean = false
     ) {
+        // Sports & Live (G2b): no "Loading next episode" with the addon's art and title on return; it never auto-advances.
+        if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(metadata.contentId, metadata.videoId)) return
         if (metadata.contentType.equals("cloud", ignoreCase = true)) {
             val sessionToken = pendingCloudSessionToken ?: loadPersistedCloudSessionToken()
             val nextFile = cloudPlaybackSessionStore.load(sessionToken)?.nextFile
@@ -1476,6 +1487,8 @@ class ExternalPlaybackTracker @Inject constructor(
         // The synthetic sequence values are only for Cloud Library auto-next. Do not create
         // Continue Watching or tracking entries for files that did not have them before.
         if (metadata.contentType.equals("cloud", ignoreCase = true)) return
+        // Sports & Live (#508): no Continue Watching, tracker or addon entry for a game or replay, as in the internal player.
+        if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(metadata.contentId, metadata.videoId)) return
         val effectiveDuration = durationMs ?: 0L
         // A result whose duration was backfilled runs after the screen's ON_RESUME has already
         // stopped tracking, so the in-memory position can be zero by now. The persisted copy still

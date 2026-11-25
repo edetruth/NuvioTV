@@ -214,7 +214,7 @@ private data class DualPickerBoardsKey(val scores: Map<String, ScoreSnapshot>, v
 
 /** A row whose game is over (it ended while the picker was open): kept in place, and OK on it starts nothing. */
 internal fun dualPickerRowEnded(board: ScoreboardRow): Boolean =
-    board.group == ScoreboardGroup.JUST_ENDED || board.status is GameStatus.Final || board.status is GameStatus.JustEnded
+    board.group.over || board.status is GameStatus.Final || board.status is GameStatus.JustEnded
 
 /** A section heading's words. */
 internal fun dualPickerSectionLabel(section: DualPickerSection): Int = when (section) {

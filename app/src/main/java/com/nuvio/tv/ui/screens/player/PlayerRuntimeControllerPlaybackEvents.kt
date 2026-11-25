@@ -1006,7 +1006,8 @@ internal fun PlayerRuntimeController.saveWatchProgressInternal(
     val parentContentType = contentType?.takeIf { it.isNotEmpty() } ?: return
     // Sports & Live games and replays are not movies: no Continue Watching entry (BUG15, see sportsLiveKeepsWatchProgress);
     // a followed team's replay keeps its place in Sports & Live's own store instead.
-    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsWatchProgress(parentContentId)) {
+    // G1: a spoiler-safe replay's episode too, whatever id its folder was marked under (sportsLiveKeepsTracking).
+    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(parentContentId, currentVideoId)) {
         return com.nuvio.tv.core.sportslive.SportsLiveReplayResume.onProgress(parentContentId, position, duration)
     }
 
@@ -1110,6 +1111,8 @@ internal fun PlayerRuntimeController.refreshScrobbleItem() {
 
 internal fun PlayerRuntimeController.buildScrobbleItem(): TrackingMediaReference? {
     val rawContentId = contentId ?: return null
+    // Sports & Live (#511): a game or replay is never sent to the trackers by its addon title.
+    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(rawContentId, currentVideoId)) return null
     val isServerItem = ServerItemRef.isServerId(rawContentId)
     val parentMetaId = if (isServerItem) serverImdbId(rawContentId) ?: return null else rawContentId
     val reference = buildTrackingMediaReference(
@@ -1143,6 +1146,16 @@ internal fun PlayerRuntimeController.emitAddonPlayerEvent(
         activeAddonPlayerEventTarget = null
         lastAddonPlayerAction = null
         addonEventDispatcher.player(active, AddonPlayerAction.STOP, positionMs, durationMs)
+        return
+    }
+    // G9 (#508): a Sports & Live game or replay sends addons no player event, as the external player; one still open
+    // for what played before is stopped.
+    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(contentId, currentVideoId)) {
+        if (active != null) {
+            addonEventDispatcher.player(active, AddonPlayerAction.STOP, positionMs, durationMs)
+            activeAddonPlayerEventTarget = null
+            lastAddonPlayerAction = null
+        }
         return
     }
     val type = contentType ?: return

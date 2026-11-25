@@ -69,8 +69,12 @@ internal fun rememberScoreChipStrings(): ScoreChipStrings {
     val finalNote = stringResource(R.string.sports_live_chip_final_note)
     val postponed = stringResource(R.string.sports_live_chip_postponed)
     val hidden = stringResource(R.string.sports_live_results_score_hidden)
-    return remember(score, live, final, finalNote, postponed, hidden) {
-        ScoreChipStrings(score, live, final, finalNote, postponed, hidden)
+    val cancelled = stringResource(R.string.sports_live_chip_cancelled)
+    val suspended = stringResource(R.string.sports_live_chip_suspended)
+    val delayed = stringResource(R.string.sports_live_chip_delayed)
+    val abandoned = stringResource(R.string.sports_live_chip_abandoned)
+    return remember(score, live, final, finalNote, postponed, hidden, cancelled, suspended, delayed, abandoned) {
+        ScoreChipStrings(score, live, final, finalNote, postponed, hidden, cancelled, suspended, delayed, abandoned)
     }
 }
 

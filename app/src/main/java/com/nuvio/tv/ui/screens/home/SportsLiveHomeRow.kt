@@ -18,6 +18,7 @@ import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.core.sportslive.SportsLivePillTime
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
+import com.nuvio.tv.ui.screens.sportslive.awaitingStartText
 import com.nuvio.tv.ui.screens.sportslive.liveNowItemTag
 import java.time.ZoneId
 import java.util.Locale
@@ -153,26 +154,32 @@ object SportsLiveHomeRow {
         nowMs: Long,
         zone: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault(),
-        /** #375: games waiting for ESPN's first answer: their kickoff alone ("7:00 PM"), else [checkingWord]. */
+        /** #375, #513: games waiting for ESPN's first answer: "Started 7:00 PM" ([startedFormat]), else [checkingWord]. */
         awaiting: Set<String> = emptySet(),
         checkingWord: String? = null,
+        startedFormat: String = "Started %1\$s",
         /** #375: games Live Now shows Probably ended: [probablyEndedWord]. */
         probablyEnded: Set<String> = emptySet(),
         probablyEndedWord: String? = null,
         /** L5: a game ESPN has postponed or cancelled reads ESPN's word ("Canceled"), else this ("Postponed"), never Live now. */
-        postponedWord: String? = null
+        postponedWord: String? = null,
+        /** #515: ESPN's word in ours ([ScoreChipStrings.offWord]); null: as ESPN gives it. */
+        chipStrings: ScoreChipStrings? = null
     ): Map<String, String> = items.mapNotNull { item ->
         val snapshot = scores[item.streamKey]
-        if (postponedWord != null && SportsLiveEndedGames.isPostponed(item, snapshot)) {
-            val text = ScoreChips.matchedEvent(item, snapshot)?.clockText?.takeIf { it.isNotBlank() } ?: postponedWord
+        // G12: suspended or delayed too (ESPN's OFF state), as its card's footer says: the hero never reads "Live now" then.
+        if (postponedWord != null && !item.isChannel && ScoreChips.matchedEvent(item, snapshot)?.state == ScoreState.OFF) {
+            val raw = ScoreChips.matchedEvent(item, snapshot)?.clockText
+            val text = chipStrings?.offWord(raw, postponedWord) ?: raw?.takeIf { it.isNotBlank() } ?: postponedWord
             return@mapNotNull item.streamKey to text
         }
         if (probablyEndedWord != null && item.streamKey in probablyEnded) return@mapNotNull item.streamKey to probablyEndedWord
         val pre = ScoreChips.matchedEvent(item, snapshot)?.state == ScoreState.PRE
         val waiting = !pre && item.streamKey in awaiting
         if (!pre && !waiting) return@mapNotNull null
-        val time = GameArt.of(item, snapshot)?.let { art ->
-            when (val pill = GameArt.kickoff(art, nowMs, zone, locale)) {
+        val art = GameArt.of(item, snapshot)
+        val time = art?.let { shown ->
+            when (val pill = GameArt.kickoff(shown, nowMs, zone, locale)) {
                 is SportsLivePillTime.Today -> pill.time
                 is SportsLivePillTime.Tomorrow -> String.format(tomorrowFormat, pill.time)
                 is SportsLivePillTime.Other -> pill.text
@@ -181,7 +188,10 @@ object SportsLiveHomeRow {
         }
         when {
             pre -> time?.let { item.streamKey to String.format(startsFormat, it) }
-            else -> (time ?: checkingWord)?.let { item.streamKey to it }
+            // #513: the same words as Live Now's waiting row ([awaitingStartText]).
+            // G3b: a bare date is no start time: "Checking score…", as the card under it.
+            else -> (time?.takeIf { art?.hasTimeOfDay == true }?.let { awaitingStartText(it, art?.startMs, true, nowMs, startedFormat, startsFormat, it) } ?: checkingWord)
+                ?.let { item.streamKey to it }
         }
     }.toMap()
 

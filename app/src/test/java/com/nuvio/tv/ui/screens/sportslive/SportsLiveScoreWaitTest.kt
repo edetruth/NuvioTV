@@ -123,7 +123,16 @@ class SportsLiveScoreWaitTest {
         assertTrue(row.awaitingScore)
         // Still in the live group, where it will read LIVE once ESPN says so (settled screens: no move).
         assertEquals(ScoreboardGroup.LIVE, row.group)
-        assertEquals(ScoreboardStatusLines("7:00 PM"), scoreboardStatusLines(row, strings, kickoff = "7:00 PM"))
+        // #513: its start has passed, so it says so; a bare "7:00 PM" under LIVE read as not started.
+        assertEquals(ScoreboardStatusLines("Started 7:00 PM"), scoreboardStatusLines(row, strings, kickoff = "7:00 PM", nowMs = NOW))
+        // Listed live before its start: "Starts".
+        assertEquals(ScoreboardStatusLines("Starts 7:00 PM"), scoreboardStatusLines(row, strings, kickoff = "7:00 PM", nowMs = NOW - 2 * HOUR))
+        // G3: a start with no time of day (a bare date) is no start time: "Checking score…", never "Started 11/25/26".
+        assertEquals("Checking score…", awaitingStartText("11/25/26", NOW - HOUR, hasTimeOfDay = false, nowMs = NOW, startedFormat = "Started %1\$s", startsFormat = "Starts %1\$s", checking = "Checking score…"))
+        assertEquals("Started 7:00 PM", awaitingStartText("7:00 PM", NOW - HOUR, hasTimeOfDay = true, nowMs = NOW, startedFormat = "Started %1\$s", startsFormat = "Starts %1\$s", checking = "Checking score…"))
+        // The stage says it once: its status line, not its facts line too.
+        assertEquals(null, sportsLiveStageFacts(row, ready = false, nowMs = NOW).startedAtMs)
+        assertEquals(NOW - HOUR, sportsLiveStageFacts(waiting.rowOf(uncovered), ready = false, nowMs = NOW).startedAtMs)
         assertEquals(board(emptySet()).rows!!.map { it.item.streamKey }, waiting.rows!!.map { it.item.streamKey })
         // #373: the LIVE header counts only what reads LIVE.
         assertEquals(1, sportsLiveGroupCounts(waiting.rows!!)[ScoreboardGroup.LIVE])
@@ -145,7 +154,8 @@ class SportsLiveScoreWaitTest {
         val waiting = boards.getValue(covered.streamKey).board
         assertTrue(waiting.awaitingScore)
         assertEquals(null, waiting.progress)
-        assertEquals(ScoreboardStatusLines("7:00 PM"), scoreboardStatusLines(waiting, strings, kickoff = "7:00 PM"))
+        // #513: the same words as Live Now's waiting row.
+        assertEquals(ScoreboardStatusLines("Started 7:00 PM"), scoreboardStatusLines(waiting, strings, kickoff = "7:00 PM", nowMs = NOW))
         val other = boards.getValue(uncovered.streamKey).board
         assertFalse(other.awaitingScore)
         assertEquals(ScoreboardStatusLines("LIVE", live = true), scoreboardStatusLines(other, strings, kickoff = "7:00 PM"))

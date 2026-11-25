@@ -40,7 +40,15 @@ import com.nuvio.tv.domain.model.SportsLiveTab
  * starting soon (with a countdown), [LATER] games (Upcoming only), [CHANNELS] (channels only, never mixed
  * with games), then the dimmed [JUST_ENDED] games (#60).
  */
-enum class ScoreboardGroup { LIVE, STARTING_SOON, LATER, CHANNELS, JUST_ENDED }
+enum class ScoreboardGroup {
+    LIVE, STARTING_SOON, LATER, CHANNELS, JUST_ENDED,
+
+    /** #515 (user decision): postponed and cancelled games, a short group of their own under Just ended. */
+    NOT_PLAYING;
+
+    /** Just ended or Not playing: a game over or not happening, dimmed, never zapped to. */
+    val over: Boolean get() = this == JUST_ENDED || this == NOT_PLAYING
+}
 
 /**
  * A Scoreboard row: its [group], the score [chip] (spoiler setting applied; null when unmatched,
@@ -318,11 +326,12 @@ internal fun scoreboardGroupOf(status: GameStatus, item: SportsLiveItem, tab: Sp
         is GameStatus.Final, is GameStatus.JustEnded -> ScoreboardGroup.JUST_ENDED
         is GameStatus.Upcoming -> if (liveNow) ScoreboardGroup.STARTING_SOON else ScoreboardGroup.LATER
         // #357: on Live now a suspended or delayed game stays with the live ones (it may resume); a postponed or cancelled
-        // one leaves LIVE at once for the Just ended strip, reading "Postponed" there.
+        // one leaves LIVE at once, reading "Postponed" or "Cancelled": #515, under Not playing, below Just ended (it never
+        // started, so it did not "just end").
         is GameStatus.Postponed -> when {
             !liveNow -> ScoreboardGroup.LATER
             status.mayResume -> ScoreboardGroup.LIVE
-            else -> ScoreboardGroup.JUST_ENDED
+            else -> ScoreboardGroup.NOT_PLAYING
         }
         GameStatus.Channel -> ScoreboardGroup.CHANNELS
     }
@@ -330,7 +339,7 @@ internal fun scoreboardGroupOf(status: GameStatus, item: SportsLiveItem, tab: Sp
 
 /** A Just ended (#60) or "no streams yet" (#145) row is dimmed (60 %) until it has focus. */
 internal fun ScoreboardRow.dimmed(focused: Boolean): Boolean =
-    (group == ScoreboardGroup.JUST_ENDED || noStreams) && !focused
+    (group.over || noStreams) && !focused
 
 /**
  * The names level after a team line at level [from] did not fit: one step down, once per level, never past [max].
@@ -413,10 +422,36 @@ internal fun withAwaitingScore(rows: List<ScoreboardRow>, awaiting: Set<String>)
     }
 
 /**
- * [row]'s status column in the one status format (#102). [kickoff] words its start ("8:30 PM",
- * "Tomorrow 6:30 PM"); null when it has none.
+ * #513: what a game waiting for its feed's first answer reads in place of LIVE, on every surface: "Started 2:00 PM" once
+ * its start [startMs] has passed at [nowMs] (a bare "2:00 PM" under LIVE read as not started), "Starts 8:00 PM" while it
+ * is still ahead, [checking] ("Checking score…") with no [kickoff] to show, or a start with no time of day (G3: a
+ * bare date, never "Started 11/25/26" or a made-up "12:00 AM").
  */
-internal fun scoreboardStatusLines(row: ScoreboardRow, strings: GameStatusStrings, kickoff: String?): ScoreboardStatusLines {
+internal fun awaitingStartText(
+    kickoff: String?,
+    startMs: Long?,
+    hasTimeOfDay: Boolean,
+    nowMs: Long,
+    startedFormat: String,
+    startsFormat: String,
+    checking: String
+): String =
+    when {
+        kickoff == null || !hasTimeOfDay -> checking
+        startMs != null && startMs > nowMs -> String.format(startsFormat, kickoff)
+        else -> String.format(startedFormat, kickoff)
+    }
+
+/**
+ * [row]'s status column in the one status format (#102). [kickoff] words its start ("8:30 PM",
+ * "Tomorrow 6:30 PM"); null when it has none. [nowMs]: whether a waiting game's start has passed ([awaitingStartText]).
+ */
+internal fun scoreboardStatusLines(
+    row: ScoreboardRow,
+    strings: GameStatusStrings,
+    kickoff: String?,
+    nowMs: Long = System.currentTimeMillis()
+): ScoreboardStatusLines {
     val chip = row.chip
     val sport = GameStatusText.sportOf(row.status)
     return when {
@@ -426,7 +461,7 @@ internal fun scoreboardStatusLines(row: ScoreboardRow, strings: GameStatusString
             ScoreboardStatusLines(GameStatusText.finalWord(sport, strings), strings.chip.hidden.takeIf { chip is ScoreChip.Hidden })
         // #468 (L9): a postponed, cancelled or suspended game reads ESPN's word in every mode: it carries no score, and
         // "Score hidden" (Hide until focused) would read as a game in play; never Final either.
-        row.status is GameStatus.Postponed -> ScoreboardStatusLines((row.status as GameStatus.Postponed).text ?: strings.postponed)
+        row.status is GameStatus.Postponed -> ScoreboardStatusLines(strings.chip.offWord((row.status as GameStatus.Postponed).text, strings.postponed))
         // Spoilers unchanged: "Score hidden", no clock and no dot, whatever the game's state.
         chip is ScoreChip.Hidden -> ScoreboardStatusLines(strings.chip.hidden)
         chip is ScoreChip.Live -> {
@@ -437,11 +472,20 @@ internal fun scoreboardStatusLines(row: ScoreboardRow, strings: GameStatusString
         chip is ScoreChip.Final -> ScoreboardStatusLines(
             ScoreChips.finalWords(chip.note, GameStatusText.finalWord(sport, strings), strings.fullTime, GameStatusText.endsAtFullTime(sport))
         )
-        chip is ScoreChip.Status -> ScoreboardStatusLines(chip.text ?: strings.postponed)
+        chip is ScoreChip.Status -> ScoreboardStatusLines(strings.chip.offWord(chip.text, strings.postponed))
         row.group == ScoreboardGroup.JUST_ENDED -> ScoreboardStatusLines(GameStatusText.finalWord(sport, strings))
         // live.28: an ESPN-covered game whose feed has not answered yet: its start time, never LIVE before ESPN says so.
         // F6: with no start to show, a quiet "Checking score…", never a blank status.
-        row.awaitingScore && row.group == ScoreboardGroup.LIVE -> ScoreboardStatusLines(kickoff ?: strings.checkingScore)
+        // #513: "Started 2:00 PM", never a bare time that reads as not started.
+        row.awaitingScore && row.group == ScoreboardGroup.LIVE -> ScoreboardStatusLines(
+            awaitingStartText(
+                // G11: a one-line row (no drawn art) words its own start when it has a time of day.
+                kickoff ?: row.item.startMs?.takeIf { row.art == null && row.item.startHasTimeOfDay }?.let { agendaTimeText(it) },
+                row.art?.startMs ?: row.item.startMs,
+                row.art?.hasTimeOfDay ?: row.item.startHasTimeOfDay,
+                nowMs, strings.startedAt, strings.startsAt, strings.checkingScore
+            )
+        )
         row.group == ScoreboardGroup.LIVE && row.status is GameStatus.Live ->
             // The game grammar's one scoreless form (live.24, audit A6): LIVE with its dot, then the muted "No score yet".
             if (row.listedOnly) ScoreboardStatusLines(strings.live, strings.listedLive, live = true, listed = true) else ScoreboardStatusLines(strings.live, live = true)

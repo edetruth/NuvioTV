@@ -120,7 +120,11 @@ data class GameStatusStrings(
     /** "Listed live" (#215): a game its addon lists live that ESPN could not place, so no LIVE and no red dot. */
     val listedLive: String = "Listed live",
     /** "Checking score…" (live.28): an ESPN-covered game waiting for its feed's first answer, with no start time to show. */
-    val checkingScore: String = "Checking score…"
+    val checkingScore: String = "Checking score…",
+    /** "Started %1$s" (#513): a game waiting for its feed whose start has passed, never a bare time that reads as not started. */
+    val startedAt: String = "Started %1\$s",
+    /** "Starts %1$s" (#513): one waiting for its feed whose start is still ahead (listed live early). */
+    val startsAt: String = "Starts %1\$s"
 )
 
 /**
@@ -152,7 +156,7 @@ object GameStatusText {
         }
         is GameStatus.JustEnded -> if (status.estimate) strings.probablyEnded else finalText(chip, strings, sport ?: status.ended.event?.league?.sport)
         is GameStatus.Final -> finalText(chip, strings, sport ?: status.event.league.sport)
-        is GameStatus.Postponed -> status.text ?: strings.postponed
+        is GameStatus.Postponed -> strings.chip.offWord(status.text, strings.postponed)
         GameStatus.Channel -> ""
     }
 

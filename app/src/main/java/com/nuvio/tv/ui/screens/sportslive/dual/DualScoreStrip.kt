@@ -96,7 +96,7 @@ internal data class DualScoreStrip(
     fun status(strings: ScoreChipStrings): String? = when (chip) {
         is ScoreChip.Live -> chip.clock?.let { gameClockText(it, halves) }
         is ScoreChip.Final -> ScoreChips.finalWords(chip.note, strings.finalNote)
-        is ScoreChip.Status -> chip.text ?: strings.postponed
+        is ScoreChip.Status -> strings.offWord(chip.text)
         is ScoreChip.Hidden -> strings.hidden
         null -> null
     }

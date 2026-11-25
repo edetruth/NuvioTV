@@ -226,7 +226,7 @@ internal object SportsLiveTimeline {
                 continue
             }
             val kind = when {
-                row.chip is ScoreChip.Final || row.group == ScoreboardGroup.JUST_ENDED -> TimelineBlockKind.FINAL
+                row.chip is ScoreChip.Final || row.group.over -> TimelineBlockKind.FINAL
                 row.group == ScoreboardGroup.LIVE -> TimelineBlockKind.LIVE
                 else -> TimelineBlockKind.UPCOMING
             }

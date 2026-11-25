@@ -202,13 +202,13 @@ data class ZapPanelRow(
     val matched: Boolean = false
 ) {
     /** CH+/CH− stop on it (F11): every row but a final, a just ended game or one gone, which the panel still lists. */
-    val zappable: Boolean get() = section != ScoreboardGroup.JUST_ENDED && !gone
+    val zappable: Boolean get() = !section.over && !gone
 
     /**
      * A final or a just ended game (#213, #216): the one rule the side panel and the guide share. It is never listed under
      * Live or another header (the panel moves it to Just ended as it ends, [freezePanelLineup]); the guide lists none.
      */
-    val finished: Boolean get() = section == ScoreboardGroup.JUST_ENDED
+    val finished: Boolean get() = section.over
 }
 
 /** A row built with no status (tests, the fallback row): its V2 group from its panel [group]. */
@@ -267,6 +267,7 @@ internal fun groupPanelRows(
         val liveScored = group == ZapPanelGroup.LIVE_NOW && event != null
         // No big-game or crunch-time lift (live.25, Fable sorting audit): excitement is a badge in place, never a sort key.
         val rank = lineupRankOf(item, liveScored)
+        // #515: a postponed or cancelled game under Not playing, below Just ended, as on Live Now.
         Entry(ZapPanelRow(item, group, chip, art, teams, status, scoreboardGroupOf(status, item), matched = event != null), start, index, rank)
     }
     val order = if (keepOrder) {
@@ -364,12 +365,17 @@ internal fun freezePanelLineup(fresh: List<ZapPanelRow>, frozen: FrozenPanelOrde
             frozen.last[key]?.let { rows += it.copy(placed = placed, gone = true) }
         }
     }
-    // Ended since the panel opened: out of its old group, to the start of Just ended (or the end of the list).
-    val endedNow = rows.filter { it.finished && !it.gone && it.placed != ScoreboardGroup.JUST_ENDED }
+    // Ended since the panel opened: out of its old group, to the start of Just ended (#515: a postponed or cancelled one
+    // to the start of Not playing), else where that group would start (or the end of the list).
+    val endedNow = rows.filter { it.finished && !it.gone && it.placed != it.section }
     if (endedNow.isNotEmpty()) {
         rows.removeAll(endedNow.toSet())
-        val at = rows.indexOfFirst { it.placed == ScoreboardGroup.JUST_ENDED }.takeIf { it >= 0 } ?: rows.size
-        rows.addAll(at, endedNow.map { it.copy(placed = ScoreboardGroup.JUST_ENDED) })
+        endedNow.groupBy { it.section }.toSortedMap().forEach { (section, moved) ->
+            val at = rows.indexOfFirst { it.placed == section }.takeIf { it >= 0 }
+                ?: rows.indexOfFirst { it.placed.ordinal > section.ordinal }.takeIf { it >= 0 }
+                ?: rows.size
+            rows.addAll(at, moved.map { it.copy(placed = section) })
+        }
     }
     val added = LinkedHashSet(frozen.added)
     fresh.forEach { row ->
