@@ -1,81 +1,84 @@
-`---
-`type: feature-spec
-`title: Upcoming (Sports & Live tab)
-`description: The Upcoming tab, an Agenda of games by day and start time: grouping, headers, day tabs, the stage buttons, reminders and when it refreshes.
-`status: stable
-`verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:40:00Z" }
-`verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
-`owners: none
-`sources:
-`  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAgenda.kt
-`  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAgendaView.kt
-`  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAgendaDayBar.kt
-`  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveViewModel.kt
-`  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveEmptyStates.kt
-`  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveMoreSheet.kt
-`  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/GameReminders.kt
-`  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/GamesToWatch.kt
-`---
-`
-`# Purpose
-`Answer "what is on, and when" for the coming days: games in start order, the user's teams first, with a way to set a
-`reminder or start watching one that is about to begin.
-`
-`# Where it appears
-`Sports & Live section, second tab (Live now / Upcoming / Channels / Replays / Results). Live now's empty state and its
-`"Next" line lead here ("See Upcoming").
-`
-`# What it shows
-`- **Agenda** (`SportsLiveAgenda.of`): timed games sorted by start (ESPN's start when matched, else the card's, only when it
-`  has a time of day), under sticky **day headers** (Today, Tomorrow, then "Wed 18 Nov") and **time-slot headers**
-`  ("3:30 PM - in 2 h 21 m" for one game, "6:00 PM - 4 games" for several; the countdown only inside 24 h). Inside one
-`  minute a followed team's game goes first, then the listed order. A start already passed (a late game still waiting)
-`  stays under Today.
-`- **Games to watch** (`GamesToWatch`): each day opens with up to three big games, heading "Games to watch", or "Tonight's
-`  best" on Today in the evening. They are also listed again in their time slot.
-`- **Any time**: the closing group for games with a date but no time, and channels (dated first, then as listed).
-`- **Day bar** above the list: "Today - Tomorrow - Sat 22 - Any time" tabs plus "Earlier" and "Later".
-`- **Pending day**: a later date whose games are not sorted yet shows as its own tab with nothing under it until the viewer
-`  goes there; going there (day tab, Later past the last sorted day, the list's end) sorts that day and every day before
-`  it, once per load (`showUpcomingDay`), never further than 60 days (`MAX_UPCOMING_DAYS`).
-`- **Row**: two sides with logos, league tag, source count, followed star, **Remind bell** (outline off, filled blue on;
-`  none for a game that cannot be reminded), "no streams yet" dimming. Score chips on this tab follow the Scores setting (unverified: Upcoming is a scored tab in the screen, but an unstarted game has no score to show).
-`- **Stage** (right, 360 dp): drawn matchup, title, "When", "Stream ready" or "No streams now", then the buttons below.
-`- **Empty states**: NOTHING_UPCOMING "Nothing coming up yet" / "Your sources list games a few hours before they start",
-`  action "See Live now". The My sports filter applies (a filter with no games offers Show all).
-`
-`# Actions
-`| Key | State | Does |
-`|---|---|---|
-`| Up / Down | list | game by game; headers are never focused |
-`| Left / Right | day bar | between the day tabs, Earlier and Later |
-`| Fast-forward / next, rewind / previous | row | next or previous time slot (shortcut only; the day bar does the same) |
-`| CH+ or Page up / CH- or Page down | row | previous (earlier) or next day (shortcut only; CH+ goes back) |
-`| OK | day tab, Earlier, Later | moves focus to that day's first game / the slot before or after |
-`| OK | row | does the stage's primary at once: toggles the reminder while **Remind me** leads, else plays (`agendaOk`) |
-`| OK | stage **Remind me** / **Reminder on** | sets or cancels the reminder for this game |
-`| OK | stage **Watch** | plays the game's best stream |
-`| OK | stage **More...** | the card menu |
-`| Hold OK | row | the same card menu (Remind me, Choose stream, Watch with another game, Teams..., Details, Hide from Live Now, Report a problem last) |
-`| Back | day bar | focus goes to the active tab |
-`
-`The stage's first button is **Remind me** while the timed start is more than 15 min away and a reminder can be set
-`(`upcomingStageButtons`, `REMIND_LEAD_MS`); inside 15 min, or when no reminder can be set, it is **Watch**. **More...** is
-`always second.
-`
-`# Rules
-`- Reminders and what they raise: [Alerts](/sports-live/alerts.md). A reminder is offered only for a game with a timed start.
-`- Upcoming refreshes every 10 minutes while open (`SportsLiveRefreshPlan`); opening it with a stale sort sorts again at once.
-`- Scores, where any apply, follow [Scores modes](/sports-live/scores-modes.md) (unverified for this tab).
-`- Games hidden with Hide from Live Now are filtered out of Live now and Upcoming only.
-`- Every action works with the basic D-pad; the rewind, fast-forward and CH keys are shortcuts only.
-`
-`# Related specs
-`* [Live Now](/sports-live/live-now.md)
-`* [Alerts](/sports-live/alerts.md)
-`* [Game page](/sports-live/game-page.md)
-`
-`# Known gaps
-`* Unverified: how the list's end triggers sorting the next day, and how Right from a row reaches the stage.
-`* A code comment in SportsLiveScreen.kt (agendaJump) says the left and right arrows jump a time slot; the code binds media rewind / fast-forward, not the arrows (follow-up).
-`* The Agenda's row copy for non-two-team events (races, fights) is not specified here.
+---
+type: feature-spec
+title: Upcoming (Sports & Live tab)
+description: The Upcoming tab, an Agenda of games by day and start time: grouping, headers, day tabs, the stage buttons, reminders and when it refreshes.
+status: stable
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:51:23Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
+owners: none
+sources:
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAgenda.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAgendaView.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAgendaDayBar.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveViewModel.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveEmptyStates.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveMoreSheet.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/GameReminders.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/GamesToWatch.kt
+---
+
+# Purpose
+Answer "what is on, and when" for the coming days: games in start order, the user's teams first, with a way to set a
+reminder or start watching one that is about to begin.
+
+# Where it appears
+Sports & Live section, second tab (Live now / Upcoming / Channels / Replays / Results). Live now's empty state and its
+"Next" line lead here ("See Upcoming").
+
+# What it shows
+- **Agenda** (`SportsLiveAgenda.of`): timed games sorted by start (ESPN's start when matched, else the card's, only when it
+  has a time of day), under sticky **day headers** (Today, Tomorrow, then "Wed 18 Nov") and **time-slot headers**
+  ("3:30 PM - in 2 h 21 m" for one game, "6:00 PM - 4 games" for several; the countdown only inside 24 h). Inside one
+  minute a followed team's game goes first, then the listed order. A start already passed (a late game still waiting)
+  stays under Today.
+- **Games to watch** (`GamesToWatch`): each day opens with up to three big games, heading "Games to watch", or "Tonight's
+  best" on Today in the evening. They are also listed again in their time slot.
+- **Any time**: the closing group for games with a date but no time, and channels (dated first, then as listed).
+- **Day bar** above the list: "Today - Tomorrow - Sat 22 - Any time" tabs plus "Earlier" and "Later".
+- **Pending day**: a later date whose games are not sorted yet shows as its own tab with nothing under it until the viewer
+  goes there; going there (day tab, Later past the last sorted day, the list's end) sorts that day and every day before
+  it, once per load (`showUpcomingDay`), never further than 60 days (`MAX_UPCOMING_DAYS`).
+- **Row**: two sides with logos, league tag, source count, followed star, **Remind bell** (outline off, filled blue on;
+  none for a game that cannot be reminded), "no streams yet" dimming. Score chips on this tab follow the Scores setting (Upcoming is a scored tab in `SportsLiveScreen`, but an unstarted game has no score to show).
+- **Stage** (right, 360 dp): drawn matchup, title, "When", "Stream ready" or "No streams now", then the buttons below.
+- **Empty states**: NOTHING_UPCOMING "Nothing coming up yet" / "Your sources list games a few hours before they start",
+  action "See Live now". The My sports filter applies (a filter with no games offers Show all).
+
+# Actions
+| Key | State | Does |
+|---|---|---|
+| Up / Down | list | game by game; headers are never focused; Up from the first game goes to the day bar |
+| Right | any row | enters the stage (its primary button); Left from the stage returns to the list |
+| Focus (no key) | day tab | selects that day and shows its first game; on a pending day it sorts that day now |
+| Focus (no key) | a game on the last sorted day | sorts the next pending day ahead of the scroll |
+| Left / Right | day bar | between the day tabs, Earlier and Later |
+| Fast-forward / next, rewind / previous | row | next or previous time slot (shortcut only; the day bar does the same) |
+| CH+ or Page up / CH- or Page down | row | previous (earlier) or next day (shortcut only; CH+ goes back) |
+| OK | day tab, Earlier, Later | moves focus to that day's first game / the slot before or after |
+| OK | row | does the stage's primary at once: toggles the reminder while **Remind me** leads, else plays (`agendaOk`) |
+| OK | stage **Remind me** / **Reminder on** | sets or cancels the reminder for this game |
+| OK | stage **Watch** | plays the game's best stream |
+| OK | stage **More...** | the card menu |
+| Hold OK | row | the same card menu (Remind me, Choose stream, Watch with another game, Teams..., Details, Hide from Live Now, Report a problem last) |
+| Back | list or day bar | focus goes to the active tab (a further Back leaves the section per default navigation) |
+
+The stage's first button is **Remind me** while the timed start is more than 15 min away and a reminder can be set
+(`upcomingStageButtons`, `REMIND_LEAD_MS`); inside 15 min, or when no reminder can be set, it is **Watch**. **More...** is
+always second.
+
+# Rules
+- Reminders and what they raise: [Alerts](/sports-live/alerts.md). A reminder is offered only for a game with a timed start.
+- Upcoming refreshes every 10 minutes while open (`SportsLiveRefreshPlan`); opening it with a stale sort sorts again at once.
+- Scores, where any apply, follow [Scores modes](/sports-live/scores-modes.md).
+- Games hidden with Hide from Live Now are filtered out of Live now and Upcoming only.
+- Every action works with the basic D-pad; the rewind, fast-forward and CH keys are shortcuts only.
+
+# Related specs
+* [Live Now](/sports-live/live-now.md)
+* [Alerts](/sports-live/alerts.md)
+* [Game page](/sports-live/game-page.md)
+
+# Known gaps
+* Sorting the next day is triggered by focus (a game on the last sorted day, or Later past it), not by reaching the list's end.
+* A code comment in SportsLiveScreen.kt (agendaJump) says the left and right arrows jump a time slot; the code binds media rewind / fast-forward, not the arrows (follow-up).
+* The Agenda's row copy for non-two-team events (races, fights) is not specified here.
