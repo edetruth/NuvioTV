@@ -3,8 +3,8 @@ type: feature-spec
 title: Live Now (Sports & Live tab)
 description: The Live now tab of the Sports & Live section: what is listed, how rows are grouped and worded, empty and error states, and what OK, Back and Hold OK do.
 status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T15:58:04Z" }
-verified_against: ae07a6ddfaf44e7849833804797fb33f54f0da66
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:18Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScreen.kt
@@ -51,32 +51,53 @@ Live now / Upcoming / Channels / Replays / Results. Reached from Home, the secti
 # Actions
 | Key | State | Does |
 |---|---|---|
-| Up / Down | list | moves between rows; Up from the top goes to the tab bar |
-| Left / Right | list | moves between the list, the strip and the stage pane (unverified: exact column order) |
+| Up / Down | list | moves between rows; Up from the top goes to the selected tab on every tab (`sportsLiveColumnTarget`); Down from a tab enters the content: the Resume chip, else the strip's first card, else the list |
+| Right | any list row | enters the stage pane's primary button (`watchFocusRequester`) |
+| Left | stage pane | back to the list |
+| Up | stage pane | the docked mini player when one plays, else the header controls; Down from a header control reaches the stage's primary; only the stage's last button stops Right |
 | OK | live or starting game | plays its best stream (or opens its Stream screen per setting) with a zap session over the tab |
 | OK | Just ended row with an ESPN-ended match | opens its Game page (box score) instead of playing; a "Probably ended" row plays as usual |
 | OK | More live row / See all | opens that view |
-| OK | Your teams strip card | plays a live one; a replay card plays the replay (unverified); a later-today card has the Upcoming row's menu on Hold OK |
-| Back | list or stage | focus goes to the active tab; a further Back leaves the section (unverified: default navigation) |
-| Back | More live view | returns to Live now's list |
-| Hold OK | any row | the card menu: Watch with another game (live game or channel), Choose stream, Game stats (strict ESPN match), Follow per real team, Remind me (not started), Hide from Live Now (unmatched; "Hide this" first when no sport is known), Details, Report a problem (always last) |
+| OK | Your teams strip card | a live one plays; a replay card plays the replay (`onPlayCatchUp`, spoiler-safe); a later-today card toggles its reminder, and once it reads Ready plays at once; Hold OK on it opens the card menu |
+| Back | list (`listHasFocus`) | focus goes to the active tab; a further Back leaves the section (default navigation) |
+| Back | More live view, from the list or the stage buttons | returns to Live now's list; never out of the section |
+| Hold OK | any row | the card menu (below) |
+
+# Card menu (Hold OK; the same menu on Home, Upcoming, Channels, Replays, Results and the panel)
+One definition, `sportsLiveMenuSlots`; other specs name only what differs. Top level, in this order, each only where it
+applies: Add to favorites (channel); Hide this (first, when no sport is known); Watch postgame; Remind me; Choose stream...;
+Watch with the <team> game; Watch with another game (the picker); Game stats ("Game preview" for an upcoming game; strict
+ESPN match only); Watch later (reads **Reveal result** on a saved game); Reveal all for this day (Results); the teams entry;
+Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem always last**.
+- **Teams...** : when the Follow, per-team reminder and Team page entries add up to more than one they collapse into one
+  `Teams...` submenu ("★ Teams... - Lakers" names the followed ones); a lone one is listed as itself.
+- **At most 7 top-level entries** (`SPORTS_LIVE_MENU_MAX`), so the sheet never scrolls: where Watch with the <team> game would
+  make an 8th, Details leaves the top level.
+- The first entry takes focus; the menu never re-orders under focus; the OK that opened it is swallowed until a fresh press.
+- Channels: favorites, Choose stream, Watch with another game, Details, Report. Replays: Game stats and Team pages from the
+  replay's strict game, no Follow.
 
 # Rules
-- Spoilers and scores: [Scores modes](/sports-live/scores-modes.md). Under Hide a row reveals after 1 s of focus.
+- Spoilers and scores: [Scores modes](/sports-live/scores-modes.md). Under Hide a row reveals after 1 s of focus and stays
+  revealed while the screen lives (matrix there). Under Scores Off the Results tab is not shown and Game stats is not offered.
+- **Hover preview**: a focused card plays muted after a dwell; see [Hover preview](/sports-live/hover-preview.md).
+- **ESPN unreachable**: a card whose leagues all fail skips the 10 s wait; see Scores modes.
 - "A wrong score is worse than none"; "Listed live" shows for games the feeds confirmed they do not have, Scores on only.
 - Under Off a game turns LIVE when ESPN says started and ends only by the clock; no estimate gate, no wait.
 - Live now and Home share one bucketing and importance order (followed first, then My sports tiers); copies of one game from
   several addons merge into one row with a stream count.
 - Rows settle: the visible list keeps its order while it is stable, new live rows are announced rather than inserted
-  under the focus (`SportsLiveSettledRows`; details unverified).
+  under the focus (`SportsLiveSettledRows`).
 - Hold OK works on a basic D-pad; no feature depends on Play/Pause, Info or colour keys.
 
 # Related specs
 * [Home Live now row](/sports-live/home-live-row.md)
 * [Scores modes](/sports-live/scores-modes.md)
 * [Player panel](/sports-live/player-panel.md)
+* [Hover preview](/sports-live/hover-preview.md)
+* [Catch up](/sports-live/catch-up.md)
+* [Mini player](/sports-live/mini-player.md)
 
 # Known gaps
-* Unverified: Left/Right traversal between columns, the exact Back sequence out of the section, and the stage pane's
-  buttons per state; the mini player's own keys are not specified here.
+* Unverified (needs a TV): the stage pane's buttons per state.
 * The other tabs are specified in their own files: [Upcoming](/sports-live/upcoming.md), [Channels](/sports-live/channels.md), [Replays](/sports-live/replays.md), [Results](/sports-live/results.md).
