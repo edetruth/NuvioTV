@@ -503,10 +503,7 @@ class LiveScoresRepository internal constructor(
             val card = ScoreCard.from(item) ?: return@mapNotNull null
             val live = item.isLive && !item.isChannel
             val sources = listOf(item) + item.alternates
-            // live.29 step 3: a source whose leagues (and college fallback) neither side belongs to routes nowhere (a Czech
-            // hockey game tagged "Hockey" never polls the NHL): the card is then no covered game.
-            val routed = sources.asSequence().map { it to EspnLeagueMap.leaguesFor(it) }
-                .firstOrNull { (source, leagues) -> leagues.isNotEmpty() && !foreignTo(source, leagues, card) }
+            val routed = sources.asSequence().map { it to EspnLeagueMap.leaguesFor(it) }.firstOrNull { it.second.isNotEmpty() }
             if (routed == null) {
                 // A tennis match (#160): its tour's feeds, matched by the players' surnames.
                 val tennis = sources.asSequence().map(EspnLeagueMap::tennisLeaguesFor).firstOrNull { it.isNotEmpty() }
@@ -1494,10 +1491,6 @@ class LiveScoresRepository internal constructor(
             match.startMs != null && kotlin.math.abs(match.startMs - start) <= PIGGYBACK_NEAR_MS
         }
     }
-
-    /** live.29 step 3: true when neither of [card]'s sides belongs to any of [leagues] or [source]'s college fallback. */
-    private fun foreignTo(source: SportsLiveItem, leagues: List<EspnLeague>, card: ScoreCard): Boolean =
-        logos.directory.foreignTo((leagues + listOfNotNull(EspnLeagueMap.collegeFallbackFor(source))).distinct(), card.teams)
 
     /** True when [match] starts within [WOMEN_FALLBACK_NEAR_MS] of [card]'s timed start (none: false). */
     private fun nearCardStart(card: ScoreCard, match: ScoreSnapshot): Boolean {

@@ -217,6 +217,24 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `a card no loaded list names is still routed and tracked (review 527 F4)`() = runTest {
+        // The league veto (TeamDirectory.foreignTo) is not wired into classic routing: a vetoed card would never reach
+        // unmatched, so it could never be estimated ended, and would wait 10 s and poll through the spine anyway.
+        provider.respond = { ScoreboardResult(emptyList()) }
+        val directory = TeamDirectory().apply {
+            put(EspnLeagueMap.NBA, nbaTeams, 0L)
+            put(EspnLeagueMap.COLLEGE_BASKETBALL, cbbTeams, 0L)
+        }
+        val repo = repository("2026-11-15T19:00:00Z", logos = TeamLogoBook(directory = directory))
+        collect(repo)
+        val euroleague = item("BC Dubai vs Partizan", "Basketball", "2026-11-15T18:00:00Z")
+        assertTrue(directory.foreignTo(listOf(EspnLeagueMap.NBA, EspnLeagueMap.COLLEGE_BASKETBALL), euroleague.teams!!))
+        repo.track(SECTION, listOf(euroleague))
+        runCurrent()
+        assertTrue(provider.calls.any { it.league == EspnLeagueMap.NBA })
+    }
+
+    @Test
     fun `My sports and followed teams' leagues get their lists too`() = runTest {
         val followed = MutableStateFlow(listOf(EspnLeague("soccer", "eng.1")))
         val repo = repository("2026-11-15T19:00:00Z", followedLeagues = followed)
