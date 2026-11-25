@@ -3,8 +3,8 @@ type: feature-spec
 title: Dual screen (two games side by side)
 description: Watching two live games at once: how it opens, the Split and Big + small layouts, which pane has sound, the D-pad key model, pane cards and how it ends.
 status: stable
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T18:00:00Z" }
-verified_against: 00cb0dc22e862fb540ff4ed08d018b69d557b5b6
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:52:21Z" }
+verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/dual/SportsLiveDualScreen.kt
@@ -22,10 +22,14 @@ Follow two games at the same time (a rival's game, or the next game on while you
 score strip under each, using only the D-pad, OK and Back.
 
 # Where it appears
-A full-screen route (`sports_live_dual`) opened from: the card menu's **Watch with another game** (pairs the game with the
-best second one), the player's **Watch both**, and an alert card's **Watch both** (over a sports stream only). The Channels
-spec lists the same menu entry for a live channel. Back and Hold OK have their own rules here (the generic Hold OK sheet is
-never offered on this screen).
+A full-screen route (`sports_live_dual`) opened from:
+- the card menu's **Watch with another game** on Home, Live now and Channels (a live game or a channel): always opens the
+  picker (`SportsLiveDualPickerDialog`; the pick becomes the second game), never an automatic pairing;
+- the card menu's one-press **Watch with the <team> game** (`SportsLiveSecondGame.teamPair`, a followed team's live game,
+  named by the team or the match, never a score);
+- the Game page's **Watch with another game** of a live game: paired at once (`SportsLiveSecondGame`, see Rules);
+- the player's **Watch both** (panel row menu) and an alert card's **Watch both** (over a sports stream only).
+Back and Hold OK have their own rules here (the generic Hold OK sheet is never offered on this screen).
 
 # What it shows
 - **Two layouts** (`DualLayout`, remembered per profile): **Split** (two equal 16:9 tiles, centred, each with a score strip)
@@ -45,14 +49,16 @@ never offered on this screen).
 | Key | State | Does |
 |---|---|---|
 | Left / Right | Split | moves the white ring and the sound to the other pane; nothing past the edge |
-| Left / Right | Big + small | swaps which game is big; the sound follows the big one (never opens the picker) |
+| Left / Right | Big + small | swaps which game is big; the sound follows the big one (never opens the picker); the ring always ends on the big (left) pane |
 | Up / Down | pane | changes the ringed pane's game to the previous / next live game; on a pane card with buttons, moves through them first |
 | OK | Split, or the big pane | plays the ringed game full screen (its playing stream as is); Back there returns to dual |
-| OK | small pane | makes it the big one; the sound stays with it |
+| OK | small pane | makes it the big one (`DualOk.MAKE_BIG`); only reachable when the ring sits on the small pane, which the D-pad never does in Big + small, so in practice OK there is Full screen of the big game |
 | OK | pane card | presses the selected button ("Couldn't play": choose a stream; an end card with nothing next: closes it) |
 | Hold OK | anywhere | the menu: Layout (the other one), Swap panes, Change the other game (only while a third live game exists), Full screen, Report a problem last |
-| Back | end card up | closes that pane's end card |
-| Back | otherwise | leaves dual screen: back to the full player or out (see Known gaps) |
+| Back | game info open | closes it |
+| Back | end card up | closes that pane's end card (the ringed pane's; in Big + small else the other's) |
+| Back | one pane gave up ("Close this side") | the other game plays full screen; Back from there never returns to dual |
+| Back | otherwise | the game with the sound plays full screen and the other stops (`keepOnBack`; Back from there returns to the full player or out); a second Back while it starts leaves |
 | Menu / CH+ CH- / Info (optional) | any | Menu swaps (held: layout), CH keys change the game, Info shows the game info for the game with sound |
 
 # Rules
@@ -67,8 +73,11 @@ never offered on this screen).
 - **Up next** after a game ends (`SportsLiveNextGame`): a followed game showing Ready (the only kind it moves to by
   itself), else a followed live game, else a big game in the same league, else the top big game, else the next in the zap
   lineup; never an ended game, one with no working stream, one tried this session, or a Watch later game.
-- Alert cards in dual screen: a card about the left game sits at the bottom left of the right pane; in Big + small every card
-  takes the big tile's corner ([Alerts](/sports-live/alerts.md)).
+- Alert cards in dual screen: Kickoff cards always bottom left; a Split card about the left game sits at the bottom left of
+  the right pane; in Big + small every other card takes the big tile's corner ([Alerts](/sports-live/alerts.md)).
+- **Hide until I reveal**: a pane's score strip reveals after 1 s of the ringed pane's focus (`ResultSpoilerReveal`, the same
+  as Live now; the picker's focused row counts while it is open); see the matrix in [Scores modes](/sports-live/scores-modes.md).
+- **After process death** the dual state is gone: the screen goes straight back (`onBack`).
 - Dual screen's players live only while the screen is on (stopped on Home, Back or another screen) and are recreated on resume.
 
 # Related specs
@@ -77,8 +86,8 @@ never offered on this screen).
 * [Live Now](/sports-live/live-now.md)
 
 # Known gaps
-* Unverified: the exact Back result from dual screen. SportsLiveDualScreen.kt's header says Back plays the game with sound
-  full screen and stops the other; DualKeyModel.kt says "back to the full player or out". Needs a TV check (follow-up).
+* `DualKeyModel.kt`'s key-model header still says Back goes "back to the full player or out"; the code (`handleBack` in
+  `SportsLiveDualScreen.kt`) plays the game with sound full screen. The code is what this spec follows.
 * The header comment also says "only the highlighted pane has sound", while the state uses `audibleSide` (they can differ
   when the highlighted pane fails); the code follows `audibleSide`.
 * The decoder priority setting of the full player is not applied here (the FFmpeg audio renderer is always the fallback).
