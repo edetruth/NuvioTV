@@ -2,8 +2,8 @@
 type: feature-spec
 title: Results (Sports & Live tab)
 description: The Results tab, finished games by day with league sections and a Jump to filter: day choice, spoiler hiding and reveals, the stage, and what OK does on a row.
-status: draft
-verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:54:27Z" }
+status: stable
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:54:34Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
@@ -78,5 +78,5 @@ Results tab redirects to Live now (`SportsLiveScreen`).
 * [Team page](/sports-live/team-page.md)
 
 # Known gaps
-* Not yet read from code: the older-days rail's length (`SportsResults.EARLIER`).
+* The Earlier control opens days 2 to 6 back (`SportsResults.EARLIER`); Results never goes further than 6 days.
 * The Game page's own reveal behavior is in its spec.
