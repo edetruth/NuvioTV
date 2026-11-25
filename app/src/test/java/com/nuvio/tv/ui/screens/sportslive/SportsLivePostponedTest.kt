@@ -49,10 +49,10 @@ class SportsLivePostponedTest {
     }
 
     @Test
-    fun `L3 - a postponed game in the panel's Just ended plays on OK, no box score or postgame`() {
+    fun `L3 - a postponed game under the panel's Not playing plays on OK, no box score or postgame`() {
         val postponed = pacers.copy(state = ScoreState.OFF, isFinal = false, clockText = "Postponed", mayResume = false)
         val row = groupPanelRows(listOf(card), mapOf(card.streamKey to postponed), ScoresMode.SHOW, emptySet(), 0L).single()
-        assertEquals(ScoreboardGroup.JUST_ENDED, row.section)
+        assertEquals(ScoreboardGroup.NOT_PLAYING, row.section)
         assertEquals(PanelRowOk.PLAY, panelRowOk(row, postponed))
     }
 
@@ -106,9 +106,19 @@ class SportsLivePostponedTest {
         val listed = scoreboardRows(listOf(card), SportsLiveTab.LIVE_NOW, mapOf(card.streamKey to postponed), ScoresMode.SHOW, emptySet(), 0L).single()
         assertEquals(ScoreboardGroup.NOT_PLAYING, listed.group)
         assertTrue(listed.dimmed(focused = false))
-        // The panel keeps it in its finished strip: CH+ and CH- skip it.
+        // The panel lists it under Not playing too, finished: CH+ and CH- skip it.
         val row = groupPanelRows(listOf(card), mapOf(card.streamKey to postponed), ScoresMode.SHOW, emptySet(), 0L).single()
         assertTrue(row.finished && !row.zappable)
+    }
+
+    @Test
+    fun `#515 - a game postponed while the panel is open moves to Not playing there`() {
+        val inPlay = pacers.copy(state = ScoreState.IN, isFinal = false, clockText = "Q2 5:00")
+        val postponed = pacers.copy(state = ScoreState.OFF, isFinal = false, clockText = "Postponed", mayResume = false)
+        val open = groupPanelRows(listOf(card), mapOf(card.streamKey to inPlay), ScoresMode.SHOW, emptySet(), 0L)
+        val frozen = freezePanelLineup(open, null).second
+        val fresh = groupPanelRows(listOf(card), mapOf(card.streamKey to postponed), ScoresMode.SHOW, emptySet(), 0L)
+        assertEquals(ScoreboardGroup.NOT_PLAYING, freezePanelLineup(fresh, frozen).first.single().placed)
     }
 
     @Test

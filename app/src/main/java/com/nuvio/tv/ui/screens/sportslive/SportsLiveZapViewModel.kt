@@ -1313,8 +1313,8 @@ class SportsLiveZapViewModel internal constructor(
 
     // The panel's Just ended games, with every source of each (M11): never offered for dual screen.
     private fun panelEndedKeys(): Set<String> =
-        // L5: by the Scoreboard section, which files a postponed game under Just ended too (its panel group is Other).
-        panel.value?.rows.orEmpty().filter { it.section == ScoreboardGroup.JUST_ENDED }.flatMapTo(HashSet()) { it.item.sourceKeys() }
+        // L5: by the Scoreboard section, Just ended or (#515) Not playing for a postponed game (its panel group is Other).
+        panel.value?.rows.orEmpty().filter { it.section.over }.flatMapTo(HashSet()) { it.item.sourceKeys() }
 
     private inline fun dualPick(
         items: (SportsLiveZapSession) -> List<SportsLiveItem>,
