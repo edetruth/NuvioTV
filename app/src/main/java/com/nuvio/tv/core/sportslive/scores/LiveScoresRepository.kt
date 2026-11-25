@@ -714,7 +714,7 @@ class LiveScoresRepository internal constructor(
             if (needed.size + cardFeeds.count { it !in needed } > MAX_FEEDS) continue
             needed += cardFeeds
             cards += entry to cardFeeds
-            if (lock.withLock { needsStatusLocked(entry, nowMs) }) statusFeeds += feedsOf(entry.leagues, datesFor(entry.card))
+            if (lock.withLock { needsStatusLocked(entry, nowMs) }) statusFeeds += feedsOf(entry.leagues, (datesFor(entry.card) + laterDates(nowMs).first()).distinct())
         }
         answered.entries.removeAll { (feed, answer) ->
             val age = nowMs - answer.first
