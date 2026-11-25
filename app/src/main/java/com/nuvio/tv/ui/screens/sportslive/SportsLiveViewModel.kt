@@ -422,6 +422,10 @@ class SportsLiveViewModel internal constructor(
     @Volatile
     private var lastShownBoard: SportsLiveBoard? = null
 
+    // #510: the Live now games ESPN had in play on a shown board ([SportsLiveSettledRows.rememberInPlay]).
+    @Volatile
+    private var liveNowInPlay: Set<String> = emptySet()
+
     // O (live.25): when the section stopped being watched (hidden, or ambient up); null while watched.
     private var unwatchedSinceMs: Long? = null
 
@@ -1025,7 +1029,10 @@ class SportsLiveViewModel internal constructor(
                     val startedAt = System.nanoTime()
                     // #143: unchanged rows keep their instances, so the list redraws only the rows that changed.
                     // live.26 settled screens: once Live now is settled, rows stay where the shown board had them.
-                    buildBoard(knownMatches.fill(inputs)).let { built -> if (inputs.settled) built.settledOn(settleBaseFor(inputs)) else built }
+                    // #510: a game ESPN had in play, or the focused one, ends in its place, after any gap in ESPN's answer.
+                    buildBoard(knownMatches.fill(inputs)).let { built ->
+                        if (inputs.settled) built.settledOn(settleBaseFor(inputs), liveNowInPlay, selectionState.value.itemId) else built
+                    }
                         .reusingRows(boardCache.shownFor(inputs)).also {
                         boardCache.putIfCurrent(generation, inputs, it)
                         SportsLiveDebugTiming.log {
@@ -1046,6 +1053,7 @@ class SportsLiveViewModel internal constructor(
     private fun onBoardShown(shown: SportsLiveBoard) {
         shownTab = shown.tab
         lastShownBoard = shown
+        if (shown.tab == SportsLiveTab.LIVE_NOW) shown.rows?.let { liveNowInPlay = SportsLiveSettledRows.rememberInPlay(liveNowInPlay, it) }
         // #26: Report a problem says how many channels each source loaded and how many the countries list.
         shown.channels?.let { SportsLiveReportTrail.onChannels(it.report) }
         val opening = tabOpening
