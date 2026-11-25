@@ -94,4 +94,39 @@ class ScoreMatcherStep3Test {
         val again = event("e3", arsenal, chelsea, "2026-11-15T16:00:00Z", eng1)
         assertNull(match("Arsenal vs Chelsea", "2026-11-15T15:00:00Z", listOf(byCode, again)))
     }
+
+    // --- Short codes only in capitals; alternate codes (live.29 step 3, ideas from the Teamarr research) ---
+
+    @Test
+    fun `a code matches an abbreviation only when written in capitals`() {
+        assertEquals("401909985", match("IND @ PHI", "2026-11-15T18:00:00Z", nba))
+        // "Ind" and "Phi" written as words are no codes (before step 3 they matched ESPN's IND and PHI).
+        assertNull(match("Ind @ Phi", "2026-11-15T18:00:00Z", nba))
+        val dayton = team("2168", "Dayton Flyers", short = "Dayton", name = "Flyers", abbr = "DAY", location = "Dayton")
+        val duquesne = team("2184", "Duquesne Dukes", short = "Duquesne", name = "Dukes", abbr = "DUQ", location = "Duquesne")
+        val game = event("d1", dayton, duquesne, "2026-11-15T19:00:00Z", EspnLeagueMap.COLLEGE_BASKETBALL)
+        assertEquals("d1", match("DAY vs DUQ", "2026-11-15T19:00:00Z", listOf(game)))
+        // The word "Day" is not Dayton.
+        assertNull(match("Day vs Duquesne", "2026-11-15T19:00:00Z", listOf(game)))
+    }
+
+    @Test
+    fun `an addon's alternate code finds ESPN's`() {
+        val warriors = team("9", "Golden State Warriors", short = "Warriors", name = "Warriors", abbr = "GS", location = "Golden State")
+        val game = event("w1", warriors, lakers, "2026-11-15T03:30:00Z")
+        assertEquals("w1", match("LAL @ GSW", "2026-11-15T03:30:00Z", listOf(game)))
+        assertNull(match("LAL @ GSX", "2026-11-15T03:30:00Z", listOf(game)))
+    }
+
+    @Test
+    fun `written codes`() {
+        assertEquals("phi", ScoreMatcher.writtenCode("PHI"))
+        assertEquals("76ers", ScoreMatcher.writtenCode("76ERS"))
+        assertEquals("sl", ScoreMatcher.writtenCode(" SL "))
+        assertNull(ScoreMatcher.writtenCode("Phi"))
+        assertNull(ScoreMatcher.writtenCode("A"))
+        assertNull(ScoreMatcher.writtenCode("123"))
+        assertNull(ScoreMatcher.writtenCode("LAKERS!"))
+        assertNull(ScoreMatcher.writtenCode("NEWCASTLE"))
+    }
 }

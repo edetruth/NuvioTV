@@ -307,7 +307,12 @@ class ScoreMatcher(
         /** [innerWordDropped]: the name with one inner word fewer ("Minnesota Lynx Timberwolves" as "minnesota timberwolves"). */
         val looseKeys: Set<String> = emptySet(),
         /** The name as written, normalised only (no alias, heading removed): [exactWinner]'s key. */
-        val exact: String = ""
+        val exact: String = "",
+        /**
+         * live.29 step 3: the codes this side may be ([writtenCode] and its [ALTERNATE_CODES]), only when written in
+         * capitals; compared with a team's abbreviation alone.
+         */
+        val codes: Set<String> = emptySet()
     )
 
     private fun side(name: String): Side = sideOf(name)
@@ -377,9 +382,11 @@ class ScoreMatcher(
         /** The team's own names as ESPN writes them, normalised only ([exactWinner]). */
         val exactKeys: Set<String> = names.mapTo(HashSet()) { SportsLiveTeams.normalise(it.first) } - ""
 
-        // An abbreviation is only lowercased, not canonicalised: ESPN's "IND" is Indiana, not India.
+        // An abbreviation is only lowercased, not canonicalised: ESPN's "IND" is Indiana, not India. live.29 step 3: it is
+        // matched only by a side written in capitals ([Side.codes]), never by a word ("Day" is not Dayton's DAY).
+        private val code: String? = team.abbreviation?.let { SportsLiveTeams.normalise(fold(it)) }?.takeIf { it.isNotEmpty() }
+
         private val strongKeys: Set<String> = buildSet {
-            team.abbreviation?.let { add(SportsLiveTeams.normalise(fold(it))) }
             for (name in fullNames) {
                 add(SportsLiveTeams.normalise(name))
                 add(SportsLiveTeams.canonicalise(name))
@@ -398,13 +405,15 @@ class ScoreMatcher(
 
         /** True when [side] names this team at all (any of [score]'s ways), its qualifier aside ([touches]). */
         fun names(side: Side): Boolean =
-            side.keys.any { it in strongKeys || it in locationKeys } || side.collegeKeys.any { it in strongKeys } ||
+            (code != null && code in side.codes) ||
+                side.keys.any { it in strongKeys || it in locationKeys } || side.collegeKeys.any { it in strongKeys } ||
                 fullNames.any { SportsLiveTeams.matches(side.base, it) }
 
         /** [womenFeed]: the event is on a women's feed, where a card's women's marker is what the feed already says. */
         fun score(side: Side, womenFeed: Boolean = false): Int = when {
             // On a women's feed every team is women's: a "W" on either name adds nothing (live.23: "Chelsea Women" in the WSL).
             (if (womenFeed && side.qualifier == "w") null else side.qualifier) != (if (womenFeed && qualifier == "w") null else qualifier) -> 0
+            code != null && code in side.codes -> STRONG
             side.keys.any { it in strongKeys } -> STRONG
             side.collegeKeys.any { it in strongKeys } -> STRONG
             // Only a full name of two words or more (a variant has at least two), never an abbreviation or a city.
@@ -480,12 +489,42 @@ class ScoreMatcher(
                 SportsLiveTeams.normalise(base), SportsLiveTeams.canonicalise(base),
                 SportsLiveTeams.normalise(team), SportsLiveTeams.canonicalise(team)
             ) - ""
+            val code = writtenCode(team)
             return Side(
                 base, keys, qualifier, collegeAlternates(SportsLiveTeams.normalise(base)) - keys,
                 innerWordDropped(SportsLiveTeams.normalise(team)) - keys,
-                exact = SportsLiveTeams.normalise(team)
+                exact = SportsLiveTeams.normalise(team),
+                codes = if (code == null) emptySet() else setOf(code) + ALTERNATE_CODES[code].orEmpty()
             )
         }
+
+        /**
+         * live.29 step 3: [text] as a team code, lowercased, only when written in capitals ("PHI", "LAL", "SL"): 2 to 6 letters or digits, at least one a letter, every letter a capital. Null for a word written in
+         * lower or mixed case ("Day", "Sun", "Ind"), so ordinary words never match an abbreviation.
+         */
+        internal fun writtenCode(text: String): String? {
+            val code = text.trim()
+            if (code.length !in 2..6 || !code.all(Char::isLetterOrDigit) || code.none(Char::isLetter)) return null
+            if (code.any { it.isLetter() && !it.isUpperCase() }) return null
+            return code.lowercase()
+        }
+
+        /**
+         * Codes addons write for a team that ESPN abbreviates otherwise (live.29 step 3; our own list of common
+         * broadcast and stats-site codes): the addon's code to ESPN's.
+         */
+        internal val ALTERNATE_CODES: Map<String, Set<String>> = mapOf(
+            // MLB
+            "cws" to setOf("chw"), "az" to setOf("ari"), "sfg" to setOf("sf"), "sdp" to setOf("sd"), "tbr" to setOf("tb"),
+            "kcr" to setOf("kc"), "wsn" to setOf("wsh"),
+            // NBA
+            "gsw" to setOf("gs"), "nop" to setOf("no"), "nyk" to setOf("ny"), "sas" to setOf("sa"), "uta" to setOf("utah"),
+            "pho" to setOf("phx"), "brk" to setOf("bkn"),
+            // NHL
+            "tbl" to setOf("tb"), "njd" to setOf("nj"), "sjs" to setOf("sj"), "lak" to setOf("la"), "vgk" to setOf("vgs"),
+            // NFL
+            "jac" to setOf("jax"), "was" to setOf("wsh")
+        )
 
         /**
          * [base] without a heading written before the team, "Sport: League:" (nightly 2026-11-23: "Košarka: NBA: Minnesota
