@@ -181,7 +181,12 @@ fun SportsLiveTeamScreen(
     // #538: Results' key-press guard. A Last 5 row focused by itself (the page opening on it, focus coming back from a
     // Game page) never starts its reveal; only after a key press in the list does a newly focused row count.
     val revealGuard = remember { ResultsRevealGuard() }
+    // The Last 5 row holding focus, if any: a key press that arms the guard starts its reveal (#538 F3).
+    var focusedRecent by remember { mutableStateOf<String?>(null) }
     fun openGame(event: ScoreSnapshot, card: SportsLiveItem? = null, revealed: Boolean = state.showsResults) {
+        // #538 F1: a reveal pending on the row being opened never lands during the exit fade (Back would show it).
+        revealGuard.onLeave()
+        viewModel.onRecentFocus(null)
         opening(teamGameKey(event.eventId))
         SportsLiveGameRequests.open(
             SportsLiveGameRequest(
@@ -226,18 +231,25 @@ fun SportsLiveTeamScreen(
                 else -> SportsLiveKeepFromEdge(margin = TEAM_EDGE_KEEP) { Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     val listModifier = Modifier.weight(1f).fillMaxSize().dpadRepeatThrottle()
                     val rowsPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 24.dp)
-                    val gamesModifier = listModifier
+                    // As on Results, the guard's key handler sits before dpadRepeatThrottle, which takes every held
+                    // repeat (#538 F2: a held Down from the header must still arm it).
+                    val gamesModifier = Modifier.weight(1f).fillMaxSize()
                         .onFocusChanged { focus ->
                             if (!focus.hasFocus) {
                                 revealGuard.onLeave()
+                                focusedRecent = null
                                 viewModel.onRecentFocus(null)
                             }
                         }
                         // A key pressed in the list arms the reveal (before focus moves on).
                         .onPreviewKeyEvent { event ->
-                            if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) revealGuard.onKey()
+                            val native = event.nativeKeyEvent
+                            if (native.action == AndroidKeyEvent.ACTION_DOWN) {
+                                revealGuard.onKey(focusedRecent, startsReveal = teamKeyStartsReveal(native.keyCode))?.let { viewModel.onRecentFocus(it) }
+                            }
                             false
                         }
+                        .dpadRepeatThrottle()
                     LazyColumn(modifier = gamesModifier, verticalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.RowGap), contentPadding = rowsPadding) {
                         // The first row of the left column takes the header's Down.
                         var firstTaken = false
@@ -250,7 +262,12 @@ fun SportsLiveTeamScreen(
                         data.upcoming.forEach { event ->
                             // A next game has no result: focus on it stops a Last 5 row's pending reveal.
                             val modifier = first().returning(teamGameKey(event.eventId))
-                                .onFocusChanged { if (it.isFocused) viewModel.onRecentFocus(null) }
+                                .onFocusChanged {
+                                    if (it.isFocused) {
+                                        focusedRecent = null
+                                        viewModel.onRecentFocus(null)
+                                    }
+                                }
                             item(key = "n|${event.eventId}") {
                                 val card = state.cards[event.eventId]
                                 NextGameRow(
@@ -284,7 +301,10 @@ fun SportsLiveTeamScreen(
                                     showsResult = shown,
                                     hasReplay = event.eventId in state.replays,
                                     modifier = modifier,
-                                    onFocus = { viewModel.onRecentFocus(revealGuard.focusTarget(event.eventId)) },
+                                    onFocus = {
+                                        focusedRecent = event.eventId
+                                        viewModel.onRecentFocus(revealGuard.focusTarget(event.eventId))
+                                    },
                                     // The Game page opens revealed exactly when the row shows its result.
                                     onClick = { openGame(event, revealed = shown) }
                                 )
@@ -609,6 +629,14 @@ private val HEADER_LINE = SportsLiveTokens.Type.Meta.copy(fontSize = 14.sp, line
 /** A leader's stat line: 24 px. */
 private val LEADER_STAT = SportsLiveTokens.Type.Control.copy(fontWeight = FontWeight.Normal)
 private val TEAM_LOGO = 70.dp
+/**
+ * Whether a key pressed in the Team page's games list may start the focused Last 5 row's reveal as it arms the guard
+ * (#538 F3): the D-pad moves only. OK opens the row (the Game page carries the reveal), Back leaves the page.
+ */
+internal fun teamKeyStartsReveal(keyCode: Int): Boolean = keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP ||
+    keyCode == AndroidKeyEvent.KEYCODE_DPAD_DOWN || keyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT ||
+    keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
+
 /** How close to the list's top or bottom a focused row may come before it scrolls: one next-game row. */
 private val TEAM_EDGE_KEEP = 48.dp
 private val ROW_LOGO = 16.dp
