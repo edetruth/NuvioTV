@@ -99,6 +99,10 @@ class SpineHoldTest {
         )
         assertEquals(SpineFeedCondition.FAILING, SpineFeedCondition.merge(listOf(SpineFeedCondition.PAUSED, SpineFeedCondition.FAILING)))
         assertEquals(SpineFeedCondition.WAITING, SpineFeedCondition.merge(emptyList()))
+        // A league: today decides; yesterday only when today was not asked (review S1).
+        assertEquals(SpineFeedCondition.FAILING, SpineFeedCondition.league(SpineFeedCondition.FAILING, SpineFeedCondition.ANSWERED))
+        assertEquals(SpineFeedCondition.ANSWERED, SpineFeedCondition.league(null, SpineFeedCondition.ANSWERED))
+        assertEquals(SpineFeedCondition.WAITING, SpineFeedCondition.league(null, null))
     }
 
     @Test

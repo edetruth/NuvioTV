@@ -2894,4 +2894,23 @@ class LiveScoresRepositoryTest {
         assertEquals(asked, provider.calls.size)
         assertEquals(SpineFeedCondition.PAUSED, repo.spineFeeds()[EspnLeagueMap.NBA])
     }
+
+    @Test
+    fun `review S1 - a fresh ESPN tomorrow never hides today still waiting or failing`() = runTest {
+        val tomorrow = ScoreFeed(EspnLeagueMap.NBA, LocalDate.of(2026, 11, 16))
+        val todayGate = CompletableDeferred<Unit>()
+        provider.gateFor = mapOf(nba15 to todayGate)
+        var fail = false
+        provider.respond = { feed -> if (feed == nba15 && fail) ScoreboardResult.FAILED else ScoreboardResult(emptyList()) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        repo.demandSpine(listOf(pacersUpcoming))
+        runCurrent()
+        assertTrue(tomorrow in provider.calls)
+        assertEquals(SpineFeedCondition.WAITING, repo.spineFeeds()[EspnLeagueMap.NBA])
+        fail = true
+        todayGate.complete(Unit)
+        runCurrent()
+        assertEquals(SpineFeedCondition.FAILING, repo.spineFeeds()[EspnLeagueMap.NBA])
+    }
 }

@@ -560,16 +560,16 @@ class LiveScoresRepository internal constructor(
     }
 
     /**
-     * live.29 (#489): how each league's boards in ESPN's window (yesterday, today, tomorrow) stand now. A failing request
+     * live.29 (#489): how each league's ESPN today (else yesterday) board stands now ([SpineFeedCondition.league]). A failing request
      * reads FAILING; a board answered before but polled no more (the player, a screen away) reads PAUSED, never failed.
      * Read by the truth hub; never a request.
      */
     suspend fun spineFeeds(): Map<EspnLeague, SpineFeedCondition> = lock.withLock {
         val nowMs = now()
-        val window = EspnDay.window(nowMs)
-        feeds.entries.filter { it.key.date in window }
-            .groupBy({ it.key.league }) { (_, state) -> SpineFeedCondition.of(state.failures, state.fetched, state.isFresh(nowMs)) }
-            .mapValues { (_, conditions) -> SpineFeedCondition.merge(conditions) }
+        val (yesterday, today) = EspnDay.window(nowMs)
+        feeds.entries.filter { it.key.date == today || it.key.date == yesterday }
+            .groupBy({ it.key.league }) { (feed, state) -> feed.date to SpineFeedCondition.of(state.failures, state.fetched, state.isFresh(nowMs)) }
+            .mapValues { (_, days) -> SpineFeedCondition.league(days.toMap()[today], days.toMap()[yesterday]) }
     }
 
     /**

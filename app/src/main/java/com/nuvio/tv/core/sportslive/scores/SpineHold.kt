@@ -75,7 +75,13 @@ enum class SpineFeedCondition {
             else -> PAUSED
         }
 
-        /** A league's condition from its boards': any answer counts; then failing, paused, waiting. */
+        /**
+         * A league's condition (review S1): its ESPN today's board decides; with today not asked, yesterday's; else
+         * WAITING. Tomorrow never stands in for today (a fresh tomorrow must not hide today waiting, failing or paused).
+         */
+        fun league(today: SpineFeedCondition?, yesterday: SpineFeedCondition?): SpineFeedCondition = today ?: yesterday ?: WAITING
+
+        /** Several boards' condition: any answer counts; then failing, paused, waiting. */
         fun merge(conditions: Collection<SpineFeedCondition>): SpineFeedCondition = when {
             ANSWERED in conditions -> ANSWERED
             FAILING in conditions -> FAILING
