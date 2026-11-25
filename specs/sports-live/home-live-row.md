@@ -1,0 +1,79 @@
+---
+type: feature-spec
+title: Home Live now row
+description: The Live now row Sports & Live adds to Home, with its cards, hero line, OK and Hold OK behaviour, and when it appears or leaves.
+status: stable
+verified: { by: claude/sonnet-5.5, at: "2026-11-25T15:58:04Z" }
+verified_against: ae07a6ddfaf44e7849833804797fb33f54f0da66
+owners: none
+sources:
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeRow.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeMeta.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeSeams.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeCardMenu.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeFocus.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeTodayLine.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelSportsLive.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveHomeLiveNow.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/navigation/SportsLiveNavGraph.kt
+---
+
+# Purpose
+Put the games that are live right now one press from the home screen, without opening the section. It is the same list
+as Live Now, trimmed to the user's sports.
+
+# Where it appears
+Home, as a catalog row titled "Live now" (sentinel ids `nuvio.sportslive` / `live_now`), placed with the Catch up row
+under Continue Watching, ahead of the addon catalogs. Hidden when Settings > Sports & Live "Show Live now row on Home" is
+off. In the Modern layout a muted line "2 games tonight · 1 ready" shows above the row on a day with the user's games
+not over yet. The row also exists as the entry to the section: its last card is always See all.
+
+# What it shows
+- **Cards**: up to 20 live games (`LIVE_NOW_ROW_LIMIT`). Each game card is drawn by the section (two sides, or a neutral
+  card when no two sides are named); an addon's art is never used, so no baked-in score. A channel keeps its own art.
+- **Order and scope**: Live Now's own rules (`SportsLiveHomeLiveNow.of`): hidden titles and "A vs B" listings that are no
+  game drop out; followed teams first, then My sports by importance; other sports and unplaced games belong to More live,
+  not Home. With nothing picked in My sports, everything stays listed.
+- **Card footer** (one line, `SportsLiveHomeMeta.cardFooter`), in priority: Postponed/Cancelled/Suspended (ESPN's word,
+  every mode) > "Probably ended" > waiting ("Starts 7:00 PM", "Started 7:00 PM" or "Checking score...") > the chip: red
+  clock + score (Show), "Live" + "Score hidden" (Hide), "Live" alone (Off) > "Starts <time>" for a game ESPN has not
+  started > "Live" + "Watching" for the game playing now > "Live" + "Listed live" or "No score yet" (Show only).
+- **Hero** (the focused card): eyebrow "NBA - Live now" (league or sport word; "Starts 7:00 PM" or the waiting/ended word
+  replaces "Live now"), title cleaned of pipes, status line "● 4:12 - Q4 - BOS 91-88 NYK" (Show only), last line
+  "★ Your team - 2 streams".
+- **Count**: See all reads "N live" once the first pass has landed (every live game but channels, over games, and cards
+  still waiting for ESPN); no count before then.
+- **Leaving**: a game ESPN confirms final leaves the row at once (never "Live now" over a final). Probably ended and
+  postponed/cancelled games stay labelled and are left out of the count and the zap list. With no games left, the row
+  disappears. Home's row is rebuilt in place, never waiting for the full catalog rebuild.
+- **Focus**: on a fresh start, while the user has not moved from Home's own first pick, the first Sports & Live row above it
+  takes focus; a row the user chose or a restored focus is never moved.
+
+# Actions
+| Key | State | Does |
+|---|---|---|
+| Up / Down / Left / Right | any | Home's own focus movement (upstream); not changed by this feature |
+| OK | on a game card | starts a zap session over Home's live games and plays the best stream (or opens the Stream screen per setting); Back from there returns to Home |
+| OK | on See all | opens the Sports & Live section |
+| Back | row focused | Home's own Back (upstream) |
+| Hold OK | on a game card | the section's card menu: Game stats (strict ESPN match), Follow per real team, Watch later (strict match, not a channel), Watch with another game (a live partner exists, not over), Report a problem |
+| Hold OK > Watch later | game already saved | reveals its result instead (protection) |
+
+# Rules
+- Scores: Home shows scores only under Show; Home has no reveal, so under Hide every card reads "Score hidden" and under
+  Off only the status words ([Scores modes](/sports-live/scores-modes.md)).
+- "A wrong LIVE is worse than none": a game in an ESPN-covered league reads its start time, not LIVE, until ESPN answered or
+  10 s passed; under Off ESPN's "started" decides (see Scores modes).
+- Status is the one `GameStatus` answer shared with Live Now, the panel and the cards.
+- The 30 s section clock re-evaluates labels and finals without recomposing all of Home.
+- Home keeps its last pass so a return to Home starts from it; a kept pass is used only for the same profile and Scores mode
+  and while young (unverified: the exact max age).
+
+# Related specs
+* [Live Now](/sports-live/live-now.md)
+* [Scores modes](/sports-live/scores-modes.md)
+* [Player panel](/sports-live/player-panel.md)
+
+# Known gaps
+* Unverified: what exactly the default OK does when the setting opens the Stream screen instead of auto-play.
+* Unverified: Back/Up/Down inside the row beyond upstream Home behaviour; no spec for Catch up (the row beside it).
