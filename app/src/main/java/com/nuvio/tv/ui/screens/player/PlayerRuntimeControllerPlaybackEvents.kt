@@ -1006,7 +1006,8 @@ internal fun PlayerRuntimeController.saveWatchProgressInternal(
     val parentContentType = contentType?.takeIf { it.isNotEmpty() } ?: return
     // Sports & Live games and replays are not movies: no Continue Watching entry (BUG15, see sportsLiveKeepsWatchProgress);
     // a followed team's replay keeps its place in Sports & Live's own store instead.
-    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsWatchProgress(parentContentId)) {
+    // G1: a spoiler-safe replay's episode too, whatever id its folder was marked under (sportsLiveKeepsTracking).
+    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(parentContentId, currentVideoId)) {
         return com.nuvio.tv.core.sportslive.SportsLiveReplayResume.onProgress(parentContentId, position, duration)
     }
 
