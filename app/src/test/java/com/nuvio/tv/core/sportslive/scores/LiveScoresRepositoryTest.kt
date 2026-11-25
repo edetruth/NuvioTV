@@ -2351,6 +2351,26 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `2c Scores Off a profile switch drops the other profile's started games and reads them again`() = runTest {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        val profile = MutableStateFlow<Int?>(1)
+        var state = ScoreState.IN
+        provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(state, "2026-11-20T15:30:00Z")) else emptyList()) }
+        val repo = repository("2026-11-20T15:40:00Z", profile = profile)
+        collect(repo)
+        val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        assertTrue(repo.spineStatus.value.isNotEmpty())
+        // The other profile: its own memory, built again from ESPN's answer at once (not left blank for 15 min).
+        profile.value = 2
+        runCurrent()
+        assertTrue(repo.spineStatus.value.isNotEmpty())
+        repo.untrack(SECTION)
+        runCurrent()
+    }
+
+    @Test
     fun `2c leaving Scores Off forgets the started games`() = runTest {
         settings.value = ScoreSettings(mode = ScoresMode.OFF)
         provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(ScoreState.IN, "2026-11-20T15:30:00Z")) else emptyList()) }

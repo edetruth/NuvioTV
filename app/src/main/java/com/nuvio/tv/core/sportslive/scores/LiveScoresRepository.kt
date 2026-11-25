@@ -358,6 +358,8 @@ class LiveScoresRepository internal constructor(
     private val offSeen = HashMap<String, SportsLiveOffStatus.Seen>()
     /** live.29 2c: timed cards whose game ESPN already calls final: never in play, so never asked every 2 min (review F6). Never served. */
     private val offEnded = HashSet<String>()
+    /** Bumped on every profile read: the Off check starts afresh, so a late kept-file read never leaves it wiped (review F3). */
+    private val offProfileRevision = MutableStateFlow(0L)
     /** When the next [offSeen] status is due to appear or leave; null: none. */
     private var offWakeAt: Long? = null
     private val nextRelease = MutableStateFlow<Long?>(null)
@@ -448,8 +450,12 @@ class LiveScoresRepository internal constructor(
                             }
                             output.value = emptyMap()
                             watchedOutput.value = emptyMap()
+                            // Truth is per profile (F3): the Off profile's started games go and are read again at once.
+                            offSeen.clear()
+                            offEnded.clear()
                             clearSpineLocked()
                         }
+                        offProfileRevision.value += 1
                         return@collect
                     }
                     lock.withLock {
@@ -690,7 +696,7 @@ class LiveScoresRepository internal constructor(
     private suspend fun checkSchedules() {
         // Feed to (when it answered, its games stripped to their schedule).
         val answered = HashMap<ScoreFeed, Pair<Long, List<ScoreSnapshot>>>()
-        tracked.collectLatest {
+        combine(tracked, offProfileRevision) { cards, _ -> cards }.collectLatest {
             while (true) {
                 val wait = checkSchedulesOnce(answered)
                 delay(wait)
