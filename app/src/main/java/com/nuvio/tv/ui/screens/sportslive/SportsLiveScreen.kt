@@ -780,7 +780,7 @@ private fun SportsLiveContent(
     }
     // More live's view (user 2026-11-21) is its own list: it opens at its top, and Back returns to Live now's.
     val moreLiveShown = shownBoard?.moreLive == true
-    val boardPending = shownBoard == null
+    val boardPending = sportsLiveBoardPending(uiState.selectedTab, shownBoard?.items, uiState.visibleItems)
     // A tab switch whose list is still being built keeps the mini player docked (no corner flash over the tabs).
     // Results draws no board of its own here, so it never waits for one.
     // #551 (review F5): also while the chosen tab's state is built, and while Results itself still loads.
@@ -886,11 +886,15 @@ private fun SportsLiveContent(
     }
     val selectedCardFocusRequester = selected?.let(::cardFocusRequester)
     // Brings the card [key] (at [index] in [items]) on screen.
-    suspend fun scrollToCard(@Suppress("UNUSED_PARAMETER") key: String, index: Int, onlyIfHidden: Boolean = true) {
+    suspend fun scrollToCard(key: String, index: Int, onlyIfHidden: Boolean = true) {
         if (index < 0) return
         // The Agenda's list position counts its day headers too.
         val listIndex = agenda?.listIndexOf(index) ?: index
-        if (!onlyIfHidden || listState.layoutInfo.visibleItemsInfo.none { it.index == listIndex }) listState.scrollToItem(listIndex)
+        // #596 review L1: the scoreboard's rows sit after up to two entries ("N new / N confirmed", the add-sport card), so
+        // whether the card is on screen is read by its key there; scrolling to its row index then lands it at most two
+        // entries lower, still on screen.
+        val visible = listState.layoutInfo.visibleItemsInfo.any { if (agenda == null) it.key == key else it.index == listIndex }
+        if (!onlyIfHidden || !visible) listState.scrollToItem(listIndex)
     }
     // Where a move into the list lands: the focused card while on screen, else the first card on
     // screen. Read from the layout, so Down never aims at a card scrolled away (which traps focus).

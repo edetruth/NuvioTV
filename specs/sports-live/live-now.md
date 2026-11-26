@@ -28,6 +28,9 @@ sources:
   - resource: issue:#528
   - resource: issue:#581
   - resource: issue:#534
+  - resource: issue:#596
+  - resource: issue:#597
+  - resource: issue:#598
   - resource: repo:app/src/test/java/com/nuvio/tv/core/sportslive/nightly/NightlySeries.kt
 ---
 
@@ -58,7 +61,8 @@ Live now / Upcoming / Channels / Replays / Results. Reached from Home, the secti
 - **Row content**: two sides with logos (or a neutral card), tag (league or sport), source count, score chip per Scores
   mode, Remind bell where it applies, "no streams yet" dimming, followed-team star.
 - **Stage pane** (right): the selected game's details and the docked mini player when one plays.
-- **Empty states** (`SportsLiveEmptyKind`): LOADING = skeleton rows (never an empty card); FILTER_EMPTY "Show all";
+- **Empty states** (`SportsLiveEmptyKind`): LOADING = skeleton rows (never an empty card; also while Live now's board is
+  still being built for rows the list already has, e.g. right after the first cold open's hold, #597); FILTER_EMPTY "Show all";
   UNREACHABLE (every source failed, nothing listed) "Try again" / "Sources"; NOTHING_LIVE "Nothing live right now" naming
   the next upcoming game, with "See Upcoming" and, when remindable, "Remind me" / "Cancel reminder". No addons: a card
   pointing to the addons screen.
@@ -133,6 +137,8 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
 - **PROBABLY LIVE header**: "PROBABLY LIVE · n" with the muted note "Shown by start time" on the same line; n counts its
   rows that read Probably live or Checking. Row: "Probably live" (grey, no dot) over "Started 2:00 PM", or "No start
   time"; Checking: "Started 2:00 PM" / "Checking score…". Rows are as tall as LIVE rows, so a graduated row has room.
+  Such a row has no score, so its words take the scores column too and read in full (#598; a graduated red row has the
+  usual columns).
 - **Zero confirmed (§1.7)**: no LIVE header when no row is in the LIVE lane; a LIVE lane whose rows all lost their
   confirmation reads "LIVE" with no number (the classic list too, which could read "LIVE · 0" before), and PROBABLY
   LIVE with nothing left to count reads "PROBABLY LIVE"; the "Live" count (Results' "N games live now", the tab's count) counts
@@ -152,7 +158,14 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
   "Probably live, no start time listed, no live score").
 - **First cold open**: while no key has been pressed since the section opened, Live now keeps its loading rows until no
   row is Checking, at most 3 s from its first ESPN-first build, so it paints once in the right lanes. Once per section
-  visit of the view model; never on the way back from the player.
+  visit of the view model; never on the way back from the player. A covered row reads Checking while ESPN has given no
+  answer of its own for it (no status, no match, not confirmed unmatched), even when its league already answered (today's
+  board, while the late game sits on yesterday's): a section open never shows a game ESPN is about to call final as
+  Probably live (#596). It waits while its own board is being asked (at most 60 s); with no board of its own being asked
+  (over the feed budget, failing or paused, never tracked) only the usual 10 s. Then Probably live with "Live scores
+  temporarily unavailable" (a rare late final may then read Probably live until ESPN answers; accepted 2026-11-26).
+  Its league failing, ESPN down or a clock end end the wait as before. Debug builds log each row's time on Checking
+  (`checkingEnds=` on the `sportsOpen stage=truth` line) for the #505 gate.
 - **Graduation in place**: once the list is settled ([settled screens](#rules)), a row keeps the lane it was shown in
   and takes its new status there. A probably row ESPN confirms turns red where it is; the line at the top of the list
   then reads "1 game confirmed · Up, then OK" ("… — OK to show" while the line has focus; with waiting games "2 new · 1
@@ -170,7 +183,7 @@ States × events (lane = where the row is shown; status = what it reads):
 | PROBABLY LIVE | ESPN serves it in play | red clock / score, bar | stays; "N confirmed" line; LIVE at the next fresh order |
 | PROBABLY LIVE | Checking runs out with no answer | Probably live | stays |
 | PROBABLY LIVE | clock turn to Probably ended (cap, untimed max, no or dead link) | Probably ended | stays; JUST ENDED at the next fresh order |
-| PROBABLY LIVE | ESPN final, never seen in play | its final | JUST ENDED at once (#484) |
+| PROBABLY LIVE | ESPN final, never seen in play | its final | JUST ENDED at once (#484), the focused row too (#596): focus follows it, scrolled into view (the #60 rule) |
 | PROBABLY LIVE | ESPN scheduled / start ahead | its start | stays; STARTING SOON at the next fresh order |
 | LIVE | hold expired or ESPN down | Probably live, no dot, no score; not counted under LIVE | stays; PROBABLY LIVE at the next fresh order |
 | LIVE | ESPN final (seen in play) | its final word (ended in place) | stays; JUST ENDED at the next fresh order |
