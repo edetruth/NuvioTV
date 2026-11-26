@@ -94,7 +94,7 @@ object SportsLiveTruth {
             // or no link: review #578 M1), so its game stays in [games] for the clock turns and the link check; Live now
             // reads it as a channel until it ends, then drops it.
             val coverage = key !in inputs.served && isLiveCoverage(row, config.liveCoverageWords)
-            when (val verdict = judge(row, inputs, memory, config, nowMs, next)) {
+            when (val verdict = judge(row, inputs, memory, config, nowMs, next, coverage)) {
                 is Verdict.Game -> {
                     games[key] = verdict.game
                     if (coverage) channels += key
@@ -194,7 +194,9 @@ object SportsLiveTruth {
         memory: TruthMemory,
         config: SportsLiveTruthConfig,
         nowMs: Long,
-        next: Memory
+        next: Memory,
+        /** Live coverage (Q-G10): the Channels lane wins over "not a game" (fix-check #578 L2). */
+        coverage: Boolean = false
     ): Verdict {
         if (row.kind == SportsLiveKind.REPLAY) return Verdict.Skip
         val key = row.streamKey
@@ -247,7 +249,7 @@ object SportsLiveTruth {
             val status = confirmed(served, next.wasIn)
             val stands = !down || status == TruthStatus.Confirmed.Final || (status is TruthStatus.Confirmed.Off && !status.mayResume)
             if (status != null && stands) return game(status, WhyCode.ATTACHED, start, start != null)
-        } else if (isNotGame(row, inputs)) {
+        } else if (!coverage && isNotGame(row, inputs)) {
             return Verdict.Other
         }
 

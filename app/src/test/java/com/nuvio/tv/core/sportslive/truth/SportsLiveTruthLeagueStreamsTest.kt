@@ -27,8 +27,11 @@ class SportsLiveTruthLeagueStreamsTest {
         served: Map<String, SpineStatus> = emptyMap(),
         deadLinks: Map<String, Long> = emptyMap(),
         memory: TruthMemory = TruthMemory(),
-        nowMs: Long = now
-    ) = SportsLiveTruth.compute(TruthInputs(profileId = 1, rows = rows.toList(), served = served, deadLinks = deadLinks), memory, config, nowMs).snapshot
+        nowMs: Long = now,
+        notGames: Set<String> = emptySet()
+    ) = SportsLiveTruth.compute(
+        TruthInputs(profileId = 1, rows = rows.toList(), served = served, deadLinks = deadLinks, notGames = notGames), memory, config, nowMs
+    ).snapshot
 
     private val soccerKey = SportsLiveSportKind.filterKeyOf(SportsLiveSportKind.SOCCER)
 
@@ -68,6 +71,15 @@ class SportsLiveTruthLeagueStreamsTest {
             // Kept among the games for its end turns and the link check (review #578 M1).
             assertNotNull(snapshot.games[row.streamKey])
         }
+    }
+
+    @Test
+    fun `fix-check L2 - live coverage also flagged not a game goes to the Channels lane, not Other streams`() {
+        val redZone = item("NFL RedZone", "Football")
+        val snapshot = pass(redZone, notGames = setOf(redZone.streamKey))
+        assertTrue(redZone.streamKey in snapshot.channels)
+        assertFalse(redZone.streamKey in snapshot.otherStreams)
+        assertNotNull(snapshot.games[redZone.streamKey])
     }
 
     @Test
