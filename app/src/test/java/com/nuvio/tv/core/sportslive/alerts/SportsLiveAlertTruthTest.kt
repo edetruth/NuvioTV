@@ -215,6 +215,89 @@ class SportsLiveAlertTruthTest {
         assertEquals(emptyList<SportsLiveAlert>(), step(START + 2 * MINUTE, TruthStatus.Confirmed.Live, game = other))
     }
 
+    @Test
+    fun `two cards that each had a prompt before the truth judged them are asked once (review M1)`() {
+        val other = item(id = "b", addonId = "b", followed = true, startMs = START + 17 * 60 * MINUTE)
+        fun both(at: Long, status: TruthStatus?) = engine.update(
+            at,
+            listOf(
+                AlertGame(card, null, true, truth = status?.let { truth(it) }),
+                AlertGame(other, null, true, truth = status?.let { truth(it, game = other) })
+            ),
+            AlertFixtures.EVERY, ScoresMode.SHOW, watchingOther, espnFirst = true
+        )
+        // Long before the start: not judged yet, each card gets its own prompt.
+        assertEquals(emptyList<SportsLiveAlert>(), both(START - 30 * MINUTE, null))
+        assertEquals(1, kickoffs(both(START + MINUTE, TruthStatus.Confirmed.Live)).size)
+        assertEquals(emptyList<SportsLiveAlert>(), both(START + 2 * MINUTE, TruthStatus.Confirmed.Live))
+        // Back on the one asked is the game's answer for both cards.
+        engine.later(card, START + 2 * MINUTE)
+        assertEquals(1, kickoffs(both(START + 8 * MINUTE, TruthStatus.Confirmed.Live)).size)
+        assertEquals(emptyList<SportsLiveAlert>(), both(START + 9 * MINUTE, TruthStatus.Confirmed.Live))
+    }
+
+    @Test
+    fun `a card asked before its attach keeps the game asked once its prompts merge (review M1)`() {
+        val other = item(id = "b", addonId = "b", followed = true, startMs = START + 17 * 60 * MINUTE)
+        // Card A asked as Probably (not attached), card B never seen.
+        assertEquals(1, kickoffs(step(START + MINUTE, TruthStatus.Probably.Live())).size)
+        step(START + 2 * MINUTE, null, game = other)
+        // Both attached to one ESPN game now: nothing more.
+        val alerts = engine.update(
+            START + 3 * MINUTE,
+            listOf(
+                AlertGame(other, null, true, truth = truth(TruthStatus.Confirmed.Live, game = other)),
+                AlertGame(card, null, true, truth = truth(TruthStatus.Confirmed.Live))
+            ),
+            AlertFixtures.EVERY, ScoresMode.SHOW, watchingOther, espnFirst = true
+        )
+        assertEquals(emptyList<SportsLiveAlert>(), alerts)
+    }
+
+    @Test
+    fun `every ask of a Probably game waits for a stream verified then, re-asks and deferred offers too (review M2)`() {
+        step(START + MINUTE, TruthStatus.Confirmed.Live)
+        engine.later(card, START + MINUTE)
+        // Its feed went quiet: aged to Probably live by the re-ask.
+        val again = kickoffs(step(START + 6 * MINUTE, TruthStatus.Probably.Live())).single()
+        assertTrue(again.probable && again.again)
+        assertTrue(SportsLiveAlerts.holdsFirst(again))
+        // A confirmed re-ask shows as it comes, as before.
+        assertEquals(false, SportsLiveAlerts.holdsFirst(again.copy(probable = false)))
+        assertTrue(SportsLiveAlerts.holdsFirst(again.copy(again = false, deferred = true)))
+        assertEquals(false, SportsLiveAlerts.holdsFirst(again.copy(noStreamYet = true)))
+    }
+
+    @Test
+    fun `a start delayed while the app was away gets no card, never a late Just started (review L3)`() {
+        step(START - 10 * MINUTE, TruthStatus.Confirmed.Pre)
+        // Away through a 30-minute delay: seen live 31 minutes after the scheduled start.
+        assertEquals(emptyList<SportsLiveAlert>(), step(START + 31 * MINUTE, TruthStatus.Confirmed.Live))
+    }
+
+    @Test
+    fun `before the profile's list is read the alerts wait, the classic list reads none (review L1)`() {
+        assertEquals(null, SportsLiveAlertTruth.read(com.nuvio.tv.core.sportslive.truth.LiveNowLogic.CLASSIC, null, START))
+        val unknown = SportsLiveAlertTruth.read(null, null, START)
+        assertTrue(unknown != null && unknown.games.isEmpty())
+        val firstMoment = SportsLiveAlertTruth.read(com.nuvio.tv.core.sportslive.truth.LiveNowLogic.ESPN_FIRST, null, START)
+        assertTrue(firstMoment != null && firstMoment.games.isEmpty())
+        val snapshot = TruthSnapshot.warming(START, profileId = 1).copy(games = mapOf(card.streamKey to truth(TruthStatus.Confirmed.Live)))
+        assertEquals(snapshot, SportsLiveAlertTruth.read(com.nuvio.tv.core.sportslive.truth.LiveNowLogic.ESPN_FIRST, snapshot, START))
+        // A reminded Probably game at cold start: waiting (nothing judged) asks nothing, so no classic card.
+        assertEquals(emptyList<SportsLiveAlert>(), step(START + 2 * MINUTE, null))
+        assertEquals(1, kickoffs(step(START + 3 * MINUTE, TruthStatus.Probably.Live())).size)
+    }
+
+    @Test
+    fun `under ESPN-first the scores are polled while a game is judged for alerts, classic as before (review L2)`() {
+        val reminded = listOf(item(name = "Lakers @ Celtics", id = "r"))
+        assertTrue(SportsLiveAlerts.needsScores(emptyList(), reminded, espnFirst = true))
+        assertEquals(false, SportsLiveAlerts.needsScores(emptyList(), reminded, espnFirst = false))
+        assertTrue(SportsLiveAlerts.needsScores(listOf(card), emptyList(), espnFirst = false))
+        assertEquals(false, SportsLiveAlerts.needsScores(emptyList(), emptyList(), espnFirst = true))
+    }
+
     // Re-asks keep the date: no late "Just started"
 
     @Test

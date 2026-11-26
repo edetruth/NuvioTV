@@ -619,7 +619,8 @@ fun SportsLiveAlertsHost(
                             compact = SportsLiveAlertEngine.kickoffStyle(watching) == KickoffStyle.COMPACT,
                             noStreamYet = kickoff.noStreamYet,
                             // #533: "Just started" only near the start; a Probably live game's card says "Stream ready".
-                            header = SportsLiveAlertTruthRules.header(kickoff, System.currentTimeMillis()),
+                            // Decided once as the card shows (review L4): it never flips while on screen.
+                            header = remember(current.id) { SportsLiveAlertTruthRules.header(kickoff, System.currentTimeMillis()) },
                             streamReady = streamReady,
                             watchingTitle = playerTitle?.let(::sportsLivePlainTitle),
                             // A time only when it is the real kickoff (F11: never "12:00 AM").

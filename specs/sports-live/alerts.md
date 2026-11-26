@@ -125,7 +125,13 @@ ESPN game, or a game attached mid-way, are asked once):
 | Probably live with no start, Probably not started, delayed in play | wait | wait |
 | Final, postponed / cancelled, Probably ended, or playing | done | done |
 
-- "Just started" only while the game started at most 20 min ago, read when the card shows: a card that waited (another
+- A start delayed while the app was away (its Pre last seen over 5 min before it is seen live) is dated from ESPN's
+  scheduled start, so it may get no card: missed, never a wrong "Just started" (review #533 L3).
+- Two cards of one game that each had a prompt before the truth judged them share one from then on (asked if either was).
+- Every ask of a Probably game waits for a stream verified then, the Later re-ask and the deferred offer too, since its
+  card says "Stream ready". Under ESPN-first the alerts also keep the scores polled while any game is judged for them, so
+  a reminded game nobody follows is served. Before the profile's list is read (cold start) they wait, never act classic.
+- "Just started" only while the game started at most 20 min ago, read when the card shows (once; it never flips on screen): a card that waited (another
   card, an overlay, a pause offer, a Later re-ask) past that shows "LIVE" alone. A Probably game's card never says LIVE.
 - Score, close finish and full time cards only for a game the truth attaches to that same ESPN game with a Confirmed
   status; otherwise the score is only observed (the cadence keeps the game's course), never announced.

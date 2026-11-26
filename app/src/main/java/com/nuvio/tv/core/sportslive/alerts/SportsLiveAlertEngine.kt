@@ -240,6 +240,9 @@ class SportsLiveAlertEngine {
         trim()
         val settling = watching.streamStartedAtMs?.let { nowMs - it < STREAM_SETTLE_MS } == true
         val alerts = ArrayList<SportsLiveAlert>()
+        // ESPN-first: every card's prompt joins its game's first (review #533 M1), so whichever card comes first in the
+        // list sees that another card of the game was asked already.
+        if (espnFirst) games.forEach { if (it.reminded) promptOf(it) }
         for (game in games.distinctBy { gameKey(it.item) }) {
             val playing = isPlaying(game.item, watching, game.snapshot)
             if (game.reminded) {
@@ -298,10 +301,27 @@ class SportsLiveAlertEngine {
      */
     private fun promptOf(game: AlertGame): Prompt {
         val keys = listOfNotNull(gameKey(game.item), game.truth?.gameKey?.value)
-        val prompt = keys.firstNotNullOfOrNull { prompts[it] } ?: Prompt()
+        // Each card may own a prompt from before the truth judged it (review #533 M1): the game's prompts become one.
+        val owned = keys.mapNotNull { prompts[it] }.distinct()
+        val prompt = when (owned.size) {
+            0 -> Prompt()
+            1 -> owned.single()
+            else -> merged(owned)
+        }
+        if (owned.size > 1) for (entry in prompts.entries) if (entry.value in owned) entry.setValue(prompt)
         for (key in keys) prompts[key] = prompt
         return prompt
     }
+
+    /** One prompt for a game that had several: asked, answered, Later used or deferred if any was; the earliest times. */
+    private fun merged(all: List<Prompt>): Prompt = Prompt(
+        shown = all.any { it.shown },
+        laterAt = all.mapNotNull { it.laterAt }.minOrNull(),
+        laterUsed = all.any { it.laterUsed },
+        done = all.any { it.done },
+        deferred = all.any { it.deferred },
+        startedAtMs = all.mapNotNull { it.startedAtMs }.minOrNull()
+    )
 
     /**
      * The kickoff under ESPN-first (#533; the table in specs/sports-live/alerts.md): asked once a game is confirmed live

@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.sportslive.alerts
 
 import com.nuvio.tv.core.sportslive.scores.DemandScope
+import com.nuvio.tv.core.sportslive.truth.LiveNowLogic
 import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthHub
 import com.nuvio.tv.core.sportslive.truth.TruthGame
 import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
@@ -15,7 +16,10 @@ import javax.inject.Provider
  * [DemandScope.ALERTS] scope.
  */
 interface SportsLiveAlertTruth {
-    /** The active profile's ESPN-first snapshot read at [nowMs]; null under the classic list. */
+    /**
+     * The active profile's ESPN-first snapshot read at [nowMs]; null under the classic list. While the list is not known
+     * yet (cold start) a WARMING snapshot: the alerts wait rather than act classic (review #533 L1).
+     */
     fun at(nowMs: Long): TruthSnapshot?
 
     /** The games the alerts look at now (the ALERTS scope); empty when they stop. */
@@ -31,6 +35,16 @@ interface SportsLiveAlertTruth {
             snapshot.profileId == profileId -> snapshot
             else -> TruthSnapshot.warming(nowMs, profileId)
         }
+
+        /**
+         * What [SportsLiveAlertTruth.at] hands out, by the list [logic] as read (null: not yet) and its [snapshot]: null
+         * only for the classic list; WARMING (nothing judged) while the list or its first snapshot is not known.
+         */
+        fun read(logic: LiveNowLogic?, snapshot: TruthSnapshot?, nowMs: Long): TruthSnapshot? = when (logic) {
+            LiveNowLogic.CLASSIC -> null
+            LiveNowLogic.ESPN_FIRST -> snapshot ?: TruthSnapshot.warming(nowMs, null)
+            null -> TruthSnapshot.warming(nowMs, null)
+        }
     }
 }
 
@@ -41,7 +55,10 @@ interface SportsLiveAlertTruth {
 class SportsLiveAlertHubTruth @Inject constructor(private val hub: Provider<SportsLiveTruthHub>) : SportsLiveAlertTruth {
     private val seam by lazy { SportsLiveTruthHub.Seam(hub.get(), DemandScope.ALERTS) }
 
-    override fun at(nowMs: Long): TruthSnapshot? = hub.get().liveNowTruthAt(nowMs)
+    override fun at(nowMs: Long): TruthSnapshot? {
+        val truth = hub.get()
+        return SportsLiveAlertTruth.read(truth.liveNowLogicNow.value, truth.liveNowTruthAt(nowMs), nowMs)
+    }
 
     override fun demand(rows: List<SportsLiveItem>) = seam(rows)
 }
