@@ -1,0 +1,416 @@
+package com.nuvio.tv.core.sportslive.nightly
+
+import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
+import com.nuvio.tv.core.sportslive.scores.AttachKind
+import com.nuvio.tv.core.sportslive.scores.EspnLeague
+import com.nuvio.tv.core.sportslive.scores.ScoreCard
+import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
+import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.SpineAttachment
+import com.nuvio.tv.core.sportslive.scores.SpineBudget
+import com.nuvio.tv.core.sportslive.scores.SpineFeedCondition
+import com.nuvio.tv.core.sportslive.scores.SpineHold
+import com.nuvio.tv.core.sportslive.scores.SpineStatus
+import com.nuvio.tv.core.sportslive.truth.SpineState
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruth
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthConfig
+import com.nuvio.tv.core.sportslive.truth.TruthInputs
+import com.nuvio.tv.core.sportslive.truth.TruthMemory
+import com.nuvio.tv.core.sportslive.truth.TruthStatus
+import com.nuvio.tv.core.sportslive.truth.WhyCode
+import com.nuvio.tv.domain.model.SportsLiveItem
+import com.nuvio.tv.domain.model.SportsLiveTab
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.EnumMap
+import java.util.TreeMap
+
+/**
+ * live.29 step 9 (#534): the nightly side of the truth pass. Replays a series ([NightlySeriesFormat]) through the MERGED
+ * code, step by step as the hub chains it: the bucketer's Live now and Upcoming cards, [ScoreMatcher] on the step's ESPN
+ * boards (served status, attach, no-match), [SpineHold.apply] (the #490 hold, once, upstream as in the hub), then
+ * [SportsLiveTruth.compute] over one threaded [TruthMemory], read through `at(step)`. The report: what the TV would have
+ * shown (the #505 gate lines, the #376 20:00 headline and no-two-teams line), ESPN-first against the classic projection
+ * ([NightlyClassic], both on this branch), flaps, graduation, hindsight, the [WhyCode] histogram and a hold sweep.
+ *
+ * Not replayed (hub inputs a series has no source for): the player's return ([com.nuvio.tv.core.sportslive.truth.SpineReturn]),
+ * the score delay and watch hold, remembered finals, link verdicts and stateful no-game verdicts. Labels are sampled at
+ * the steps only: the series' resolution bounds what the hold and flicker lines can see (the report says so).
+ * The classic parity run (live.28 against the branch) is its own script: tools/nightly/parity-classic.sh.
+ */
+internal object NightlySeries {
+
+    /** One row's truth at one step: its game's [status] and [why], or [other] (Other streams); [eventId]: its matched event. */
+    data class Label(val status: TruthStatus?, val why: WhyCode?, val other: Boolean = false, val eventId: String? = null)
+
+    /** What a row is, from its card at first sight: [league] its first ESPN league path (or [NO_LEAGUE]). */
+    class RowInfo(val league: String, val twoSided: Boolean)
+
+    /** A model's labels per step (by row key; rows it does not judge are absent) and what each row is. */
+    class Run(val labels: List<Map<String, Label>>, val info: Map<String, RowInfo>)
+
+    fun interface Model {
+        fun run(series: NightlySeriesFormat.Series): Run
+    }
+
+    /** The merged truth pass, as the hub chains it (see the object note). */
+    class TruthModel(private val config: SportsLiveTruthConfig = SportsLiveTruthConfig.DEFAULT) : Model {
+        override fun run(series: NightlySeriesFormat.Series): Run {
+            val matcher = ScoreMatcher({ series.zone })
+            val info = LinkedHashMap<String, RowInfo>()
+            var memory = TruthMemory()
+            var shown: Map<String, SpineStatus> = emptyMap()
+            val labels = series.steps.map { step ->
+                val now = step.atMs
+                val cards = cardsOf(step)
+                val feeds = feedsOf(step, cards)
+                val served = HashMap<String, SpineStatus>()
+                val attachments = HashMap<String, SpineAttachment>()
+                val unmatched = HashSet<String>()
+                val eventOf = HashMap<String, String>()
+                for (card in cards) {
+                    if (card.isChannel) continue
+                    val key = card.streamKey
+                    val leagues = SpineBudget.leaguesOf(listOf(card)).map { it.league }
+                    info.getOrPut(card.meta.id) { RowInfo(leagues.firstOrNull()?.path ?: NO_LEAGUE, card.teams != null) }
+                    val event = NightlySeriesFormat.attach(step, card, matcher)
+                    if (event != null) {
+                        served[key] = SpineStatus(
+                            eventId = event.id, state = event.state, held = false, startMs = event.startMs,
+                            mayResume = event.mayResume, kept = false, isFinal = event.isFinal
+                        )
+                        attachments[key] = SpineAttachment(event.id, event.league, AttachKind.FEED)
+                        eventOf[key] = event.id
+                    } else if (ScoreCard.from(card) != null && leagues.isNotEmpty() &&
+                        leagues.all { feeds[it] == SpineFeedCondition.ANSWERED }
+                    ) {
+                        // Every feed it routes to answered afresh without it (the repository's no-match set).
+                        unmatched += key
+                    }
+                }
+                val hold = SpineHold.apply(served, shown, memory, now, config.liveHoldMs)
+                shown = hold.statuses
+                val inputs = TruthInputs(
+                    profileId = PROFILE, rows = cards, served = hold.statuses, attachments = attachments, feeds = feeds,
+                    unmatched = unmatched, spineState = SpineState.valueOf(step.spine)
+                )
+                val result = SportsLiveTruth.compute(inputs, hold.memory, config, now)
+                memory = result.memory
+                val snapshot = result.snapshot.at(now, config)
+                val out = LinkedHashMap<String, Label>()
+                for (card in cards) {
+                    val key = card.streamKey
+                    val game = snapshot.games[key]
+                    if (game != null) {
+                        out[card.meta.id] = Label(game.status, game.why, eventId = eventOf[key])
+                    } else if (key in snapshot.otherStreams) {
+                        out[card.meta.id] = Label(null, null, other = true, eventId = eventOf[key])
+                    }
+                }
+                out
+            }
+            return Run(labels, info)
+        }
+    }
+
+    /** The step's merged cards the hub would judge: Live now's and Upcoming's (primaries; alternates ride along). */
+    private fun cardsOf(step: NightlySeriesFormat.Step): List<SportsLiveItem> {
+        val items = step.rows.map(NightlySeriesFormat::item)
+        val order = items.map { it.addonId }.distinct()
+        return SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.LIVE_NOW, step.atMs, order) +
+            SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.UPCOMING, step.atMs, order)
+    }
+
+    private fun feedsOf(step: NightlySeriesFormat.Step, cards: List<SportsLiveItem>): Map<EspnLeague, SpineFeedCondition> =
+        SpineBudget.leaguesOf(cards).associate { entry ->
+            entry.league to SpineFeedCondition.valueOf(step.feeds[entry.league.path] ?: step.feedDefault)
+        }
+
+    /** Coarse buckets of a label, for the comparison and the metrics. */
+    enum class Coarse { LIVE, CHECKING, PROBABLY_LIVE, NOT_STARTED, PRE, FINAL, ENDED, OFF, OTHER }
+
+    fun coarse(label: Label): Coarse = when (label.status) {
+        null -> Coarse.OTHER
+        is TruthStatus.Confirmed.Live -> Coarse.LIVE
+        is TruthStatus.Confirmed.Pre -> Coarse.PRE
+        is TruthStatus.Confirmed.Final -> Coarse.FINAL
+        is TruthStatus.Confirmed.Off -> Coarse.OFF
+        is TruthStatus.Checking -> Coarse.CHECKING
+        is TruthStatus.Probably.Live -> Coarse.PROBABLY_LIVE
+        is TruthStatus.Probably.NotStarted -> Coarse.NOT_STARTED
+        is TruthStatus.Probably.Ended -> Coarse.ENDED
+    }
+
+    /** Times a row came back to confirmed live after a confirmed stretch (the flicker the hold is for). */
+    fun reUps(sequence: List<Coarse>): Int {
+        var rises = 0
+        var previous = false
+        for (c in sequence) {
+            val now = c == Coarse.LIVE
+            if (now && !previous) rises++
+            previous = now
+        }
+        return (rises - 1).coerceAtLeast(0)
+    }
+
+    /**
+     * #499 graduation (probably live, then confirmed in place): from the row's first probably live to its first confirmed
+     * live, only for a row never confirmed before; a comeback after a hold expiry is a flap, not a graduation. Null: none.
+     */
+    fun graduationMs(sequence: List<Pair<Long, Coarse>>): Long? {
+        val firstLive = sequence.indexOfFirst { it.second == Coarse.LIVE }
+        if (firstLive <= 0) return null
+        val firstProbably = sequence.subList(0, firstLive).indexOfFirst { it.second == Coarse.PROBABLY_LIVE }
+        if (firstProbably < 0) return null
+        return sequence[firstLive].first - sequence[firstProbably].first
+    }
+
+    /** What became of a row shown probably live (#505: "later found upcoming or over"). */
+    enum class Later { OVER, UPCOMING, CONFIRMED_LIVE, LEFT_OVER, LEFT_UPCOMING, LEFT_UNKNOWN, STILL_LISTED }
+
+    /**
+     * After the row's last probably-live step: its first later answer (final or ended: over; ESPN scheduled or not
+     * started: upcoming; confirmed live); with none, a row gone from the listing ([leftListing]) by ESPN's later state of
+     * its last matched event ([laterState]); else still listed. Null when it was never probably live.
+     */
+    fun hindsight(sequence: List<Coarse>, leftListing: Boolean, laterState: ScoreState?): Later? {
+        val last = sequence.indexOfLast { it == Coarse.PROBABLY_LIVE }
+        if (last < 0) return null
+        for (c in sequence.subList(last + 1, sequence.size)) {
+            when (c) {
+                Coarse.FINAL, Coarse.ENDED -> return Later.OVER
+                Coarse.PRE, Coarse.NOT_STARTED -> return Later.UPCOMING
+                Coarse.LIVE -> return Later.CONFIRMED_LIVE
+                else -> Unit
+            }
+        }
+        if (!leftListing) return Later.STILL_LISTED
+        return when (laterState) {
+            ScoreState.POST -> Later.LEFT_OVER
+            ScoreState.PRE -> Later.LEFT_UPCOMING
+            else -> Later.LEFT_UNKNOWN
+        }
+    }
+
+    /** #376: each local day's headline step, the latest at or before 20:00 and not before 19:00 (indexes into [times]). */
+    fun headlineSteps(times: List<Long>, zone: ZoneId): List<Int> {
+        val byDay = LinkedHashMap<LocalDate, Int>()
+        times.forEachIndexed { i, at ->
+            val local = Instant.ofEpochMilli(at).atZone(zone)
+            val time = local.toLocalTime()
+            if (time >= HEADLINE_FROM && time <= HEADLINE_AT) byDay[local.toLocalDate()] = i
+        }
+        return byDay.values.toList()
+    }
+
+    /** The hold values a series [stepMs] apart can tell apart (at least one step) and those it cannot. */
+    fun sweepSplit(stepMs: Long?, values: List<Long>): Pair<List<Long>, List<Long>> =
+        if (stepMs == null) values to emptyList() else values.partition { it >= stepMs }
+
+    const val NO_LEAGUE = "none"
+    private const val PROFILE = 1
+    private const val MIN_MS = 60_000L
+    private const val NAMES_SHOWN = 20
+    private val HEADLINE_AT: LocalTime = LocalTime.of(20, 0)
+    private val HEADLINE_FROM: LocalTime = LocalTime.of(19, 0)
+    private val HH_MM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+    private val SHOWN_LIVE = setOf(Coarse.LIVE, Coarse.CHECKING, Coarse.PROBABLY_LIVE)
+
+    /** The sweep: the hold around its default (the lab's Q3 answer picks the shipped value); only those a step can show. */
+    val DEFAULT_SWEEP_MS = listOf(1L, 3L, 5L, 10L, 20L, 30L).map { it * MIN_MS }
+
+    private fun duration(ms: Long): String = if (ms % MIN_MS == 0L) "${ms / MIN_MS} min" else "${ms / 1_000} s"
+
+    private fun <K> MutableMap<K, Int>.bump(key: K) {
+        this[key] = (this[key] ?: 0) + 1
+    }
+
+    /** Per row key, its labels in step order with their step index. */
+    private fun sequences(run: Run): TreeMap<String, MutableList<Pair<Int, Label>>> {
+        val out = TreeMap<String, MutableList<Pair<Int, Label>>>()
+        run.labels.forEachIndexed { i, labels ->
+            for ((key, label) in labels) out.getOrPut(key) { ArrayList() }.add(i to label)
+        }
+        return out
+    }
+
+    /** Red to not red at a step where ESPN was not down (#505: 0 per hour per game), between a row's labelled steps. */
+    private fun demotions(sequence: List<Pair<Int, Label>>, steps: List<NightlySeriesFormat.Step>): Int =
+        sequence.zipWithNext().count { (a, b) ->
+            coarse(a.second) == Coarse.LIVE && coarse(b.second) != Coarse.LIVE && steps[b.first].spine != "DOWN"
+        }
+
+    private fun names(keys: Collection<String>): String =
+        if (keys.isEmpty()) "" else ": " + keys.take(NAMES_SHOWN).joinToString(", ") + if (keys.size > NAMES_SHOWN) ", ..." else ""
+
+    /** The report: stable text for a fixed series (the golden file pins it). */
+    fun report(
+        series: NightlySeriesFormat.Series,
+        config: SportsLiveTruthConfig = SportsLiveTruthConfig.DEFAULT,
+        sweepHoldMs: List<Long> = DEFAULT_SWEEP_MS
+    ): String {
+        val steps = series.steps
+        val run = TruthModel(config).run(series)
+        val seqs = sequences(run)
+        val classicMatcher = ScoreMatcher({ series.zone })
+        val classic = steps.map { NightlyClassic.labels(it, classicMatcher) }
+        val out = StringBuilder()
+        out.append("Nightly series replay, merged truth pass (SpineHold, SportsLiveTruth.compute): ${steps.size} steps, ")
+        out.append("${seqs.size} rows, ${run.labels.sumOf { it.size }} row-steps\n")
+
+        // M3: what this series can see.
+        val gaps = steps.zipWithNext { a, b -> b.atMs - a.atMs }
+        val minGap = gaps.minOrNull()
+        if (minGap == null) {
+            out.append("resolution: one step, nothing over time is measured\n")
+        } else {
+            val maxGap = gaps.maxOrNull() ?: minGap
+            val apart = if (minGap == maxGap) duration(minGap) else "${duration(minGap)} to ${duration(maxGap)}"
+            out.append("resolution: steps $apart apart; a hold, a flicker or a Checking moment shorter than a step is ")
+            out.append("invisible here (flicker: the hub's log or a poll-rate series)\n")
+        }
+
+        // #376: the fixed 20:00 step is the headline.
+        val heads = headlineSteps(steps.map { it.atMs }, series.zone)
+        if (heads.isEmpty()) out.append("headline (#376): no step between 19:00 and 20:00 local\n")
+        for (i in heads) {
+            val local = Instant.ofEpochMilli(steps[i].atMs).atZone(series.zone)
+            val c = run.labels[i].values.map(::coarse)
+            val noTwo = run.labels[i].entries.count { (key, label) ->
+                run.info[key]?.twoSided == false && !label.other && coarse(label) in SHOWN_LIVE
+            }
+            out.append("headline ${local.toLocalDate()} 20:00 ${series.zone.id} (step ${HH_MM.format(local)}): ")
+            out.append("confirmed live ${c.count { it == Coarse.LIVE }}, probably live ${c.count { it == Coarse.PROBABLY_LIVE }}, ")
+            out.append("checking ${c.count { it == Coarse.CHECKING }}, not started ${c.count { it == Coarse.NOT_STARTED }}, ")
+            out.append("classic live ${classic[i].values.count { it == NightlyClassic.LIVE }}, no two teams $noTwo\n")
+        }
+
+        // H2 (2): ESPN-first against the classic projection, both from this branch's code.
+        var classicLive = 0
+        var notJudged = 0
+        var liveNotClassic = 0
+        val under = EnumMap<Coarse, Int>(Coarse::class.java)
+        steps.indices.forEach { i ->
+            for ((key, label) in classic[i]) {
+                val truth = run.labels[i][key]
+                if (label == NightlyClassic.LIVE) {
+                    classicLive++
+                    if (truth == null) notJudged++ else under.bump(coarse(truth))
+                }
+                if (truth != null && coarse(truth) == Coarse.LIVE && label != NightlyClassic.LIVE) liveNotClassic++
+            }
+        }
+        fun u(vararg c: Coarse) = c.sumOf { under[it] ?: 0 }
+        out.append("ESPN-first vs classic (both on this branch): classic live $classicLive -> confirmed live ${u(Coarse.LIVE)}, ")
+        out.append("checking ${u(Coarse.CHECKING)}, probably live ${u(Coarse.PROBABLY_LIVE)}, ")
+        out.append("not started ${u(Coarse.NOT_STARTED, Coarse.PRE)}, ended or final ${u(Coarse.FINAL, Coarse.ENDED, Coarse.OFF)}, ")
+        out.append("other streams ${u(Coarse.OTHER)}, not judged $notJudged | confirmed live but not classic live $liveNotClassic\n")
+        // H2 (1): the classic regression guard runs live.28's own code, so it is a script of its own.
+        out.append("classic parity (live.28 vs branch): not in this report, tools/nightly/parity-classic.sh writes parity-classic.txt\n")
+
+        // #505: Probably share by league (probably live of shown live, confirmed or probably).
+        val share = TreeMap<String, IntArray>()
+        for ((key, seq) in seqs) {
+            val league = run.info[key]?.league ?: NO_LEAGUE
+            for ((_, label) in seq) {
+                val c = coarse(label)
+                if (c != Coarse.LIVE && c != Coarse.PROBABLY_LIVE) continue
+                val counts = share.getOrPut(league) { IntArray(2) }
+                counts[1]++
+                if (c == Coarse.PROBABLY_LIVE) counts[0]++
+            }
+        }
+        val leagues = share.entries.sortedWith(compareBy({ it.key == NO_LEAGUE }, { it.key }))
+        out.append("probably live share by league: ")
+        out.append(if (leagues.isEmpty()) "nothing shown live" else leagues.joinToString(", ") { "${it.key} ${it.value[0]}/${it.value[1]}" })
+        out.append('\n')
+
+        // #376 / #505: rows without two teams, apart.
+        val noTwoRows = HashSet<String>()
+        var noTwoSteps = 0
+        var noTwoOther = 0
+        for ((key, seq) in seqs) {
+            if (run.info[key]?.twoSided != false) continue
+            for ((_, label) in seq) {
+                if (label.other) {
+                    noTwoOther++
+                } else if (coarse(label) in SHOWN_LIVE) {
+                    noTwoSteps++
+                    noTwoRows += key
+                }
+            }
+        }
+        out.append("no two teams (#376): ${noTwoRows.size} rows ($noTwoSteps row-steps) shown live in game lists, ")
+        out.append("$noTwoOther row-steps in Other streams\n")
+
+        val noMatch = seqs.filterValues { seq -> seq.any { it.second.why == WhyCode.COVERED_NO_MATCH } }
+        val noMatchSteps = seqs.values.sumOf { seq -> seq.count { it.second.why == WhyCode.COVERED_NO_MATCH } }
+        out.append("covered no-match: ${noMatch.size} rows ($noMatchSteps row-steps)${names(noMatch.keys)}\n")
+        val dropped = seqs.filterValues { seq -> seq.any { it.second.other } }
+        out.append("closed-world drops (Other streams): ${dropped.size} rows${names(dropped.keys)}\n")
+        out.append("attaches: teamless (A5) and cross-sport (A6) not measured here, the replay matches a row on its own feeds only\n")
+
+        var flapRows = 0
+        var reUpTotal = 0
+        var demoted = 0
+        for (seq in seqs.values) {
+            val ups = reUps(seq.map { coarse(it.second) })
+            if (ups > 0) flapRows++
+            reUpTotal += ups
+            demoted += demotions(seq, steps)
+        }
+        out.append("flaps: $flapRows rows, $reUpTotal re-ups; red to not red while ESPN up: $demoted (at this resolution)\n")
+
+        val grads = seqs.values.mapNotNull { seq -> graduationMs(seq.map { steps[it.first].atMs to coarse(it.second) }) }
+        val avg = if (grads.isEmpty()) 0L else grads.sum() / grads.size / MIN_MS
+        val max = (grads.maxOrNull() ?: 0L) / MIN_MS
+        out.append("graduation: ${grads.size} rows went from probably live to confirmed live (never confirmed before), ")
+        out.append("avg $avg min, max $max min\n")
+
+        // M1: later upcoming or over, the rows that left the listing by ESPN's later answer.
+        val lastListed = HashMap<String, Int>()
+        steps.forEachIndexed { i, step -> for (row in step.rows) lastListed[row.key] = i }
+        val later = EnumMap<Later, Int>(Later::class.java)
+        for ((key, seq) in seqs) {
+            val last = lastListed[key] ?: seq.last().first
+            val left = last < steps.lastIndex
+            val eventId = seq.lastOrNull { it.second.eventId != null }?.second?.eventId
+            val laterState = if (left && eventId != null) {
+                steps.drop(last + 1).flatMap { it.events }.lastOrNull { it.id == eventId }?.state
+            } else {
+                null
+            }
+            hindsight(seq.map { coarse(it.second) }, left, laterState)?.let { later.bump(it) }
+        }
+        fun l(vararg k: Later) = k.sumOf { later[it] ?: 0 }
+        val ever = later.values.sum()
+        val wrong = l(Later.OVER, Later.UPCOMING, Later.LEFT_OVER, Later.LEFT_UPCOMING)
+        out.append("hindsight: $ever rows shown probably live; after their last probably live: over ${l(Later.OVER)}, ")
+        out.append("upcoming ${l(Later.UPCOMING)}, confirmed live ${l(Later.CONFIRMED_LIVE)}, ")
+        out.append("left the listing ${l(Later.LEFT_OVER, Later.LEFT_UPCOMING, Later.LEFT_UNKNOWN)} ")
+        out.append("(ESPN later: over ${l(Later.LEFT_OVER)}, upcoming ${l(Later.LEFT_UPCOMING)}, unknown ${l(Later.LEFT_UNKNOWN)}), ")
+        out.append("still listed ${l(Later.STILL_LISTED)}; later upcoming or over $wrong of $ever (${if (ever == 0) 0 else wrong * 100 / ever}%)\n")
+
+        val why = EnumMap<WhyCode, Int>(WhyCode::class.java)
+        for (labels in run.labels) for (label in labels.values) label.why?.let { why.bump(it) }
+        out.append("why codes:\n")
+        for (code in WhyCode.values()) why[code]?.let { out.append("  ${code.name} $it\n") }
+
+        val (measured, skipped) = sweepSplit(minGap, sweepHoldMs)
+        out.append("config sweep (liveHoldMs, default ${duration(config.liveHoldMs)}")
+        if (skipped.isNotEmpty()) out.append("; under the step, not measurable: ${skipped.joinToString(", ") { duration(it) }}")
+        out.append("):\n")
+        for (hold in measured) {
+            val swept = TruthModel(config.copy(liveHoldMs = hold)).run(series)
+            val sweptSeqs = sequences(swept)
+            val confirmed = swept.labels.sumOf { labels -> labels.values.count { coarse(it) == Coarse.LIVE } }
+            val ups = sweptSeqs.values.sumOf { seq -> reUps(seq.map { coarse(it.second) }) }
+            val down = sweptSeqs.values.sumOf { seq -> demotions(seq, steps) }
+            out.append("  ${duration(hold)}: confirmed live $confirmed, re-ups $ups, red to not red while ESPN up $down\n")
+        }
+        return out.toString()
+    }
+}

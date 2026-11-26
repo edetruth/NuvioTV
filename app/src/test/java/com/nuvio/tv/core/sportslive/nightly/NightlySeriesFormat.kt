@@ -1,0 +1,257 @@
+package com.nuvio.tv.core.sportslive.nightly
+
+import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.scores.EspnLeague
+import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.ScoreCard
+import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.ScoreTeam
+import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.domain.model.SportsLiveItem
+import com.nuvio.tv.domain.model.SportsLiveKind
+import java.time.ZoneId
+
+/**
+ * live.29 step 9 (#534): the captured inputs a nightly series replays, one [Step] per feed-lab pass (15 min) or per poll
+ * (30 s, a finer replay): the addons' rows as listed, ESPN's boards (events), each league's feed condition and the spine's
+ * state. Nothing derived is captured: the replay runs the app's own bucketer and [ScoreMatcher] on these at each step,
+ * so the classic projection ([NightlyClassic]) and the truth pass ([NightlySeries]) both read real code.
+ *
+ * This file and [NightlyClassic] use only APIs that live.28 already had: the parity script
+ * (tools/nightly/parity-classic.sh, private side) compiles them on the live.28 tag to replay the same series through
+ * live.28's classic code. Keep live.29 types out of them.
+ *
+ * Text, one item per line; blank lines and `#` comments skipped; a malformed line fails with its line number and never
+ * echoes its content:
+ * ```
+ * series zone=America/New_York
+ * step <atMs> [spine=UP|WARMING|DEGRADED|DOWN] [feeds=ANSWERED|WAITING|FAILING|PAUSED]
+ * feed <sport/league> <ANSWERED|WAITING|FAILING|PAUSED>
+ * event <id> <sport/league> <PRE|IN|POST|OFF> <startMs|-> [final=0|1] [resume=0|1] home=<name> away=<name>
+ * row <key> [live=0|1] [clock=0|1] [start=<ms>|-] [timed=0|1] [sport=<word>] [kind=EVENTS|CHANNELS|REPLAY] [addon=<id>] title=<rest of line>
+ * ```
+ * A name's spaces are written `%20`. Row keys are unique within a step (a converter writes a hash, never an addon's id).
+ */
+internal object NightlySeriesFormat {
+
+    class Series(val zone: ZoneId, val steps: List<Step>)
+
+    class Step(
+        val atMs: Long,
+        /** A `SpineState` name. */
+        val spine: String,
+        /** The `SpineFeedCondition` name of every league [feeds] does not name. */
+        val feedDefault: String,
+        /** League path → `SpineFeedCondition` name. */
+        val feeds: Map<String, String>,
+        val events: List<Event>,
+        val rows: List<Row>
+    )
+
+    class Event(
+        val id: String,
+        val league: EspnLeague,
+        val state: ScoreState,
+        val startMs: Long?,
+        val isFinal: Boolean,
+        val mayResume: Boolean,
+        val home: String,
+        val away: String
+    )
+
+    class Row(
+        val key: String,
+        val addon: String,
+        val title: String,
+        val sport: String?,
+        val kind: SportsLiveKind,
+        val live: Boolean,
+        val byClock: Boolean,
+        val startMs: Long?,
+        val timed: Boolean
+    )
+
+    /** `SpineState` and `SpineFeedCondition` names (live.29 types, kept as text here; a test pins them to the enums). */
+    val SPINE_STATES = setOf("UP", "WARMING", "DEGRADED", "DOWN")
+    val FEED_CONDITIONS = setOf("WAITING", "ANSWERED", "FAILING", "PAUSED")
+
+    private val STATES = setOf("PRE", "IN", "POST", "OFF")
+    private val SPACE = Regex("\\s+")
+    private val ESCAPE = Regex("%([0-9A-Fa-f]{2})")
+
+    fun parse(text: String): Series {
+        var zone: ZoneId? = null
+        val steps = ArrayList<Step>()
+        var current: Step? = null
+        var feeds = LinkedHashMap<String, String>()
+        var events = ArrayList<Event>()
+        var rows = ArrayList<Row>()
+        val keys = HashSet<String>()
+        fun close() {
+            val step = current ?: return
+            steps += Step(step.atMs, step.spine, step.feedDefault, feeds, events, rows)
+        }
+        text.lines().forEachIndexed { index, raw ->
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) return@forEachIndexed
+            fun bad(): Nothing = throw IllegalArgumentException("series line ${index + 1} is malformed")
+            val parts = line.split(SPACE)
+            when (parts[0]) {
+                "series" -> {
+                    if (zone != null || current != null) bad()
+                    val f = fields(parts.drop(1)) { bad() }
+                    zone = try {
+                        ZoneId.of(f["zone"] ?: bad())
+                    } catch (e: Exception) {
+                        bad()
+                    }
+                }
+                "step" -> {
+                    if (zone == null || parts.size < 2) bad()
+                    val at = parts[1].toLongOrNull() ?: bad()
+                    if (current != null && at <= current!!.atMs) bad()
+                    val f = fields(parts.drop(2)) { bad() }
+                    val spine = f["spine"] ?: "UP"
+                    val feedDefault = f["feeds"] ?: "ANSWERED"
+                    if (spine !in SPINE_STATES || feedDefault !in FEED_CONDITIONS || f.keys.any { it != "spine" && it != "feeds" }) bad()
+                    close()
+                    current = Step(at, spine, feedDefault, emptyMap(), emptyList(), emptyList())
+                    feeds = LinkedHashMap()
+                    events = ArrayList()
+                    rows = ArrayList()
+                    keys.clear()
+                }
+                "feed" -> {
+                    if (current == null || parts.size != 3 || parts[2] !in FEED_CONDITIONS) bad()
+                    league(parts[1]) ?: bad()
+                    feeds[parts[1]] = parts[2]
+                }
+                "event" -> {
+                    if (current == null || parts.size < 5 || parts[3] !in STATES) bad()
+                    val league = league(parts[2]) ?: bad()
+                    val start = if (parts[4] == "-") null else (parts[4].toLongOrNull() ?: bad())
+                    val f = fields(parts.drop(5)) { bad() }
+                    if (f.keys.any { it !in EVENT_FIELDS }) bad()
+                    events += Event(
+                        id = parts[1],
+                        league = league,
+                        state = ScoreState.valueOf(parts[3]),
+                        startMs = start,
+                        isFinal = flag(f["final"]) { bad() },
+                        mayResume = flag(f["resume"]) { bad() },
+                        home = decode(f["home"] ?: bad()),
+                        away = decode(f["away"] ?: bad())
+                    )
+                }
+                "row" -> {
+                    if (current == null || parts.size < 3) bad()
+                    val at = line.indexOf(" title=")
+                    if (at < 0) bad()
+                    val title = line.substring(at + " title=".length).trim()
+                    val head = line.substring(0, at).split(SPACE)
+                    if (head.size < 2) bad()
+                    val key = head[1]
+                    if (title.isEmpty() || key.startsWith("title=") || !keys.add(key)) bad()
+                    val f = fields(head.drop(2)) { bad() }
+                    if (f.keys.any { it !in ROW_FIELDS }) bad()
+                    val start = f["start"]?.let { if (it == "-") null else (it.toLongOrNull() ?: bad()) }
+                    val kind = f["kind"]?.let { name -> SportsLiveKind.values().firstOrNull { it.name == name } ?: bad() }
+                        ?: SportsLiveKind.EVENTS
+                    rows += Row(
+                        key = key,
+                        addon = f["addon"] ?: "s",
+                        title = title,
+                        sport = f["sport"]?.takeIf { it != "-" }?.let(::decode),
+                        kind = kind,
+                        live = flag(f["live"]) { bad() },
+                        byClock = flag(f["clock"]) { bad() },
+                        startMs = start,
+                        timed = f["timed"]?.let { flag(it) { bad() } } ?: (start != null)
+                    )
+                }
+                else -> bad()
+            }
+        }
+        close()
+        return Series(zone ?: ZoneId.of("UTC"), steps)
+    }
+
+    private val EVENT_FIELDS = setOf("final", "resume", "home", "away")
+    private val ROW_FIELDS = setOf("live", "clock", "start", "timed", "sport", "kind", "addon")
+
+    private fun fields(tokens: List<String>, bad: () -> Nothing): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for (token in tokens) {
+            val eq = token.indexOf('=')
+            if (eq <= 0 || eq == token.length - 1) bad()
+            if (out.put(token.substring(0, eq), token.substring(eq + 1)) != null) bad()
+        }
+        return out
+    }
+
+    private fun flag(value: String?, bad: () -> Nothing): Boolean = when (value) {
+        null, "0" -> false
+        "1" -> true
+        else -> bad()
+    }
+
+    private fun league(path: String): EspnLeague? {
+        val sport = path.substringBefore('/', "")
+        val league = path.substringAfter('/', "")
+        if (sport.isEmpty() || league.isEmpty() || '/' in league) return null
+        return EspnLeague(sport, league)
+    }
+
+    private fun decode(text: String): String = ESCAPE.replace(text) { it.groupValues[1].toInt(16).toChar().toString() }
+
+    /** [row] as the app holds it after its catalog was described (the converter keeps what describe set). */
+    fun item(row: Row): SportsLiveItem {
+        val channel = row.kind == SportsLiveKind.CHANNELS
+        return SportsLiveItem(
+            meta = MetaPreview(
+                id = row.key, type = ContentType.UNKNOWN, rawType = "sport", name = row.title, poster = null,
+                posterShape = PosterShape.LANDSCAPE, background = null, logo = null, description = null,
+                releaseInfo = null, imdbRating = null, genres = listOfNotNull(row.sport)
+            ),
+            addonId = row.addon, addonName = row.addon, addonBaseUrl = "https://example.invalid", catalogKey = "series",
+            catalogName = "Live", kind = row.kind, isLive = row.live, isChannel = channel, startMs = row.startMs,
+            sport = row.sport, startHasTimeOfDay = row.startMs != null && row.timed,
+            teams = if (channel) SportsLiveTeams.parseBracketed(row.title) else SportsLiveTeams.parse(row.title),
+            liveByClock = row.byClock
+        )
+    }
+
+    fun snapshot(event: Event): ScoreSnapshot = ScoreSnapshot(
+        eventId = event.id,
+        league = event.league,
+        startMs = event.startMs,
+        state = event.state,
+        clockText = null,
+        isFinal = event.isFinal,
+        home = team(event.home),
+        away = team(event.away),
+        mayResume = event.mayResume
+    )
+
+    private fun team(name: String) = ScoreTeam(
+        id = null, abbreviation = null, displayName = name, shortDisplayName = name, name = name, location = null,
+        logo = null, score = null, linescores = emptyList()
+    )
+
+    /**
+     * The event [card] (a merged row) is matched to at [step]: the app's [ScoreMatcher] on the step's events of the
+     * leagues its sources route to ([EspnLeagueMap.leaguesFor]); null when none (or it is no game).
+     */
+    fun attach(step: Step, card: SportsLiveItem, matcher: ScoreMatcher): Event? {
+        val scoreCard = ScoreCard.from(card) ?: return null
+        val paths = (listOf(card) + card.alternates).flatMap { EspnLeagueMap.leaguesFor(it) }.mapTo(HashSet()) { it.path }
+        val candidates = step.events.filter { it.league.path in paths }
+        if (candidates.isEmpty()) return null
+        val hit = matcher.match(scoreCard, candidates.map(::snapshot), step.atMs) ?: return null
+        return candidates.firstOrNull { it.id == hit.eventId }
+    }
+}
