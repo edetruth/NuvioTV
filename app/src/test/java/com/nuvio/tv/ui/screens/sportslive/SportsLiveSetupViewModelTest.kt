@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import com.nuvio.tv.MainDispatcherRule
 import com.nuvio.tv.TestPreferencesStore
 import com.nuvio.tv.core.profile.ProfileManager
@@ -10,6 +12,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoreDelayChoices
 import com.nuvio.tv.core.sportslive.scores.ScoreSettings
 import com.nuvio.tv.core.sportslive.scores.ScoresChoice
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sync.SportsLiveSettingsSync
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.domain.model.FollowedTeam
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,6 +36,12 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SportsLiveSetupViewModelTest {
+
+    private companion object {
+        /** When the account's other TV saved its settings, and (later) when setup runs on the new TV (#572). */
+        const val ACCOUNT_AT = 1_000_000L
+        const val SETUP_AT = 2_000_000L
+    }
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
@@ -228,6 +238,115 @@ class SportsLiveSetupViewModelTest {
         repeat(5) { vm.next(); advanceUntilIdle() }
         assertEquals(SetupExit.FINISHED, vm.uiState.value.exit)
         assertFalse(prefs.claimFirstRunSetup())
+    }
+
+    /** The account's copy (#572): another TV of the account, which set Sports & Live up earlier, at [ACCOUNT_AT]. */
+    private inner class AccountTv {
+        val data = TestPreferencesStore()
+        val prefs = SportsLivePreferencesDataStore(
+            mockk<ProfileDataStoreFactory> { every { get(1, SportsLivePreferencesDataStore.FEATURE) } returns data },
+            profiles
+        ).also { it.nowMs = { ACCOUNT_AT } }
+
+        fun export(): JsonObject = SportsLiveSettingsSync.export(data.value, SETUP_AT)
+
+        /** Merges [other] (this test's new TV), as a pull does. */
+        suspend fun pull(other: Preferences) {
+            val upload = SportsLiveSettingsSync.export(other, SETUP_AT)
+            data.edit { SportsLiveSettingsSync.merge(it, upload, SETUP_AT) }
+        }
+    }
+
+    /** An account set to Premier League only, Scores Hide until I reveal and a 30 s delay. */
+    private suspend fun accountWithHide(): AccountTv = AccountTv().apply {
+        prefs.updateMySports { MySports(mapOf(MySport.SOCCER to setOf(MyLeague.PREMIER_LEAGUE))) }
+        prefs.updateScoresChoice { ScoresChoice(ScoresMode.HIDE_UNTIL_FOCUSED) }
+        prefs.setScoreDelaySeconds(30)
+    }
+
+    @Test
+    fun `untouched Nexts on a new TV write nothing, so the account's Hide arrives intact (572)`() = runTest {
+        prefs.nowMs = { SETUP_AT }
+        assertTrue(prefs.claimFirstRunSetup())
+        val afterClaim = prefsStore.value
+
+        // Setup runs to the end before the account's settings arrive, every step left as it was.
+        val vm = newViewModel()
+        repeat(5) { vm.next(); advanceUntilIdle() }
+        assertEquals(SetupExit.FINISHED, vm.uiState.value.exit)
+        // Nothing synced was written or stamped newer: the upload is still empty.
+        assertEquals(afterClaim, prefsStore.value)
+        assertEquals(JsonObject(emptyMap()), SportsLiveSettingsSync.export(prefsStore.value, SETUP_AT))
+
+        // The pull then brings the account's choices, and they stay.
+        val account = accountWithHide()
+        prefsStore.edit { SportsLiveSettingsSync.merge(it, account.export(), SETUP_AT) }
+        assertEquals(ScoresChoice(ScoresMode.HIDE_UNTIL_FOCUSED), prefs.scoresChoice.first())
+        assertEquals(30, prefs.scoreSettings.first().delaySeconds)
+        assertEquals(setOf(MyLeague.PREMIER_LEAGUE), prefs.mySports.first().namedLeagues(MySport.SOCCER))
+        // And going back up, the account keeps them too.
+        account.pull(prefsStore.value)
+        assertEquals(ScoresChoice(ScoresMode.HIDE_UNTIL_FOCUSED), account.prefs.scoresChoice.first())
+        assertEquals(30, account.prefs.scoreSettings.first().delaySeconds)
+    }
+
+    @Test
+    fun `the account's settings arriving while setup is open show in its steps and Next keeps them (572)`() = runTest {
+        prefs.nowMs = { SETUP_AT }
+        assertTrue(prefs.claimFirstRunSetup())
+        val vm = newViewModel()
+        vm.next(); advanceUntilIdle()
+        assertEquals(SportsLiveSetupUiState().sports, vm.uiState.value.sports)
+
+        // The pull lands on step 2: the untouched drafts follow it.
+        val account = accountWithHide()
+        prefsStore.edit { SportsLiveSettingsSync.merge(it, account.export(), SETUP_AT) }
+        advanceUntilIdle()
+        assertEquals(setOf(MyLeague.PREMIER_LEAGUE), vm.uiState.value.sports.namedLeagues(MySport.SOCCER))
+        assertEquals(SetupScoresOption.HIDE, vm.uiState.value.scoresOption)
+        assertEquals(30, vm.uiState.value.delaySeconds)
+
+        repeat(4) { vm.next(); advanceUntilIdle() }
+        assertEquals(SetupExit.FINISHED, vm.uiState.value.exit)
+
+        // Hide is never turned into Show, here or, through the sync, on the account's other TVs.
+        assertEquals(ScoresChoice(ScoresMode.HIDE_UNTIL_FOCUSED), prefs.scoresChoice.first())
+        assertEquals(30, prefs.scoreSettings.first().delaySeconds)
+        assertEquals(setOf(MyLeague.PREMIER_LEAGUE), prefs.mySports.first().namedLeagues(MySport.SOCCER))
+        account.pull(prefsStore.value)
+        assertEquals(ScoresChoice(ScoresMode.HIDE_UNTIL_FOCUSED), account.prefs.scoresChoice.first())
+        assertEquals(30, account.prefs.scoreSettings.first().delaySeconds)
+        assertEquals(setOf(MyLeague.PREMIER_LEAGUE), account.prefs.mySports.first().namedLeagues(MySport.SOCCER))
+    }
+
+    @Test
+    fun `Next without a change writes nothing, a pick the user made is still saved over a later pull (572)`() = runTest {
+        prefs.nowMs = { SETUP_AT }
+        prefs.updateScoresChoice { ScoresChoice(ScoresMode.HIDE_UNTIL_FOCUSED) }
+        val vm = newViewModel()
+        repeat(3) { vm.next(); advanceUntilIdle() }
+        val before = prefsStore.value
+        assertEquals(SetupScoresOption.HIDE, vm.uiState.value.scoresOption)
+
+        // Picking a card and going back to the saved one is no change.
+        vm.selectScoresOption(SetupScoresOption.SHOW)
+        vm.selectScoresOption(SetupScoresOption.HIDE)
+        vm.next(); advanceUntilIdle()
+        assertEquals(SetupStep.DONE, vm.uiState.value.step)
+        assertEquals(before, prefsStore.value)
+
+        // A card the user picked is theirs: a pull while it is open does not replace it, and Next saves it.
+        vm.back(); advanceUntilIdle()
+        vm.selectScoresOption(SetupScoresOption.NEVER)
+        val upload = accountWithHide().export()
+        prefsStore.edit { SportsLiveSettingsSync.merge(it, upload, SETUP_AT) }
+        advanceUntilIdle()
+        assertEquals(SetupScoresOption.NEVER, vm.uiState.value.scoresOption)
+        // The delay was not touched: it follows the pull.
+        assertEquals(30, vm.uiState.value.delaySeconds)
+        vm.next(); advanceUntilIdle()
+        assertEquals(ScoresChoice(ScoresMode.OFF), prefs.scoresChoice.first())
+        assertEquals(30, prefs.scoreSettings.first().delaySeconds)
     }
 
     @Test
