@@ -26,14 +26,20 @@ from a Replays card, or from a spoiler-safe Game page (Catch up), is itself spoi
 # What it shows
 - **Header** (no card): logo (70 dp), league in caps ("NFL"), name (the bold page-title style), one 14 sp line "record - standing - streak - home".
   **Follow** is the primary; once followed it reads "Following" with a gold star and becomes secondary. Under Scores Off,
-  **Reveal** is primary and Follow sits beside it.
-- **Next games** (left, up to 4; a live game first): date and time, "vs Pacers" / "@ Celtics" with the opponent's logo. OK
+  **Reveal** is primary and Follow sits beside it. First focus is on content, not on Follow (#561: a reflex OK must not
+  change My teams, alerts and spoiler protection; as the Player card, whose first game row takes focus): the first Next
+  game row, else the first Last 5 row (`teamFirstFocus`). While the games load the header holds focus and the first row takes
+  it on arrival, unless the user has moved; a team with no game rows at all keeps focus on the header. Try again recovery lands on the
+  first game too. Under Off, Reveal keeps first focus; the failure card keeps it while shown.
+- **Next games** (left, up to 4; a live game first): date and time, "vs Pacers" / "@ Celtics" with the opponent's logo ("@" only when the team travelled: a neutral-site game, ESPN's
+  `neutralSite`, reads "vs" for both sides, as ESPN's own game log and the Player card do, #560). OK
   (`upcomingAction`) plays a live game that has a card; toggles the reminder (Remind me / Cancel reminder) of an upcoming one
   that can be reminded: the card's reminder when there is a card, else the ESPN game's own (matched by its sides at
   kickoff); else opens its Game page. A card is attached only when both teams match strongly and the time window fits; a tie
   gives none (a wrong game is worse than none).
-- **Last 5** (left, up to 5): date, opponent, "W 31-13" (a win in bold white), and the Replay pill on a strict replay
-  match. OK opens the Game page.
+- **Last 5** (left, up to 5): date, opponent, "W 31-13" (a win in bold white), with " OT" / " 2OT" / " SO" / " F/13" after
+  a game that went past regulation (the Player card's rule, #560), and the Replay pill on a strict replay match. The
+  pill's room is kept only while some row has a replay, so opponent names get the free width (#561). OK opens the Game page.
 - **Leaders** (right, up to 3): the name as headline over "Passing - 2,330 yds". OK opens the [Player card](/sports-live/player-card.md).
 - **Failure**: the shared state card with Try again focused.
 

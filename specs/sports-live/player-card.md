@@ -25,7 +25,8 @@ WNBA, NFL, NHL, MLB, soccer (not college soccer), college basketball and college
 # What it shows
 - **Header** (no card): the headshot (70 dp) only when ESPN has one and it loads (else the name moves left, no empty
   circle), name (bold page-title style), position and number, team, and a bio line (height, weight, experience) when ESPN gives it.
-- **Last games** (left column, up to 5, newest first): focusable 32 dp rows: date, "@ Lions" or "vs Lions" with the
+- **Last games** (left column, up to 5, newest first): focusable 32 dp rows: date, "@ Lions" or "vs Lions" (ESPN's own home/away
+  word: "vs" at home and at a neutral site, the same as the [Team page](/sports-live/team-page.md)) with the
   opponent's logo, the result ("W 135-123", winner first as ESPN) and the player's key stat line (three stats).
 - **Season tiles** (right column, up to 6, two a row, not focusable): a caps label ("PTS") over a tabular value ("19.5").
 - A failed bio is not kept, so the next open tries again; a failed game log leaves the card without last games.

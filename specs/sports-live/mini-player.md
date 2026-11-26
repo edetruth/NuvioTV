@@ -30,14 +30,22 @@ corner, or as a small chip, and Picture-in-picture when the device has it.
 - **Starts** on Back from a full player that has a Sports & Live zap session (`SportsLiveMiniPlayerController.onBackFromPlayer`);
   movies and series never start it. Home during a game uses Picture-in-picture instead where eligible (below).
 - **Docked** (`SportsLiveMiniDock.Docked`): inside the Sports & Live section it fills the media slot of the stage on every tab, so
-  nothing overlaps. It keeps the last slot for 500 ms through a tab switch (up to 5 s while the new tab builds its list), then the corner.
+  nothing overlaps. It keeps the last slot for 500 ms through a tab switch, and for as long as the new tab still builds its list or loads
+  (no time limit, #557; the 500 ms start again when that wait ends), then the corner. A wait that starts after the hold
+  ended (already in the corner of a tab with no stage) leaves it in the corner. With no stage slot known yet (the first Back
+  from the full player of a session) it shows nothing until the stage is laid out (`SportsLiveMiniDock.Waiting`), sound on,
+  for 5 s at most (`WAIT_HIDDEN_MAX_MS`), then the corner with the Now playing card, so a hung load never leaves the game
+  audible with no player and no Stop;
+  the section's loading skeleton counts as a wait too.
 - **Corner** (`SportsLiveMiniDock.Corner`): 24 % of the window width, 48 dp from the right and 27 dp from the bottom edge
   (`SportsLiveMiniGeometry`). A section tab with no stage also shows the **Now playing** card with Expand and Stop.
 - **Chip** (`sportsLiveMiniChipOn`): on every screen with content of its own (Game, Team, Player card, Home, Search, Library, Settings)
   it is a "Playing <game>" chip at the top right, at most 130 dp wide, video hidden, sound on. Not on the section root or in the player.
 - **Hidden** (`sportsLiveMiniHiddenOn`, #552): while a player is on top it shows nothing (no video, chip or caption, not focusable).
   Opening a player (a Game page highlight, a stream) stops it a moment after the route changes, so no frame of the live game shows
-  before the new video; Back from a player starts it while the player is still on top, so it first shows on the screen below.
+  before the new video. Also on the section's own route until the section has drawn (#556): Back from a full player shows the
+  section's route at once, but the section can take seconds to draw while the leaving player stays on screen; the mini player
+  first shows docked in the stage, never in the corner over the leaving player. The leaving player never shows its Paused chip.
 
 # What it shows
 - Caption: "<game> - Play/Pause full screen"; once focus has rested on it, "OK full screen - Back stop" (a ring marks focus).
