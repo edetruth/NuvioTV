@@ -114,6 +114,11 @@ internal fun SportsLiveCardMenu(
     status: String? = null,
     /** [status] is a live game's: it starts with the red dot. */
     statusLive: Boolean = false,
+    /**
+     * live.29 step 6b: a muted line under [status], not focusable ("Why “probably”? No live score feed for this league");
+     * null for none.
+     */
+    note: String? = null,
     /** "Watch with another game"; null hides it. */
     onWatchWith: (() -> Unit)? = null,
     /** [onWatchWith]'s label: the in-player panel's says "Watch both" (#140). */
@@ -195,6 +200,7 @@ internal fun SportsLiveCardMenu(
         title = title,
         status = status,
         statusLive = statusLive,
+        note = note,
         onDismiss = onDismiss,
         onBack = if (teamsOpen) ({ teamsOpen = false }) else null,
         page = teamsOpen
@@ -424,6 +430,8 @@ internal fun SportsLiveSheet(
     page: Any? = null,
     /** The panel's width: the menu's 360 dp; the stream picker's wider, for a link's name and its source. */
     width: Dp = SportsLiveTokens.Sheet.Width,
+    /** A muted line under [status] (the card menu's why line), up to 2 lines, not focusable; null for none. */
+    note: String? = null,
     content: @Composable (first: () -> Modifier) -> Unit
 ) {
     val firstFocusRequester = remember { FocusRequester() }
@@ -485,6 +493,16 @@ internal fun SportsLiveSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                if (!note.isNullOrBlank()) {
+                    Text(
+                        text = note,
+                        style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
+                        color = Colors.TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp)
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))

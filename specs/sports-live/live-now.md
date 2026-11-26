@@ -31,6 +31,9 @@ sources:
   - resource: issue:#596
   - resource: issue:#597
   - resource: issue:#598
+  - resource: issue:#578
+  - resource: issue:#506
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveLeagueStreams.kt
   - resource: repo:app/src/test/java/com/nuvio/tv/core/sportslive/nightly/NightlySeries.kt
 ---
 
@@ -174,6 +177,32 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
   reads "Probably live" (grey, no score), a waiting one its start; the heading's "N live" counts only games ESPN serves in
   play (and a delay after play started), Live now's own count. A card in the PROBABLY LIVE lane turns red only once ESPN
   serves it in play. Classic builds no PROBABLY LIVE lane, so its strip is unchanged.
+- **Other streams for your sports** (step 6b, D6, #578; design call #506): the truth pass lists the bare league streams
+  it sets aside as no game (a listing that is only a league, promotion or sport word, "ISL") by their sport chip key
+  (`TruthSnapshot.leagueStreams`). Live now shows the ones of the viewer's sports as ONE entry line, not as rows
+  (`SportsLiveLeagueStreams`). UI + a11y micro-spec:
+  - Text: "Other streams for your sports · 3 ›" with My sports picked and no chip; "Other streams for Soccer · 3 ›"
+    under a picked sport chip, on any profile (the bridge for a sport My sports cannot hold, such as cricket). None
+    under ★ My teams, in More live's or All sports' view, on Channels, under the classic list, or with nothing picked
+    and no chip (those streams are on the "Other streams · N ›" row at the list's end).
+  - Place: right under the last LIVE or PROBABLY LIVE row (these streams are on now); with neither lane, above the
+    first group's header. The entry-line style of "More live" (muted text, same height, focus ring): no dot, no time,
+    never in a LIVE or PROBABLY LIVE count, never on Home or in the panel.
+  - Focus: one focus stop that Up and Down walk through like a row; never first focus (entry focus lands on a game);
+    Right goes to the stage, which keeps the last game. Text on one line with an ellipsis at 1.3x; TalkBack reads it.
+  - OK: More live's view opens with focus on the first of these streams (Back returns to the list).
+  - Settled screens: while the settled list is browsed the line never appears above or below the focus and never
+    leaves; only its number changes in place. It comes or goes at the next fresh order (or before the list settles).
+- **Why "probably"?** (step 6b, brief #487 §5.1): More… on a row that reads Probably live or Probably ended shows,
+  under its status line, a muted line "Why “probably”? " + the stage's why text (`sportsLiveWhyText`), up to 2 lines,
+  not focusable (TalkBack reads it with the sheet). None for a red, final, Checking, channel or Other streams row.
+- **Live-coverage streams** (step 6b, Q-G10): a teamless listing whose title names live coverage rather than one game
+  (config `liveCoverageWords`: RedZone, simulcast, multiplex, whip-around, "Court N", Centre Court, "Table N",
+  featured groups; a word only as a whole word, "Court" and "Table" only with a number or "Centre") is no game but is
+  live: the truth pass puts it with the channels, and Live now lists it in the CHANNELS lane as a channel row (no LIVE,
+  no "Probably live", no score). Never counted, never on Home's Live now row, not in the player's panel (as Other
+  streams), no alerts. The Channels tab is unchanged. It still ends as other rows do (review #578 M1): the pass judges it
+  (untimed max, sport cap, dead or no link; its links are checked), and once it reads Probably ended it leaves Live now.
 
 States × events (lane = where the row is shown; status = what it reads):
 
@@ -196,6 +225,9 @@ States × events (lane = where the row is shown; status = what it reads):
 | new row in a load | — | its status | behind "N new" while browsed, else its lane |
 
 # Decisions
+- Bare league streams of the viewer's sports show as one entry line "Other streams for your sports · N ›" right under PROBABLY LIVE (also under a picked sport chip), OK opens them in More live; design-lead call, easy to undo, for the user's TV check (2026-11-26, #506 #578)
+- Live-coverage streams (RedZone, Court 1, simulcasts) go to Live now's Channels lane, not Other streams (user 2026-11-24, #367 Q-G10; built #578)
+- My sports' compact line for bare league streams (user 2026-11-24, #367 D6; built #578)
 - The Your teams strip card shows "Watching" for the game in the mini player, the same label as the list row (2026-11-25, #551 #555)
 - Home and the player panel also hold back LIVE while waiting for ESPN; probably-ended games are labelled, not hidden (2026-11-24, #375)
 - ESPN-covered games show the start time / "Checking score" until ESPN answers; uncovered games show as before; ESPN down falls back to today's behaviour (2026-11-24, #366)
@@ -214,6 +246,6 @@ States × events (lane = where the row is shown; status = what it reads):
 
 # Known gaps
 * Unverified (needs a TV): the stage pane's buttons per state.
-* ESPN-first list (#528): not yet checked on the emulator or TV (1.3x text, TalkBack, a graduated red row under PROBABLY LIVE). Not built yet: the D6 compact line for bare league streams, the Channels lane for live-coverage streams (Q-G10), the More... "Why probably?" line; Home and the Your teams strip read the truth pass since step 7a (#524, see [Home Live now row](/sports-live/home-live-row.md)).
+* ESPN-first list (#528): not yet checked on the emulator or TV (1.3x text, TalkBack, a graduated red row under PROBABLY LIVE). Step 6b (#578: the league-streams line, the Channels lane for live-coverage streams, More…'s "Why probably?") is not checked on a TV yet; the player panel's More… has no why line (no why codes there). Home and the Your teams strip read the truth pass since step 7a (#524, see [Home Live now row](/sports-live/home-live-row.md)).
 * Measured, not shown (#534): the nightly series replay runs the app's describe on raw listings, then the merged truth pass (hold, then the pass) and the classic projection, over captured 15-minute or poll-rate series and reports the #505 gate lines (20:00 headline, Probably share by league, no-two-teams rows, covered no-match, flaps by cause, red to grey while ESPN is up, graduation, probably-live rows ESPN shows upcoming or over at that moment). It does not replay the player's return, the score delay, remembered finals or link verdicts, and a 15-minute series cannot see the hold or flicker. Classic parity against live.28 is a separate run (private nightly tools). No converter from a lab pass to a series yet.
 * The other tabs are specified in their own files: [Upcoming](/sports-live/upcoming.md), [Channels](/sports-live/channels.md), [Replays](/sports-live/replays.md), [Results](/sports-live/results.md).

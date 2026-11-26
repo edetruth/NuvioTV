@@ -94,6 +94,7 @@ object SportsLiveTruth {
         val games = LinkedHashMap<String, TruthGame>()
         val others = LinkedHashSet<String>()
         val channels = LinkedHashSet<String>()
+        val leagueStreams = LinkedHashMap<String, MutableSet<String>>()
         val next = Memory(memory)
         for (row in inputs.rows) {
             val key = row.streamKey
@@ -101,9 +102,24 @@ object SportsLiveTruth {
                 channels += key
                 continue
             }
-            when (val verdict = judge(row, inputs, memory, config, nowMs, next)) {
-                is Verdict.Game -> games[key] = verdict.game
-                Verdict.Other -> others += key
+            // Q-G10 (#578): live coverage (RedZone, Court 1, a simulcast) is no game but is live: with the channels. Never
+            // a row ESPN serves (a title rule never overrules ESPN). It is still judged for its end (untimed max, cap, dead
+            // or no link: review #578 M1), so its game stays in [games] for the clock turns and the link check; Live now
+            // reads it as a channel until it ends, then drops it.
+            val coverage = key !in inputs.served && isLiveCoverage(row, config.liveCoverageWords)
+            when (val verdict = judge(row, inputs, memory, config, nowMs, next, coverage)) {
+                is Verdict.Game -> {
+                    games[key] = verdict.game
+                    if (coverage) channels += key
+                }
+                Verdict.Other -> {
+                    others += key
+                    // D6 (#578): a bare league stream ("ISL") by its sport chip, for Live now's "Other streams for your
+                    // sports" line; one of no known sport is in no line.
+                    if (SportsLiveOtherEvents.isOtherEvent(row)) {
+                        SportsLiveSportKind.filterKeyOf(row)?.let { sport -> leagueStreams.getOrPut(sport) { LinkedHashSet() } += key }
+                    }
+                }
                 Verdict.Skip -> Unit
             }
         }
@@ -115,6 +131,7 @@ object SportsLiveTruth {
             games = games,
             otherStreams = others,
             channels = channels,
+            leagueStreams = leagueStreams,
             nextChangeAtMs = TruthMemory.nextWake(nowMs, games.values.flatMap { game -> game.turns.map { it.atMs } })
         )
         // An empty pass (cold open, warming) says nothing about which rows left: the memory stands (review F8).
@@ -197,7 +214,9 @@ object SportsLiveTruth {
         memory: TruthMemory,
         config: SportsLiveTruthConfig,
         nowMs: Long,
-        next: Memory
+        next: Memory,
+        /** Live coverage (Q-G10): the Channels lane wins over "not a game" (fix-check #578 L2). */
+        coverage: Boolean = false
     ): Verdict {
         if (row.kind == SportsLiveKind.REPLAY) return Verdict.Skip
         val key = row.streamKey
@@ -264,7 +283,7 @@ object SportsLiveTruth {
             val status = confirmed(served, next.wasIn)
             val stands = !down || status == TruthStatus.Confirmed.Final || (status is TruthStatus.Confirmed.Off && !status.mayResume)
             if (status != null && stands) return game(status, WhyCode.ATTACHED, start, start != null)
-        } else if (isNotGame(row, inputs)) {
+        } else if (!coverage && isNotGame(row, inputs)) {
             return Verdict.Other
         }
 
@@ -448,6 +467,45 @@ object SportsLiveTruth {
         val sources = (listOf(row) + row.alternates).filter { !it.isChannel }
         return sources.isNotEmpty() && sources.all { it.streamKey in inputs.notGames || SportsLiveOtherStreams.isNotGameTitle(it) }
     }
+
+    /**
+     * Live coverage rather than one game (plan §2.4, Q-G10): a teamless listing whose title holds one of [words] as whole
+     * words; a word ending in " #" needs a number there ("court #": "Court 1", never "Food Court"). Case and punctuation
+     * aside.
+     */
+    internal fun isLiveCoverage(row: SportsLiveItem, words: List<String>): Boolean {
+        if (row.isChannel || row.kind == SportsLiveKind.REPLAY || words.isEmpty()) return false
+        if (row.teams != null || row.alternates.any { it.teams != null }) return false
+        return coverageTitle(row.displayName, words)
+    }
+
+    internal fun coverageTitle(title: String, words: List<String>): Boolean {
+        val text = " " + normalise(title) + " "
+        return coverageMatchers(words).any { match -> match(text) }
+    }
+
+    private fun normalise(text: String): String = NON_WORD.replace(text.lowercase(Locale.ROOT), " ").trim().replace(SPACES, " ")
+
+    /** [words] as matchers, built once per word list (review #578 L3): a whole word, or one followed by a number (" #"). */
+    private fun coverageMatchers(words: List<String>): List<(String) -> Boolean> {
+        lastMatchers?.let { (list, matchers) -> if (list === words) return matchers }
+        val matchers = words.mapNotNull { raw ->
+            val word = normalise(raw).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            if (raw.trimEnd().endsWith("#")) {
+                val regex = Regex(" " + Regex.escape(word) + """ \d+ """)
+                ({ text: String -> regex.containsMatchIn(text) })
+            } else {
+                ({ text: String -> " $word " in text })
+            }
+        }
+        lastMatchers = words to matchers
+        return matchers
+    }
+
+    private val NON_WORD = Regex("""[^\p{L}\p{N}-]+""")
+    private val SPACES = Regex(" +")
+    @Volatile
+    private var lastMatchers: Pair<List<String>, List<(String) -> Boolean>>? = null
 
     /**
      * An unattached card's boards for the truth pass (review F6): answered only when every league it routes to answered;

@@ -33,7 +33,8 @@ internal fun panelTruthSplit(
     rows: SportsLiveTruthRows,
     scores: Map<String, ScoreSnapshot>
 ): PanelSplit {
-    val gone = rows.dropped + rows.otherStreams
+    // Live coverage (step 6b, Q-G10) leaves the panel as Other streams do.
+    val gone = rows.dropped + rows.otherStreams + rows.coverage
     val live = list.filter { it.streamKey !in rows.ended && it.streamKey !in gone }
     val justEnded = list.filter { it.streamKey in rows.ended && it.streamKey !in gone }
     val finished = all.mapNotNullTo(HashSet()) { item ->

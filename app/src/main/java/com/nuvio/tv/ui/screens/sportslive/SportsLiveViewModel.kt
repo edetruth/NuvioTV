@@ -2187,7 +2187,10 @@ class SportsLiveViewModel internal constructor(
             truthStatuses = truthRows?.statuses,
             truthWhy = truthRows?.why.orEmpty(),
             probablyLive = truthRows?.probably.orEmpty(),
-            truthCounted = truthRows?.countedLive.orEmpty()
+            truthCounted = truthRows?.countedLive.orEmpty(),
+            // live.29 step 6b (D6, #578): Live now's line for the bare league streams of the viewer's sports.
+            leagueStreams = truthRows?.takeIf { onLiveNow && !moreLiveOpen }
+                ?.let { SportsLiveLeagueStreams.forLine(it.leagueStreams, otherEvents + otherStreams, mySports, filter) }.orEmpty()
         ).also { state ->
             if (!state.isLoading && hasClaimed && firstStateLogged.compareAndSet(false, true)) {
                 SportsLiveDebugTiming.log {
