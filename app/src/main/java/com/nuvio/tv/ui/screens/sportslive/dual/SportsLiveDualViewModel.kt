@@ -10,6 +10,8 @@ import com.nuvio.tv.core.sportslive.alerts.RemindersState
 import com.nuvio.tv.core.sportslive.SportsLiveGameEndAction
 import com.nuvio.tv.core.sportslive.SportsLiveGameWatch
 import com.nuvio.tv.core.sportslive.SportsLiveTriedGames
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthOver
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
@@ -503,8 +505,8 @@ class SportsLiveDualViewModel internal constructor(
     private fun pairCandidates(): List<SportsLiveItem>? {
         val state = _state.value ?: return null
         val pool = rankedPool()
-        val over = finishedKeys + overKeys(pool, scoresMode == ScoresMode.OFF)
-        return dualPickerCandidates(pool, state.left.item.sourceKeys() + state.right.item.sourceKeys(), over, endedKeys())
+        val over = finishedKeys + overIn(pool)
+        return dualPickerCandidates(pool, state.left.item.sourceKeys() + state.right.item.sourceKeys(), over, endedNow())
     }
 
     /**
@@ -596,7 +598,23 @@ class SportsLiveDualViewModel internal constructor(
         readiness.of(item) == SportsLiveReadyMark.READY || workingLinks.goodStream(item.id) != null
 
     /** Card keys of the games over now (F2): the probe's ended games, those known over when dual opened, and Live now's. */
-    private fun overNow(): Set<String> = endedKeys() + finishedKeys + overKeys(items, scoresMode == ScoresMode.OFF)
+    private fun overNow(): Set<String> = endedNow() + finishedKeys + overIn(items)
+
+    /** live.29 #581: the truth snapshot read now under the ESPN-first list ([SportsLiveGameWatch.truthNow]); null under classic. */
+    private fun truthNow(): TruthSnapshot? = gameWatch?.truthNow?.invoke()
+
+    /**
+     * The games of [list] over now, with every source: under the ESPN-first list only what the truth pass calls over
+     * ([SportsLiveTruthOver], live.29 #581); classic: Live now's rules ([overKeys]).
+     */
+    private fun overIn(list: List<SportsLiveItem>): Set<String> =
+        truthNow()?.let { SportsLiveTruthOver.sourceKeys(list, it) } ?: overKeys(list, scoresMode == ScoresMode.OFF)
+
+    /**
+     * The probe's no-stream verdicts as games over: classic only. Under the ESPN-first list the truth pass already reads them
+     * as Probably ended where it may (never for a game ESPN saw in play), live.29 #581.
+     */
+    private fun endedNow(): Set<String> = if (truthNow() != null) emptySet() else endedKeys()
 
     /**
      * "Close this side" on the highlighted pane once its recovery gave up (#138): the other pane's game
@@ -1035,8 +1053,8 @@ class SportsLiveDualViewModel internal constructor(
     private fun zapTarget(current: SportsLiveItem, other: SportsLiveItem, forward: Boolean): SportsLiveItem? {
         val items = zapLineup()
         if (items.isEmpty()) return null
-        val over = finishedKeys + overKeys(items, scoresMode == ScoresMode.OFF)
-        val ended = endedKeys()
+        val over = finishedKeys + overIn(items)
+        val ended = endedNow()
         val failed = triedGames.ids()
         val noStream = sportsLiveNoStreamIds(items, readiness, workingLinks)
         val start = items.indexOfFirst { it.streamKey == current.streamKey }

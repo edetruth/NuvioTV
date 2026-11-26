@@ -56,3 +56,19 @@ internal fun panelTruthSplit(
  */
 internal fun panelTruthUncounted(all: List<SportsLiveItem>, rows: SportsLiveTruthRows): Set<String> =
     all.mapNotNullTo(HashSet()) { item -> item.streamKey.takeIf { !item.isChannel && it !in rows.countedLive } }
+
+/**
+ * live.29 #581 (review #524a L4): the games the panel hands the truth pass (its PANEL demand and Live now's one producer):
+ * [all] it lists, plus the game playing ([playing]) when no card of [all] plays it (its own key or a merged card's
+ * source), so a game started from Upcoming, the Game page or Your teams outside the panel's lists is judged too and Now
+ * playing reads the truth pass, never the classic rules. A channel is never judged.
+ */
+internal fun panelTruthItems(all: List<SportsLiveItem>, playing: SportsLiveItem?): List<SportsLiveItem> =
+    if (playing == null || playing.isChannel || panelCardOf(all, playing.streamKey) != null) all else all + playing
+
+/** The card key whose truth status Now playing reads ([panelTruthItems]): the card of [all] that plays [playingKey], else its own. */
+internal fun panelPlayingTruthKey(all: List<SportsLiveItem>, playingKey: String): String =
+    panelCardOf(all, playingKey)?.streamKey ?: playingKey
+
+private fun panelCardOf(all: List<SportsLiveItem>, key: String): SportsLiveItem? =
+    all.firstOrNull { it.streamKey == key } ?: all.firstOrNull { card -> card.alternates.any { it.streamKey == key } }

@@ -9,6 +9,7 @@ owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveGameEnd.kt
   - resource: issue:#524
+  - resource: issue:#581
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveStartingCard.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveWaitingCard.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLivePlayerErrorCard.kt
@@ -84,6 +85,28 @@ end card, waiting, starting, pause screen; the others wait and return. Dual scre
 | near the expected end | no ESPN game | end card at once | ladder; end card once used up (or no link left) |
 | mid-game | no ESPN game | ladder | ladder (choices when used up) |
   An ESPN final claims the card once per game; the card is dropped if not shown within 60 s while the stream plays.
+- **Up next under the ESPN-first list** (live.29 #581; classic as above): Up next, Next live game (the end card and the
+  recovery panel), the panel's dual pick and Second game pass over only what the truth pass calls over
+  (`SportsLiveTruthOver`): an ESPN final, Probably ended (its sport's length or cap, a dead link or no link, as the pass
+  judges them) and postponed or cancelled. The probe's no-stream verdict, dead link checks and Live now's classic
+  estimates are not read again; a game with no working stream is still skipped as a stream (tried and failed, "No stream
+  yet"), never as a game over. A game the pass does not judge yet is not over (Checking).
+
+| Game in the lineup | Truth status | Classic | ESPN-first |
+|---|---|---|---|
+| ESPN final (in its grace too) | Confirmed.Final | skipped | skipped |
+| final the score delay still holds | Confirmed.Live | offered | offered |
+| delay that may resume (in play or before) | Confirmed.Off, may resume | skipped (ESPN off) | offered |
+| postponed or cancelled | Confirmed.Off | skipped | skipped |
+| past its length or cap, no ESPN game | Probably ended | skipped (estimate) | skipped |
+| dead link or no link, no ESPN game | Probably ended | skipped | skipped |
+| probe or link check found nothing, ESPN serves it in play | Confirmed.Live | skipped | offered (no-stream rules still apply) |
+| probably live, Checking, not judged yet | Probably live / Checking | classic rules | offered |
+
+- **One end time per game** (live.29 #581, review #524a L3): the truth pass keeps when it first saw each game over
+  (`TruthGame.endedAtMs`: an ESPN final's first sighting or remembered time, a remembered final's release, a Probably
+  ended's own time or first sighting). Live now, Home, the panel and the dual picker linger a final 30 min and an estimate
+  6 h from that one time, so a game leaves every list together; the picker no longer re-dates a final on each build.
 - Dual screen pane end cards offer only Watch next; Back closes the card.
 
 # Related specs

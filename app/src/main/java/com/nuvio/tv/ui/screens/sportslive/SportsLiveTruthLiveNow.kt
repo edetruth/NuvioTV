@@ -55,8 +55,9 @@ internal object SportsLiveTruthLiveNow {
      * the served snapshots by card key: they lend a live clock or a final only to the very event a row is attached to
      * ([GameStatus.of]). A row the snapshot does not judge yet is Checking: never red before its pass.
      *
-     * [endedSince] (the last build's [SportsLiveTruthRows.endedSince]) keeps each ended row's end time stable across builds
-     * (review #528 M1, L1): a Probably ended row ends at its turn's time, a final when it was first seen final. An ended row
+     * Each ended row ends at the pass's time ([com.nuvio.tv.core.sportslive.truth.TruthGame.endedAtMs], #581): a Probably
+     * ended row at its turn's time, a final when the pass first saw it final. [endedSince] (the last build's
+     * [SportsLiveTruthRows.endedSince]) keeps it stable for a row the pass gave no time (review #528 M1, L1). An ended row
      * leaves Live now at [EndedGame.dropsAtMs] (30 min after a final, 6 h after an estimate), as classic.
      */
     fun rows(
@@ -98,8 +99,10 @@ internal object SportsLiveTruthLiveNow {
                 is GameStatus.JustEnded -> status.ended
                 else -> null
             }?.let { raw ->
-                val estimateAt = (game?.status as? TruthStatus.Probably.Ended)?.atMs
-                val at = endedSince[key] ?: estimateAt ?: nowMs
+                // live.29 #581 (review #524a L3): the pass's one end time first (an estimate's own, else the game's), so every
+                // surface, the dual picker too, lingers a game alike; this surface's own first sighting only without one.
+                val truthAt = (game?.status as? TruthStatus.Probably.Ended)?.atMs ?: game?.endedAtMs
+                val at = truthAt ?: endedSince[key] ?: nowMs
                 since[key] = at
                 raw.copy(endedAtMs = at)
             }
@@ -160,6 +163,18 @@ internal fun sportsLiveWhyText(why: WhyCode): Int? = when (why) {
     WhyCode.TEAMLESS_EVENT -> R.string.sports_live_why_teamless
     WhyCode.NO_START, WhyCode.ZONE_SUSPECT -> R.string.sports_live_why_listed
     WhyCode.ATTACHED, WhyCode.CLOSED_WORLD -> null
+}
+
+/**
+ * live.29 #581: whether a row whose truth status is [status] is over for the next-game pickers (Second game, the dual
+ * picks): an ESPN final, Just ended (a final or Probably ended), or postponed or cancelled. Never a delay that may resume,
+ * a held final (it reads Live), Checking or Probably live. Mirrors
+ * [com.nuvio.tv.core.sportslive.truth.SportsLiveTruthOver.isOver] for a status already turned into a [GameStatus].
+ */
+internal fun sportsLiveTruthOver(status: GameStatus?): Boolean = when (status) {
+    is GameStatus.Final, is GameStatus.JustEnded -> true
+    is GameStatus.Postponed -> !status.mayResume
+    else -> false
 }
 
 /**

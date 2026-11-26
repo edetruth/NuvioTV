@@ -34,9 +34,11 @@ internal object SportsLiveSecondGame {
         finishedKeys: Set<String>,
         savedForLater: (SportsLiveItem) -> Boolean = { false },
         /** The Scores setting: the most exciting game is picked under Show only (sorting model, live.24). */
-        mode: ScoresMode? = ScoresMode.SHOW
+        mode: ScoresMode? = ScoresMode.SHOW,
+        /** live.29 #581: [finishedKeys] are the truth pass's over games (ESPN-first list): see [candidates]. */
+        truthOver: Boolean = false
     ): SportsLiveItem? {
-        val candidates = candidates(first, items, scores, finishedKeys).filterNot(savedForLater)
+        val candidates = candidates(first, items, scores, finishedKeys, truthOver).filterNot(savedForLater)
         if (candidates.isEmpty()) return null
         candidates.filter { it.followed }.takeIf { it.isNotEmpty() }?.let { return nextByStart(first, it) }
         // Under Hide until focused (or Off) no pick is made for how close a game is: the pairing would tell the score.
@@ -50,19 +52,24 @@ internal object SportsLiveSecondGame {
         return nextByStart(first, candidates)
     }
 
-    /** The live games [first] may be paired with, in [items] order. */
+    /**
+     * The live games [first] may be paired with, in [items] order. [truthOver] (live.29 #581, the ESPN-first list):
+     * [finishedKeys] already hold every game the truth pass calls over ([com.nuvio.tv.core.sportslive.truth.SportsLiveTruthOver]),
+     * so ESPN's own reading is not asked again (a delay that may resume is no game over there).
+     */
     fun candidates(
         first: SportsLiveItem,
         items: List<SportsLiveItem>,
         scores: Map<String, ScoreSnapshot>,
-        finishedKeys: Set<String>
+        finishedKeys: Set<String>,
+        truthOver: Boolean = false
     ): List<SportsLiveItem> {
         val firstKeys = first.sourceKeys()
         return items.filter { item ->
             item.kind == SportsLiveKind.EVENTS && !item.isChannel &&
                 !item.sharesSourceWith(firstKeys) &&
                 item.sourceKeys().none { it in finishedKeys } &&
-                !espnOver(item, scores[item.streamKey])
+                (truthOver || !espnOver(item, scores[item.streamKey]))
         }
     }
 
@@ -83,9 +90,11 @@ internal object SportsLiveSecondGame {
         tried: Set<String>,
         knownGood: (SportsLiveItem) -> Boolean = { false },
         noStream: Set<String> = emptySet(),
-        savedForLater: (SportsLiveItem) -> Boolean = { false }
+        savedForLater: (SportsLiveItem) -> Boolean = { false },
+        /** live.29 #581: [finishedKeys] are the truth pass's over games (ESPN-first list): see [candidates]. */
+        truthOver: Boolean = false
     ): SportsLiveItem? {
-        val untried = candidates(current, lineup, scores, finishedKeys)
+        val untried = candidates(current, lineup, scores, finishedKeys, truthOver)
             .filter { item -> item.id !in tried && item.alternates.none { it.id in tried } }
             .filterNot(savedForLater)
         if (untried.isEmpty()) return null
@@ -164,9 +173,11 @@ internal fun sportsLiveWatchWithSession(
     finishedKeys: Set<String>,
     leftStream: Stream? = null,
     savedForLater: (SportsLiveItem) -> Boolean = { false },
-    mode: ScoresMode? = ScoresMode.SHOW
+    mode: ScoresMode? = ScoresMode.SHOW,
+    /** live.29 #581: [finishedKeys] are the truth pass's over games (ESPN-first list). */
+    truthOver: Boolean = false
 ): SportsLiveDualSession? {
-    val second = SportsLiveSecondGame.pick(first, zapItems, scores, finishedKeys, savedForLater, mode) ?: return null
+    val second = SportsLiveSecondGame.pick(first, zapItems, scores, finishedKeys, savedForLater, mode, truthOver) ?: return null
     return SportsLiveDualSession(
         left = first,
         right = second,

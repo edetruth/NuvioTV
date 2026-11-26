@@ -148,6 +148,31 @@ class SportsLiveSecondGameTest {
         assertEquals(later, pick(listOf(first, pacers, later), finals))
     }
 
+    @Test
+    fun `live 29 581 - under the ESPN-first list only the truth pass's over games are skipped, every picker alike`() {
+        // ESPN's delayed view says suspended (a delay that may resume): the truth pass keeps it in play, so it is offered.
+        val suspended = mapOf(pacers.streamKey to pacersEvent.copy(state = ScoreState.OFF, isFinal = false, mayResume = true))
+        assertEquals(pacers, SportsLiveSecondGame.pick(first, listOf(first, pacers), suspended, emptySet(), truthOver = true))
+        assertEquals(
+            pacers,
+            SportsLiveSecondGame.nextAfterFailure(first, listOf(first, pacers), suspended, emptySet(), emptySet(), truthOver = true)
+        )
+        assertEquals(
+            pacers,
+            SportsLiveNextGame.pick(first, listOf(first, pacers), suspended, emptySet(), emptySet(), truthOver = true)
+        )
+        // What the pass calls over (the finished keys) is never picked, by any of its sources.
+        val merged = later.copy(alternates = listOf(earlier.copy(addonId = "b")))
+        val over = setOf(pacers.streamKey, earlier.copy(addonId = "b").streamKey)
+        assertNull(SportsLiveSecondGame.pick(first, listOf(first, pacers, merged), suspended, over, truthOver = true))
+        assertNull(SportsLiveSecondGame.nextAfterFailure(first, listOf(first, pacers, merged), suspended, over, emptySet(), truthOver = true))
+        assertNull(SportsLiveNextGame.pick(first, listOf(first, pacers, merged), suspended, over, emptySet(), truthOver = true))
+        // Classic unchanged: ESPN's own off reading still passes it over.
+        assertNull(SportsLiveSecondGame.pick(first, listOf(first, pacers), suspended, emptySet()))
+        assertNull(SportsLiveSecondGame.nextAfterFailure(first, listOf(first, pacers), suspended, emptySet(), emptySet()))
+        assertNull(SportsLiveNextGame.pick(first, listOf(first, pacers), suspended, emptySet(), emptySet()))
+    }
+
     // The dual session, and no extra resolves
 
     @Test

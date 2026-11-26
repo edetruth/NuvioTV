@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.sportslive.truth
 
 import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveGameLength
 import com.nuvio.tv.core.sportslive.SportsLiveLiveDuration
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
@@ -1008,6 +1009,71 @@ class SportsLiveTruthTest {
         val game = gameOf(pass(unattached(nba) { copy(resuming = setOf(nba.streamKey)) }, busy, memory), nba)
         assertFalse(game.status is TruthStatus.Checking)
         assertEquals(WhyCode.HOLD_EXPIRED, game.why)
+    }
+
+    // ---- live.29 #581 (review #524a L3): one end time per game, kept by the pass ----
+
+    @Test
+    fun `live 29 581 - a served final keeps the time the pass first saw it, on every later pass`() {
+        val first = pass(attached(nba, served(ScoreState.POST, final = true)), busy)
+        assertEquals(busy, gameOf(first, nba).endedAtMs)
+        assertEquals(busy, first.memory.endedSince[nba.streamKey])
+        val later = pass(attached(nba, served(ScoreState.POST, final = true)), busy + 20 * MIN, first.memory)
+        assertEquals(busy, gameOf(later, nba).endedAtMs)
+        // In play again (a correction): no end time, and none kept.
+        val back = pass(attached(nba, served(ScoreState.IN)), busy + 21 * MIN, later.memory)
+        assertNull(gameOf(back, nba).endedAtMs)
+        assertNull(back.memory.endedSince[nba.streamKey])
+    }
+
+    @Test
+    fun `live 29 581 - a served final first seen by the pass takes the remembered final's time, never a later one`() {
+        val remembered = attached(nba, served(ScoreState.POST, final = true)) { copy(rememberedFinals = mapOf(nba.streamKey to busy - 10 * MIN)) }
+        assertEquals(busy - 10 * MIN, gameOf(pass(remembered, busy), nba).endedAtMs)
+        // A remembered time ahead of the clock is no first sighting: now.
+        val ahead = attached(nba, served(ScoreState.POST, final = true)) { copy(rememberedFinals = mapOf(nba.streamKey to busy + MIN)) }
+        assertEquals(busy, gameOf(pass(ahead, busy), nba).endedAtMs)
+    }
+
+    @Test
+    fun `live 29 581 - a remembered final ends at its release for this profile, also while its turn still holds it`() {
+        val remembered = unattached(nba) { copy(rememberedFinals = mapOf(nba.streamKey to busy - 30_000L), delayMs = 60_000L) }
+        val early = pass(remembered, busy)
+        assertEquals(TruthStatus.Probably.Live(), gameOf(early, nba).status)
+        assertEquals(busy + 30_000L, gameOf(early, nba).endedAtMs)
+        // Its turn applied by the clock alone keeps the same time.
+        val released = early.snapshot.at(busy + 30_000L).games.getValue(nba.streamKey)
+        assertEquals(TruthStatus.Confirmed.Final, released.status)
+        assertEquals(busy + 30_000L, released.endedAtMs)
+        assertEquals(busy + 30_000L, gameOf(pass(remembered, busy + 5 * MIN), nba).endedAtMs)
+    }
+
+    @Test
+    fun `live 29 581 - an end with no time of its own (no link) keeps its first sighting, an estimate its own time`() {
+        val noLink = unattached(cricket) { copy(noLinks = setOf(cricket.streamKey)) }
+        val first = pass(noLink, busy)
+        assertEquals(TruthStatus.Probably.Ended(EndSignal.NO_LINK), gameOf(first, cricket).status)
+        assertEquals(busy, gameOf(first, cricket).endedAtMs)
+        assertEquals(busy, gameOf(pass(noLink, busy + HOUR, first.memory), cricket).endedAtMs)
+        val dead = pass(unattached(cricket) { copy(deadLinks = mapOf(cricket.streamKey to busy - MIN)) }, busy)
+        assertEquals(busy - MIN, gameOf(dead, cricket).endedAtMs)
+        assertNull(dead.memory.endedSince[cricket.streamKey])
+        // Live, not started and waiting rows have none.
+        assertNull(gameOf(pass(attached(nba, served(ScoreState.IN))), nba).endedAtMs)
+        assertNull(gameOf(pass(unattached(cricket)), cricket).endedAtMs)
+    }
+
+    @Test
+    fun `live 29 581 - a game over that leaves the pass keeps its end time while it may linger, then forgets it`() {
+        val first = pass(attached(nba, served(ScoreState.POST, final = true)), busy)
+        // Another surface's rows only: the final is not in this pass.
+        val away = pass(unattached(cricket), busy + 10 * MIN, first.memory)
+        assertEquals(busy, away.memory.endedSince[nba.streamKey])
+        val back = pass(attached(nba, served(ScoreState.POST, final = true)), busy + 20 * MIN, away.memory)
+        assertEquals(busy, gameOf(back, nba).endedAtMs)
+        // Past the longest linger it is forgotten: no further work, the memory stays bounded.
+        val late = pass(unattached(cricket), busy + SportsLiveEndedGames.ESTIMATE_LINGER_MS + MIN, away.memory)
+        assertNull(late.memory.endedSince[nba.streamKey])
     }
 
     companion object {

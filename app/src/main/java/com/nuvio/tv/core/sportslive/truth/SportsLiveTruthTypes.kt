@@ -99,7 +99,14 @@ data class TruthGame(
      * What the clock alone turns this status into, earliest first, each strictly later than the pass that built it
      * ([TruthSnapshot.at] applies the ones due). Never [TruthStatus.Confirmed.Live]: only a served IN is red.
      */
-    val turns: List<TruthTurn> = emptyList()
+    val turns: List<TruthTurn> = emptyList(),
+    /**
+     * live.29 #581 (review #524a L3): when the game was first seen over, the one end time every surface's linger counts from
+     * (Live now's rows, the panel, Home, the dual picker): an ESPN final's first sighting by the pass (or the
+     * remembered final's time), a remembered final's release for this profile (also while its [turns] still hold it back),
+     * a Probably ended with no time of its own ([TruthStatus.Probably.Ended.atMs] null) first seen. Null otherwise.
+     */
+    val endedAtMs: Long? = null
 )
 
 /** At [atMs] the row's status becomes [status], by the clock alone. */
@@ -152,7 +159,9 @@ data class TruthMemory(
      * Stream key → its last attach while served in play (review F10): a silent hold, whose card the repository no longer
      * attaches, keeps its GameKey and event.
      */
-    val lastAttachment: Map<String, SpineAttachment> = emptyMap()
+    val lastAttachment: Map<String, SpineAttachment> = emptyMap(),
+    /** Stream key → when the pass first saw it over with no time of its own ([TruthGame.endedAtMs], live.29 #581). */
+    val endedSince: Map<String, Long> = emptyMap()
 ) {
     companion object {
         /** The least wait before a clock-driven change: a wake never re-arms at once (the #419 class). */
