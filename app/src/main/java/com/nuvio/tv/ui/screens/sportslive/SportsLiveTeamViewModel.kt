@@ -16,6 +16,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.TeamFollows
 import com.nuvio.tv.core.sportslive.scores.TeamPageData
 import com.nuvio.tv.core.sportslive.scores.TeamPageLoad
+import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
 import com.nuvio.tv.core.sportslive.scores.TeamPageRepository
 import com.nuvio.tv.core.sportslive.scores.TeamPageSpoilers
 import com.nuvio.tv.core.sportslive.scores.TeamPages
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -87,6 +89,11 @@ data class SportsLiveTeamUiState(
     val cards: Map<String, SportsLiveItem> = emptyMap(),
     /** Spoiler protection (#151): a protected game's result row stays hidden. */
     val protection: SpoilerProtection = SpoilerProtection(),
+    /**
+     * #361: games the lists still serve as not final (the score delay holds their final back): ESPN's schedule already
+     * lists them final, so their result row and the record line wait until the lists serve the final too.
+     */
+    val inPlay: Set<String> = emptySet(),
     /** Try again was pressed and the load is running (#97). */
     val retrying: Boolean = false
 ) {
@@ -101,10 +108,12 @@ data class SportsLiveTeamUiState(
      * held focus for the dwell after a key press ([focusRevealed]: [SportsLiveTeamViewModel.recentRevealed]), as on Results.
      */
     fun showsResult(event: ScoreSnapshot, focusRevealed: Set<String>): Boolean =
-        TeamPageSpoilers.showsResult(mode, revealed, event.eventId in focusRevealed, protection.protects(event), spoilerSafe)
+        TeamPageSpoilers.showsResult(
+            mode, revealed, event.eventId in focusRevealed, protection.protects(event) || event.eventId in inPlay, spoilerSafe
+        )
 
     /** One of the last results is spoiler-protected (#151): whatever sums it up would give it away. */
-    val hasProtectedResult: Boolean get() = data?.recent.orEmpty().any { protection.protects(it) }
+    val hasProtectedResult: Boolean get() = data?.recent.orEmpty().any { protection.protects(it) || it.eventId in inPlay }
 
     /**
      * The header's record · standing · streak line (G5): as [showsRecord], never while one of the last results is
@@ -132,14 +141,17 @@ class SportsLiveTeamViewModel internal constructor(
     private val now: () -> Long,
     /** Where the replay and card matching runs: off the main thread in the app (#107). */
     matchContext: CoroutineContext = EmptyCoroutineContext,
-    protection: Flow<SpoilerProtection> = flowOf(SpoilerProtection())
+    protection: Flow<SpoilerProtection> = flowOf(SpoilerProtection()),
+    /** The ids of the games the lists serve as in play (#361). */
+    inPlay: Flow<Set<String>> = flowOf(emptySet())
 ) : ViewModel() {
 
     @Inject
     constructor(
         repository: TeamPageRepository,
         prefs: SportsLivePreferencesDataStore,
-        sportsLive: SportsLiveRepository
+        sportsLive: SportsLiveRepository,
+        liveScores: LiveScoresRepository
     ) : this(
         request = SportsLiveTeamRequests.take(),
         // The team and schedule JSON parse off the main thread (#107).
@@ -154,7 +166,8 @@ class SportsLiveTeamViewModel internal constructor(
         },
         now = System::currentTimeMillis,
         matchContext = Dispatchers.Default,
-        protection = prefs.spoilerProtection
+        protection = prefs.spoilerProtection,
+        inPlay = liveScores.scores.map { served -> served.values.filter { !it.isFinal }.mapTo(HashSet()) { it.eventId } }.distinctUntilChanged()
     )
 
     private data class Page(
@@ -178,7 +191,7 @@ class SportsLiveTeamViewModel internal constructor(
     /** The last results revealed by focus, by event id. */
     val recentRevealed: StateFlow<Set<String>> = recentReveal.revealed
 
-    val uiState: StateFlow<SportsLiveTeamUiState> = combine(page, followedTeams, items, protection) { page, followed, items, protection ->
+    val uiState: StateFlow<SportsLiveTeamUiState> = combine(page, followedTeams, items, protection, inPlay) { page, followed, items, protection, inPlayIds ->
         val team = request?.team
         val isFollowed = team != null && TeamFollows.followersOf(followed, team.event, team.team).isNotEmpty()
         val data = page.data
@@ -195,6 +208,7 @@ class SportsLiveTeamViewModel internal constructor(
             replays = data?.let { TeamPages.replaysFor(it.recent, SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.REPLAYS, nowMs), nowMs) }.orEmpty(),
             cards = data?.let { teamPageCards(it.upcoming, items, isFollowed, nowMs) }.orEmpty(),
             protection = protection,
+            inPlay = inPlayIds,
             retrying = page.retrying
         )
     }.flowOn(matchContext).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SportsLiveTeamUiState(team = request?.team, spoilerSafe = request?.spoilerSafe == true))
@@ -259,7 +273,7 @@ class SportsLiveTeamViewModel internal constructor(
         val now = page.value
         val event = eventId?.let { id -> now.data?.recent?.firstOrNull { it.eventId == id } }
         val reveals = event != null && TeamPageSpoilers.visibility(
-            now.mode, now.revealed, spoilerProtected = uiState.value.protection.protects(event), spoilerSafe = request?.spoilerSafe == true
+            now.mode, now.revealed, spoilerProtected = uiState.value.protection.protects(event) || event.eventId in uiState.value.inPlay, spoilerSafe = request?.spoilerSafe == true
         ).revealsOnFocus
         recentReveal.onFocus(event?.eventId?.takeIf { reveals })
     }
