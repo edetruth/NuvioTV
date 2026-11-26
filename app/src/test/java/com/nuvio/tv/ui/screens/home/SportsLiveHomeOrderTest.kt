@@ -26,44 +26,55 @@ class SportsLiveHomeOrderTest {
     private val b = item("b")
     private val c = item("c")
     private val d = item("d")
+    private val e = item("e")
+    private val f = item("f")
 
     @Test
-    fun `confirmed games come first and Probably live after, each keeping its importance order`() {
-        val keys = homeConfirmedFirstKeys(listOf(a, b, c, d), probablyLive = setOf(a.streamKey, c.streamKey))
-        assertEquals(listOf(b.streamKey, d.streamKey, a.streamKey, c.streamKey), keys)
+    fun `confirmed games come first, then Probably live, then the rest, each keeping its importance order`() {
+        // a probably live, b not started, c confirmed, d probably ended, e probably live, f confirmed
+        val keys = homeConfirmedFirstKeys(listOf(a, b, c, d, e, f), countedLive = setOf(c.streamKey, f.streamKey), probablyLive = setOf(a.streamKey, e.streamKey))
+        assertEquals(listOf(c, f, a, e, b, d).map { it.streamKey }, keys)
     }
 
     @Test
-    fun `with no Probably live game the order is unchanged`() {
-        assertEquals(listOf(a, b, c, d).map { it.streamKey }, homeConfirmedFirstKeys(listOf(a, b, c, d), emptySet()))
+    fun `with nothing confirmed or probably live the order is unchanged`() {
+        assertEquals(listOf(a, b, c, d).map { it.streamKey }, homeConfirmedFirstKeys(listOf(a, b, c, d), emptySet(), emptySet()))
     }
 
     @Test
-    fun `no move under focus - a frozen order keeps every card in place when a game is confirmed or listed later`() {
-        val frozen = homeConfirmedFirstKeys(listOf(a, b, c), probablyLive = setOf(a.streamKey))
-        // a is confirmed later: the frozen order still lists it last. A new game d joins at the end.
-        assertEquals(listOf(b, c, a, d), homeApplyRowOrder(listOf(a, b, c, d), frozen))
-        // The importance order of the feed changes: the frozen order still decides.
-        assertEquals(listOf(b, c, a), homeApplyRowOrder(listOf(c, a, b), frozen))
+    fun `the whole list is ordered before the row's cap, so a confirmed game past the first 20 still reaches the row`() {
+        val many = (0 until 25).map { item("g$it") }
+        val probably = many.take(20).map { it.streamKey }.toSet()
+        val confirmed = many.drop(20).map { it.streamKey }.toSet()
+        val keys = homeConfirmedFirstKeys(many, confirmed, probably)
+        val row = homeApplyRowOrder(many, keys).take(20)
+        assertEquals(confirmed, row.take(5).map { it.streamKey }.toSet())
     }
 
     @Test
-    fun `a game that left the list just drops out of the frozen order`() {
-        val frozen = listOf(b.streamKey, c.streamKey, a.streamKey)
-        assertEquals(listOf(c, a), homeApplyRowOrder(listOf(a, c), frozen))
+    fun `a kept order holds every card in place when a game is confirmed or listed later`() {
+        val kept = homeConfirmedFirstKeys(listOf(a, b, c), countedLive = setOf(b.streamKey, c.streamKey), probablyLive = setOf(a.streamKey))
+        // a is confirmed later: a kept order still lists it last. A new game d joins at the end.
+        assertEquals(listOf(b, c, a, d), homeApplyRowOrder(listOf(a, b, c, d), kept))
+        // The importance order of the feed changes: the kept order still decides.
+        assertEquals(listOf(b, c, a), homeApplyRowOrder(listOf(c, a, b), kept))
     }
 
     @Test
-    fun `without a frozen order the items are as listed`() {
+    fun `a game that left the list just drops out of the kept order`() {
+        assertEquals(listOf(c, a), homeApplyRowOrder(listOf(a, c), listOf(b.streamKey, c.streamKey, a.streamKey)))
+    }
+
+    @Test
+    fun `without a kept order the items are as listed`() {
         assertEquals(listOf(a, b), homeApplyRowOrder(listOf(a, b), null))
     }
 
     @Test
-    fun `a frozen order is kept for the same profile within 10 minutes only`() {
-        val order = HomeRowOrder(profileId = 1, keys = listOf("x"), atMs = 1_000L)
-        assertEquals(order, homeRowOrderFor(order, 1, 1_000L + HOME_LIVE_WORK_MAX_AGE_MS))
-        assertNull(homeRowOrderFor(order, 1, 1_001L + HOME_LIVE_WORK_MAX_AGE_MS))
-        assertNull(homeRowOrderFor(order, 2, 2_000L))
-        assertNull(homeRowOrderFor(null, 1, 2_000L))
+    fun `an order made for another profile is never applied`() {
+        val order = HomeRowOrder(profileId = 1, keys = listOf("x"))
+        assertEquals(listOf("x"), homeRowOrderKeysFor(order, 1))
+        assertNull(homeRowOrderKeysFor(order, 2))
+        assertNull(homeRowOrderKeysFor(null, 1))
     }
 }

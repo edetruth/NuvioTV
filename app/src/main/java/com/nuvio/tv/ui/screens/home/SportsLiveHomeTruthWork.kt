@@ -27,7 +27,9 @@ internal data class HomeTruthWork(
     /** Each ended game's first-seen end time, handed to the next pass (Live now's linger rule). */
     val endedSince: Map<String, Long>,
     /** The profile whose snapshot this pass read (review L1): shown only for that profile. */
-    val profileId: Int? = null
+    val profileId: Int? = null,
+    /** Games ESPN serves in play (and a delay after play started): the row's first tier (#580). */
+    val countedLive: Set<String> = emptySet()
 )
 
 /** Review M3: Home's last ESPN-first pass and when it was made, so a return to Home starts from it (#509's rule). */
@@ -90,7 +92,8 @@ internal fun homeTruthWork(
         statuses = rows.statuses,
         probablyLive = rows.probably,
         liveCount = allItems.count { it.streamKey in rows.countedLive },
-        endedSince = rows.endedSince
+        endedSince = rows.endedSince,
+        countedLive = rows.countedLive
     )
 }
 

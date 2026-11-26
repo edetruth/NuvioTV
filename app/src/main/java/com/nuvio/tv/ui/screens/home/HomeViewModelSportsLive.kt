@@ -7,6 +7,7 @@ import com.nuvio.tv.core.sportslive.scores.CatchUpItem
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.domain.model.stableKey
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveZapSession
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveZapSessions
 import kotlinx.coroutines.CancellationException
@@ -65,26 +66,29 @@ internal fun HomeViewModel.setLiveNowScoreLabels(
 }
 
 /**
- * #580: freezes the Live now row's order at a fresh layout and keeps it. [firstOfLayout] (the first settled pass of this Home
- * visit) takes the kept order of the same profile (at most 10 min old, so a restored focus lands on the same card) or else
- * [freshKeys]; later passes keep the frozen order, so a card never moves under focus. Another profile re-freezes.
+ * #580: sets the Live now row's order ([keys], confirmed-first) for [profile] while the row is not focused; a call made
+ * while it holds focus changes nothing, so a card never moves under focus.
  */
-internal fun HomeViewModel.settleLiveNowOrder(profile: Any?, firstOfLayout: Boolean, freshKeys: () -> List<String>) {
-    val now = System.currentTimeMillis()
-    val current = liveNowOrder?.takeIf { it.profileId == profile }
-    val order = (if (firstOfLayout) null else current)
-        ?: homeRowOrderFor(lastHomeRowOrder, profile, now)
-        ?: HomeRowOrder(profile, freshKeys(), now).also { lastHomeRowOrder = it }
-    applyLiveNowOrder(order)
+internal fun HomeViewModel.settleLiveNowOrder(profile: Any?, keys: List<String>) {
+    if (liveNowRowFocused.value) return
+    applyLiveNowOrder(HomeRowOrder(profile, keys))
 }
 
 /** #580: the classic list keeps the feed's importance order. */
 internal fun HomeViewModel.clearLiveNowOrder() = applyLiveNowOrder(null)
 
+/** Whether [rowKey] is the Live now row's. */
+internal fun HomeViewModel.isLiveNowRowKey(rowKey: String): Boolean =
+    _uiState.value.homeRows.any { it is HomeRow.Catalog && SportsLiveHomeRow.isLiveNowRow(it.row.addonBaseUrl) && it.row.stableKey() == rowKey }
+
+/** The Live now cards in the kept order of the active profile, the first [LIVE_NOW_ROW_LIMIT] after ordering (never before). */
+private fun HomeViewModel.orderedLiveNowItems(all: List<SportsLiveItem>): List<SportsLiveItem> =
+    homeApplyRowOrder(all, homeRowOrderKeysFor(liveNowOrder, profileManager.activeProfileId.value)).take(LIVE_NOW_ROW_LIMIT)
+
 private fun HomeViewModel.applyLiveNowOrder(order: HomeRowOrder?) {
     if (order == liveNowOrder) return
     liveNowOrder = order
-    val items = homeApplyRowOrder(liveNowAllItems.take(LIVE_NOW_ROW_LIMIT), order?.keys)
+    val items = orderedLiveNowItems(liveNowAllItems)
     if (items == _uiState.value.liveNowItems) return
     _uiState.update { it.copy(liveNowItems = items) }
     replaceLiveNowRow()
@@ -157,7 +161,7 @@ internal fun HomeViewModel.observeLiveNowPipeline() {
             // live.29 #524 review M2: every live game as state, so Home's truth demand and count follow a change past the
             // row's first cards too.
             liveNowAll.value = all
-            val items = homeApplyRowOrder(all.take(LIVE_NOW_ROW_LIMIT), liveNowOrder?.keys)
+            val items = orderedLiveNowItems(all)
             if (items == _uiState.value.liveNowItems) return@collect
             _uiState.update { it.copy(liveNowItems = items) }
             if (addonsCache.isNotEmpty()) scheduleUpdateCatalogRows()

@@ -112,15 +112,16 @@ classic pass runs).
 
 - **Count**: See all's "N live" is Live now's count (games ESPN serves in play, and a delay after play started); with none
   confirmed See all shows no number, never "0 live" (plan §1.7).
-- **Order** (#580, decision #487): games ESPN serves in play first, "Probably live" after, each group in the feed's
-  importance order (`homeConfirmedFirstKeys`). Applied only at a fresh layout: the first settled pass (nothing waiting for
-  ESPN) of a Home visit, or of another profile; the order is then frozen (`HomeRowOrder`, `settleLiveNowOrder`) and no card
-  moves while Home stays open, whatever ESPN confirms. A game listed later joins at the end; a game that goes leaves. The
-  next fresh layout re-sorts. A return to Home within 10 min of the freeze (same profile) keeps the frozen order, so a
-  restored focus lands on the same card. Under the classic list the feed's importance order stays.
+- **Order** (#580, decision #487): games ESPN serves in play first, then "Probably live", then the rest (not started,
+  postponed, probably ended, channels), each tier in the feed's importance order (`homeConfirmedFirstKeys`, over every live
+  game, before the row's 20-card cap). The order is recomputed only while the Live now row does NOT hold Home's focus
+  (`liveNowRowFocused`) and once no game waits for ESPN; while it holds focus the last order is kept and no card moves,
+  whatever ESPN confirms. A game listed while focused joins at the end. Focus leaving the row (or a return to Home with
+  focus elsewhere) re-sorts it. The order belongs to one profile (another's is never applied); under the classic list the
+  feed's importance order stays.
 
 # Decisions
-- Home re-sorts confirmed-first only at a fresh layout and freezes the order while the row is open; design-lead call (the Live now rule: graduation in place, never a card moved under focus), easy to undo, for the user's TV check (2026-11-26, #580)
+- Home re-sorts confirmed-first only while the Live now row is not focused and keeps the order while it is; design-lead call (the Live now rule: graduation in place, never a card moved under focus), easy to undo, for the user's TV check (2026-11-26, #580)
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)

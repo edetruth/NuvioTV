@@ -283,8 +283,6 @@ private fun SportsLiveHomeScores(
     var truthPass by remember { mutableStateOf(homeTruthWorkFor(lastHomeTruthWork, profileId, System.currentTimeMillis())) }
     // Each ended row's first-seen end, kept per profile (Live now's linger rule), handed from pass to pass.
     val truthEnded = remember { HomeTruthEnded() }
-    // #580: the first settled pass of this Home visit is a fresh layout; later ones keep the frozen order.
-    var orderFresh by remember { mutableStateOf(true) }
     LaunchedEffect(truthSnapshot, items, allLive, current, clockMs, wake, profileId) {
         val snapshot = truthSnapshot
         if (snapshot == null) {
@@ -303,11 +301,16 @@ private fun SportsLiveHomeScores(
         truthEnded.keep(snapshot.profileId, done.endedSince)
         truthPass = done
         lastHomeTruthWork = HomeTruthWorkCache(done, System.currentTimeMillis())
-        // #580 (decision #487): confirmed games first, Probably live after, frozen at the layout's first settled pass.
-        if (done.work.truth.awaiting.isEmpty() && items.isNotEmpty()) {
-            viewModel.settleLiveNowOrder(snapshot.profileId, orderFresh) { homeConfirmedFirstKeys(all.take(items.size), done.probablyLive) }
-            orderFresh = false
-        }
+    }
+    // #580 (decision #487): confirmed games first, Probably live after, the rest last; recomputed only while the row is not
+    // focused (a card never moves under focus), once the row's own cards are judged.
+    val rowFocused by viewModel.liveNowRowFocused.collectAsStateWithLifecycle()
+    LaunchedEffect(truthPass, allLive, rowFocused, profileId) {
+        val done = truthPass ?: return@LaunchedEffect
+        if (rowFocused || done.profileId != profileId) return@LaunchedEffect
+        val all = allLive.ifEmpty { viewModel.liveNowAllItems }
+        if (all.any { it.streamKey in done.work.truth.awaiting }) return@LaunchedEffect
+        viewModel.settleLiveNowOrder(done.profileId, homeConfirmedFirstKeys(all, done.countedLive, done.probablyLive))
     }
     // Review L1: only a pass made for the active profile.
     val truthWork = truthPass?.takeIf { truthSnapshot != null && it.profileId == profileId }

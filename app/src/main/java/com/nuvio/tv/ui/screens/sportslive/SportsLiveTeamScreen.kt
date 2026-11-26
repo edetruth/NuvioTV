@@ -434,8 +434,11 @@ private fun TeamHeader(
     val header = state.data?.header
     val name = header?.name ?: team.name
     val separator = stringResource(R.string.sports_live_game_info_separator)
-    // #600: clear of the mini player's "Playing" chip at the top right.
-    Row(modifier = modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    // #600: while the mini player's "Playing" chip is on (top right, taller when focused or at a large font), the header starts
+    // below it, with or without a logo; no clearance when nothing plays.
+    val miniPlaying by com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniPlayers.controller.state.collectAsStateWithLifecycle()
+    val chipClear = if (miniPlaying is com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniState.Playing) 40.dp else 0.dp
+    Row(modifier = modifier.fillMaxWidth().padding(top = chipClear), verticalAlignment = Alignment.CenterVertically) {
         // The logo when the team has one, else nothing (#130): the name block moves left.
         rememberTeamLogo(header?.logo ?: team.team.logo, px = 280)?.let {
             TeamLogoSlot(it.painter, it.shown, TEAM_LOGO)
@@ -723,5 +726,5 @@ private val RECENT_ROW = 36.dp
 private val LEADER_ROW = 44.dp
 private val DATE_COLUMN = 84.dp
 private val RESULT_COLUMN = 104.dp
-private val PILL_COLUMN = 76.dp
+private val PILL_COLUMN = 64.dp
 private val POSITION_COLUMN = 24.dp

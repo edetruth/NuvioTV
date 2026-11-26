@@ -4,29 +4,30 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 
 /**
  * #580 (decision #487, design call): under the ESPN-first list Home's Live now row lists the games ESPN serves in play
- * first and "Probably live" after, but only at a fresh layout (the first settled pass of a Home visit, or of another
- * profile). The order is then frozen: a card never moves while the row is browsed (a re-sort on every confirmation would
- * move cards under focus, as Live now's graduation in place avoids). A game that arrives later joins at the end; a game
- * that goes leaves. The next fresh layout re-sorts. The same row reads the same order after a return to Home within
- * [HOME_LIVE_WORK_MAX_AGE_MS], so a restored focus lands on the same card.
+ * first, "Probably live" after and everything else (not started, postponed, probably ended, channels) last, each tier in
+ * the feed's importance order. The order is recomputed only while the row is NOT focused ([HomeViewModel.liveNowRowFocused]):
+ * while it holds focus the last order is kept, so a card never moves under focus (a re-sort on every confirmation would
+ * move cards under focus, as Live now's graduation in place avoids). A game that arrives while focused joins at the end.
+ * The order belongs to one profile; another profile's is never applied.
  */
-internal data class HomeRowOrder(val profileId: Any?, val keys: List<String>, val atMs: Long)
+internal data class HomeRowOrder(val profileId: Any?, val keys: List<String>)
 
-/** The last frozen order of this process; null before the first. */
-@Volatile
-internal var lastHomeRowOrder: HomeRowOrder? = null
+/** The keys of [order] when it was made for [profile]; else null (the feed's own order). */
+internal fun homeRowOrderKeysFor(order: HomeRowOrder?, profile: Any?): List<String>? =
+    order?.takeIf { it.profileId == profile }?.keys
 
-/** [order] when it was frozen for [profile] and is at most [HOME_LIVE_WORK_MAX_AGE_MS] old at [nowMs]; else null. */
-internal fun homeRowOrderFor(order: HomeRowOrder?, profile: Any?, nowMs: Long): HomeRowOrder? =
-    order?.takeIf { it.profileId == profile && nowMs - it.atMs in 0..HOME_LIVE_WORK_MAX_AGE_MS }
-
-/** Card keys of [items] with every game not Probably live first and the Probably live ones after, each in its own order. */
-internal fun homeConfirmedFirstKeys(items: List<SportsLiveItem>, probablyLive: Set<String>): List<String> {
-    val (probably, rest) = items.map { it.streamKey }.partition { it in probablyLive }
-    return rest + probably
+/**
+ * Card keys of [items], tiered: [countedLive] (ESPN in play, a delay after play started), then [probablyLive], then the
+ * rest; each tier keeps [items]' own (importance) order.
+ */
+internal fun homeConfirmedFirstKeys(items: List<SportsLiveItem>, countedLive: Set<String>, probablyLive: Set<String>): List<String> {
+    val keys = items.map { it.streamKey }
+    return keys.filter { it in countedLive } +
+        keys.filter { it !in countedLive && it in probablyLive } +
+        keys.filter { it !in countedLive && it !in probablyLive }
 }
 
-/** [items] in the frozen [order]; a card the order does not know joins at the end in its own order. Null order: as is. */
+/** [items] in the kept [order]; a card the order does not know joins at the end in its own order. Null order: as is. */
 internal fun homeApplyRowOrder(items: List<SportsLiveItem>, order: List<String>?): List<SportsLiveItem> {
     if (order == null) return items
     val rank = HashMap<String, Int>(order.size)

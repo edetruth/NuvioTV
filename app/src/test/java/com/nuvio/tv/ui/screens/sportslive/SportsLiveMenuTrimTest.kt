@@ -120,4 +120,46 @@ class SportsLiveMenuTrimTest {
         val noDual = SportsLiveMenuOffer(report = true, chooseStream = true, watchWithTeam = true, details = true)
         assertEquals(listOf(CHOOSE_STREAM, DETAILS, REPORT), sportsLiveMenuSlots(noDual))
     }
+
+    @Test
+    fun `#601 - a finished Game page opens on Teams, never on Reveal result or Watch later`() {
+        val gamePage = SportsLiveMenuOffer(report = true, watchLater = true, follows = 2, teamPages = 2, details = true)
+        assertEquals(listOf(TEAMS, WATCH_LATER, DETAILS, REPORT), sportsLiveMenuSlots(gamePage))
+    }
+
+    @Test
+    fun `#601 - a channel with no watch action opens on Details, not on Add to favorites`() {
+        assertEquals(listOf(DETAILS, FAVORITE, REPORT), sportsLiveMenuSlots(SportsLiveMenuOffer(report = true, favorite = true, details = true)))
+    }
+
+    @Test
+    fun `#601 - the first entry is never a toggle while a safe entry exists`() {
+        val toggles = setOf(FAVORITE, WATCH_LATER, FOLLOW, SportsLiveMenuSlot.TEAM_REMINDER)
+        val bools = listOf(false, true)
+        for (fav in bools) for (later in bools) for (choose in bools) for (stats in bools) for (details in bools) for (sides in 0..2) {
+            val offer = SportsLiveMenuOffer(
+                report = true, favorite = fav, watchLater = later, chooseStream = choose, gameStats = stats, details = details,
+                follows = sides, teamReminders = sides, teamPages = sides
+            )
+            val slots = sportsLiveMenuSlots(offer)
+            val hasSafe = slots.any { it !in toggles && it != REPORT }
+            if (hasSafe) assertTrue("$offer opens on ${slots.first()}", slots.first() !in toggles)
+            assertEquals(REPORT, slots.last())
+            assertTrue(slots.size <= 7)
+        }
+    }
+
+    @Test
+    fun `#601 - the Teams page lists the team pages first, then Follow, then the reminders`() {
+        assertEquals(
+            listOf(
+                SportsLiveTeamsEntry.TEAM_PAGE to 0, SportsLiveTeamsEntry.TEAM_PAGE to 1,
+                SportsLiveTeamsEntry.FOLLOW to 0, SportsLiveTeamsEntry.FOLLOW to 1,
+                SportsLiveTeamsEntry.REMINDER to 0, SportsLiveTeamsEntry.REMINDER to 1
+            ),
+            sportsLiveTeamsEntries(follows = 2, teamReminders = 2, teamPages = 2)
+        )
+        // Home's card menu and the panel pass no team pages: Follow is all there is, and it is the only way in.
+        assertEquals(listOf(SportsLiveTeamsEntry.FOLLOW to 0, SportsLiveTeamsEntry.FOLLOW to 1), sportsLiveTeamsEntries(2, 0, 0))
+    }
 }
