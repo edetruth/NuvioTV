@@ -24,6 +24,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtectionStore
 import com.nuvio.tv.core.sportslive.scores.TeamFollows
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.domain.model.ClaimedCatalog
 import com.nuvio.tv.domain.model.FollowedTeam
@@ -82,10 +83,16 @@ class SportsLiveAlerts @Inject constructor(
     /** Followed teams' games watched live are not spoiler-protected afterwards (#151). */
     private val spoilers: SpoilerProtectionStore,
     /** Probes a game's links at kickoff (#162); null (tests): every kickoff fires unchecked. */
-    private val kickoffProbe: SportsLiveKickoffProbe? = null
+    private val kickoffProbe: SportsLiveKickoffProbe? = null,
+    /** live.29 step 8 (#533): the truth pass under "Live Now: ESPN-first"; null (tests): the classic list. */
+    truthLink: SportsLiveAlertHubTruth? = null
 ) {
     @VisibleForTesting
     internal val engine = SportsLiveAlertEngine()
+
+    /** The truth pass the alerts read under ESPN-first and demand their games from (#533); null: always classic. */
+    @VisibleForTesting
+    internal var truth: SportsLiveAlertTruth? = truthLink
     /** Crunch-time alerts' limits (#137); guarded by [lock]. */
     private val crunch = CrunchAlerts()
     private val lock = Any()
@@ -265,12 +272,17 @@ class SportsLiveAlerts @Inject constructor(
         // The 5 s clock runs only while there is something to time: a reminder, or a reminded or followed game.
         val clock = base.map { it?.hasWork == true }.distinctUntilChanged().flatMapLatest { busy -> if (busy) ticks() else flowOf(Unit) }
         val tracked = MutableStateFlow<List<SportsLiveItem>>(emptyList())
+        // The games handed to the truth pass as the ALERTS scope (#533); touched by the collector below only.
+        var judged: List<SportsLiveItem>? = null
+        // The scores are collected (so the repository polls) while this is on (review #533 L2: reminded games too).
+        val wantScores = MutableStateFlow(false)
         try {
             launch { liveScores.protection.collect { onProtection(it) } }
             launch { prefs.activeProfileId.collect { onProfile(it) } }
-            // The tracked cards are polled only while someone collects the scores: this, while any are tracked.
+            // The tracked cards are polled only while someone collects the scores: this, while any are tracked (and under
+            // ESPN-first while any game is judged for alerts, so a reminded game's league is served).
             launch {
-                tracked.map { it.isNotEmpty() }.distinctUntilChanged().collectLatest { any ->
+                wantScores.collectLatest { any ->
                     if (any) liveScores.scores.collect { }
                 }
             }
@@ -322,20 +334,33 @@ class SportsLiveAlerts @Inject constructor(
                     tracked.value = toTrack
                     liveScores.track(LiveScoresRepository.SCREEN_ALERTS, toTrack)
                 }
+                // live.29 #533: every game an alert may be about is judged by the truth pass (kept only, under the classic
+                // list): the tracked ones and the reminded or followed games near their start.
+                val reminded = inputs.reminders.copy(remindMyTeams = inputs.settings.remindMyTeams)
+                val toJudge = (toTrack + SportsLiveAlertScope.gamesToJudge(inputs.cards, { reminded.isReminded(it) }, nowMs, ended))
+                    .distinctBy { it.streamKey }
+                if (toJudge != judged) {
+                    judged = toJudge
+                    truth?.demand(toJudge)
+                }
+                // Under ESPN-first, the active profile's snapshot (null: the classic list).
+                val truthNow = SportsLiveAlertTruth.forProfile(truth?.at(nowMs), synchronized(lock) { lastProfile }, nowMs)
+                wantScores.value = needsScores(toTrack, toJudge, espnFirst = truthNow != null)
                 // A reminder due with no load this session: Live now loads as on a normal open (once).
                 if (!reminderLoadAsked && SportsLiveAlertScope.needsLoad(inputs.reminders.reminders, repo.latest.value != null, nowMs)) {
                     reminderLoadAsked = true
                     launch { loadQuietly() }
                 }
-                val watchedLive = evaluate(inputs, scores, nowMs)
+                val watchedLive = evaluate(inputs, scores, nowMs, truthNow)
                 ResultSeen.shared.onLiveTick(watchedLive.map { it.eventId }, nowMs) // live.20 1c: watched live a while
                 // Review S5: zapping past a followed team's game no longer ends its protection; a stretch of play does.
                 val watchedAWhile = watchedLongEnough(watchedLive, ResultSeen.shared::liveWatchedMs)
                 if (watchedAWhile.isNotEmpty()) launch { spoilers.onWatchedLive(watchedAWhile) }
-                evaluateCrunch(inputs, crunchCards, scores, nowMs)
+                evaluateCrunch(inputs, crunchCards, scores, nowMs, truthNow)
             }
         } finally {
             liveScores.untrack(LiveScoresRepository.SCREEN_ALERTS)
+            if (judged != null) truth?.demand(emptyList())
         }
     }
 
@@ -372,17 +397,20 @@ class SportsLiveAlerts @Inject constructor(
         val mySports: MySports
     )
 
-    /** Queues the alerts due; returns the followed teams' live games playing now (watched live, #151). */
-    private fun evaluate(inputs: Inputs, scores: Map<String, ScoreSnapshot>, nowMs: Long): List<ScoreSnapshot> {
+    /**
+     * Queues the alerts due; returns the followed teams' live games playing now (watched live, #151). [truthNow]: the
+     * ESPN-first snapshot (#533), null under the classic list.
+     */
+    private fun evaluate(inputs: Inputs, scores: Map<String, ScoreSnapshot>, nowMs: Long, truthNow: TruthSnapshot?): List<ScoreSnapshot> {
         val reminders = inputs.reminders.copy(remindMyTeams = inputs.settings.remindMyTeams)
         val games = inputs.cards.mapNotNull { item ->
             val event = if (inputs.mode == ScoresMode.OFF) null else ScoreChips.matchedEvent(item, scores[item.streamKey])
             // Reminder-only teams (#154) by ESPN id on the strict game, else by name: one game, one prompt.
             val reminded = reminders.isReminded(item, event)
             if (!reminded && !item.followed) return@mapNotNull null
-            AlertGame(item, event, reminded, event?.let { followedSides(inputs.followed, it) }.orEmpty())
+            AlertGame(item, event, reminded, event?.let { followedSides(inputs.followed, it) }.orEmpty(), truthNow?.games?.get(item.streamKey))
         }
-        val raised = synchronized(lock) { engine.update(nowMs, games, inputs.settings, inputs.mode, inputs.watching) }
+        val raised = synchronized(lock) { engine.update(nowMs, games, inputs.settings, inputs.mode, inputs.watching, espnFirst = truthNow != null) }
         if (raised.isNotEmpty()) {
             // A first kickoff prompt waits for a live link (#162); a re-ask after Later shows as it comes.
             val (held, shown) = raised.partition { it is SportsLiveAlert.Kickoff && SportsLiveAlerts.holdsFirst(it) }
@@ -401,7 +429,7 @@ class SportsLiveAlerts @Inject constructor(
      * one every three minutes, never the game playing, the biggest first ([CrunchAlerts]). Not over a movie or show,
      * nor in a stream's first seconds; the score under Show only, none under Off.
      */
-    private fun evaluateCrunch(inputs: Inputs, tracked: List<SportsLiveItem>, scores: Map<String, ScoreSnapshot>, nowMs: Long) {
+    private fun evaluateCrunch(inputs: Inputs, tracked: List<SportsLiveItem>, scores: Map<String, ScoreSnapshot>, nowMs: Long, truthNow: TruthSnapshot?) {
         if (!inputs.settings.closeGameAlerts || inputs.mode == ScoresMode.OFF || tracked.isEmpty()) return
         val watching = inputs.watching
         val watchingFollowed = inputs.cards.any { it.followed && SportsLiveAlertEngine.isPlaying(it, watching) }
@@ -410,6 +438,8 @@ class SportsLiveAlerts @Inject constructor(
         val byKey = HashMap<String, SportsLiveItem>()
         val candidates = tracked.mapNotNull { item ->
             val event = ScoreChips.matchedEvent(item, scores[item.streamKey])?.takeIf { it.individual == null && !it.spoilerProtected && inputs.mySports.includes(it) }
+                // ESPN-first (#533): only a game the truth confirms as this ESPN game.
+                ?.takeIf { truthNow == null || SportsLiveAlertTruthRules.confirms(truthNow.games[item.streamKey], it.eventId) }
                 ?: return@mapNotNull null
             byKey[item.streamKey] = item
             CrunchCandidate(item.streamKey, event, BigGame.rate(event, followed = item.followed).score, SportsLiveAlertEngine.isPlaying(item, watching))
@@ -747,8 +777,20 @@ class SportsLiveAlerts @Inject constructor(
         internal fun showsLiveScore(alert: SportsLiveAlert): Boolean =
             alert is SportsLiveAlert.ScoreChange || (alert is SportsLiveAlert.Crunch && !alert.namesOnly)
 
-        /** A first kickoff prompt waits for a live link (#162); a re-ask after Later or the note does not. */
-        fun holdsFirst(alert: SportsLiveAlert): Boolean = alert is SportsLiveAlert.Kickoff && !alert.again && !alert.noStreamYet
+        /**
+         * The alerts collect the scores (the repository polls) while they track a game, and under ESPN-first (review #533
+         * L2) while any game is judged for them: a reminded game of a team nobody follows is served too, so its Pre,
+         * delay and kickoff are seen. The classic list as before.
+         */
+        internal fun needsScores(tracked: List<SportsLiveItem>, judged: List<SportsLiveItem>, espnFirst: Boolean): Boolean =
+            tracked.isNotEmpty() || (espnFirst && judged.isNotEmpty())
+
+        /**
+         * A first kickoff prompt waits for a live link (#162); a re-ask after Later or the note does not, except a Probably
+         * live game's (review #533 M2): its card says "Stream ready", so every ask of it waits for a link verified now.
+         */
+        fun holdsFirst(alert: SportsLiveAlert): Boolean =
+            alert is SportsLiveAlert.Kickoff && !alert.noStreamYet && (!alert.again || alert.probable)
 
         private const val MAX_ENDED = 500
 

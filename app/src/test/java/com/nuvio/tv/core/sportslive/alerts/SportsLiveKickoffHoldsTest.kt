@@ -80,6 +80,58 @@ class SportsLiveKickoffHoldsTest {
     }
 
     @Test
+    fun `a Probably live game whose links cannot be checked is asked at once, once, saying so (#533 M3)`() = runTest {
+        outcome = SportsLiveLiveCheck.Outcome(live = null, checkable = false)
+        val probable = alert.copy(probable = true)
+        holds.hold(probable)
+        assertEquals(listOf(SportsLiveKickoffHolds.Event.Fire(probable.copy(linksUnchecked = true), null)), holds.tick())
+        assertTrue(holds.isEmpty)
+        // One search only: no probe every minute, no note 20 minutes on.
+        val events = ArrayList<SportsLiveKickoffHolds.Event>()
+        while (now <= START + SportsLiveKickoffHolds.GIVE_UP_MS) {
+            now += SportsLiveKickoffHolds.RECHECK_MS
+            events += holds.tick()
+        }
+        assertEquals(emptyList<SportsLiveKickoffHolds.Event>(), events)
+        assertEquals(1, probes.size)
+    }
+
+    @Test
+    fun `a Probably live game whose links can be checked but none is live still ends in the note (#533)`() = runTest {
+        val probable = alert.copy(probable = true)
+        holds.hold(probable)
+        val events = ArrayList<SportsLiveKickoffHolds.Event>()
+        while (now <= START + SportsLiveKickoffHolds.GIVE_UP_MS) {
+            events += holds.tick()
+            now += SportsLiveKickoffHolds.RECHECK_MS
+        }
+        assertEquals(SportsLiveKickoffHolds.Event.GiveUp(probable), events.last())
+        assertTrue(events.none { it is SportsLiveKickoffHolds.Event.Fire })
+    }
+
+    @Test
+    fun `Remind me in 10 min on a Probably game whose links turned uncheckable gives the card, not the untrue note (#533 M3)`() = runTest {
+        val probable = alert.copy(probable = true)
+        holds.remindLater(probable)
+        now += 10 * MINUTE
+        outcome = SportsLiveLiveCheck.Outcome(live = null, checkable = false)
+        assertEquals(listOf(SportsLiveKickoffHolds.Event.Fire(probable.copy(again = true, linksUnchecked = true), null)), holds.tick())
+        assertTrue(holds.isEmpty)
+    }
+
+    @Test
+    fun `a Probably live game is asked the moment a stream is verified (#533)`() = runTest {
+        // Its links can be checked and none is live yet: it waits (one whose links can't be checked fires at once, M3).
+        val probable = alert.copy(probable = true)
+        holds.hold(probable)
+        assertEquals(listOf(SportsLiveKickoffHolds.Event.HeadsUp(probable)), holds.tick())
+        verified = link
+        now += 10_000L
+        assertEquals(listOf(SportsLiveKickoffHolds.Event.Fire(probable, link)), holds.tick())
+        assertTrue(holds.isEmpty)
+    }
+
+    @Test
     fun `a failed probe is retried on the next minute, and a game on screen is dropped unprobed`() = runTest {
         outcome = null
         holds.hold(alert)

@@ -165,6 +165,14 @@ class SportsLiveTruthHub internal constructor(
      */
     val liveNowTruthNow: StateFlow<TruthSnapshot?> by lazy { liveNowTruth.stateIn(hubScope, SharingStarted.Eagerly, null) }
 
+    /**
+     * live.29 #533 (review L1): the active profile's list choice as read, null until it is: a reader that must not act
+     * classic before it knows (the alerts) waits while it is null.
+     */
+    val liveNowLogicNow: StateFlow<LiveNowLogic?> by lazy {
+        profile.flatMapLatest { pid -> logicFor(pid) }.distinctUntilChanged().stateIn<LiveNowLogic?>(hubScope, SharingStarted.Eagerly, null)
+    }
+
     /** [liveNowTruthNow] read now ([at]); null under the classic list. */
     fun liveNowTruthAt(nowMs: Long = now()): TruthSnapshot? = liveNowTruthNow.value?.let { at(it, nowMs) }
 
