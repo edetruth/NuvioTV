@@ -18,6 +18,7 @@ import com.nuvio.tv.core.sportslive.scores.MySports
 import com.nuvio.tv.core.sportslive.scores.ScoreSettings
 import com.nuvio.tv.core.sportslive.scores.ScoresChoice
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.truth.LiveNowLogic
 import com.nuvio.tv.data.local.PlayerSettingsDataStore
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.data.local.StreamAutoPlayMode
@@ -169,6 +170,9 @@ class SportsLiveSettingsViewModel @Inject constructor(
             SportsLiveSetting.MY_TEAMS_SPOILERS -> viewModelScope.launch { prefs.updateScoresChoice { it.withMyTeamsOnly(on) } }
             SportsLiveSetting.REAL_TIME_SCORES -> viewModelScope.launch { prefs.setRealTimeScores(on) }
             SportsLiveSetting.MY_TEAMS_RESULTS -> viewModelScope.launch { prefs.setHideMyTeamsResults(on) }
+            SportsLiveSetting.CLASSIC_LIVE_NOW -> viewModelScope.launch {
+                prefs.setLiveNowLogic(if (on) LiveNowLogic.CLASSIC else LiveNowLogic.ESPN_FIRST)
+            }
             // Not switches: pickers, lists and actions with their own calls.
             SportsLiveSetting.MY_SPORTS, SportsLiveSetting.MY_TEAMS, SportsLiveSetting.SCORES,
             SportsLiveSetting.SCORE_DELAY, SportsLiveSetting.OPEN_GAME, SportsLiveSetting.SCORES_STATUS,
@@ -234,6 +238,11 @@ class SportsLiveSettingsViewModel @Inject constructor(
             prefs.updateReminders { com.nuvio.tv.core.sportslive.alerts.GameReminders.removeTeam(it, team) }
         }
     }
+
+    /** "Live Now: classic list" (live.29 plan §3): on while the classic list decides what is live. */
+    val classicLiveNow: StateFlow<Boolean> = prefs.liveNowLogic
+        .map { it == LiveNowLogic.CLASSIC }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LiveNowLogic.DEFAULT == LiveNowLogic.CLASSIC)
 
     /** "In-player guide (beta)" (live.21 B2). */
     val guideStyle: StateFlow<com.nuvio.tv.core.sportslive.SportsLiveGuideStyle> = prefs.guideStyle

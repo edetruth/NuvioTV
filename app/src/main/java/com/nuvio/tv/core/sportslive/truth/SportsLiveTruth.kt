@@ -50,7 +50,12 @@ data class TruthInputs(
     /** Card keys with links found recently: never ended by the sport cap. */
     val recentLinks: Set<String> = emptySet(),
     /** Card keys a stateful check found no game ([com.nuvio.tv.core.sportslive.SportsLiveNoEspnGames]): Other streams. */
-    val notGames: Set<String> = emptySet()
+    val notGames: Set<String> = emptySet(),
+    /**
+     * Card keys back from the player waiting on their first answer ([SpineReturn], plan §1.5, G8): while their boards have
+     * not answered, Checking in place (never "silent past the hold"), at most [SportsLiveTruthConfig.checkingMaxMs].
+     */
+    val resuming: Set<String> = emptySet()
 )
 
 /**
@@ -239,10 +244,12 @@ object SportsLiveTruth {
         // 3. Not confirmed: shown by start time.
         val teamless = row.teams == null && row.alternates.all { it.teams == null }
         val leagues = SpineBudget.leaguesOf(listOf(row)).map { it.league }
-        // ESPN saw it in play and serves it no more past the hold (#490); under Off a drop is the clock end, no silence.
-        val holdExpired = served == null && !off && memory.attachedTo[key]?.let { it in memory.wasIn } == true
-        val covered = !teamless && (leagues.isNotEmpty() || served != null || attachment != null || holdExpired)
         val condition = feedCondition(leagues, inputs.feeds)
+        // Back from the player, its boards not answered yet (step 5, G8): waiting on an answer, not silent.
+        val resuming = served == null && !off && key in inputs.resuming && condition != SpineFeedCondition.ANSWERED
+        // ESPN saw it in play and serves it no more past the hold (#490); under Off a drop is the clock end, no silence.
+        val holdExpired = served == null && !off && !resuming && memory.attachedTo[key]?.let { it in memory.wasIn } == true
+        val covered = !teamless && (leagues.isNotEmpty() || served != null || attachment != null || holdExpired || resuming)
         // The repository keeps its no-match set across a switch to Off (review F11): not read under Off.
         val unmatched = !off && key in inputs.unmatched
         val why = when {
@@ -259,11 +266,13 @@ object SportsLiveTruth {
         // answer (a row not started yet starts nothing, review F9). Never under Off: no wait applies there.
         val checkingUntil = (memory.trackedSince[key] ?: nowMs) + config.checkingMaxMs
         val waiting = covered && served == null && !down && !holdExpired && !unmatched && !off &&
-            condition == SpineFeedCondition.WAITING && nowMs < checkingUntil
+            (condition == SpineFeedCondition.WAITING || resuming) && nowMs < checkingUntil
         // Kept only while the row goes on waiting: once its feed answers (or under Off) the wait is over, so a later wait
         // (back from the player, Off to Show) gets its own Checking moment (review D3).
         fun track() {
-            if (covered && served == null && !off && condition != SpineFeedCondition.ANSWERED) {
+            // Never for a game silent past the hold: no wait applies to it, and a wait started then (the player still on)
+            // would already be spent when it comes back resuming (#532 fix-check r3).
+            if (covered && served == null && !off && !holdExpired && condition != SpineFeedCondition.ANSWERED) {
                 next.trackedSince[key] = memory.trackedSince[key] ?: nowMs
             }
         }
@@ -300,7 +309,7 @@ object SportsLiveTruth {
                 WhyCode.TEAMLESS_EVENT, WhyCode.SPINE_DOWN, WhyCode.HOLD_EXPIRED -> why
                 else -> if (zoneSuspect) WhyCode.ZONE_SUSPECT else WhyCode.NO_START
             }
-            val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil)
+            val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming)
             return game(status, untimedWhy, null, startKnown = false, turns = withFinal(turns, finalTurn))
         }
 
@@ -325,7 +334,7 @@ object SportsLiveTruth {
             return game(TruthStatus.Probably.NotStarted(start), why, start, true, withFinal(emptyList(), finalTurn))
         }
         track()
-        val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil)
+        val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming)
         return game(status, why, start, true, withFinal(turns, finalTurn))
     }
 
@@ -340,9 +349,17 @@ object SportsLiveTruth {
         inputs: TruthInputs,
         nowMs: Long,
         waiting: Boolean,
-        checkingUntil: Long
+        checkingUntil: Long,
+        resuming: Boolean = false
     ): Pair<TruthStatus, List<TruthTurn>> {
         val key = row.streamKey
+        // Back from the player (#532 review F3): ESPN saw it in play, so it waits on ESPN's answer first, even past its
+        // cap; after the wait, whatever end has passed by then (else Probably live, then its next end).
+        if (resuming && waiting) {
+            val after = ends.firstOrNull { checkingUntil >= it.first }?.second ?: context
+            val later = if (after === context) ends.firstOrNull { it.first > checkingUntil }?.let { listOf(TruthTurn(it.first, it.second)) }.orEmpty() else emptyList()
+            return TruthStatus.Checking(checkingUntil) to listOf(TruthTurn(checkingUntil, after)) + later
+        }
         inputs.deadLinks[key]?.let { return TruthStatus.Probably.Ended(EndSignal.DEAD_LINK, it) to emptyList() }
         if (key in inputs.noLinks) return TruthStatus.Probably.Ended(EndSignal.NO_LINK) to emptyList()
         ends.firstOrNull { nowMs >= it.first }?.let { return it.second to emptyList() }

@@ -14,6 +14,8 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/LiveScoresRepository.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/GameStatus.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruth.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruthHub.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SpineReturn.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/settings/SportsLiveSettingsSections.kt
   - resource: repo:app/src/main/res/values/strings_sports_live.xml
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/EspnFeedHealth.kt
@@ -110,6 +112,19 @@ event (Team page rows, Standings rows).
   Show / Hide / Off x watched, `SportsLiveTruthSpoilerTest`): the status line carries no score outside Show, no result
   under Off, and a game graduating to red in place shows the red dot only. Surfaces move onto it in steps 6-8 behind the
   "Live Now: classic list" switch (default classic).
+- **live.29 truth hub (step 5, not drawn yet)**: `SportsLiveTruthHub` runs the pass per profile, only under the ESPN-first
+  list (idle under classic: no extra request). It chains the #490 hold (`SpineHold`), the return from the player
+  (`SpineReturn`) and the pass over one memory, and wakes at the earliest of their next changes. A profile switch drops
+  the old profile's memory and demand, reads that profile's own list choice, ignores whatever the score repository still
+  holds for the old profile, and never hands out its snapshot. Back from the player: only a game whose board nobody asked
+  while a player played is paused (a failing or over-budget board is the #490 hold's, a kept score never); the game
+  played keeps its last status until its first answer (at most 10 s after the return), other games stay live only while
+  their usual length runs, then read Checking (at most 4 s, even past their cap) until ESPN answers; only in-play
+  statuses are kept, so no result shows early. A no-stream lookup or a dead link ends a game only once it is untimed or
+  past its usual length, and never one ESPN saw in play. Under Off neither the hold nor the return runs, only a start or
+  a postponement/cancellation is read (never a final, even before the repository cleared Show's), and there is no ESPN
+  outage state. An untimed row's first sighting is kept per profile across restarts
+  (`sportslive/lists/<profile>.untimed`).
 - Show / Hide delay: Score delay choices 0, 15, 30, 60, 90 s; a profile that never set it gets 60 s (addon streams run
   about a minute behind ESPN); "Real-time scores" (opt-in) has no delay even while video plays.
 - Under Off: Score delay, full-time and close-game alerts, my-teams switches and the Catch up row are disabled with the
