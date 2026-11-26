@@ -395,10 +395,18 @@ fun SportsLiveScreen(
 
     val showNoAddons = !uiState.hasClaimedCatalogs && !uiState.isLoading && uiState.lastRefreshedMs != null
     when {
-        showNoAddons -> NoAddonsState(onOpenAddons)
+        showNoAddons -> {
+            // Review F4: no stage will come, so the mini player takes the corner after the usual hold.
+            SideEffect { SportsLiveMiniPlacement.setAwaitingStage(false) }
+            NoAddonsState(onOpenAddons)
+        }
         // Until the first refresh completes, "no claimed catalogs" may only mean addons are still resolving.
         // Skeleton rows where the list and the stage will be (#134), never a lone spinner.
-        uiState.isLoading || !uiState.hasClaimedCatalogs -> SportsLiveLoadingSkeleton()
+        uiState.isLoading || !uiState.hasClaimedCatalogs -> {
+            // Review F4: the stage is coming, so the mini player keeps its slot (or waits hidden) meanwhile.
+            SideEffect { SportsLiveMiniPlacement.setAwaitingStage(true) }
+            SportsLiveLoadingSkeleton()
+        }
         else -> SportsLiveContent(
             uiState = uiState,
             chosenTab = chosenTab,

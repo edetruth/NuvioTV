@@ -488,7 +488,9 @@ private fun BoxScope.PausedLiveChip(
         }
         state = null
     }
-    val shown = state?.takeIf { !covered } ?: return false
+    // Review F3: [paused] is read here too (the player leaving is snapshot state), so Back hides the chip in the same
+    // frame instead of at the next 500 ms check.
+    val shown = state?.takeIf { !covered && paused() } ?: return false
     val separator = stringResource(R.string.sports_live_game_info_separator)
     val text = listOfNotNull(
         stringResource(R.string.sports_live_paused),

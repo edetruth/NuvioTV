@@ -130,4 +130,10 @@ class SportsLiveRewindTest {
         assertFalse(SportsLivePausedLive.shows(leaving = false, isPlaying = false, isBuffering = true, failed = false))
         assertFalse(SportsLivePausedLive.shows(leaving = false, isPlaying = false, isBuffering = false, failed = true))
     }
+
+    @Test
+    fun `a stream that ended never shows the paused chip`() {
+        // Review F3: the natural end stops and releases the player without the Back exit's flag.
+        assertFalse(SportsLivePausedLive.shows(leaving = false, isPlaying = false, isBuffering = false, failed = false, ended = true))
+    }
 }

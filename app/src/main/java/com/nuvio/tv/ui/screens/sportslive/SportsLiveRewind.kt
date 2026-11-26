@@ -122,10 +122,11 @@ data class SportsLivePausedLive(val behindMs: Long?, val canGoLive: Boolean) {
 
         /**
          * Whether the player reads as paused for the chip: not playing, buffering or failed, and not [leaving] (#556: Back
-         * stops and releases it, and a slow box kept the leaving player on screen with "Paused · OK resume" for seconds).
+         * stops and releases it, and a slow box kept the leaving player on screen with "Paused · OK resume" for seconds;
+         * review F3: nor once the stream has [ended], which also stops the player).
          */
-        fun shows(leaving: Boolean, isPlaying: Boolean, isBuffering: Boolean, failed: Boolean): Boolean =
-            !leaving && !isPlaying && !isBuffering && !failed
+        fun shows(leaving: Boolean, isPlaying: Boolean, isBuffering: Boolean, failed: Boolean, ended: Boolean = false): Boolean =
+            !leaving && !ended && !isPlaying && !isBuffering && !failed
     }
 }
 

@@ -616,7 +616,8 @@ fun SportsLiveMiniPlayerHost(
         // Sports Live: while the mini player has focus its own callback, added last, takes Back first (#157).
         if (focused && !inPip) BackHandler { close() }
         val asChip = chip && !inPip && !hidden
-        val asHidden = hidden && !inPip
+        // Review F1: inside the section with its first stage still coming, nothing shows (no corner box, no card).
+        val asHidden = (hidden || (!chip && dock == SportsLiveMiniDock.Waiting)) && !inPip
         val placement = when {
             inPip -> Modifier.fillMaxSize()
             asHidden -> Modifier.align(Alignment.TopEnd)

@@ -94,6 +94,79 @@ class SportsLiveMiniPlacementTest {
     }
 
     @Test
+    fun `the first Back of a session waits hidden until the stage is laid out, never the corner`() {
+        // Review F1: no stage was ever laid out with the mini player playing (no last slot); Back from the full player
+        // entered the section while Live now still built its board, and the mini player showed in the corner.
+        val section = Any()
+        val stage = Any()
+        SportsLiveMiniPlacement.enterSection(section, nowMs = 1_000)
+        SportsLiveMiniPlacement.setAwaitingStage(true, nowMs = 1_000)
+        fun dockAt(nowMs: Long) = SportsLiveMiniDocking.decide(true, SportsLiveMiniPlacement.slot.value, null,
+            SportsLiveMiniPlacement.slotLostAtMs, nowMs, SportsLiveMiniPlacement.awaitingStage.value)
+        assertEquals(SportsLiveMiniDock.Waiting, dockAt(1_050))
+        // However long the board takes.
+        assertEquals(SportsLiveMiniDock.Waiting, dockAt(9_000))
+        // The stage laid out: docked over it.
+        SportsLiveMiniPlacement.claim(stage, SportsLiveMiniSpot.STAGE, liveNowSlot, nowMs = 9_100)
+        SportsLiveMiniPlacement.setAwaitingStage(false, nowMs = 9_100)
+        assertEquals(SportsLiveMiniDock.Docked(liveNowSlot), dockAt(9_200))
+        // Without a wait (a board already there), it also waits hidden for the hold, then the corner if no stage came.
+        assertEquals(SportsLiveMiniDock.Waiting, SportsLiveMiniDocking.decide(true, null, null, 1_000, 1_000 + SportsLiveMiniDocking.HOLD_MS - 1))
+        assertEquals(SportsLiveMiniDock.Corner, SportsLiveMiniDocking.decide(true, null, null, 1_000, 1_000 + SportsLiveMiniDocking.HOLD_MS))
+    }
+
+    @Test
+    fun `a mini player already in the corner of a tab with no stage stays there while the next tab loads`() {
+        // Review F2: with no time limit on the wait, a hold that ended long ago was brought back, pulling the mini
+        // player out of the corner (and the Now playing card off the tabs) while Results loaded.
+        val section = Any()
+        val stage = Any()
+        SportsLiveMiniPlacement.enterSection(section, nowMs = 0)
+        SportsLiveMiniPlacement.claim(stage, SportsLiveMiniSpot.STAGE, liveNowSlot, nowMs = 0)
+        SportsLiveMiniPlacement.release(stage, nowMs = 100)
+        fun dockAt(nowMs: Long) = SportsLiveMiniDocking.decide(true, SportsLiveMiniPlacement.slot.value, SportsLiveMiniPlacement.lastSlot,
+            SportsLiveMiniPlacement.slotLostAtMs, nowMs, SportsLiveMiniPlacement.awaitingStage.value)
+        assertEquals(SportsLiveMiniDock.Corner, dockAt(10_100))
+        SportsLiveMiniPlacement.setAwaitingStage(true, nowMs = 10_100)
+        assertEquals(false, SportsLiveMiniPlacement.awaitingStage.value)
+        assertEquals(SportsLiveMiniDock.Corner, dockAt(10_200))
+        // Its end does not start a new hold either.
+        SportsLiveMiniPlacement.setAwaitingStage(false, nowMs = 20_000)
+        assertEquals(SportsLiveMiniDock.Corner, dockAt(20_100))
+    }
+
+    @Test
+    fun `a wait that starts while the stage is still held keeps it, also when asked before the stage leaves`() {
+        val section = Any()
+        val stage = Any()
+        SportsLiveMiniPlacement.enterSection(section, nowMs = 0)
+        SportsLiveMiniPlacement.claim(stage, SportsLiveMiniSpot.STAGE, liveNowSlot, nowMs = 0)
+        // Asked while the stage is still laid out, then the stage leaves.
+        SportsLiveMiniPlacement.setAwaitingStage(true, nowMs = 1_000)
+        SportsLiveMiniPlacement.release(stage, nowMs = 1_000)
+        assertTrue(SportsLiveMiniPlacement.awaitingStage.value)
+        // Asked again the same value: nothing changes.
+        SportsLiveMiniPlacement.setAwaitingStage(true, nowMs = 50_000)
+        assertTrue(SportsLiveMiniPlacement.awaitingStage.value)
+        assertEquals(
+            SportsLiveMiniDock.Docked(liveNowSlot, held = true),
+            SportsLiveMiniDocking.decide(true, null, SportsLiveMiniPlacement.lastSlot, SportsLiveMiniPlacement.slotLostAtMs, 50_000, true)
+        )
+    }
+
+    @Test
+    fun `leaving Sports Live forgets the wait, so the next visit starts fresh`() {
+        val section = Any()
+        SportsLiveMiniPlacement.enterSection(section, nowMs = 0)
+        SportsLiveMiniPlacement.setAwaitingStage(true, nowMs = 0)
+        SportsLiveMiniPlacement.leaveSection(section)
+        val again = Any()
+        SportsLiveMiniPlacement.enterSection(again, nowMs = 100_000)
+        SportsLiveMiniPlacement.setAwaitingStage(true, nowMs = 100_000)
+        assertTrue(SportsLiveMiniPlacement.awaitingStage.value)
+    }
+
+    @Test
     fun `leaving Sports Live ends the wait for a list`() {
         val section = Any()
         SportsLiveMiniPlacement.enterSection(section)

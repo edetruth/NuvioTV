@@ -60,13 +60,24 @@ object SportsLiveMiniPlacement {
      */
     val awaitingStage: StateFlow<Boolean> = _awaitingStage.asStateFlow()
 
+    /** What Sports Live last said (its wait may not hold the slot: see [setAwaitingStage]). */
+    private var awaitingAsked = false
+
     /**
-     * Set by Sports Live while the tab shown has no list built yet; cleared when it leaves. When the wait ends with no
-     * slot laid out yet, the hold starts again at [nowMs] (#557), so the stage just drawn has its frame to report its slot.
+     * Set by Sports Live while the tab shown has no list built yet; cleared when it leaves. A wait holds the slot only
+     * when it starts while a stage is laid out or still held (review F2: a mini player already settled in the corner of a
+     * tab with no stage is never pulled back out while the next tab loads). When the wait ends with no slot laid out yet,
+     * the hold starts again at [nowMs] (#557), so the stage just drawn has its frame to report its slot.
      */
     fun setAwaitingStage(awaiting: Boolean, nowMs: Long = monotonicMs()) {
-        if (_awaitingStage.value && !awaiting && _slot.value == null && lastSlot != null) slotLostAtMs = nowMs
-        _awaitingStage.value = awaiting
+        if (awaiting == awaitingAsked) return
+        awaitingAsked = awaiting
+        if (awaiting) {
+            _awaitingStage.value = _slot.value != null || SportsLiveMiniDocking.holding(slotLostAtMs, nowMs)
+        } else {
+            if (_awaitingStage.value && _slot.value == null) slotLostAtMs = nowMs
+            _awaitingStage.value = false
+        }
     }
 
     fun claim(token: Any, spot: SportsLiveMiniSpot, slot: SportsLiveMiniSlot? = null, nowMs: Long = monotonicMs()) {
@@ -89,11 +100,12 @@ object SportsLiveMiniPlacement {
 
     /**
      * Sports Live shows again (back from the player that started the mini player): until its stage is laid
-     * out the mini player holds the stage's last slot, the same place on every tab, instead of the corner.
+     * out the mini player holds the stage's last slot, the same place on every tab, instead of the corner; with no
+     * slot ever laid out (the first Back of a session, review F1) it waits hidden ([SportsLiveMiniDock.Waiting]) instead.
      */
     fun enterSection(token: Any, nowMs: Long = monotonicMs()) {
         section = token
-        if (_slot.value == null && lastSlot != null) slotLostAtMs = nowMs
+        if (_slot.value == null) slotLostAtMs = nowMs
         _inside.value = true
     }
 
@@ -102,6 +114,7 @@ object SportsLiveMiniPlacement {
         if (section !== token) return
         section = null
         _inside.value = false
+        awaitingAsked = false
         _awaitingStage.value = false
     }
 
@@ -122,6 +135,13 @@ object SportsLiveMiniPlacement {
 /** Where the mini player is drawn: docked over a stage's media box, or in the corner. */
 sealed interface SportsLiveMiniDock {
     data object Corner : SportsLiveMiniDock
+
+    /**
+     * Inside Sports Live with no stage slot known yet while one is coming (review F1: the first Back from the full player
+     * of a session, before any stage was laid out with the mini player playing): nothing shows, the sound plays on, and no
+     * Now playing card; it docks once the stage is laid out, or takes the corner when the hold ends with no stage.
+     */
+    data object Waiting : SportsLiveMiniDock
 
     /** Over [slot]; [held] while it is the last stage's slot, kept through a tab switch. */
     data class Docked(val slot: SportsLiveMiniSlot, val held: Boolean = false) : SportsLiveMiniDock
@@ -150,7 +170,7 @@ object SportsLiveMiniDocking {
     ): SportsLiveMiniDock {
         if (!inside) return SportsLiveMiniDock.Corner
         if (slot != null) return SportsLiveMiniDock.Docked(slot)
-        if (lastSlot != null && holding(lostAtMs, nowMs, awaiting)) return SportsLiveMiniDock.Docked(lastSlot, held = true)
+        if (holding(lostAtMs, nowMs, awaiting)) return lastSlot?.let { SportsLiveMiniDock.Docked(it, held = true) } ?: SportsLiveMiniDock.Waiting
         return SportsLiveMiniDock.Corner
     }
 
