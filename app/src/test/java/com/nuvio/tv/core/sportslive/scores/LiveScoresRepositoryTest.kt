@@ -221,9 +221,9 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
-    fun `a card no loaded list names is still routed and tracked (review 527 F4)`() = runTest {
-        // The league veto (TeamDirectory.foreignTo) is not wired into classic routing: a vetoed card would never reach
-        // unmatched, so it could never be estimated ended, and would wait 10 s and poll through the spine anyway.
+    fun `a card no loaded list names is uncovered and polls no feed of its own (536)`() = runTest {
+        // #536: the league veto is one shared decision (CoveredLeagues): a EuroLeague "Basketball" card is plainly uncovered
+        // for every reader, so no NBA feed is polled for it and the estimate gate lets it be estimated.
         provider.respond = { ScoreboardResult(emptyList()) }
         val directory = TeamDirectory().apply {
             put(EspnLeagueMap.NBA, nbaTeams, 0L)
@@ -234,6 +234,37 @@ class LiveScoresRepositoryTest {
         val euroleague = item("BC Dubai vs Partizan", "Basketball", "2026-11-15T18:00:00Z")
         assertTrue(directory.foreignTo(listOf(EspnLeagueMap.NBA, EspnLeagueMap.COLLEGE_BASKETBALL), euroleague.teams!!))
         repo.track(SECTION, listOf(euroleague))
+        runCurrent()
+        assertTrue(provider.calls.none { it.league == EspnLeagueMap.NBA })
+        assertFalse(repo.espnUnreachable(euroleague))
+    }
+
+    @Test
+    fun `a vetoed card is routed again once a scoreboard teaches its league the teams (536)`() = runTest {
+        provider.respond = { ScoreboardResult(emptyList()) }
+        val directory = TeamDirectory().apply {
+            put(EspnLeagueMap.NBA, nbaTeams, 0L)
+            put(EspnLeagueMap.COLLEGE_BASKETBALL, cbbTeams, 0L)
+        }
+        val repo = repository("2026-11-15T19:00:00Z", logos = TeamLogoBook(directory = directory))
+        collect(repo)
+        val blackjacks = item("Ottawa Blackjacks vs Calgary Surge", "Basketball", "2026-11-15T18:00:00Z")
+        repo.track(SECTION, listOf(blackjacks))
+        runCurrent()
+        assertTrue(provider.calls.none { it.league == EspnLeagueMap.NBA })
+        fun scoreTeam(id: String, name: String) = ScoreTeam(
+            id = id, abbreviation = null, displayName = name, shortDisplayName = name, name = name, location = null,
+            logo = null, score = 1, linescores = emptyList()
+        )
+        directory.learn(
+            EspnLeagueMap.NBA,
+            listOf(
+                ScoreSnapshot(
+                    eventId = "x1", league = EspnLeagueMap.NBA, startMs = 0L, state = ScoreState.IN, clockText = null, isFinal = false,
+                    home = scoreTeam("9001", "Ottawa Blackjacks"), away = scoreTeam("9002", "Calgary Surge")
+                )
+            )
+        )
         runCurrent()
         assertTrue(provider.calls.any { it.league == EspnLeagueMap.NBA })
     }
