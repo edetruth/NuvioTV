@@ -3602,7 +3602,8 @@ private fun PlayerControlsProgressBarHost(
         onUpKey = onUpKey,
         onFocused = onFocused,
         onClick = onClick,
-        bufferedPosition = playbackTimeline.bufferedPosition
+        bufferedPosition = playbackTimeline.bufferedPosition,
+        hideLength = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(viewModel.controller.contentId)
     )
 }
 
@@ -3612,7 +3613,11 @@ private fun PlayerControlsTimeTextHost(viewModel: PlayerViewModel) {
     val timeText = if (playbackTimeline.isLive) {
         stringResource(R.string.player_live_watched, formatTime(playbackTimeline.watchedDurationMs))
     } else {
-        "${formatTime(playbackTimeline.currentPosition)} / ${formatTime(playbackTimeline.duration)}"
+        playerTimeText(
+            playbackTimeline.currentPosition,
+            playbackTimeline.duration,
+            com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(viewModel.controller.contentId)
+        )
     }
 
     Text(
@@ -3758,15 +3763,18 @@ private fun ProgressBar(
     /** Position (ms) up to which content is buffered. Pass 0 to skip the overlay. */
     bufferedPosition: Long = 0L,
     /** Each chapter after the first gets a mark where it starts. */
-    chapters: List<PlayerChapter> = emptyList()
+    chapters: List<PlayerChapter> = emptyList(),
+    /** #364: a replay with a hidden result: no fill and no buffered mark. */
+    hideLength: Boolean = false
 ) {
     val accentBrush = NuvioTheme.palette.accentBrush()
     val seekBarLabel = stringResource(R.string.cd_seek_bar)
-    val progress = if (duration > 0) {
+    // #364: a hidden replay's bar has no proportional fill (the fill would show the length).
+    val progress = if (duration > 0 && !hideLength) {
         (currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    val bufferedProgress = if (duration > 0 && bufferedPosition > currentPosition) {
+    val bufferedProgress = if (duration > 0 && !hideLength && bufferedPosition > currentPosition) {
         (bufferedPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
@@ -3945,6 +3953,7 @@ private fun SeekOverlay(
     currentPosition: Long,
     duration: Long,
     bufferedPosition: Long = 0L,
+    hideLength: Boolean = false,
     chapters: List<PlayerChapter> = emptyList(),
     showChapterTitle: Boolean = true
 ) {
@@ -3963,7 +3972,8 @@ private fun SeekOverlay(
                 onSeekPreview = {},
                 onSeekCommit = {},
                 bufferedPosition = bufferedPosition,
-                chapters = chapters
+                chapters = chapters,
+                hideLength = hideLength
             )
 
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
@@ -3974,7 +3984,7 @@ private fun SeekOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${formatTime(currentPosition)} / ${formatTime(duration)}",
+                    text = playerTimeText(currentPosition, duration, hideLength),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.9f)
                 )
@@ -3995,6 +4005,7 @@ private fun SeekOverlayHost(
         currentPosition = playbackTimeline.currentPosition,
         duration = playbackTimeline.duration,
         bufferedPosition = playbackTimeline.bufferedPosition,
+        hideLength = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(viewModel.controller.contentId), // #364
         chapters = chapters,
         showChapterTitle = showChapterTitle
     )
@@ -4005,7 +4016,8 @@ private fun PlayerClockOverlay(
     currentPosition: Long,
     duration: Long,
     playbackSpeed: Float,
-    isLive: Boolean = false
+    isLive: Boolean = false,
+    hideLength: Boolean = false
 ) {
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     val context = LocalContext.current
@@ -4042,7 +4054,7 @@ private fun PlayerClockOverlay(
             ),
             color = Color.White.copy(alpha = 0.96f)
         )
-        if (!isLive) {
+        if (playerShowsEndsAt(isLive, hideLength)) {
             Text(
                 text = stringResource(R.string.player_ends_at, endTimeText),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.sp),
@@ -4060,7 +4072,8 @@ private fun PlayerClockOverlayHost(viewModel: PlayerViewModel, playbackSpeed: Fl
         currentPosition = playbackTimeline.currentPosition,
         duration = playbackTimeline.duration,
         playbackSpeed = playbackSpeed,
-        isLive = playbackTimeline.isLive
+        isLive = playbackTimeline.isLive,
+        hideLength = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(viewModel.controller.contentId) // #364
     )
 }
 
