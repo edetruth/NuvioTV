@@ -134,6 +134,14 @@ sealed interface GameStatus {
             }
         }
 
+        /**
+         * live.29 step 7c (#524): a page with its own ESPN reading ([state], the Game page's summary) draws the red dot only
+         * while that reading is in play and, under the ESPN-first list, the truth pass serves the game in play too
+         * ([truthStatus]; null: classic, or a game the pass does not judge): never a red the lists do not show.
+         */
+        fun redWithTruth(state: ScoreState?, truthStatus: GameStatus?): Boolean =
+            state == ScoreState.IN && (truthStatus == null || truthStatus is Live)
+
         /** (hours, minutes) to [startMs], rounded up to the minute; null once it has passed. */
         fun startsIn(startMs: Long, nowMs: Long): Pair<Int, Int>? {
             val left = startMs - nowMs

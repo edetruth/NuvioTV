@@ -67,6 +67,9 @@ corner, or as a small chip, and Picture-in-picture when the device has it.
 | Back | while Expand looks up a stream | cancels the lookup; the mini player plays on |
 
 # Rules
+- **Game end, ESPN-first list** (live.29 G4a, #524; classic unchanged): as the full player ([Player cards](/sports-live/player-cards.md)):
+  only ESPN's final ends the game at once; an estimate never stops recovery; near the expected end the mini player closes
+  as ended only once its ladder is used up (CHOICES, or no link left), else the error as before.
 - **Starts nothing:** a stream that never drew a frame (a slow link must not start later over another game); a stream that is not plain
   http(s) or is loopback/torrent (`sportsLiveMiniStream`); a player opened from Home (`returnToHomeOnBack`) unless paused; an in-app
   launch such as an external player (`ownLaunchInFlight`).

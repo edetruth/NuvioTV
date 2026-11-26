@@ -19,6 +19,8 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveHoldOk.kt
   - resource: issue:#252
   - resource: issue:#583
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLivePanelTruth.kt
+  - resource: issue:#524
 ---
 
 # Purpose
@@ -74,6 +76,34 @@ Before #583 a list without the game started no session, and that player stayed p
   (Report a problem and Cancel only, `SportsLiveHoldOkHost`), as in [Replays](/sports-live/replays.md).
 - Zap keys are inactive during a watch party.
 - Key priority when an alert card also shows: the card's OK and Back first, then the screens ([Alerts](/sports-live/alerts.md)); the guide closes itself after 20 s without a key, and an alert card waits while the guide is open.
+
+# ESPN-first panel (live.29 step 7b, #524; classic stays the default)
+Under the ESPN-first list the panel (and the guide table and CH±, which walk its rows) reads the truth pass through Live
+now's one producer (`SportsLiveTruthLiveNow.rows` over every game it lists, `panelTruthSplit`), in place of its classic
+ended split, extra end rules and score wait. Classic is unchanged.
+- **Demand**: the panel's games are the truth hub's `PANEL` demand while the player has a session; polled only while the
+  panel is open (judged while closed, for CH± and the banner); cleared when the player goes.
+- **Rows**: each row's status is the truth pass's: red only for Confirmed.Live; Probably live and Checking rows sit in
+  Starting soon's panel group under their V2 lane (PROBABLY LIVE), grey, with no score (a stale snapshot is never drawn,
+  also on Now playing); ESPN finals and Probably ended go to Just ended (Live now's linger); postponed or cancelled stay
+  listed as Not playing; a listing the pass calls no game leaves the panel.
+- **CH±**: stops on Probably live, Checking and not-started games (they may play); passes over Just ended, Not playing and
+  rows gone since the panel opened, as classic.
+- **Chip counts** (§1.7): count only Live now's counted games (ESPN in play, and a delay after play started); a chip with
+  none shows no number, never "0".
+- **Frozen order (#499)**: while the panel is open its order is frozen; a game ESPN confirms keeps its slot and turns red
+  there, a confirmed game that loses ESPN greys in place; the fresh order (a new chip, two idle minutes, reopening) moves it.
+
+| Row now | Event | Reads | Placed |
+|---|---|---|---|
+| Probably live | ESPN serves it in play | red clock / score | stays while frozen, LIVE at the fresh order |
+| Live | hold expired or ESPN down | Probably live, no score | stays while frozen |
+| any | ESPN final / Probably ended | its final / "Probably ended" | to the start of Just ended at once, as classic (Live now keeps a Probably ended row in place) |
+| any | profile switch | Checking until the new profile's pass | — |
+| any | classic list turned on or off | the other list's statuses | fresh at the next build |
+
+- Not moved yet (follow-up): Next live game and the dual pick from the panel still use the classic end rules; the player's
+  game end (recovery vs end card) and the ready keeper are unchanged.
 
 # Decisions
 - The stream picker shows a source's name only to tell otherwise-identical links apart (Principle 9) (2026-11-23, #252)

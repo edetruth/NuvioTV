@@ -16,6 +16,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/dual/SportsLiveNextGame.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/dual/SportsLiveDualPickerDialog.kt
   - resource: issue:#583
+  - resource: issue:#524
 ---
 
 # Purpose
@@ -83,6 +84,11 @@ Back and Hold OK have their own rules here (the generic Hold OK sheet is never o
   (`SportsLiveZapSession.forPlay`), put first when dual's list lacks it (a panel list that had left the game playing out,
   a picker wider than the list), so its player keeps the guide, CH± and the player menu (#583).
 - Dual screen's players live only while the screen is on (stopped on Home, Back or another screen) and are recreated on resume.
+- **ESPN-first list** (live.29 step 7b, #524; classic stays the default): the picker's rows read the truth pass through
+  Live now's one producer (`dualPickerBoards` with the snapshot): a game reads the same status as on Live now, Home and the
+  panel, red only when ESPN serves it in play, no score of a probably live or waiting game. The picker's games are the
+  truth hub's `DUAL` demand while it is open (cleared when it closes). The panes, Second game and Up next still use the
+  classic rules (follow-up).
 
 # Related specs
 * [Alerts](/sports-live/alerts.md)

@@ -142,6 +142,20 @@ class HomeSportsLiveExclusionTest {
     }
 
     @Test
+    fun `review 524 M2 - every live game is kept as state, also a change past the row's first 20 cards`() {
+        val viewModel = newViewModel()
+        val first = (1..25).map { SportsLiveHomeRowTest.item("match-$it") }
+        liveNow.value = first
+        assertEquals(first, viewModel.liveNowAll.value)
+        val rowBefore = viewModel._uiState.value.liveNowItems
+        // A 26th game: the row's first 20 cards are the same, the full list (Home's truth demand and count) is not.
+        val more = first + SportsLiveHomeRowTest.item("match-26")
+        liveNow.value = more
+        assertEquals(rowBefore, viewModel._uiState.value.liveNowItems)
+        assertEquals(more, viewModel.liveNowAll.value)
+    }
+
+    @Test
     fun `no live now row when liveNow is empty`() {
         val viewModel = newViewModel()
         viewModel.rebuildCatalogOrder(listOf(addon()))

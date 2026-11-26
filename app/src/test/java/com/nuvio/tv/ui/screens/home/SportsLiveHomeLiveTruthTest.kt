@@ -185,4 +185,16 @@ class SportsLiveHomeLiveTruthTest {
         val eyebrow = SportsLiveHomeRow.build(listOf(covered), "Live now", emptyMap(), words, emptyMap(), starts).items.single().genres.single()
         assertTrue(eyebrow, eyebrow.endsWith(time))
     }
+
+    @Test
+    fun `live 29 step 7a - the hero of a probably live game reads Probably live, never Live now`() {
+        val starts = SportsLiveHomeRow.starts(
+            listOf(covered, uncovered), emptyMap(), "Starts %1\$s", "Tomorrow %1\$s", nowMs, ZoneOffset.UTC, Locale.US,
+            probablyLive = setOf(uncovered.streamKey), probablyLiveWord = "Probably live"
+        )
+        assertEquals(mapOf(uncovered.streamKey to "Probably live"), starts)
+        // Classic (no word given): as before, no eyebrow word of its own.
+        val classic = SportsLiveHomeRow.starts(listOf(uncovered), emptyMap(), "Starts %1\$s", "Tomorrow %1\$s", nowMs, ZoneOffset.UTC, Locale.US, probablyLive = setOf(uncovered.streamKey))
+        assertTrue(classic.isEmpty())
+    }
 }

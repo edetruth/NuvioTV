@@ -70,6 +70,12 @@ Opened from: OK on a Results row; OK on a Just ended row with an ESPN-ended matc
 - **Under Scores = Never show** the Game page is offered no "Game stats" entry on Live now, Home or the panel (no ESPN match is
   kept); it opens from Team page and Standings rows and requests nothing until Reveal ([Scores modes](/sports-live/scores-modes.md)).
 - **After process death** the request is gone: the page goes straight back (`onBack`).
+- **ESPN-first list** (live.29 step 7c, #524; classic unchanged): opened from a card the truth pass judges on this very ESPN
+  game (`gamePageTruthStatus`), the header's red dot follows the list: red only while the summary has it in play and the
+  pass serves it in play; a card the list reads Probably live or Checking shows its clock in grey. Opened from Results, the
+  Agenda, Upcoming or a replay (no judged card), or a card attached to another game, the page's own summary decides, as
+  before. The summary keeps the details: it is held by the same score delay as the lists (G9 check), but it does not feed
+  the truth pass yet.
 - Works with the D-pad alone; no tab or action needs another key.
 
 # Decisions

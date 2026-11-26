@@ -170,16 +170,19 @@ internal fun sportsLiveWhyText(why: WhyCode): Int? = when (why) {
  */
 internal fun sportsLiveTruthScores(scores: Map<String, ScoreSnapshot>, statuses: Map<String, GameStatus>?): Map<String, ScoreSnapshot> {
     if (statuses.isNullOrEmpty() || scores.isEmpty()) return scores
-    val hidden = scores.keys.filterTo(HashSet()) { key ->
-        val status = statuses[key] ?: return@filterTo false
-        when {
-            status is GameStatus.ProbablyLive || status is GameStatus.Checking -> true
-            status is GameStatus.JustEnded && status.estimate -> true
-            status is GameStatus.Live || status is GameStatus.Final || status is GameStatus.JustEnded ->
-                scores.getValue(key).eventId != truthEventId(status)
-            else -> false
-        }
-    }
+    val hidden = scores.keys.filterTo(HashSet()) { key -> sportsLiveTruthHides(scores.getValue(key), statuses[key]) }
     if (hidden.isEmpty()) return scores
     return scores.filterKeys { it !in hidden }
+}
+
+/**
+ * Whether a row whose truth status is [status] (null: none, classic) must not show [snapshot] ([sportsLiveTruthScores]'s
+ * rule for one row; live.29 step 7: Home's cards and every other surface read it one card at a time).
+ */
+internal fun sportsLiveTruthHides(snapshot: ScoreSnapshot, status: GameStatus?): Boolean = when {
+    status == null -> false
+    status is GameStatus.ProbablyLive || status is GameStatus.Checking -> true
+    status is GameStatus.JustEnded && status.estimate -> true
+    status is GameStatus.Live || status is GameStatus.Final || status is GameStatus.JustEnded -> snapshot.eventId != truthEventId(status)
+    else -> false
 }

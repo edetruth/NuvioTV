@@ -536,7 +536,8 @@ private fun GameHero(
                     softWrap = false
                 )
             }
-            GameStatusLine(summary = summary, event = event, showsScore = showsScore, live = gameState == ScoreState.IN)
+            // live.29 step 7c: red only as the list shows it ([SportsLiveGameUiState.showsLive]).
+            GameStatusLine(summary = summary, event = event, showsScore = showsScore, live = gameState == ScoreState.IN && state.showsLive)
         }
         HeroTeam(
             second, logos?.second, logos?.shown == true, showsScore, upcoming,

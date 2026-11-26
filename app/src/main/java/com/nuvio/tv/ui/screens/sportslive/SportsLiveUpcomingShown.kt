@@ -3,6 +3,8 @@ package com.nuvio.tv.ui.screens.sportslive
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
+import com.nuvio.tv.core.sportslive.truth.TruthStatus
 import com.nuvio.tv.domain.model.SportsLiveItem
 
 /** Upcoming as shown ([sportsLiveUpcomingShown]): its rows, and the started one kept only because it has focus. */
@@ -62,6 +64,15 @@ internal fun sportsLiveUpcomingShown(
     val at = if (before == null) 0 else listed.indexOfFirst { it.id == before.id } + 1
     return SportsLiveUpcomingShown(listed.toMutableList().apply { add(at, focused) }, focusedId)
 }
+
+/**
+ * live.29 step 7c (#524): the ESPN games Live now shows in play under the ESPN-first list: those the truth pass serves in
+ * play ([TruthStatus.Confirmed.Live], a held final too, G1), by ESPN event id. An Upcoming row of one of them leaves
+ * Upcoming ([sportsLiveUpcomingShown]'s `liveNowEvents`), as a row Live now lists in play does under the classic list;
+ * a game the pass only thinks live (Probably live) is not one: Upcoming keeps it until its own start passes.
+ */
+internal fun upcomingTruthLiveEvents(snapshot: TruthSnapshot): Set<String> =
+    snapshot.games.values.mapNotNullTo(HashSet()) { game -> game.event?.eventId?.takeIf { game.status == TruthStatus.Confirmed.Live } }
 
 /** #355: how long past its start a game ESPN still has as not started stays on Upcoming (a late start); then ESPN is stale. */
 internal const val UPCOMING_LATE_START_GRACE_MS = 2 * 60 * 60_000L

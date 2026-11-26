@@ -59,11 +59,17 @@ internal object SportsLiveHomeMeta {
          * #468: ESPN has the game postponed, cancelled or suspended: its word ("Postponed", "Canceled"), in every Scores mode
          * (it carries no score), never "● Live · Score hidden".
          */
-        offStatus: String? = null
+        offStatus: String? = null,
+        /**
+         * live.29 step 7a (ESPN-first list only): "Probably live" for a game ESPN has not confirmed (#487 decision C): grey,
+         * no dot, no score, never "● Live · No score yet". Null under the classic list.
+         */
+        probablyLive: String? = null
     ): DrawnCardFooter = when {
         offStatus != null -> DrawnCardFooter(lead = offStatus)
         probablyEnded != null && (chip == null || chip is ScoreChip.Live || chip == ScoreChip.Hidden) -> DrawnCardFooter(lead = probablyEnded)
         awaiting != null && chip == null -> DrawnCardFooter(lead = awaiting)
+        probablyLive != null && (chip == null || chip is ScoreChip.Live || chip == ScoreChip.Hidden) -> DrawnCardFooter(lead = probablyLive)
         else -> footerOf(chip, mode, strings, liveWord, listedLive, halves, noScoreYet, startsAt, watching)
     }
 

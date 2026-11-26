@@ -127,6 +127,9 @@ internal fun HomeViewModel.observeLiveNowPipeline() {
     viewModelScope.launch {
         sportsLiveRepository.liveNow(limit = Int.MAX_VALUE).collect { all ->
             liveNowAllItems = all
+            // live.29 #524 review M2: every live game as state, so Home's truth demand and count follow a change past the
+            // row's first cards too.
+            liveNowAll.value = all
             val items = all.take(LIVE_NOW_ROW_LIMIT)
             if (items == _uiState.value.liveNowItems) return@collect
             _uiState.update { it.copy(liveNowItems = items) }

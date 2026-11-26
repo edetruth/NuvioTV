@@ -12,6 +12,9 @@ import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthHub
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
+import com.nuvio.tv.core.sportslive.truth.TruthStatus
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.repository.SportsLiveRepository
@@ -61,13 +64,16 @@ class SportsLiveReadyKeeper internal constructor(
      * Where the keeper's passes run (#207): never the main thread the host's effect starts it on. Each pass reads every
      * listed game; on Main it froze the UI for over a second every [TICK_MS] on a slow box.
      */
-    private val compute: CoroutineContext = Dispatchers.Default
+    private val compute: CoroutineContext = Dispatchers.Default,
+    /** live.29 step 7b (#524): the ESPN-first truth now (null: the classic list, the rule as before). */
+    private val truth: () -> TruthSnapshot? = { null }
 ) {
     @Inject constructor(
         repo: SportsLiveRepository,
         prefs: SportsLivePreferencesDataStore,
         liveScores: LiveScoresRepository,
-        resolver: SportsLiveZapResolver
+        resolver: SportsLiveZapResolver,
+        truthHub: SportsLiveTruthHub
     ) : this(
         cards = listedGames(repo, SportsLiveCandidatesMemo()),
         reminders = { prefs.reminders.first() },
@@ -83,7 +89,8 @@ class SportsLiveReadyKeeper internal constructor(
                     repo.load(force = false, includeChannels = false)
                 }
             }
-        }
+        },
+        truth = { truthHub.liveNowTruthAt() }
     )
 
     /** My games as of the last tick, and which of them are over. */
@@ -128,7 +135,7 @@ class SportsLiveReadyKeeper internal constructor(
         val scores = scores()
         val eventOf: (SportsLiveItem) -> ScoreSnapshot? = { ScoreChips.matchedEvent(it, scores[it.streamKey]) }
         val mine = SportsLiveMyGames.of(cards(), reminders(), savedForLater(), eventOf)
-        val overKeys = mine.filter { eventOf(it)?.state == ScoreState.POST }.mapTo(HashSet()) { it.streamKey }
+        val overKeys = readyOverKeys(mine, eventOf, truth())
         now.value = MyGamesNow(mine, overKeys)
         // BUG-F: only my games' rows say "▶ Ready" (never one ESPN calls over: BUG-A2), merged sources included.
         readiness.setMine(mine.filter { it.streamKey !in overKeys }.flatMap { listOf(it) + it.alternates }.mapTo(HashSet()) { it.id })
@@ -181,3 +188,18 @@ class SportsLiveReadyKeeper internal constructor(
         private const val MAX_GAMES = 200
     }
 }
+
+/**
+ * My games ESPN has over (no "▶ Ready", no more checks, not in Home's "N games tonight"). Classic ([truth] null): ESPN's
+ * final on the card's strict match. live.29 step 7b (#524) under the ESPN-first list: a card the truth pass judges is
+ * over only when it reads [TruthStatus.Confirmed.Final], the one status every surface shows (a held final, G1, is still
+ * in play; an estimate never ends the checks); a card it does not judge (an Upcoming game) keeps the classic rule.
+ */
+internal fun readyOverKeys(
+    mine: List<SportsLiveItem>,
+    eventOf: (SportsLiveItem) -> ScoreSnapshot?,
+    truth: TruthSnapshot?
+): Set<String> = mine.filter { item ->
+    val game = truth?.games?.get(item.streamKey)
+    if (game != null) game.status == TruthStatus.Confirmed.Final else eventOf(item)?.state == ScoreState.POST
+}.mapTo(HashSet()) { it.streamKey }

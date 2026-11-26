@@ -131,6 +131,11 @@ fun SportsLiveTeamScreen(
     }
     SportsLivePlayHost(playViewModel = playViewModel, onOpenStreamScreen = onPlay, onPlayTarget = onPlayTarget)
     val reminders by remindersViewModel.state.collectAsStateWithLifecycle()
+    // live.29 step 7c (#524): under the ESPN-first list a next game with a card the truth pass judges reads the lists' red
+    // (the Game page's rule, [gamePageTruthStatus]); null under the classic list.
+    val truthViewModel: SportsLiveTruthViewModel = hiltViewModel()
+    val truthSnapshot by truthViewModel.truth.collectAsStateWithLifecycle()
+    val truthNow = remember(truthSnapshot) { truthSnapshot?.let { truthViewModel.at(it, System.currentTimeMillis()) } }
 
     val headerFocus = remember { FocusRequester() }
     val bodyFocus = remember { FocusRequester() }
@@ -288,6 +293,7 @@ fun SportsLiveTeamScreen(
                                     event = event,
                                     teamId = team.teamId,
                                     card = card,
+                                    truthStatus = truthNow?.let { gamePageTruthStatus(card, event, it, System.currentTimeMillis()) },
                                     reminders = reminders,
                                     modifier = modifier,
                                     onClick = {
@@ -538,11 +544,13 @@ private fun NextGameRow(
     event: ScoreSnapshot,
     teamId: String,
     card: SportsLiveItem?,
+    /** live.29 step 7c: the card's truth status (ESPN-first list), the lists' red; null: the team feed's own state. */
+    truthStatus: com.nuvio.tv.core.sportslive.GameStatus?,
     reminders: RemindersState,
     modifier: Modifier,
     onClick: () -> Unit
 ) {
-    val live = event.state == ScoreState.IN
+    val live = com.nuvio.tv.core.sportslive.GameStatus.redWithTruth(event.state, truthStatus)
     SportsLivePageRow(height = NEXT_ROW, modifier = modifier, onClick = onClick, container = if (live) Colors.LiveRow else Colors.Row) {
         Column(modifier = Modifier.width(DATE_COLUMN)) {
             if (live) {

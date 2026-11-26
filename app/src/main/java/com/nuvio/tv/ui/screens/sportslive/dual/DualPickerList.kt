@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive.dual
 
+import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveChannelFavorites
 import com.nuvio.tv.core.sportslive.SportsLiveChannelPicks
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
@@ -9,11 +10,14 @@ import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveTruthLiveNow
 import com.nuvio.tv.ui.screens.sportslive.ZapPanelRow
 import com.nuvio.tv.ui.screens.sportslive.groupPanelRows
 import com.nuvio.tv.ui.screens.sportslive.panelBoards
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveTruthScores
 import java.util.Locale
 
 /** The picker's sections (live.26, #222), in the order they are listed. */
@@ -130,9 +134,11 @@ internal fun dualPickerRows(
     scores: Map<String, ScoreSnapshot>,
     mode: ScoresMode?,
     revealed: Set<String>,
-    nowMs: Long
+    nowMs: Long,
+    /** live.29 step 7b: each row's status from the truth pass (ESPN-first list); empty under the classic list. */
+    truth: Map<String, GameStatus> = emptyMap()
 ): Map<String, ZapPanelRow> =
-    groupPanelRows(candidates, scores, mode, revealed, nowMs).associateBy { it.item.streamKey }
+    groupPanelRows(candidates, scores, mode, revealed, nowMs, truth = truth).associateBy { it.item.streamKey }
 
 /**
  * The picker's rows drawn as Live Now draws them ([panelBoards], the in-player panel's own path): tag, logos, names,
@@ -145,7 +151,16 @@ internal fun dualPickerBoards(
     scores: Map<String, ScoreSnapshot>,
     mode: ScoresMode?,
     revealed: Set<String>,
-    nowMs: Long
-): Map<String, ScoreboardRow> =
-    panelBoards(dualPickerRows(candidates, scores, mode, revealed, nowMs).values.toList(), scores, mode, revealed, nowMs)
+    nowMs: Long,
+    /**
+     * live.29 step 7b (#524): the truth snapshot, already read at [nowMs], under the ESPN-first list (null: classic): each
+     * row's status then comes from Live now's one producer ([SportsLiveTruthLiveNow.rows]), so a game reads the same in the
+     * picker as on Live now, Home and the panel (#496), and an unconfirmed game draws no score of its own.
+     */
+    truth: TruthSnapshot? = null
+): Map<String, ScoreboardRow> {
+    val statuses = truth?.let { SportsLiveTruthLiveNow.rows(candidates, it, scores, nowMs).statuses }.orEmpty()
+    val shownScores = if (truth == null) scores else sportsLiveTruthScores(scores, statuses)
+    return panelBoards(dualPickerRows(candidates, shownScores, mode, revealed, nowMs, statuses).values.toList(), shownScores, mode, revealed, nowMs)
         .associate { it.board.item.streamKey to it.board }
+}

@@ -31,6 +31,9 @@ import com.nuvio.tv.ui.screens.sportslive.dual.SportsLiveDualSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthHub
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -138,8 +141,22 @@ data class SportsLiveGameUiState(
     /** Try again was pressed and the load is running (#97): the failure card's button reads "Trying...". */
     val retrying: Boolean = false,
     /** A replay team folder opened from here is masked ([sportsLiveReplayFolderHides], F5); true until protection is read. */
-    val replayFoldersHidden: Boolean = true
+    val replayFoldersHidden: Boolean = true,
+    /**
+     * live.29 step 7c (#524): the card's status from the truth pass under the ESPN-first list, when the pass judges that
+     * card on this very game ([gamePageTruthStatus]); null under the classic list or for a game it does not judge (opened
+     * from Results, the Agenda, a replay): the page's own summary decides, as before.
+     */
+    val truthStatus: GameStatus? = null
 ) {
+    /**
+     * The header's red dot and clock (#524, plan §1.6: the Game page's label is the list's label for a game the truth pass
+     * judges): red only while the summary has the game in play and, under the ESPN-first list, the pass serves it in play
+     * too. A game the list reads Probably live or Checking shows its clock in grey, never a red dot the list does not show.
+     */
+    val showsLive: Boolean
+        get() = GameStatus.redWithTruth(summary?.state ?: event?.state, truthStatus)
+
     /**
      * Whether [item]'s Detail page (Watch replay on a team folder, More… > Details) opens masked (#240, #243): a replay
      * while this page hides the result, and a team folder also while any other game in it could be hidden (F5); a
@@ -217,7 +234,11 @@ class SportsLiveGameViewModel internal constructor(
     /** The summary read under Scores Off after Reveal (live.20): no feed-health entry, no disk copy. */
     private val loadSummaryScoresOff: suspend (EspnLeague, String) -> GameSummaryLoad = loadSummary,
     /** Saves a report (#172) asked for by its trigger: [SportsLiveReporter.report]. */
-    private val report: (String) -> Unit = {}
+    private val report: (String) -> Unit = {},
+    /** live.29 step 7c (#524): the ESPN-first truth snapshot (null: the classic list). */
+    truth: Flow<TruthSnapshot?> = flowOf(null),
+    /** Reads a truth snapshot at a clock, with the hub's config ([TruthSnapshot.at]). */
+    private val truthAt: (TruthSnapshot, Long) -> TruthSnapshot = { snapshot, nowMs -> snapshot.at(nowMs) }
 ) : ViewModel() {
 
     @Inject
@@ -226,7 +247,8 @@ class SportsLiveGameViewModel internal constructor(
         prefs: SportsLivePreferencesDataStore,
         protection: SpoilerProtectionStore,
         rankings: CollegeRankingsRepository,
-        reporter: SportsLiveReporter
+        reporter: SportsLiveReporter,
+        truthHub: SportsLiveTruthHub
     ) : this(
         request = SportsLiveGameRequests.take(),
         // Parsing a summary (hundreds of KB of JSON) stays off the main thread (#107).
@@ -244,7 +266,9 @@ class SportsLiveGameViewModel internal constructor(
         loadSummaryScoresOff = { league, eventId ->
             withContext(Dispatchers.Default) { summaries.load(league, eventId, scoresOff = true) }
         },
-        report = reporter::report
+        report = reporter::report,
+        truth = truthHub.liveNowTruth,
+        truthAt = truthHub::at
     )
 
     private val ranks = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -276,7 +300,7 @@ class SportsLiveGameViewModel internal constructor(
     private val retryTick = MutableStateFlow(0)
     private val revealRequested = MutableStateFlow(request?.revealed == true)
 
-    val uiState: StateFlow<SportsLiveGameUiState> = combine(page, followedTeams, failedHighlights, protection) { page, followed, failed, protection ->
+    val uiState: StateFlow<SportsLiveGameUiState> = combine(page, followedTeams, failedHighlights, protection, truth) { page, followed, failed, protection, snapshot ->
         val event = request?.event
         SportsLiveGameUiState(
             event = event,
@@ -301,7 +325,11 @@ class SportsLiveGameViewModel internal constructor(
             spoilerProtected = event != null && protection.protects(event),
             settled = page.mode != null,
             retrying = page.retrying,
-            replayFoldersHidden = sportsLiveReplayFolderHides(page.mode, protection)
+            replayFoldersHidden = sportsLiveReplayFolderHides(page.mode, protection),
+            truthStatus = snapshot?.let { built ->
+                val nowMs = now()
+                gamePageTruthStatus(request?.card, event, truthAt(built, nowMs), nowMs)
+            }
         )
     }.stateIn(
         viewModelScope,
@@ -455,4 +483,16 @@ class SportsLiveGameViewModel internal constructor(
         /** A live game's summary is fetched again this often while the page is visible. */
         const val REFRESH_MS = 30_000L
     }
+}
+
+/**
+ * live.29 step 7c (#524, plan §1.6): the Game page's status from the truth pass for the [card] it was opened from, when
+ * the pass judges that card on this very ESPN game ([event]): the list's label. Null (the page's own summary decides,
+ * as before) with no card, a card the pass does not judge (opened from Results, the Agenda, Upcoming), or a card it
+ * attaches to another game (never lend one game's status to another, review #531 D1).
+ */
+internal fun gamePageTruthStatus(card: SportsLiveItem?, event: ScoreSnapshot?, snapshot: TruthSnapshot, nowMs: Long): GameStatus? {
+    val game = snapshot.games[card?.streamKey ?: return null] ?: return null
+    if (event == null || (game.event != null && game.event.eventId != event.eventId)) return null
+    return GameStatus.of(game, nowMs)
 }
