@@ -320,7 +320,7 @@ class SportsLiveViewModel internal constructor(
         activeProfile = profileManager.activeProfileId,
         rebucketGapMs = REBUCKET_GAP_MS,
         pinSettleMs = PIN_SETTLE_MS,
-        isMyGame = { item -> SportsLiveGameReadiness.shared.mine.value.let { mine -> (listOf(item) + item.alternates).any { it.id in mine } } },
+        isMyGame = { item -> SportsLiveGameReadiness.shared.mine.value.let { mine -> (listOf(item) + item.alternates).any { it.streamKey in mine } } },
         upcomingWindowDays = SportsLiveUpcomingWindow.NEAR_DAYS,
         truthSeam = SportsLiveTruthHub.Seam(truthHub, DemandScope.LIVE_NOW),
         // A burst of passes rebuilds the lists once, as scores do (#143).

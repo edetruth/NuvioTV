@@ -2206,7 +2206,7 @@ fun PlayerScreen(
                     onStreamSelected = { viewModel.onEvent(PlayerEvent.OnSourceStreamSelected(it)) },
                     onExpandStreams = { viewModel.controller.expandSourceFilteredStreamsIfNeeded() },
                     isNotice = { sportsLiveSourceNotice(viewModel.controller.contentId, it) },
-                    linkMarks = com.nuvio.tv.ui.screens.sportslive.rememberSportsLiveLinkMarks(viewModel.controller.contentId),
+                    linkMarks = com.nuvio.tv.ui.screens.sportslive.rememberSportsLiveLinkMarks(viewModel.controller.contentId, gameKey = viewModel.controller.sportsGameKey),
                     modifier = Modifier.align(Alignment.CenterEnd)
                 )
             }

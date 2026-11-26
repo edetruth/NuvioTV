@@ -70,12 +70,12 @@ internal fun PlayerRuntimeController.recordSportsSourceFirstFrame() {
     // The stream playing now, for dual screen to take over as is (#65).
     if (SportsLiveExtraSources.isSportsPlayback(contentId)) {
         currentSportsStream()?.let {
-            SportsLiveWorkingLinks.shared.startedPlaying(contentId.orEmpty(), it)
+            SportsLiveWorkingLinks.shared.startedPlaying(sportsGameKey, it)
             // A game tried and failed plays after all: the tried games may be offered again (#138 follow-up).
             com.nuvio.tv.core.sportslive.SportsLiveTriedGames.shared.onPlaying(contentId.orEmpty())
             // #147: this addon's links start this fast for the game; a first frame makes it "▶ Ready" on this link (1b, no probe).
             SportsLiveLinkSpeed.shared.recordStart(contentId, it.addonName, System.currentTimeMillis() - sportsAttemptStartedAtMs)
-            SportsLiveGameReadiness.shared.ready(contentId.orEmpty(), it)
+            SportsLiveGameReadiness.shared.ready(sportsGameKey, it)
         }
     }
     val key = currentSportsSourceKey() ?: return
@@ -91,7 +91,7 @@ internal fun PlayerRuntimeController.recordSportsSourceFirstFrame() {
  * playing (with every header and hint), else one built from what the player plays. Null without a url.
  */
 private fun PlayerRuntimeController.currentSportsStream(): Stream? {
-    val gameKey = contentId ?: return null
+    val gameKey = sportsGameKey.takeIf(String::isNotEmpty) ?: return null
     val url = currentStreamUrl.takeIf { it.isNotBlank() } ?: return null
     val launched = SportsLiveWorkingLinks.shared.launched(gameKey)
     val launchedUrl = launched?.getStreamUrl()
@@ -151,7 +151,7 @@ internal fun PlayerRuntimeController.trySportsLiveFailoverAfterError(
     if (recordFailure && (trySportsGameEnded() || trySportsWaitForKickoff())) return true
     // Nothing that works plays now (also a Sources panel pick failing before its first frame): dual
     // screen must not take over a stream this player no longer plays (#65).
-    SportsLiveWorkingLinks.shared.stoppedPlaying(contentId.orEmpty(), failedUrl = currentStreamUrl)
+    SportsLiveWorkingLinks.shared.stoppedPlaying(sportsGameKey, failedUrl = currentStreamUrl)
     // The source that just failed must not be re-served from the resolve cache next time.
     SportsLiveExtraSources.invalidateResolve(contentId)
     if (sourceFallbackJob?.isActive == true) return true
@@ -162,12 +162,12 @@ internal fun PlayerRuntimeController.trySportsLiveFailoverAfterError(
         )
         // A link that failed to start, hit a fatal error or froze is skipped for this game for a
         // while, unless it is known to work and this is its only recent failure (#65, #138).
-        SportsLiveWorkingLinks.shared.failed(contentId.orEmpty(), currentSportsStream()?.getStreamUrl(), problem)
+        SportsLiveWorkingLinks.shared.failed(sportsGameKey, currentSportsStream()?.getStreamUrl(), problem)
         // #147: a link that never showed a frame counts against its addon's starts for this game.
         if (!hasRenderedFirstFrame) SportsLiveLinkSpeed.shared.recordFailure(contentId, currentAddonName)
     } else if (recordFailure) {
         // No decoder for it: not held against the link, but the stream lists still say it didn't work (#156).
-        SportsLiveLinkMarks.shared.failed(contentId.orEmpty(), currentSportsStream()?.getStreamUrl(), problem)
+        SportsLiveLinkMarks.shared.failed(sportsGameKey, currentSportsStream()?.getStreamUrl(), problem)
     }
     // A link that never showed a frame without saying why may be DRM-only: its manifest is checked (#166).
     if (recordFailure && problem == SportsLiveStreamHealth.Problem.NO_START) {
@@ -209,13 +209,13 @@ internal fun PlayerRuntimeController.trySportsLiveFailoverAfterError(
             val cooling = SportsLiveSourceCooldown.shared.coolingNames()
             val next = sportsLiveFallbackCandidate(
                 streams = SportsLiveRecoveryCandidates.eligible(
-                    contentId.orEmpty(),
+                    sportsGameKey,
                     sources.sourceAllStreams.filterNot(SportsLiveZapResolver::isNonStream),
                     SportsLiveWorkingLinks.shared,
                     cooling
                 ),
                 extras = SportsLiveRecoveryCandidates.eligible(
-                    contentId.orEmpty(),
+                    sportsGameKey,
                     SportsLiveExtraSources.availableStreamsFor(contentId).filterNot(SportsLiveZapResolver::isNonStream),
                     SportsLiveWorkingLinks.shared,
                     cooling
@@ -248,7 +248,7 @@ internal fun PlayerRuntimeController.trySportsLiveFailoverAfterError(
                 "Sports source failed, auto-failing over to ${playable.name ?: playable.addonName} " +
                     "(link ${sportsFailoverAttempts} of this run)"
             )
-            SportsLiveWorkingLinks.shared.noteLaunch(contentId.orEmpty(), playable)
+            SportsLiveWorkingLinks.shared.noteLaunch(sportsGameKey, playable)
             switchToSourceStream(playable)
             sportsFailoverTriedKeys += "url:$currentStreamUrl"
             return@launch
@@ -282,7 +282,7 @@ private fun PlayerRuntimeController.canTrySportsLink(manual: Boolean): Boolean =
  */
 private fun PlayerRuntimeController.markSportsGameNoStream() {
     if (hasRenderedFirstFrame) return
-    contentId?.takeIf(String::isNotBlank)?.let { SportsLiveGameReadiness.shared.noStream(it) }
+    sportsGameKey.takeIf(String::isNotBlank)?.let { SportsLiveGameReadiness.shared.noStream(it) }
 }
 
 /**
@@ -390,7 +390,7 @@ internal fun PlayerRuntimeController.trySportsVc1RetryWithMpv(): Boolean =
 internal fun PlayerRuntimeController.restoreSportsRecoveryIfNothingPlays() {
     if (!SportsLiveExtraSources.isSportsPlayback(contentId)) return
     if (sourceFallbackJob?.isActive == true) return
-    if (!SportsLiveWorkingLinks.shared.failedNow(contentId.orEmpty(), currentStreamUrl)) return
+    if (!SportsLiveWorkingLinks.shared.failedNow(sportsGameKey, currentStreamUrl)) return
     surfaceSportsFailoverError(context.getString(R.string.sports_live_nothing_playing))
 }
 
@@ -445,13 +445,13 @@ internal fun PlayerRuntimeController.scheduleSportsStallWatchdog() {
             if (!sportsHealth.isProgressing) continue
             // 30 s of actual progress (not paused, not buffering) mark the link as working for this game (#65).
             if (!markedGood) {
-                markedGood = SportsLiveWorkingLinks.shared.progressed(contentId.orEmpty(), SportsLiveStreamHealth.POLL_INTERVAL_MS)
+                markedGood = SportsLiveWorkingLinks.shared.progressed(sportsGameKey, SportsLiveStreamHealth.POLL_INTERVAL_MS)
             }
             if (_uiState.value.sportsReconnecting) {
                 // Recovered as is: the link plays again for dual screen and the link memory.
                 _uiState.update { it.copy(sportsReconnecting = false) }
                 currentSportsStream()?.let {
-                    SportsLiveWorkingLinks.shared.startedPlaying(contentId.orEmpty(), it)
+                    SportsLiveWorkingLinks.shared.startedPlaying(sportsGameKey, it)
                     com.nuvio.tv.core.sportslive.SportsLiveTriedGames.shared.onPlaying(contentId.orEmpty())
                 }
             }
@@ -479,7 +479,7 @@ internal fun PlayerRuntimeController.trySportsHealthRecoveryAfterError(errorMess
 private fun PlayerRuntimeController.recoverSportsHealth(problem: SportsLiveStreamHealth.Problem, message: String) {
     // A stream stopping as its game ends is no failure (#161): the end card, never the ladder.
     if (trySportsGameEnded()) return
-    val gameKey = contentId.orEmpty()
+    val gameKey = sportsGameKey
     val url = currentSportsStream()?.getStreamUrl() ?: currentStreamUrl
     val step = sportsRecoveryLadder.decide(gameKey, url, problem, started = hasRenderedFirstFrame)
     Log.i(PlayerRuntimeController.TAG, "Sports stream recovery: $problem -> $step")
@@ -695,7 +695,7 @@ internal fun PlayerRuntimeController.trySportsGameEnded(ladderExhausted: Boolean
     cancelSportsWaiting()
     sourceFallbackJob?.cancel()
     finishSportsStartup()
-    SportsLiveWorkingLinks.shared.stoppedPlaying(gameId)
+    SportsLiveWorkingLinks.shared.stoppedPlaying(sportsGameKey)
     _exoPlayer?.playWhenReady = false
     _uiState.update {
         it.copy(
@@ -761,7 +761,7 @@ internal fun PlayerRuntimeController.trySportsWaitForKickoff(): Boolean {
                     Log.i(PlayerRuntimeController.TAG, "A link went live: playing it")
                     _uiState.update { it.copy(sportsWaiting = null) }
                     sportsFailoverRunStartedAtMs = null
-                    SportsLiveWorkingLinks.shared.noteLaunch(gameId, playable)
+                    SportsLiveWorkingLinks.shared.noteLaunch(sportsGameKey, playable)
                     switchToSourceStream(playable)
                     return@launch
                 }

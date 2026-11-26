@@ -89,7 +89,7 @@ class SportsLiveDualHandOffTest {
 
         assertEquals(listOf("b"), resolveCalls)
         assertSame(playing, viewModel.current().left.stream)
-        assertFalse(links.isQuarantined(a.id, playing.url))
+        assertFalse(links.isQuarantined(a.streamKey, playing.url))
     }
 
     @Test
@@ -108,7 +108,7 @@ class SportsLiveDualHandOffTest {
             runCurrent()
 
             assertEquals(PaneStatus.Error, viewModel.current().left.status)
-            assertTrue(links.isQuarantined(a.id, playing.url))
+            assertTrue(links.isQuarantined(a.streamKey, playing.url))
 
             // Zap away and back: a is looked up now.
             assertTrue(viewModel.zap(forward = true))
@@ -124,7 +124,7 @@ class SportsLiveDualHandOffTest {
         runCurrent()
         advanceTimeBy(SportsLiveDualViewModel.FIRST_FRAME_TIMEOUT_MS + 1)
         runCurrent()
-        assertTrue(links.isQuarantined(a.id, playing.url))
+        assertTrue(links.isQuarantined(a.streamKey, playing.url))
     }
 
     @Test
@@ -141,7 +141,7 @@ class SportsLiveDualHandOffTest {
         now += 10_000
 
         assertTrue(viewModel.zap(forward = true))
-        assertTrue(links.isGood(a.id, playing.url))
+        assertTrue(links.isGood(a.streamKey, playing.url))
     }
 
     @Test
@@ -158,7 +158,7 @@ class SportsLiveDualHandOffTest {
         viewModel.onFirstFrame(a)
 
         assertTrue(viewModel.zap(forward = true))
-        assertFalse(links.isGood(a.id, playing.url))
+        assertFalse(links.isGood(a.streamKey, playing.url))
     }
 
     @Test
@@ -170,7 +170,7 @@ class SportsLiveDualHandOffTest {
 
         now += SportsLiveWorkingLinks.GOOD_AFTER_MS - 1
         assertTrue(viewModel.zap(forward = true))
-        assertFalse(links.isGood(a.id, playing.url))
+        assertFalse(links.isGood(a.streamKey, playing.url))
     }
 
     @Test
@@ -183,8 +183,8 @@ class SportsLiveDualHandOffTest {
             now += SportsLiveWorkingLinks.GOOD_AFTER_MS
 
             viewModel.onPlayerError(a, decoderInit = false)
-            assertTrue(links.isGood(a.id, playing.url))
-            assertFalse(links.isQuarantined(a.id, playing.url))
+            assertTrue(links.isGood(a.streamKey, playing.url))
+            assertFalse(links.isQuarantined(a.streamKey, playing.url))
 
             // Zap away and back: the working stream is reused, with no lookup.
             assertTrue(viewModel.zap(forward = true))

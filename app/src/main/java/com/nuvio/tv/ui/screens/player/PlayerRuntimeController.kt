@@ -186,6 +186,8 @@ class PlayerRuntimeController(
     internal val year: String? = navigationArgs.year
     internal val headersJson: String? = navigationArgs.headersJson
     internal val contentId: String? = navigationArgs.contentId
+    /** Sports & Live (#433): the full game key (addon|id) this player's ready marks, link marks and working links use. */
+    internal val sportsGameKey: String = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.gameKeyFor(contentId).orEmpty()
     internal val contentType: String? = navigationArgs.contentType
     internal val contentName: String? = navigationArgs.contentName
     internal val poster: String? = navigationArgs.poster

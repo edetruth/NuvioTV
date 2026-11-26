@@ -49,7 +49,7 @@ sealed interface SportsLiveLinkMark {
  * licence (#166), so they are never auto-picked, never count as a game's working stream, and are
  * hidden when [hideUnplayable] is on.
  *
- * In memory only, keyed like [SportsLiveWorkingLinks] (a game by its content id, a link by
+ * In memory only, keyed like [SportsLiveWorkingLinks] (a game by its full game key, addon|id (#433), a link by
  * [SportsLiveWorkingLinks.linkKey]). A mark lasts [MARK_FOR_MS] (about a game session's slice); a failure
  * mark clears when the link plays. [revision] moves on every change, for lists to redraw.
  */

@@ -614,7 +614,7 @@ class SportsLiveDualViewModel internal constructor(
 
     /** ✓ ready (#147: a check, a race, a first frame) or a link known to play. */
     private fun knownGood(item: SportsLiveItem): Boolean =
-        readiness.of(item) == SportsLiveReadyMark.READY || workingLinks.goodStream(item.id) != null
+        readiness.of(item) == SportsLiveReadyMark.READY || workingLinks.goodStream(item.streamKey) != null
 
     /** Card keys of the games over now (F2): the probe's ended games, those known over when dual opened, and Live now's. */
     private fun overNow(): Set<String> = endedNow() + finishedKeys + overIn(items)
@@ -677,7 +677,7 @@ class SportsLiveDualViewModel internal constructor(
         linkFailed(item, stream, problem)
         SportsLiveWorkingLinks.linkKey(stream.getStreamUrl())?.let { tried.getOrPut(item.streamKey) { mutableSetOf() } += it }
         val ladder = ladders.getOrPut(item.streamKey) { SportsLiveRecoveryLadder(recoveryBudget, workingLinks.nowMs) }
-        when (ladder.decide(item.id, stream.getStreamUrl(), problem)) {
+        when (ladder.decide(item.streamKey, stream.getStreamUrl(), problem)) {
             SportsLiveRecoveryLadder.Step.RETRY_SAME -> {
                 dispatch(DualAction.RetrySame(item))
                 // A link that has not started yet gets its first-frame timeout again.
@@ -962,7 +962,7 @@ class SportsLiveDualViewModel internal constructor(
         if (stream != null && !sameLink(_state.value?.pane(side)?.stream, stream)) return
         startRequestFailed -= item.streamKey
         // The link plays: its "didn't work" mark clears in the stream lists (#156).
-        SportsLiveLinkMarks.shared.played(item.id, (stream ?: _state.value?.pane(side)?.stream)?.getStreamUrl())
+        SportsLiveLinkMarks.shared.played(item.streamKey, (stream ?: _state.value?.pane(side)?.stream)?.getStreamUrl())
         dispatch(DualAction.FirstFrame(item))
         // A game tried and failed plays after all: zaps may land on it again, as in the full player.
         triedGames.onPlaying(item.id)
@@ -1085,7 +1085,7 @@ class SportsLiveDualViewModel internal constructor(
             repeat(items.size) {
                 index = Math.floorMod(index + step, items.size)
                 val candidate = items[index]
-                val dead = candidate.id in failed || candidate.alternates.any { it.id in failed } || candidate.id in noStream
+                val dead = candidate.id in failed || candidate.alternates.any { it.id in failed } || candidate.streamKey in noStream
                 val skip = candidate.sharesSourceWith(current) ||
                     candidate.sharesSourceWith(other) ||
                     candidate.hasEnded(ended) ||
@@ -1140,7 +1140,7 @@ class SportsLiveDualViewModel internal constructor(
     private fun linkFailed(item: SportsLiveItem, stream: Stream?, problem: SportsLiveStreamHealth.Problem? = null) {
         val url = stream?.getStreamUrl() ?: return
         settle(item)
-        val quarantined = workingLinks.failed(item.id, url, problem)
+        val quarantined = workingLinks.failed(item.streamKey, url, problem)
         if (quarantined && handOffs[item.streamKey]?.getStreamUrl() == url) handOffs.remove(item.streamKey)
     }
 
@@ -1148,7 +1148,7 @@ class SportsLiveDualViewModel internal constructor(
     private fun settle(item: SportsLiveItem) {
         val clock = clocks.remove(item.streamKey) ?: return
         clock.stop(workingLinks.nowMs())
-        workingLinks.played(item.id, clock.stream.getStreamUrl(), clock.playedMs)
+        workingLinks.played(item.streamKey, clock.stream.getStreamUrl(), clock.playedMs)
     }
 
     /** live.29 #581: the screen stopped (ON_STOP: Home, another screen): its games stay judged, no longer polled. */

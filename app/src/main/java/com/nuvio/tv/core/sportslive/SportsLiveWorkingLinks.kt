@@ -6,8 +6,9 @@ import com.nuvio.tv.domain.model.Stream
  * Which stream links work for each Sports & Live game (#65), shared by full screen, dual screen and
  * zap. In memory for this process only; nothing is saved and nothing here makes a request.
  *
- * A game is keyed by its content id (the card's [com.nuvio.tv.domain.model.SportsLiveItem.id], the
- * full player's contentId), a link by its url without user info ([linkKey]), so the addon's url and
+ * A game is keyed by its full game key (the card's [com.nuvio.tv.domain.model.SportsLiveItem.streamKey], addon|id, which
+ * the full player carries: [com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.gameKeyFor]; #433, two addons
+ * may list different games under one raw id), a link by its url without user info ([linkKey]), so the addon's url and
  * the url the player plays (credentials moved into headers) are the same link.
  * - A link with [GOOD_AFTER_MS] of actual playback progress is good for that game for [GOOD_FOR_MS].
  * - A link that fails ([failed]) is quarantined for [QUARANTINE_MS], unless it is good: a good link

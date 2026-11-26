@@ -58,7 +58,7 @@ object SportsLiveChannelList {
 
     /** [item]'s links that ran this session all failed (the "Didn't work" marks, §4.5). */
     fun deadByMarks(item: SportsLiveItem): Boolean = (listOf(item) + item.alternates).all { copy ->
-        val (failed, played) = SportsLiveLinkMarks.shared.counts(copy.id)
+        val (failed, played) = SportsLiveLinkMarks.shared.counts(copy.streamKey)
         failed.values.sum() > 0 && played == 0
     }
 

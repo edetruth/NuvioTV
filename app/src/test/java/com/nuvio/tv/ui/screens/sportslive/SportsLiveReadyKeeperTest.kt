@@ -61,11 +61,11 @@ class SportsLiveReadyKeeperTest {
         check = { item ->
             checks += item.id
             checkingDuring += readiness.checking.value
-            verified(item)?.let { readiness.ready(item.id, it) }
+            verified(item)?.let { readiness.ready(item.streamKey, it) }
         },
         refresh = { item ->
             refreshes += item.id
-            readiness.heldLink(item)?.let { readiness.ready(item.id, it) }
+            readiness.heldLink(item)?.let { readiness.ready(item.streamKey, it) }
         },
         skips = { it.id in skipped },
         readiness = readiness,
@@ -131,7 +131,7 @@ class SportsLiveReadyKeeperTest {
     @Test
     fun `a game reads as checking only while its check runs`() = runTest {
         keeper.tick()
-        assertEquals(listOf(setOf("mine"), setOf("reminded")), checkingDuring.sortedBy { it.firstOrNull() })
+        assertEquals(listOf(setOf(followed.streamKey), setOf(reminded.streamKey)), checkingDuring.sortedBy { it.firstOrNull() })
         assertTrue(readiness.checking.value.isEmpty())
         assertFalse(readiness.isChecking(followed))
     }
@@ -150,8 +150,8 @@ class SportsLiveReadyKeeperTest {
         verified = { if (it.id == "mine") link(it) else null }
         keeper.tick()
         // A zap neighbour's prefetch verified the random game too.
-        readiness.ready(random.id, link(random))
-        assertEquals(setOf("mine", "reminded"), readiness.mine.value)
+        readiness.ready(random.streamKey, link(random))
+        assertEquals(setOf(followed.streamKey, reminded.streamKey), readiness.mine.value)
         assertEquals(SportsLiveReadyMark.READY, readiness.rowOf(followed))
         assertNull(readiness.rowOf(random))
         // The stage of the selected game may still say "Stream ready".
