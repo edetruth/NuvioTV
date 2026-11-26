@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -434,7 +436,11 @@ private fun TeamHeader(
     val header = state.data?.header
     val name = header?.name ?: team.name
     val separator = stringResource(R.string.sports_live_game_info_separator)
-    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // #600: while the mini player's "Playing" chip is on (top right, taller when focused or at a large font), the header starts
+    // below it, with or without a logo; no clearance when nothing plays.
+    val miniPlaying by com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniPlayers.controller.state.collectAsStateWithLifecycle()
+    val chipClear = if (miniPlaying is com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniState.Playing) 40.dp else 0.dp
+    Row(modifier = modifier.fillMaxWidth().padding(top = chipClear), verticalAlignment = Alignment.CenterVertically) {
         // The logo when the team has one, else nothing (#130): the name block moves left.
         rememberTeamLogo(header?.logo ?: team.team.logo, px = 280)?.let {
             TeamLogoSlot(it.painter, it.shown, TEAM_LOGO)
@@ -651,7 +657,7 @@ private fun RecentRow(
         // The pill's room is kept only while some row of the list has a replay, so results line up then; else the
         // opponent's name takes it (#561: names were cut with the column empty).
         if (pillRoom) {
-            Box(modifier = Modifier.width(PILL_COLUMN), contentAlignment = Alignment.CenterEnd) {
+            Box(modifier = Modifier.widthIn(min = pillColumnWidth(LocalDensity.current.fontScale)), contentAlignment = Alignment.CenterEnd) {
                 if (hasReplay) SportsLiveReplayPill()
             }
         }
@@ -722,5 +728,8 @@ private val RECENT_ROW = 36.dp
 private val LEADER_ROW = 44.dp
 private val DATE_COLUMN = 84.dp
 private val RESULT_COLUMN = 104.dp
-private val PILL_COLUMN = 56.dp
+private val PILL_COLUMN = 64.dp
+
+/** #600: the Replay pill's column grows with the font scale, so replay and no-replay rows keep one width (the pill's text scales too). */
+internal fun pillColumnWidth(fontScale: Float): Dp = PILL_COLUMN * fontScale.coerceAtLeast(1f)
 private val POSITION_COLUMN = 24.dp

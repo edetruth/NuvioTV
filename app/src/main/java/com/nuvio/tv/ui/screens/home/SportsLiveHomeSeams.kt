@@ -287,6 +287,7 @@ private fun SportsLiveHomeScores(
         val snapshot = truthSnapshot
         if (snapshot == null) {
             truthPass = null
+            viewModel.clearLiveNowOrder()
             return@LaunchedEffect
         }
         // Review L1: another profile's snapshot (a switch not rebuilt yet) is never judged for this one.
@@ -300,6 +301,16 @@ private fun SportsLiveHomeScores(
         truthEnded.keep(snapshot.profileId, done.endedSince)
         truthPass = done
         lastHomeTruthWork = HomeTruthWorkCache(done, System.currentTimeMillis())
+    }
+    // #580 (decision #487): confirmed games first, Probably live after, the rest last; recomputed only while the row is not
+    // focused (a card never moves under focus), once the row's own cards are judged.
+    val rowFocused by viewModel.liveNowRowFocused.collectAsStateWithLifecycle()
+    LaunchedEffect(truthPass, allLive, rowFocused, profileId) {
+        val done = truthPass ?: return@LaunchedEffect
+        if (rowFocused || done.profileId != profileId) return@LaunchedEffect
+        val all = allLive.ifEmpty { viewModel.liveNowAllItems }
+        if (all.any { it.streamKey in done.work.truth.awaiting }) return@LaunchedEffect
+        viewModel.settleLiveNowOrder(done.profileId, homeConfirmedFirstKeys(all, done.countedLive, done.probablyLive))
     }
     // Review L1: only a pass made for the active profile.
     val truthWork = truthPass?.takeIf { truthSnapshot != null && it.profileId == profileId }
