@@ -101,8 +101,9 @@ class SportsLiveKickoffHolds(
                     events += Event.Fire(entry.alert, outcome.live)
                 }
                 // A Probably live game (ESPN-first, #533 M3) fires too, after this one search, saying its links can't be
-                // checked: no 20 minutes of silence and searches, no "no stream yet" note that isn't true.
-                outcome != null && !outcome.checkable && !entry.last -> {
+                // checked: no 20 minutes of silence and searches, no "no stream yet" note that isn't true (Remind me in
+                // 10 min's probe included).
+                outcome != null && !outcome.checkable && (!entry.last || entry.alert.probable) -> {
                     held.remove(key)
                     events += Event.Fire(if (entry.alert.probable) entry.alert.copy(linksUnchecked = true) else entry.alert, null)
                 }

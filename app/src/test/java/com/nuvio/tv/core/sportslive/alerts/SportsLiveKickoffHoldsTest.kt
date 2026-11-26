@@ -110,11 +110,21 @@ class SportsLiveKickoffHoldsTest {
     }
 
     @Test
-    fun `a Probably live game is asked the moment a stream is verified (#533)`() = runTest {
+    fun `Remind me in 10 min on a Probably game whose links turned uncheckable gives the card, not the untrue note (#533 M3)`() = runTest {
+        val probable = alert.copy(probable = true)
+        holds.remindLater(probable)
+        now += 10 * MINUTE
         outcome = SportsLiveLiveCheck.Outcome(live = null, checkable = false)
+        assertEquals(listOf(SportsLiveKickoffHolds.Event.Fire(probable.copy(again = true, linksUnchecked = true), null)), holds.tick())
+        assertTrue(holds.isEmpty)
+    }
+
+    @Test
+    fun `a Probably live game is asked the moment a stream is verified (#533)`() = runTest {
+        // Its links can be checked and none is live yet: it waits (one whose links can't be checked fires at once, M3).
         val probable = alert.copy(probable = true)
         holds.hold(probable)
-        holds.tick()
+        assertEquals(listOf(SportsLiveKickoffHolds.Event.HeadsUp(probable)), holds.tick())
         verified = link
         now += 10_000L
         assertEquals(listOf(SportsLiveKickoffHolds.Event.Fire(probable, link)), holds.tick())
