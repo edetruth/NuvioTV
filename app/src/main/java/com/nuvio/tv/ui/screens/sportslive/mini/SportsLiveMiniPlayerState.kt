@@ -90,10 +90,13 @@ private const val PLAYER_ROUTE_PREFIX = "player/"
 /**
  * Whether the mini player shows nothing at all at [route] (#552): a player is on top. Opening one stops the mini player
  * (the Player destination's effect), but the route changes a frame or more before that runs; showing the video meanwhile
- * flashed the live game in the corner before a chosen highlight. Back from a player starts the mini player while the
- * player is still on top, so it also first shows on the screen below. Its sound and PlayerView are untouched.
+ * flashed the live game in the corner before a chosen highlight. Its sound and PlayerView are untouched.
+ * #556: also on the section's own route until the section has drawn ([sectionShown], [SportsLiveMiniPlacement.inside]).
+ * Back from a full player puts that route on top at once, but the section can take seconds to draw on a slow box while
+ * the leaving player stays on screen; the mini player showed in the corner over it. It now first shows docked in a stage.
  */
-fun sportsLiveMiniHiddenOn(route: String?): Boolean = route?.startsWith(PLAYER_ROUTE_PREFIX) == true
+fun sportsLiveMiniHiddenOn(route: String?, sectionShown: Boolean = true): Boolean =
+    route?.startsWith(PLAYER_ROUTE_PREFIX) == true || (route == SPORTS_LIVE_ROOT_ROUTE && !sectionShown)
 
 /**
  * Keys that stop the mini player from any screen, whatever has focus: MEDIA_STOP, and Back held (a long press). A

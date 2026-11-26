@@ -250,6 +250,17 @@ class SportsLiveMiniPlayerStateTest {
     }
 
     @Test
+    fun `back on Sports and Live's route the mini player stays hidden until the section has drawn`() {
+        // #556: Back from the full player puts the section's route on top at once, but the section draws seconds later
+        // on a slow box; the mini player showed in the corner (box and caption) over the leaving player meanwhile.
+        assertTrue(sportsLiveMiniHiddenOn(com.nuvio.tv.ui.navigation.Screen.SportsLive.route, sectionShown = false))
+        assertFalse(sportsLiveMiniHiddenOn(com.nuvio.tv.ui.navigation.Screen.SportsLive.route, sectionShown = true))
+        // A player stays hidden either way; pages keep their chip, which needs no section.
+        assertTrue(sportsLiveMiniHiddenOn("player/{streamUrl}/{title}", sectionShown = true))
+        listOf(null, "sports_live_game", "home", "settings").forEach { assertFalse(it.toString(), sportsLiveMiniHiddenOn(it, sectionShown = false)) }
+    }
+
+    @Test
     fun `leaving Sports and Live keeps the mini player playing, Hold Back still stops it`() = runTest {
         val mini = controller()
         mini.onBackFromPlayer("a", session, stream)

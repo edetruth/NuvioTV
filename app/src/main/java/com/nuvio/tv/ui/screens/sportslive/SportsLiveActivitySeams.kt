@@ -38,6 +38,7 @@ import com.nuvio.tv.domain.repository.SportsLiveRepository
 import com.nuvio.tv.ui.navigation.Screen
 import com.nuvio.tv.ui.navigation.sportsLiveTargetRoute
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniFocus
+import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniPlacement
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniPlayerHost
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniPlayers
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniStop
@@ -280,11 +281,13 @@ fun SportsLiveActivityOverlays(navController: NavHostController, currentRoute: S
     val topContentId = top?.arguments?.getString("contentId")
     LaunchedEffect(topRoute, topContentId) { SportsLiveOverMovie.onScreen(topRoute, topContentId) }
     // The Sports & Live mini player, above the NavHost; focus reaches it only by a D-pad move.
+    // #556: on the section's route it waits, hidden, until the section has drawn (Back from the full player).
+    val sectionShown by SportsLiveMiniPlacement.inside.collectAsState()
     SportsLiveMiniPlayerHost(
         onExpand = { target -> navController.navigate(sportsLiveTargetRoute(target)) },
         contentFocusRequester = contentFocus,
         chip = sportsLiveMiniChipOn(currentRoute),
-        hidden = sportsLiveMiniHiddenOn(currentRoute)
+        hidden = sportsLiveMiniHiddenOn(currentRoute, sectionShown)
     )
     // Sports & Live reminders' "Watch now?" and followed teams' toasts (#42, #44).
     SportsLiveAlertsHost(

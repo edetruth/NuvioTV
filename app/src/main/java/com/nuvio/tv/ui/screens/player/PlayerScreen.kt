@@ -2491,7 +2491,7 @@ fun PlayerScreen(
             isPlaying = { viewModel.uiState.value.isPlaying },
             onBackToLiveNow = { exitPlayerFromError() },
             endCardCovered = SportsLivePlayerLayers.covered(SportsLivePlayerLayer.END_CARD, sportsLayers),
-            paused = { viewModel.uiState.value.let { !it.isPlaying && !it.isBuffering && it.error == null } },
+            paused = { viewModel.uiState.value.let { com.nuvio.tv.ui.screens.sportslive.SportsLivePausedLive.shows(exitDispatched, it.isPlaying, it.isBuffering, it.error != null, ended = it.playbackEnded) } },
             // Review L1 (live.24): a user pause is healthy too; OK on the paused game closes the panel, keeps its place.
             streamHealthy = {
                 viewModel.uiState.value.let {
