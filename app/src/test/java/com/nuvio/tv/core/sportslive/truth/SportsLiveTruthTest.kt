@@ -992,6 +992,17 @@ class SportsLiveTruthTest {
     }
 
     @Test
+    fun `fix-check r3 - a game silent past the hold never starts a wait, so its wait back from the player is whole`() {
+        val memory = TruthMemory(wasIn = setOf("e1"), attachedTo = mapOf(nba.streamKey to "e1"))
+        val during = pass(unattached(nba, SpineFeedCondition.PAUSED), busy, memory)
+        assertEquals(WhyCode.HOLD_EXPIRED, gameOf(during, nba).why)
+        assertNull(during.memory.trackedSince[nba.streamKey])
+        val back = busy + 2 * HOUR
+        val returned = pass(unattached(nba, SpineFeedCondition.PAUSED) { copy(resuming = setOf(nba.streamKey)) }, back, during.memory)
+        assertEquals(TruthStatus.Checking(back + config.checkingMaxMs), gameOf(returned, nba).status)
+    }
+
+    @Test
     fun `back from the player a board that already answered without the game is no wait`() {
         val memory = TruthMemory(wasIn = setOf("e1"), attachedTo = mapOf(nba.streamKey to "e1"))
         val game = gameOf(pass(unattached(nba) { copy(resuming = setOf(nba.streamKey)) }, busy, memory), nba)

@@ -120,6 +120,30 @@ class SpineReturnTest {
     }
 
     @Test
+    fun `fix-check r3 - a game whose pause ran out while the hold still shows it waits as Checking once the hold lets go`() {
+        val cricket = AlertFixtures.item(name = "India vs Australia", id = "cricket", startMs = start, isLive = true, sport = "Cricket")
+        val listed = mapOf(watchedKey to watchedRow, cricket.streamKey to cricket)
+        val shown = mapOf(watchedKey to status("e1"), cricket.streamKey to status("c1"))
+        val silent = shown.mapValues { (_, it) -> it.copy(silent = true) }
+        val before = SpineReturn.apply(shown, shown, shown, listed, emptySet(), emptySet(), false, SpineReturn.State(), t0, config)
+        val playing = SpineReturn.apply(shown, shown, before.statuses, listed, emptySet(), setOf(watchedKey), true, before.state, t0 + MIN, config)
+        // Quiet: both held (silent) and paused; the cricket game has no usual length, so its pause runs out at once.
+        val quiet = SpineReturn.apply(silent, emptyMap(), playing.statuses, listed, listed.keys, setOf(watchedKey), true, playing.state, t0 + MIN + 1_000L, config)
+        assertTrue(cricket.streamKey in quiet.state.expired)
+        // Back inside the hold: the hold still shows it, so its wait has not started.
+        val back = t0 + MIN + 2 * MIN + 55_000L
+        val returned = SpineReturn.apply(silent, emptyMap(), quiet.statuses, listed, listed.keys, emptySet(), false, quiet.state, back, config)
+        assertFalse(cricket.streamKey in returned.resuming)
+        assertTrue(cricket.streamKey in returned.state.expired)
+        // The hold lets go: now it waits, for its full Checking time.
+        val holdGone = t0 + MIN + 3 * MIN
+        val after = SpineReturn.apply(emptyMap(), emptyMap(), returned.statuses, listed, listed.keys, emptySet(), false, returned.state, holdGone, config)
+        assertTrue(cricket.streamKey in after.resuming)
+        assertEquals(holdGone, after.state.resuming[cricket.streamKey])
+        assertTrue(after.state.expired.isEmpty())
+    }
+
+    @Test
     fun `back from the player the game just watched keeps its status until its first answer, at most the grace`() {
         val paused = pausedWhilePlaying()
         // Back well past its usual length (double overtime).

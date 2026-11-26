@@ -20,6 +20,18 @@ import com.nuvio.tv.domain.model.SportsLiveItem
  *   at the peak); its answer still passes the score delay and the watch hold. Every other paused game stays in play only
  *   while its usual length runs; a game past it is RESUMING: Checking in place until its first answer, at most
  *   [SportsLiveTruthConfig.checkingMaxMs] ([TruthInputs.resuming]).
+ * States of one card key, and what moves it (one pass = one call; "answer" = the repository serves it):
+ *
+ * | State | Shown as | Event -> next state |
+ * |---|---|---|
+ * | none | the hold's status, if any | player on, board unasked, shown in play (held or just let go) -> PAUSED |
+ * | PAUSED | its last in-play status | answer -> none; player on and it is the game played -> stays; player on, other game, length runs out -> EXPIRED; no player, watched, now >= return + grace -> EXPIRED; no player, other game, length runs out -> EXPIRED; unlisted -> none |
+ * | EXPIRED | the hold's status, if any (else nothing: the pass shows it silent past the hold) | answer or unlisted -> none; no player and the hold no longer holds it -> RESUMING |
+ * | RESUMING | not served: the pass shows Checking ([TruthInputs.resuming]) | answer -> none; checkingMaxMs after it started -> none (the pass: silent past the hold); unlisted -> none |
+ *
+ * The truth pass never starts a Checking wait for a game silent past the hold, so a RESUMING game's wait always starts
+ * when it became RESUMING (the hub also drops any older wait of a key that becomes RESUMING).
+ *
  * Any answer (in play, final, scheduled, delayed) ends the pause and the wait at once. Only in-play statuses are kept,
  * so nothing here ever shows a result early. A row no longer listed leaves. Pure: the hub runs it after the hold on
  * every recompute and wakes at [Result.nextChangeAtMs].
@@ -95,10 +107,6 @@ object SpineReturn {
                 paused[key] = Paused(status.copy(silent = false), endsAt(row, status))
             }
         }
-        if (returning) {
-            for (key in expired) resuming.putIfAbsent(key, nowMs)
-            expired.clear()
-        }
         val out = LinkedHashMap(held)
         val wakes = ArrayList<Long?>()
         val iterator = paused.iterator()
@@ -115,10 +123,18 @@ object SpineReturn {
                 wakes += until
             } else {
                 iterator.remove()
-                if (anyPlaying) expired += key else resuming[key] = nowMs
+                expired += key
             }
         }
-        resuming.entries.removeAll { (key, since) -> key in out || nowMs >= since + config.checkingMaxMs }
+        // Back (no player): a game whose pause ran out waits on its answer from the moment the hold lets go of it too, so
+        // its Checking is never spent while the hold still shows it in play (fix-check r3).
+        if (!anyPlaying) {
+            val waiting = expired.filter { it !in held }
+            for (key in waiting) resuming.putIfAbsent(key, nowMs)
+            expired.removeAll(waiting.toSet())
+        }
+        // Only an answer or the wait's own end ends a wait (fix-check r3: never the hold's silent copy).
+        resuming.entries.removeAll { (key, since) -> key in served || nowMs >= since + config.checkingMaxMs }
         wakes += resuming.values.map { it + config.checkingMaxMs }
         val next = State(paused, anyPlaying, watched, returnedAt, resuming, expired)
         return Result(out, resuming.keys.toSet(), next, TruthMemory.nextWake(nowMs, wakes))

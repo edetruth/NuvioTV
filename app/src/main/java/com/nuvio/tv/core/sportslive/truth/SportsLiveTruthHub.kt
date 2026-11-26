@@ -291,6 +291,7 @@ class SportsLiveTruthHub internal constructor(
                     tick.update { it + 1 }
                 }
             }
+            // A trigger only: the pass reads the values itself, tag first (fix-check r3).
             val served = combine(scores.spineStatus, scores.attachments, scores.unmatched, scores.spineProfile) { statuses, attachments, unmatched, owner ->
                 Served(statuses, attachments, unmatched, owner)
             }
@@ -350,17 +351,22 @@ class SportsLiveTruthHub internal constructor(
             returnState = SpineReturn.State()
             memory = memory.copy(lastInAt = emptyMap())
         }
-        // Nothing the repository still holds for another profile (review F5).
-        val own = latest.served.profileId == pid
+        // Nothing the repository still holds for another profile (review F5). Read here, tag first: the repository clears
+        // its outputs before it tags them with a new profile, so a tag naming this profile means outputs of this profile
+        // (fix-check r3: the combined values of two flows may pair an old status with a new tag).
+        val own = scores.spineProfile.value == pid
+        val statusesNow = scores.spineStatus.value
+        val attachmentsNow = scores.attachments.value
+        val unmatchedNow = scores.unmatched.value
         // Under Off only what C-start may tell: a start, a postponement or cancellation; never a final, a held final, a
         // scheduled game nor a delay, even for the moment before the repository cleared Show's statuses (review F5).
         val served = when {
             !own -> emptyMap()
-            scoresOff -> latest.served.statuses.filterValues { (it.state == ScoreState.IN && !it.held) || (it.state == ScoreState.OFF && !it.mayResume) }
-            else -> latest.served.statuses
+            scoresOff -> statusesNow.filterValues { (it.state == ScoreState.IN && !it.held) || (it.state == ScoreState.OFF && !it.mayResume) }
+            else -> statusesNow
         }
-        val attachments = if (own) latest.served.attachments else emptyMap()
-        val unmatched = if (own) latest.served.unmatched else emptySet()
+        val attachments = if (own) attachmentsNow else emptyMap()
+        val unmatched = if (own) unmatchedNow else emptySet()
         val hold = if (scoresOff) {
             SpineHold.Result(served, memory, null)
         } else {
@@ -415,7 +421,10 @@ class SportsLiveTruthHub internal constructor(
                 .mapTo(HashSet()) { it.streamKey },
             resuming = back.resuming
         )
-        val result = SportsLiveTruth.compute(inputs, hold.memory, cfg, nowMs)
+        // A key that starts its wait now waits for its whole Checking time (no older wait of it counts).
+        val startsWaiting = back.state.resuming.filterValues { it == nowMs }.keys
+        val passMemory = if (startsWaiting.isEmpty()) hold.memory else hold.memory.copy(trackedSince = hold.memory.trackedSince - startsWaiting)
+        val result = SportsLiveTruth.compute(inputs, passMemory, cfg, nowMs)
         currentCoroutineContext().ensureActive()
         memory = result.memory
         if (profile.value == pid) publish(result.snapshot, nowMs, cfg)

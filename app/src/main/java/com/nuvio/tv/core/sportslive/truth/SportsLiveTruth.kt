@@ -270,7 +270,9 @@ object SportsLiveTruth {
         // Kept only while the row goes on waiting: once its feed answers (or under Off) the wait is over, so a later wait
         // (back from the player, Off to Show) gets its own Checking moment (review D3).
         fun track() {
-            if (covered && served == null && !off && condition != SpineFeedCondition.ANSWERED) {
+            // Never for a game silent past the hold: no wait applies to it, and a wait started then (the player still on)
+            // would already be spent when it comes back resuming (#532 fix-check r3).
+            if (covered && served == null && !off && !holdExpired && condition != SpineFeedCondition.ANSWERED) {
                 next.trackedSince[key] = memory.trackedSince[key] ?: nowMs
             }
         }
