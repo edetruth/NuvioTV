@@ -10,7 +10,9 @@ import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.ProtectedGame
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.core.sportslive.truth.EndSignal
 import com.nuvio.tv.core.sportslive.truth.GameKey
 import com.nuvio.tv.core.sportslive.truth.SpineEvent
@@ -290,6 +292,35 @@ class SportsLiveViewModelTruthTest {
         // The screen's other inputs stay.
         assertEquals(ScoresMode.SHOW, inputs.scores.mode)
         assertEquals(1, state.liveGameCount)
+    }
+
+    @Test
+    fun `issue 562 review M1 - a game saved for later hides its row score at once, before the next build`() = runTest {
+        nextLoad = load(listOf(nba))
+        val viewModel = newViewModel(flowOf(answered))
+        var built: SportsLiveBoardInputs? = null
+        viewModel.buildBoard = { inputs ->
+            if (inputs.tab == SportsLiveTab.LIVE_NOW) built = inputs
+            SportsLiveBoard.build(inputs)
+        }
+        backgroundScope.launch { viewModel.board.collect {} }
+        viewModel.setBoardScores(SportsLiveBoardScores(mapOf(nba.streamKey to inPlay), ScoresMode.SHOW))
+        advanceUntilIdle()
+        val builds = viewModel.stateBuilds
+        assertFalse(built!!.scores.scores.getValue(nba.streamKey).spoilerProtected)
+
+        // Watch later (no spoilers): only the protection changes, no new state build.
+        val saved = SpoilerProtection(
+            games = listOf(ProtectedGame(inPlay.eventId, null, null, inPlay.startMs, savedAtMs = NOW)),
+            nowMs = NOW + MINUTE
+        )
+        viewModel.setBoardScores(SportsLiveBoardScores(mapOf(nba.streamKey to inPlay), ScoresMode.SHOW, protection = saved))
+        advanceUntilIdle()
+
+        assertEquals(builds, viewModel.stateBuilds)
+        assertTrue(built!!.scores.scores.getValue(nba.streamKey).spoilerProtected)
+        // The protection now never unstamps a score the build already hid.
+        assertTrue(sportsLiveProtectedNow(mapOf("k" to inPlay.copy(spoilerProtected = true)), SpoilerProtection()).getValue("k").spoilerProtected)
     }
 
     @Test

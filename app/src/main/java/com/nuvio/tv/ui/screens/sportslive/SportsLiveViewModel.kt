@@ -1162,10 +1162,11 @@ class SportsLiveViewModel internal constructor(
         if (shown.tab == SportsLiveTab.LIVE_NOW) shown.rows?.let { liveNowInPlay = SportsLiveSettledRows.rememberInPlay(liveNowInPlay, it) }
         // #26: Report a problem says how many channels each source loaded and how many the countries list.
         shown.channels?.let { SportsLiveReportTrail.onChannels(it.report) }
-        // #563: Back from the player (or another screen) to Live now's first board, with what the screen holds then.
-        returnTiming?.takeIf { shown.tab == SportsLiveTab.LIVE_NOW }?.let { (fromPlayer, at) ->
+        // #563: Back from the player (or another screen) to Live now's first board, with what the screen holds then. The
+        // first board after a return ends the timing whatever its tab (review L2): a return onto another tab logs nothing.
+        returnTiming?.let { (fromPlayer, at) ->
             returnTiming = null
-            SportsLiveDebugTiming.log {
+            if (shown.tab == SportsLiveTab.LIVE_NOW) SportsLiveDebugTiming.log {
                 "sportsBack stage=board ms=${(System.nanoTime() - at) / 1_000_000} fromPlayer=$fromPlayer rows=${shown.rows?.size ?: 0}"
             }
         }

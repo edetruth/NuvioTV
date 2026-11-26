@@ -138,7 +138,8 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
 - **One answer per build** (#562): a build keeps the score map its statuses came from (`SportsLiveUiState.truthScores`,
   the 3 s coalesced copy); the rows, the stage and the chips draw those scores, never the screen's fresher copy, so a
   row's status, lane, the LIVE count and its score always agree. Scores on screen can lag the feed by up to that
-  coalescing (about 3 s) plus one build. Classic keeps the screen's own copy (1 s coalesced).
+  coalescing (about 3 s) plus one build. Spoiler protection applies to them at once (a Watch later hides the score
+  before the next build); a reveal shows at the next build. Classic keeps the screen's own copy (1 s coalesced).
 - **The build's profile** (#579): a build hands its rows to the hub as the demand of the profile it took its inputs
   under (`SportsLiveTruthHub.Seam.profile`), so one finishing after a profile switch never feeds the new profile.
 - **Red only from ESPN**: the red dot, clock, score, progress bar and the word LIVE only for `Confirmed.Live`. Every
