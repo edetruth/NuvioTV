@@ -243,7 +243,12 @@ internal fun groupPanelRows(
     /** [items] come in the shared order ([com.nuvio.tv.core.sportslive.SportsLiveLineup], live.25), kept inside each group. */
     keepOrder: Boolean = false,
     /** Card keys never taken as live on the list's word (H: listings that are no game): live only when ESPN says so. */
-    unconfirmed: Set<String> = emptySet()
+    unconfirmed: Set<String> = emptySet(),
+    /**
+     * live.29 step 6 (Live now's ESPN-first list): each row's status from the truth pass, by card key, in place of
+     * [GameStatus.of]. Such a row's score chip shows only the game its status names (none for an unconfirmed one).
+     */
+    truth: Map<String, GameStatus> = emptyMap()
 ): List<ZapPanelRow> {
     class Entry(val row: ZapPanelRow, val startMs: Long?, val index: Int, val rank: Int)
     val entries = items.mapIndexed { index, item ->
@@ -253,14 +258,18 @@ internal fun groupPanelRows(
         val event = ScoreChips.matchedEvent(item, snapshot)
         // One status source (#102): a final is grouped as one in every mode, as the cards label it (C3);
         // Hide until focused keeps only its score hidden (the chip).
-        val status = GameStatus.of(item, snapshot, endedGame, nowMs, listedLive && item.streamKey !in unconfirmed)
+        val truthStatus = truth[item.streamKey]
+        val status = truthStatus ?: GameStatus.of(item, snapshot, endedGame, nowMs, listedLive && item.streamKey !in unconfirmed)
         val group = panelGroupOf(status)
         val start = when (status) {
             is GameStatus.StartingSoon -> status.startMs
             is GameStatus.Live -> status.event?.takeIf { it.timeValid }?.startMs ?: item.startMs?.takeIf { item.startHasTimeOfDay }
             else -> null
         }
-        val chip = ScoreChips.of(item, event, mode, item.streamKey in revealed)
+        // A truth row's chip: only the very game its status is about (a red row's clock, a final's result), never a
+        // stale snapshot of a row the pass calls probably live (#487 decision C: no score without a feed's answer).
+        val chipEvent = if (truthStatus == null) event else event?.takeIf { it.eventId == truthEventId(truthStatus) }
+        val chip = ScoreChips.of(item, chipEvent, mode, item.streamKey in revealed)
         val teams = PanelArt.of(item, event, known)
         val art = teams.takeIf { group == ZapPanelGroup.STARTING_SOON }
         // A live score shows only for a game in play that strictly matches its event (any score provider).
@@ -279,6 +288,14 @@ internal fun groupPanelRows(
             .thenBy { it.index }
     }
     return entries.sortedWith(order).map { it.row }
+}
+
+/** The ESPN game id a truth status is about (a live clock, a final); null for every other status. */
+private fun truthEventId(status: GameStatus): String? = when (status) {
+    is GameStatus.Live -> status.event?.eventId
+    is GameStatus.Final -> status.event.eventId
+    is GameStatus.JustEnded -> status.ended.event?.eventId
+    else -> null
 }
 
 /**

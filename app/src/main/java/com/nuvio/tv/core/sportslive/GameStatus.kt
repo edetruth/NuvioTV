@@ -176,7 +176,9 @@ data class GameStatusStrings(
     /** "Starts %1$s" (#513): one waiting for its feed whose start is still ahead (listed live early). */
     val startsAt: String = "Starts %1\$s",
     /** "No start time" (live.29, brief G13): an unconfirmed game listed live with no start we trust. Never "Listed live". */
-    val noStartTime: String = "No start time"
+    val noStartTime: String = "No start time",
+    /** "Probably live" (live.29 step 6, #487 decision C): an unconfirmed game's word, grey, never a dot. */
+    val probablyLive: String = "Probably live"
 )
 
 /**

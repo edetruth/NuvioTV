@@ -64,7 +64,9 @@ internal data class SportsLiveListModel(
     /** Live now's games waiting while it is browsed (TV QA Q5, live.25 M): the "N new" line at the top; 0: none. */
     val newRows: Int = 0,
     /** A followed team's short name whose game is among [newRows]: the line names it first. */
-    val newRowsTeam: String? = null
+    val newRowsTeam: String? = null,
+    /** live.29 step 6: probably-live rows ESPN confirmed in their place: the same line says so; 0: none. */
+    val confirmedRows: Int = 0
 )
 
 /**
@@ -143,7 +145,7 @@ internal fun SportsLiveBoardList(
 ) {
     // The "N new" line is inserted above the first row: with the list at its top, show it (live.25 review S3), as the
     // list would otherwise keep row 0 in place and leave the line above the viewport.
-    val hasNewRows = model.newRows > 0
+    val hasNewRows = model.newRows > 0 || model.confirmedRows > 0
     LaunchedEffect(hasNewRows) {
         if (hasNewRows && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
     }
@@ -173,11 +175,13 @@ internal fun SportsLiveBoardList(
             // "N new" (live.25 M): the list's first line, where the waiting games will appear; never first focus. Up from
             // the first row (or the add-sport card) reaches it, OK adds the games.
             val newRows = model.newRows
-            if (newRows > 0) {
+            val lineShown = newRows > 0 || model.confirmedRows > 0
+            if (lineShown) {
                 item(key = NEW_ROWS_KEY, contentType = ENTRY_CONTENT) {
                     SportsLiveNewRowsLine(
                         count = newRows,
                         followedTeam = model.newRowsTeam,
+                        confirmed = model.confirmedRows,
                         onClick = { actions.onShowNewRows() },
                         modifier = Modifier
                             .focusRequester(actions.newRowsRequester)
@@ -188,7 +192,7 @@ internal fun SportsLiveBoardList(
                     )
                 }
             }
-            val aboveRows = if (newRows > 0) actions.newRowsRequester else upFocusRequester
+            val aboveRows = if (lineShown) actions.newRowsRequester else upFocusRequester
             // The add-sport card (after a More live game): above the first row, never first focus.
             val addSportLabel = model.addSportLabel
             if (addSportLabel != null) {

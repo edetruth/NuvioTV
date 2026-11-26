@@ -139,8 +139,11 @@ private fun readsLive(status: GameStatus): Boolean =
 internal fun sportsLiveGroupCounts(rows: List<ScoreboardRow>): Map<ScoreboardGroup, Int> =
     // #373: a game still waiting for ESPN keeps its place under LIVE but is not counted there until it reads LIVE.
     // F7: under LIVE only rows that read LIVE count: not one settled there that ESPN has as scheduled or postponed.
+    // live.29 step 6: PROBABLY LIVE counts its rows that read Probably live or wait for ESPN; one ESPN confirmed in place is
+    // the "N confirmed" line's until the next fresh order (D5: counts follow the visible lanes).
     rows.filterNot {
-        it.endedInPlace || (it.group == ScoreboardGroup.LIVE && (it.awaitingScore || !readsLive(it.status)))
+        it.endedInPlace || (it.group == ScoreboardGroup.LIVE && (it.awaitingScore || !readsLive(it.status))) ||
+            (it.group == ScoreboardGroup.PROBABLY_LIVE && it.status !is GameStatus.ProbablyLive && it.status !is GameStatus.Checking)
     }.groupingBy { it.group }.eachCount()
 
 /**

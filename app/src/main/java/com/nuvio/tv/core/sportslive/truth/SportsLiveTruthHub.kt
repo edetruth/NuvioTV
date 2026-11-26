@@ -138,6 +138,18 @@ class SportsLiveTruthHub internal constructor(
         if (built.profileId == pid) built else TruthSnapshot.warming(now(), pid)
     }.distinctUntilChanged()
 
+    /**
+     * live.29 step 6 (#528): what Live now draws: the active profile's snapshot ([truth]) while that profile runs the
+     * ESPN-first list, null under the classic list. Declared after [truth], which it reads.
+     */
+    val liveNowTruth: Flow<TruthSnapshot?> = profile
+        .flatMapLatest { pid -> logicFor(pid) }
+        .distinctUntilChanged()
+        .flatMapLatest { mode -> if (mode == LiveNowLogic.ESPN_FIRST) truth else flowOf(null) }
+
+    /** [snapshot] read at [nowMs] with the hub's config ([TruthSnapshot.at]). */
+    fun at(snapshot: TruthSnapshot, nowMs: Long): TruthSnapshot = snapshot.at(nowMs, config)
+
     /** The active profile's snapshot read at [nowMs] ([TruthSnapshot.at]); WARMING for a profile not rebuilt yet. */
     fun current(nowMs: Long = now()): TruthSnapshot {
         val pid = profile.value

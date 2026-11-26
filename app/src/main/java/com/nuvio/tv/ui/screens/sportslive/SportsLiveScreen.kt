@@ -175,7 +175,10 @@ fun SportsLiveScreen(
 
     // Live scores for the Live now and Upcoming cards on screen, polled only while the screen is
     // started and Scores is not Off. Followed teams' games come first in these lists.
-    val scores by scoresViewModel.scores.collectAsStateWithLifecycle()
+    val allScores by scoresViewModel.scores.collectAsStateWithLifecycle()
+    // live.29 step 6 (#528): under the ESPN-first list a Live now row the truth pass does not confirm shows no score of a
+    // stale snapshot anywhere (row, stage, chips): no score without a feed's answer.
+    val scores = remember(allScores, uiState.truthStatuses) { sportsLiveTruthScores(allScores, uiState.truthStatuses) }
     val scoresMode by scoresViewModel.mode.collectAsStateWithLifecycle()
     val revealed by scoresViewModel.revealed.collectAsStateWithLifecycle()
     // Spoiler protection (#151): the scores come stamped with it; a kept Just ended final is stamped here.
@@ -789,7 +792,10 @@ private fun SportsLiveContent(
     val finalLabel = stringResource(R.string.sports_live_chip_final_note)
     val probablyEndedLabel = stringResource(R.string.sports_live_probably_ended)
     // One status source (#102): the same answer as the Scoreboard and the player's panel.
-    val statusOf: (SportsLiveItem) -> GameStatus = { item -> GameStatus.of(item, gameOf(item), uiState.endedOf(item), uiState.nowMs) }
+    // live.29 step 6: the truth pass's status under the ESPN-first list.
+    val statusOf: (SportsLiveItem) -> GameStatus = { item ->
+        uiState.truthStatusOf(item) ?: GameStatus.of(item, gameOf(item), uiState.endedOf(item), uiState.nowMs)
+    }
     // ESPN says the game is over (C3): labelled final, never LIVE, even in the postgame grace.
     val espnFinalOf: (SportsLiveItem) -> Boolean = { item -> statusOf(item) is GameStatus.Final }
     // A Just ended card (#60) or an ESPN final: "Final" (left to the chip when it already says it) or "Probably ended".
@@ -2407,6 +2413,7 @@ private fun SportsLiveContent(
                         shownBoard, channelsTab, channelBrowse, uiState.selectedFilter, uiState.hiddenByMySports, otherRegionLabel, channelLetters,
                         uiState.moreLive, moreLiveShown, addSportName, uiState.newLiveRows, uiState.newLiveFollowedTeam
                     ) {
+                        val liveNowList = uiState.selectedTab == SportsLiveTab.LIVE_NOW && !moreLiveShown
                         val rows = shownBoard?.rows.orEmpty()
                         val sectionCounts = rows.mapNotNull { it.section }.groupingBy { it }.eachCount()
                         SportsLiveListModel(
@@ -2425,8 +2432,10 @@ private fun SportsLiveContent(
                             moreLive = if (channelsTab) emptyList() else SportsLiveMoreLive.summary(uiState.moreLive),
                             moreLiveOpen = moreLiveShown,
                             addSportLabel = addSportName.takeIf { !channelsTab && !moreLiveShown },
-                            newRows = if (uiState.selectedTab == SportsLiveTab.LIVE_NOW && !moreLiveShown) uiState.newLiveRows else 0,
-                            newRowsTeam = uiState.newLiveFollowedTeam
+                            newRows = if (liveNowList) uiState.newLiveRows else 0,
+                            newRowsTeam = uiState.newLiveFollowedTeam,
+                            // live.29 step 6: probably-live rows ESPN confirmed in their place (graduation), until a fresh order.
+                            confirmedRows = if (liveNowList) SportsLiveTruthLiveNow.confirmedInPlace(shownBoard?.rows) else 0
                         )
                     }
                     // The rows' marks (#143): equal from one D-pad move to the next while the list holds focus.

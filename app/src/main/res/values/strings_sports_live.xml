@@ -447,6 +447,32 @@
     <!-- Live Now, Scoreboard + Stage (V2, #132): group headings, channel rows and the stage. -->
     <string name="sports_live_group_live">LIVE · %1$d</string>
     <string name="sports_live_group_starting_soon">STARTING SOON</string>
+    <!-- live.29 step 6 (#528, #487 decision C): the ESPN-first list's lane of games no live score feed confirms, its muted note, a row's word and the LIVE header with nothing confirmed. -->
+    <string name="sports_live_group_probably_live">PROBABLY LIVE · %1$d</string>
+    <string name="sports_live_group_probably_live_note">Shown by start time</string>
+    <string name="sports_live_probably_live">Probably live</string>
+    <string name="sports_live_no_start_time">No start time</string>
+    <string name="sports_live_group_live_none">LIVE</string>
+    <!-- TalkBack for a probably-live row's status. -->
+    <string name="sports_live_probably_live_spoken">Probably live, started %1$s by its listing, no live score</string>
+    <string name="sports_live_probably_live_spoken_no_start">Probably live, no start time listed, no live score</string>
+    <!-- The stage's why line under a probably-live game (one per reason, plan G3). -->
+    <string name="sports_live_why_uncovered">No live score feed for this league</string>
+    <string name="sports_live_why_no_match">Couldn\'t match a live score · shown by start time</string>
+    <string name="sports_live_why_unavailable">Live scores temporarily unavailable</string>
+    <string name="sports_live_why_teamless">Event status isn\'t tracked live yet</string>
+    <string name="sports_live_why_listed">Listed live by its source</string>
+    <!-- The list's top line when probably-live games were confirmed in place (graduation, plan G5 / Fable D4): "Up, then OK" until the line itself has focus. -->
+    <plurals name="sports_live_confirmed_line">
+        <item quantity="one">%1$d game confirmed · Up, then OK</item>
+        <item quantity="other">%1$d games confirmed · Up, then OK</item>
+    </plurals>
+    <plurals name="sports_live_confirmed_line_focused">
+        <item quantity="one">%1$d game confirmed — OK to show</item>
+        <item quantity="other">%1$d games confirmed — OK to show</item>
+    </plurals>
+    <string name="sports_live_new_confirmed_line">%1$d new · %2$d confirmed · Up, then OK</string>
+    <string name="sports_live_new_confirmed_line_focused">%1$d new · %2$d confirmed — OK to show</string>
     <string name="sports_live_group_later">LATER</string>
     <string name="sports_live_group_channels">CHANNELS · %1$d</string>
     <string name="sports_live_group_just_ended">JUST ENDED</string>

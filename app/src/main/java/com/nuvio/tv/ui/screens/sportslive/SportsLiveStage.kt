@@ -56,6 +56,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.displayName
+import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.GameStatusStrings
 import com.nuvio.tv.core.sportslive.scores.GameArt
 import com.nuvio.tv.core.sportslive.scores.GameArtTeam
@@ -554,6 +555,17 @@ private fun GameBlock(row: ScoreboardRow, details: ScoreDetails?, situation: Str
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        // live.29 step 6 (plan G3): why a probably-live game is not confirmed, muted, one line ("No live score feed for this
+        // league"); the ESPN-first list only.
+        row.why?.takeIf { row.status is GameStatus.ProbablyLive }?.let(::sportsLiveWhyText)?.let { why ->
+            Text(
+                text = stringResource(why),
+                style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
+                color = Colors.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         SportsLiveStageFactsLine(facts)
         // Ranks and the round (#137, #160): "#1 Sinner vs #8 Alcaraz · Semifinal", "#3 UConn vs #12 Arizona". Under a
         // scoreline only: a matchup headline already carries the ranks (l24 polish P5), so only the round is left.

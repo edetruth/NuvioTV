@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
-import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveOpenGame
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
@@ -159,8 +158,7 @@ internal fun SportsLiveSettingsContent(
             moreExpanded = moreExpanded,
             setupAvailable = onRunSetup != null,
             pipSystemAvailable = pipSupported && pipSystemSetting != null,
-            catalogCount = state.catalogs.size,
-            classicListAvailable = BuildConfig.IS_DEBUG_BUILD
+            catalogCount = state.catalogs.size
         )
         SportsLiveSettingsPage.MyTeams -> myTeamsItems(state.followedTeams)
         SportsLiveSettingsPage.Hidden -> hiddenItems(hiddenTitles)
@@ -443,7 +441,7 @@ internal fun SportsLiveSettingsContent(
     }
 
     val focusedItem = items.firstOrNull { it.key == focusedKey }
-    val help = focusedItem?.let { sportsLiveHelpFor(it, state, pipSupported, classicListAvailable = BuildConfig.IS_DEBUG_BUILD) }
+    val help = focusedItem?.let { sportsLiveHelpFor(it, state, pipSupported) }
     val helpPrefix = (focusedItem as? Item.Catalog)?.let { item ->
         state.catalogs.firstOrNull { it.key == item.catalogKey }?.let { catalog ->
             listOfNotNull(catalogStatus(catalog, withReason = true), catalog.stats?.let { catalogStats(it, catalog.filterValue) })

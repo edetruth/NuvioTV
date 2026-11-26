@@ -3,6 +3,11 @@ package com.nuvio.tv.ui.screens.sportslive
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -27,16 +32,32 @@ import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens.Colors
  * followed (gold). A "new posts" line at the top of the list is the pattern feed apps use for content that waited.
  */
 @Composable
-internal fun SportsLiveNewRowsLine(count: Int, followedTeam: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val text = if (followedTeam != null) {
-        stringResource(R.string.sports_live_new_rows_line_followed, followedTeam, count)
-    } else {
-        pluralStringResource(R.plurals.sports_live_new_rows_line, count, count)
+internal fun SportsLiveNewRowsLine(
+    count: Int,
+    followedTeam: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    /**
+     * live.29 step 6 (plan G5, Fable D4): probably-live games ESPN confirmed in their place. The line then says how to get
+     * there ("1 game confirmed · Up, then OK"), and names OK alone only while it has focus (OK on a row plays that game).
+     */
+    confirmed: Int = 0
+) {
+    var focused by remember { mutableStateOf(false) }
+    val text = when {
+        confirmed > 0 && count > 0 -> stringResource(
+            if (focused) R.string.sports_live_new_confirmed_line_focused else R.string.sports_live_new_confirmed_line, count, confirmed
+        )
+        confirmed > 0 -> pluralStringResource(
+            if (focused) R.plurals.sports_live_confirmed_line_focused else R.plurals.sports_live_confirmed_line, confirmed, confirmed
+        )
+        followedTeam != null -> stringResource(R.string.sports_live_new_rows_line_followed, followedTeam, count)
+        else -> pluralStringResource(R.plurals.sports_live_new_rows_line, count, count)
     }
     val shape = SportsLiveTokens.Radius.RowShape
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         shape = ClickableSurfaceDefaults.shape(shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = SportsLiveTokens.Focus.LIFT),
         colors = ClickableSurfaceDefaults.colors(
