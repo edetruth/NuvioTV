@@ -17,7 +17,6 @@ import com.nuvio.tv.core.sportslive.scores.TeamFollows
 import com.nuvio.tv.core.sportslive.scores.TeamPageData
 import com.nuvio.tv.core.sportslive.scores.TeamPageLoad
 import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
-import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.TeamPageRepository
 import com.nuvio.tv.core.sportslive.scores.TeamPageSpoilers
 import com.nuvio.tv.core.sportslive.scores.TeamPages
@@ -91,7 +90,7 @@ data class SportsLiveTeamUiState(
     /** Spoiler protection (#151): a protected game's result row stays hidden. */
     val protection: SpoilerProtection = SpoilerProtection(),
     /**
-     * #361: games the lists still serve as in play (the score delay holds their final back): ESPN's schedule already
+     * #361: games the lists still serve as not final (the score delay holds their final back): ESPN's schedule already
      * lists them final, so their result row and the record line wait until the lists serve the final too.
      */
     val inPlay: Set<String> = emptySet(),
@@ -168,7 +167,7 @@ class SportsLiveTeamViewModel internal constructor(
         now = System::currentTimeMillis,
         matchContext = Dispatchers.Default,
         protection = prefs.spoilerProtection,
-        inPlay = liveScores.scores.map { served -> served.values.filter { it.state == ScoreState.IN }.mapTo(HashSet()) { it.eventId } }.distinctUntilChanged()
+        inPlay = liveScores.scores.map { served -> served.values.filter { !it.isFinal }.mapTo(HashSet()) { it.eventId } }.distinctUntilChanged()
     )
 
     private data class Page(
