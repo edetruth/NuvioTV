@@ -1,0 +1,50 @@
+# Fixed series for the step 9 golden test (synthetic rows and events): five rows over five 15-minute steps, Saturday
+# 2026-11-22 19:30 to 20:30 New York. A: no ESPN game at first (no-match), then in play, ESPN down, final. B: in play,
+# its board failing (silent past the hold), back, ESPN down, back. C: an uncovered sport that leaves the listing.
+# D: a teamless event. E: listed live with its start two hours ahead. Raw metas (a leading red dot marks them live,
+# released holds the start): the app's describe runs on them at every step.
+series zone=America/New_York
+step 1795393800000 spine=UP
+catalog c1 addon=s type=sport name=Sports
+event e2 hockey/nhl IN 1795392000000 home=Rangers away=Bruins
+meta A catalog=c1 released=2026-11-23T00:00:00Z genres=NBA title=🔴 Pacers @ 76ers
+meta B catalog=c1 released=2026-11-23T00:00:00Z genres=NHL title=🔴 Bruins @ Rangers
+meta C catalog=c1 released=2026-11-22T23:00:00Z genres=Cricket title=🔴 India vs Australia
+meta D catalog=c1 released=2026-11-23T00:00:00Z genres=MMA title=🔴 UFC 310
+meta E catalog=c1 released=2026-11-23T02:30:00Z genres=NBA title=🔴 Heat @ Magic
+step 1795394700000 spine=DEGRADED
+catalog c1 addon=s type=sport name=Sports
+feed hockey/nhl FAILING
+event e1 basketball/nba IN 1795392000000 home=76ers away=Pacers
+meta A catalog=c1 released=2026-11-23T00:00:00Z genres=NBA title=🔴 Pacers @ 76ers
+meta B catalog=c1 released=2026-11-23T00:00:00Z genres=NHL title=🔴 Bruins @ Rangers
+meta C catalog=c1 released=2026-11-22T23:00:00Z genres=Cricket title=🔴 India vs Australia
+meta D catalog=c1 released=2026-11-23T00:00:00Z genres=MMA title=🔴 UFC 310
+meta E catalog=c1 released=2026-11-23T02:30:00Z genres=NBA title=🔴 Heat @ Magic
+step 1795395600000 spine=UP
+catalog c1 addon=s type=sport name=Sports
+event e1 basketball/nba IN 1795392000000 home=76ers away=Pacers
+event e2 hockey/nhl IN 1795392000000 home=Rangers away=Bruins
+meta A catalog=c1 released=2026-11-23T00:00:00Z genres=NBA title=🔴 Pacers @ 76ers
+meta B catalog=c1 released=2026-11-23T00:00:00Z genres=NHL title=🔴 Bruins @ Rangers
+meta C catalog=c1 released=2026-11-22T23:00:00Z genres=Cricket title=🔴 India vs Australia
+meta D catalog=c1 released=2026-11-23T00:00:00Z genres=MMA title=🔴 UFC 310
+meta E catalog=c1 released=2026-11-23T02:30:00Z genres=NBA title=🔴 Heat @ Magic
+# ESPN down: every board failing, the last answers still served.
+step 1795396500000 spine=DOWN feeds=FAILING
+catalog c1 addon=s type=sport name=Sports
+event e1 basketball/nba IN 1795392000000 home=76ers away=Pacers
+event e2 hockey/nhl IN 1795392000000 home=Rangers away=Bruins
+meta A catalog=c1 released=2026-11-23T00:00:00Z genres=NBA title=🔴 Pacers @ 76ers
+meta B catalog=c1 released=2026-11-23T00:00:00Z genres=NHL title=🔴 Bruins @ Rangers
+meta C catalog=c1 released=2026-11-22T23:00:00Z genres=Cricket title=🔴 India vs Australia
+meta D catalog=c1 released=2026-11-23T00:00:00Z genres=MMA title=🔴 UFC 310
+meta E catalog=c1 released=2026-11-23T02:30:00Z genres=NBA title=🔴 Heat @ Magic
+step 1795397400000 spine=UP
+catalog c1 addon=s type=sport name=Sports
+event e1 basketball/nba POST 1795392000000 final=1 home=76ers away=Pacers
+event e2 hockey/nhl IN 1795392000000 home=Rangers away=Bruins
+meta A catalog=c1 released=2026-11-23T00:00:00Z genres=NBA title=🔴 Pacers @ 76ers
+meta B catalog=c1 released=2026-11-23T00:00:00Z genres=NHL title=🔴 Bruins @ Rangers
+meta D catalog=c1 released=2026-11-23T00:00:00Z genres=MMA title=🔴 UFC 310
+meta E catalog=c1 released=2026-11-23T02:30:00Z genres=NBA title=🔴 Heat @ Magic

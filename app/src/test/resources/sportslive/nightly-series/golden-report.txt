@@ -1,0 +1,23 @@
+Nightly series replay, merged truth pass (SpineHold, SportsLiveTruth.compute): 5 steps, 5 rows, 24 row-steps
+resolution: steps 15 min apart; a hold, a flicker or a Checking moment shorter than a step is invisible here (flicker: the hub's log or a poll-rate series)
+headline 2026-11-22 20:00 America/New_York (step 20:00): confirmed live 2, probably live 2, checking 0, not started 1, classic live 5, no two teams 1
+ESPN-first vs classic (both on this branch): classic live 23 -> confirmed live 5, checking 0, probably live 13, not started 5, ended or final 0, other streams 0, not judged 0 | confirmed live but not classic live 0
+classic parity (live.28 vs branch): not in this report, tools/nightly/parity-classic.sh writes parity-classic.txt
+probably live share by league: basketball/nba 2/4, hockey/nhl 2/5, none 9/9
+no two teams (#376): 1 rows (5 row-steps) shown live in game lists, 0 row-steps in Other streams
+covered no-match: 2 rows (5 row-steps): A, E
+closed-world drops (Other streams): 0 rows
+attaches: teamless (A5) and cross-sport (A6) not measured here, the replay matches a row on its own feeds only
+flaps: 1 rows, 2 re-ups (after hold expiry 1, after ESPN down 1, other 0); red to grey while ESPN up: 1 (at this resolution)
+graduation: 1 rows went from probably live to confirmed live (never confirmed before), avg 15 min, max 15 min
+hindsight (probably live really upcoming or over): 4 rows shown probably live, judged 2 (an ESPN game known): upcoming 0, over 0, postponed 0, right 2; wrong 0 of 2 (0%); not judgeable 2
+why codes:
+  ATTACHED 6
+  UNCOVERED 4
+  COVERED_NO_MATCH 5
+  HOLD_EXPIRED 1
+  SPINE_DOWN 3
+  TEAMLESS_EVENT 5
+config sweep (liveHoldMs, default 3 min; under the step, not measurable: 1 min, 3 min, 5 min, 10 min):
+  20 min: confirmed live 6, re-ups 1 (after hold expiry 0), red to grey while ESPN up 0
+  30 min: confirmed live 6, re-ups 1 (after hold expiry 0), red to grey while ESPN up 0

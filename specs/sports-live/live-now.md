@@ -26,6 +26,8 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruthHub.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveTruthLiveNow.kt
   - resource: issue:#528
+  - resource: issue:#534
+  - resource: repo:app/src/test/java/com/nuvio/tv/core/sportslive/nightly/NightlySeries.kt
 ---
 
 # Purpose
@@ -196,4 +198,5 @@ States × events (lane = where the row is shown; status = what it reads):
 # Known gaps
 * Unverified (needs a TV): the stage pane's buttons per state.
 * ESPN-first list (#528): not yet checked on the emulator or TV (1.3x text, TalkBack, a graduated red row under PROBABLY LIVE). Not built yet: the D6 compact line for bare league streams, the Channels lane for live-coverage streams (Q-G10), the More... "Why probably?" line; Home and the Your teams strip read the truth pass since step 7a (#524, see [Home Live now row](/sports-live/home-live-row.md)).
+* Measured, not shown (#534): the nightly series replay runs the app's describe on raw listings, then the merged truth pass (hold, then the pass) and the classic projection, over captured 15-minute or poll-rate series and reports the #505 gate lines (20:00 headline, Probably share by league, no-two-teams rows, covered no-match, flaps by cause, red to grey while ESPN is up, graduation, probably-live rows ESPN shows upcoming or over at that moment). It does not replay the player's return, the score delay, remembered finals or link verdicts, and a 15-minute series cannot see the hold or flicker. Classic parity against live.28 is a separate run (private nightly tools). No converter from a lab pass to a series yet.
 * The other tabs are specified in their own files: [Upcoming](/sports-live/upcoming.md), [Channels](/sports-live/channels.md), [Replays](/sports-live/replays.md), [Results](/sports-live/results.md).
