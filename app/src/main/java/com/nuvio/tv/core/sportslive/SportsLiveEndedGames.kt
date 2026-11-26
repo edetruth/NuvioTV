@@ -462,9 +462,13 @@ class SportsLiveEndedGames {
          * feed covers, or one the score repository confirmed [unmatched]. A coverable card waits for
          * its feeds' first answer, so it never flickers into the strip and back.
          */
-        fun estimateGate(scoresOff: Boolean, unmatched: Set<String>): (SportsLiveItem) -> Boolean = { item ->
+        fun estimateGate(
+            scoresOff: Boolean,
+            unmatched: Set<String>,
+            directory: com.nuvio.tv.core.sportslive.scores.TeamDirectory = com.nuvio.tv.core.sportslive.scores.TeamDirectory.shared
+        ): (SportsLiveItem) -> Boolean = { item ->
             scoresOff || item.streamKey in unmatched ||
-                (listOf(item) + item.alternates).all { EspnLeagueMap.leaguesFor(it).isEmpty() }
+                com.nuvio.tv.core.sportslive.scores.CoveredLeagues.of(item, directory).isEmpty()
         }
 
         /**

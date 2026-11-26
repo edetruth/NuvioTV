@@ -9,6 +9,7 @@ import com.squareup.moshi.Moshi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -70,8 +71,13 @@ class TeamDirectory(
     // Read only to keep a league for a card ([foreignTo]), never to resolve or merge one.
     private val learned = HashMap<String, LinkedHashMap<String, ScoreTeam>>()
 
-    @Volatile
-    private var learnedGeneration = 0L
+    // #536: bumped per league when learn() adds a team to it, so a memo of another league is kept.
+    private val learnedGenerations = HashMap<String, Long>()
+
+    private val coverageFlow = MutableStateFlow(0L)
+
+    /** Moves whenever a league's list is added or replaced or a team is learned: what a league veto read may have changed. */
+    val coverageRevision: StateFlow<Long> = coverageFlow.asStateFlow()
 
     /** Called after a league is added or replaced (the [TeamLogoBook] bumps its revision: cards redraw). */
     @Volatile
@@ -101,6 +107,7 @@ class TeamDirectory(
             }
         }
         revisionFlow.value = generation
+        coverageFlow.update { it + 1 }
         onChange?.invoke()
         return dropped
     }
@@ -123,8 +130,10 @@ class TeamDirectory(
                 }
             }
             while (book.size > MAX_LEARNED) book.remove(book.keys.first())
-            if (added) learnedGeneration++
+            if (added) learnedGenerations[league.path] = (learnedGenerations[league.path] ?: 0L) + 1
+            if (!added) return
         }
+        coverageFlow.update { it + 1 }
     }
 
     /**
@@ -134,24 +143,35 @@ class TeamDirectory(
      * NHL, a EuroLeague game "Basketball" routes to the NBA and college basketball. False while a list is missing or
      * when [among] is empty (fail open: an unknown league is never vetoed). Kept per leagues, sides and generations.
      */
-    fun foreignTo(among: List<EspnLeague>, teams: TeamPair): Boolean {
+    fun foreignTo(among: List<EspnLeague>, teams: TeamPair, compute: Boolean = true): Boolean {
         if (among.isEmpty()) return false
-        return foreignMemo(ForeignKey(among, teams.home, teams.away, generationRead(), learnedGeneration))
+        return among.all { league -> foreignToLeague(league, teams.home, compute) && foreignToLeague(league, teams.away, compute) }
     }
 
-    private data class ForeignKey(val among: List<EspnLeague>, val home: String, val away: String, val generation: Long, val learned: Long)
-
-    private val foreignMemo = Memo<ForeignKey, Boolean>(HOLDING_MEMO) { key ->
-        key.among.all { league ->
-            if (!covers(league)) return@all false
-            val known = synchronized(this) {
-                noteRead(league.path)
-                val list = leagues[league.path]?.teams ?: return@synchronized null
-                list.map { it.asScoreTeam() } + learned[league.path]?.values.orEmpty()
-            } ?: return@all false
-            val college = league in COLLEGE_LEAGUES
-            !ScoreMatcher.namesAnyTeam(key.home, known, college) && !ScoreMatcher.namesAnyTeam(key.away, known, college)
+    /**
+     * #536: true when [league]'s list is here and [side] names no team of it, list or scoreboard ([learn]). Kept per league,
+     * side and THAT league's list and learned generations: a list fetched or a team learned for one league re-reads only it.
+     * With [compute] false (a reader on the main thread) a read not yet remembered is not foreign (fail open: the league
+     * stays) and nothing is scanned; a pass off the main thread ([compute] true) remembers it.
+     */
+    private fun foreignToLeague(league: EspnLeague, side: String, compute: Boolean): Boolean {
+        if (!covers(league)) return false
+        val (listAt, learnedAt) = synchronized(this) {
+            noteRead(league.path)
+            generationOf(league.path) to (learnedGenerations[league.path] ?: 0L)
         }
+        val key = ForeignKey(league, side, listAt, learnedAt)
+        return if (compute) foreignMemo(key) else foreignMemo.peek(key) ?: false
+    }
+
+    private data class ForeignKey(val league: EspnLeague, val side: String, val generation: Long, val learned: Long)
+
+    private val foreignMemo = Memo<ForeignKey, Boolean>(FOREIGN_MEMO) { key ->
+        val known = synchronized(this) {
+            val list = leagues[key.league.path]?.teams ?: return@synchronized null
+            list.map { it.asScoreTeam() } + learned[key.league.path]?.values.orEmpty()
+        }
+        known != null && !ScoreMatcher.namesAnyTeam(key.side, known, key.league in COLLEGE_LEAGUES)
     }
 
     /** When [league]'s list was fetched; null when it is not known. */
@@ -388,6 +408,7 @@ class TeamDirectory(
         private const val ALL_LEAGUES = "* all"
 
         private const val HOLDING_MEMO = 2_048
+        private const val FOREIGN_MEMO = 8_192
 
         /** A list is fetched again after a week. */
         const val REFRESH_MS = 7L * 24 * 60 * 60 * 1000
@@ -434,9 +455,13 @@ class TeamDirectory(
         private val TEAM_SPORTS = setOf("basketball", "football", "hockey", "baseball", "soccer")
 
         /** True when [league] has a team list worth asking for: a team sport, never `soccer/all`. */
-        fun covers(league: EspnLeague): Boolean =
+        fun covers(league: EspnLeague): Boolean = coversMemo.getOrPut(league) {
             league.sport in TEAM_SPORTS && league != EspnLeagueMap.SOCCER_ALL &&
                 SLUG.matches(league.sport) && SLUG.matches(league.league)
+        }
+
+        // Pure per league: kept so a veto read never runs the two Regex matches again (#152).
+        private val coversMemo = java.util.concurrent.ConcurrentHashMap<EspnLeague, Boolean>()
 
         /** The listed leagues a card can be on: its first routed source's leagues and college fallback. */
         fun leaguesFor(item: SportsLiveItem): List<EspnLeague> {

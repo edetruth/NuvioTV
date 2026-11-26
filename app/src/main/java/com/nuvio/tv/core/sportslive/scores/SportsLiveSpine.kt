@@ -58,22 +58,16 @@ data class SpinePlan(val always: List<ScoreFeed>, val rest: List<ScoreFeed>)
 object SpineBudget {
 
     /**
-     * The leagues [rows] route to (every source's, as [EspnLeagueMap.leaguesFor] says), each once, followed when any
-     * followed row names it. Never a channel's, nor an individual sport's (races, fights, golf: not confirmed in live.29, F10).
+     * The leagues [rows] are covered by (every source's, as [CoveredLeagues] says: routing minus the league veto, #536), each
+     * once, followed when any followed row names it. Never a channel's, nor an individual sport's (races, fights, golf: not
+     * confirmed in live.29, F10).
      */
-    fun leaguesOf(rows: List<SportsLiveItem>): List<SpineLeague> {
+    fun leaguesOf(rows: List<SportsLiveItem>, directory: TeamDirectory = TeamDirectory.shared): List<SpineLeague> {
         val followed = LinkedHashMap<EspnLeague, Boolean>()
         for (row in rows) {
             if (row.isChannel) continue
             val leagues = LinkedHashSet<EspnLeague>()
-            for (source in listOf(row) + row.alternates) {
-                val routed = EspnLeagueMap.leaguesFor(source)
-                leagues += routed
-                // An "American Football" card: college football is one of its own feeds, as track() polls it (review S11).
-                if (routed == listOf(EspnLeagueMap.NFL) && EspnLeagueMap.collegeFallbackFor(source) == EspnLeagueMap.COLLEGE_FOOTBALL) {
-                    leagues += EspnLeagueMap.COLLEGE_FOOTBALL
-                }
-            }
+            leagues += CoveredLeagues.of(row, directory)
             // A row one source names a soccer league for never also demands soccer/all from a generic copy (review S11).
             if (leagues.any { it.sport == "soccer" && it != EspnLeagueMap.SOCCER_ALL }) leagues -= EspnLeagueMap.SOCCER_ALL
             for (league in leagues) {

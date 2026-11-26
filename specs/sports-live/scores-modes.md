@@ -12,6 +12,8 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/SpoilerProtection.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/SportsLiveOffStatus.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/LiveScoresRepository.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/CoveredLeagues.kt
+  - resource: issue:#536
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/GameStatus.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruth.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruthHub.kt
@@ -138,11 +140,19 @@ event (Team page rows, Standings rows).
   TV never turns the account's Hide / Only my teams / Never show into Show ([Setup](/sports-live/setup.md)).
 - "Listed live" (addon lists it, ESPN cannot place it) is never shown under Off. Live now without an ESPN answer: a game in a
   feed-covered league reads its start time, not LIVE, for up to 10 s ([SportsLiveScoreWait]); under Off no wait applies.
+- Covered leagues (#536): one helper (`CoveredLeagues`) says which ESPN leagues cover a card: its routing minus the leagues the
+  loaded team lists veto (neither side names any team of the league, list or teams learned from fetched scoreboards). The truth
+  pass, the estimate gate, the score wait, "No score yet", the spine demand, the unreachable check and classic score tracking all
+  read it. A card routed only to vetoed leagues (a EuroLeague game tagged "Basketball", a Czech game tagged "Hockey") is plainly
+  uncovered: shown by start time as Probably live, never a 10 s wait, no feed polled for it, never stuck LIVE. A league whose
+  list is not loaded is never vetoed. College and women's fallbacks count (a misfiled women's game stays covered through its
+  women's league). When a scoreboard teaches a league new teams, or a list loads, vetoed cards are routed again.
 
 # Decisions
 - My teams' games stay protected 48 h after their start; Watch later 7 days after saving (2026-11-25, #550)
 - AET / pens / OT / SO tags are masked together with the score (Final 1:0 AET shows Final -) (2026-11-24, #244)
 - Hidden final: if a score card for that game already showed, the final shows the score too; otherwise "result hidden" (2026-11-23, notes:tasks/BATCH.md)
+- One covered-leagues helper decides coverage everywhere; vetoed rows are uncovered, not waiting (2026-11-26, #536)
 - live.28 shipped with Search and Library unmasked; the fix is the data-layer gate in live.29 (2026-11-24, #459 #117)
 
 # Related specs
