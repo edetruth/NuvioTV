@@ -55,3 +55,11 @@ internal data class SportsLiveTabSwitch(
  */
 internal fun sportsLiveActiveTab(selected: SportsLiveTab, shown: List<SportsLiveTab>): SportsLiveTab =
     if (selected in shown || shown.isEmpty()) selected else shown.first()
+
+/**
+ * How long a tab must stay chosen before its catalogs refresh on opening (#558). Focus walking the tab row (Right x4 to
+ * Results) refreshed every tab it passed (Replays on opening, Live now and Upcoming when stale): each refresh flips the
+ * refreshing flag (two full state builds) and its load re-sorts the whole list (4-6 s on the onn), all while the tab
+ * chosen waits. A tab left within this time asks nothing.
+ */
+internal const val SPORTS_LIVE_TAB_REFRESH_SETTLE_MS = 1_500L

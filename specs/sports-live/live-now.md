@@ -97,6 +97,9 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   previous tab's filter, day and Updated line leave with it. OK or Down on a tab whose list is not built yet stays on
   the tab (never the previous tab's list, never the docked mini player); once built, OK on Results enters Results.
   The docked mini player keeps its slot until the new tab's stage is drawn (Results: until it has loaded).
+  Tabs focus only passes through cost nothing (#558): no list is built for a tab already left (only the one being
+  built when focus moved on finishes, and it builds no board), and a tab's catalogs refresh on opening only once it has
+  stayed chosen 1.5 s.
 
 # Related specs
 * [Home Live now row](/sports-live/home-live-row.md)

@@ -95,6 +95,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -832,27 +833,40 @@ class SportsLiveViewModel internal constructor(
     @VisibleForTesting
     internal var stateBuilds = 0
 
+    /** Runs as each state build's inputs come in, before the left-tab check (#558); tests move the tab here. */
+    @VisibleForTesting
+    internal var beforeStateBuild: (SportsLiveTab) -> Unit = {}
+
     val uiState: StateFlow<SportsLiveUiState> =
-        combine(
+        combineTransform(
             pinned,
             repo.endedKeys,
             combine(selectionState, scoresMode, mySports) { selection, mode, sports -> Triple(selection, mode, sports) },
             combine(endedInputs, linkChecker?.dead ?: flowOf(emptyMap())) { inputs, linkDead -> inputs to linkDead },
             merge(clock, waitWakes.drop(1).map { }).map { ++clockTicks }
         ) { pinned, endedKeys, (selection, mode, sports), (inputs, linkDead), tick ->
+            beforeStateBuild(selection.tab)
+            // #558: a selection whose tab the user has already left (focus walking the tab row while a build runs) builds
+            // nothing: the builds run one at a time, so each tab passed through queued a full build (1-4 s on the TV while
+            // a game decodes) ahead of the tab chosen. The newer selection is always built next.
+            if (selection.tab != selectionState.value.tab) {
+                SportsLiveDebugTiming.log { "sportsOpen stage=stateSkipped tab=${selection.tab.name}" }
+                return@combineTransform
+            }
             // A focus move alone (live.20): the last build with the new selection, unless it changes which rows Live now keeps.
-            stateForFocus(pinned, endedKeys, selection, inputs, mode, linkDead, sports, tick)
+            val state = stateForFocus(pinned, endedKeys, selection, inputs, mode, linkDead, sports, tick)
                 ?: run {
                     val startedAt = System.nanoTime()
                     buildState(pinned, endedKeys, selection, inputs, mode, linkDead, sports).also {
                         // #143: what a tab switch, a scores update or a learned logo costs before any board is built.
                         SportsLiveDebugTiming.log { "sportsOpen stage=state ms=${(System.nanoTime() - startedAt) / 1_000_000} tab=${selection.tab.name}" }
                     }
-                }.also { state ->
+                }.also { built ->
                     stateBuilds++
-                    ShownGamesLog.noteTab(state.selectedTab, state.visibleItems, boardScores.value.let { b -> b.scores.takeUnless { b.mode == null || b.mode == ScoresMode.OFF } }, state.justEnded.keys)
-                    lastBuild = StateBuild(pinned, endedKeys, selection, inputs, mode, linkDead, sports, tick, lastBuiltLiveNow, lastBuiltLiveCount, state)
+                    ShownGamesLog.noteTab(built.selectedTab, built.visibleItems, boardScores.value.let { b -> b.scores.takeUnless { b.mode == null || b.mode == ScoresMode.OFF } }, built.justEnded.keys)
+                    lastBuild = StateBuild(pinned, endedKeys, selection, inputs, mode, linkDead, sports, tick, lastBuiltLiveNow, lastBuiltLiveCount, built)
                 }
+            emit(state)
         }
             // A rebuild never runs on the main thread (#143).
             .flowOn(computeDispatcher)
@@ -989,7 +1003,11 @@ class SportsLiveViewModel internal constructor(
             // live.26 TV (settled screens): only a state the screen draws a list for. A board built from the placeholder
             // or a loading state (no rows yet) was still the board shown when the first list's state landed, and the
             // screen read its zero rows as "Nothing live right now" until the real board followed (1-2 s on the TV).
-            uiState.filter { sportsLiveListsBoard(it) },
+            // #558: only the tab the user is on. A state built for a tab focus has since left (it was the tab when its build
+            // started) builds no board: on the TV each such board (5-7 s) took a compute thread from the chosen tab's build.
+            // Coming back to that tab re-reads it here, so its board is built then.
+            combine(uiState.filter { sportsLiveListsBoard(it) }, chosenTabState) { state, chosen -> state.takeIf { it.selectedTab == chosen } }
+                .filterNotNull(),
             // live.25 #226: back from the player, the current scores right after the stale first value, never a window later.
             boardScores.firstThenCoalesce(scoresSettleMs, SCORES_CATCH_UP_MS),
             repo.followedTeams,
@@ -1251,7 +1269,8 @@ class SportsLiveViewModel internal constructor(
         resortUpcomingIfStale()
         previewController.onTab(tab)
         // The new tab's catalogs on its own cadence (#71).
-        if (changed) restartAutoRefresh()
+        // #558: once the tab has stayed chosen a moment, so a tab focus only passes through refreshes nothing.
+        if (changed) restartAutoRefresh(settleMs = SPORTS_LIVE_TAB_REFRESH_SETTLE_MS)
     }
 
     /** [value] is a sport, a group on the Channels tab, or [SportsLiveUiState.MY_TEAMS_FILTER]; null means All. */
@@ -1521,7 +1540,7 @@ class SportsLiveViewModel internal constructor(
     }
 
     /** [returning]: the section came back on screen (from the player, another screen, or the app in the background). */
-    private fun restartAutoRefresh(returning: Boolean = false) {
+    private fun restartAutoRefresh(returning: Boolean = false, settleMs: Long = 0L) {
         autoRefreshJob?.cancel()
         autoRefreshJob = null
         if (!screenVisible || ambientShowing) return
@@ -1529,6 +1548,8 @@ class SportsLiveViewModel internal constructor(
         val fresh = freshAfterAbsence
         if (plan == null && !returning && !fresh) return
         autoRefreshJob = viewModelScope.launch {
+            // #558: a tab switch waits for the tab to settle (this job is cancelled when focus moves on).
+            if (settleMs > 0L) delay(settleMs)
             // The section's opening load (or a manual refresh) first: it fetched this tab's catalogs too.
             fullLoadJob?.join()
             // live.20 C1: back on the section with a list over RETURN_STALE_MS old, the live catalogs (and the tab's own)
