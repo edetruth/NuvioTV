@@ -15,6 +15,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/dual/SportsLiveSecondGame.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/dual/SportsLiveNextGame.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/dual/SportsLiveDualPickerDialog.kt
+  - resource: issue:#583
 ---
 
 # Purpose
@@ -78,6 +79,9 @@ Back and Hold OK have their own rules here (the generic Hold OK sheet is never o
 - **Hide until I reveal**: a pane's score strip reveals after 1 s of the ringed pane's focus (`ResultSpoilerReveal`, the same
   as Live now; the picker's focused row counts while it is open); see the matrix in [Scores modes](/sports-live/scores-modes.md).
 - **After process death** the dual state is gone: the screen goes straight back (`onBack`).
+- A game dual screen plays full screen (OK, Back, Close this side, the decoder fallback) always gets its zap session
+  (`SportsLiveZapSession.forPlay`), put first when dual's list lacks it (a panel list that had left the game playing out,
+  a picker wider than the list), so its player keeps the guide, CH± and the player menu (#583).
 - Dual screen's players live only while the screen is on (stopped on Home, Back or another screen) and are recreated on resume.
 
 # Related specs

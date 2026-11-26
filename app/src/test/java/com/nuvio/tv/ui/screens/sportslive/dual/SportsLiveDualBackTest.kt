@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Rule
@@ -146,5 +147,27 @@ class SportsLiveDualBackTest {
         zapped.zap(forward = true)
         runCurrent()
         assertEquals(c to null, zapped.keepOnBack())
+    }
+
+    @Test
+    fun `a game the dual list left out still plays full screen with its session (TV bug 583)`() = runTest(mainDispatcherRule.dispatcher) {
+        // Watch both from the full player while the panel's list had dropped the game playing (A): the zap list lacks it.
+        val session = SportsLiveDualPick(a, listOf(b, c), null, SportsLiveTab.LIVE_NOW, chosenStream = playing, fromPlayer = true).pairWith(b)!!
+        val viewModel = newViewModel(session)
+        runCurrent()
+        val (kept, _) = viewModel.keepOnBack()!!
+        assertEquals(a, kept)
+
+        // Back plays A full screen: its player finds its session (guide, CH±, Hold OK menu), A first, the list after it.
+        viewModel.startZapSession(kept, returnToDual = false)
+        val zap = SportsLiveZapSessions.activeFor(a.id)
+        assertNotNull(zap)
+        assertEquals(a, zap!!.current)
+        assertEquals(listOf(a, b, c), zap.items)
+
+        // OK on A instead: the same, with the way back to dual screen.
+        SportsLiveZapSessions.clear()
+        viewModel.startZapSession(a)
+        assertEquals(b, SportsLiveZapSessions.activeFor(a.id)!!.dualReturn!!.other)
     }
 }
