@@ -118,7 +118,7 @@ internal fun rememberLiveNowCardArt(
                 }
                 // live.29 step 7a: never red unless the truth pass serves it in play (ESPN-first list; classic as before).
                 val shownFooter = remember(footer, truthStatus, statusStrings) {
-                    homeTruthFooter(footer, truthStatus, statusStrings) { startMs, _ -> com.nuvio.tv.ui.screens.sportslive.agendaTimeText(startMs) }
+                    homeTruthFooter(footer, truthStatus, statusStrings, homeTruthTimeOf)
                 }
                 val tag = remember(snapshot) { liveNowItemTag(item, snapshot, sportWord).ifEmpty { null } }
                 val ready = rememberSportsLiveReadyMark(item) == SportsLiveReadyMark.READY

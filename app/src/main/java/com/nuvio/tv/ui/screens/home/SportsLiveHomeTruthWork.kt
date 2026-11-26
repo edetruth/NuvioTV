@@ -25,8 +25,37 @@ internal data class HomeTruthWork(
     /** See all's "N live": the games ESPN serves in play (and a delay after play started), Live now's own count. */
     val liveCount: Int,
     /** Each ended game's first-seen end time, handed to the next pass (Live now's linger rule). */
-    val endedSince: Map<String, Long>
+    val endedSince: Map<String, Long>,
+    /** The profile whose snapshot this pass read (review L1): shown only for that profile. */
+    val profileId: Int? = null
 )
+
+/** Review M3: Home's last ESPN-first pass and when it was made, so a return to Home starts from it (#509's rule). */
+internal data class HomeTruthWorkCache(val work: HomeTruthWork, val atMs: Long)
+
+/** Review M3: Home's last ESPN-first pass of this process; null before the first. */
+@Volatile
+internal var lastHomeTruthWork: HomeTruthWorkCache? = null
+
+/**
+ * Review M3: the kept ESPN-first pass when it was made for [profile] and is at most [HOME_LIVE_WORK_MAX_AGE_MS] old at
+ * [nowMs]; else null (the cards wait for a fresh pass, never red).
+ */
+internal fun homeTruthWorkFor(cache: HomeTruthWorkCache?, profile: Any?, nowMs: Long): HomeTruthWork? =
+    cache?.takeIf { it.work.profileId == profile && nowMs - it.atMs in 0..HOME_LIVE_WORK_MAX_AGE_MS }?.work
+
+/**
+ * Review M1: the hero's eyebrow for a card whose truth [status] reads neither live nor waiting (not started, postponed,
+ * over): the one status formatter's words, the same as its card's footer ([homeTruthFooter]). Null for Live, Probably
+ * live, Checking and no status: the hero's other rules decide.
+ */
+internal fun homeTruthWords(status: GameStatus?, strings: GameStatusStrings, timeOf: (Long, Boolean) -> String): String? = when (status) {
+    null, is GameStatus.Live, is GameStatus.ProbablyLive, is GameStatus.Checking -> null
+    else -> GameStatusText.of(status, null, strings, timeOf).ifEmpty { strings.noStartTime }
+}
+
+/** The time words Home's card and hero use for a truth status (the Agenda's short time). */
+internal val homeTruthTimeOf: (Long, Boolean) -> String = { startMs, _ -> com.nuvio.tv.ui.screens.sportslive.agendaTimeText(startMs) }
 
 /**
  * [allItems] (every game Home lists and counts; [rowItems] the row's cards among them) read from [snapshot] (the

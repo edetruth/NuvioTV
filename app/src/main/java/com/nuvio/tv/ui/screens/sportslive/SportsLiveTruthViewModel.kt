@@ -21,7 +21,9 @@ import javax.inject.Inject
 class SportsLiveTruthViewModel @Inject constructor(private val hub: SportsLiveTruthHub) : ViewModel() {
 
     /** The snapshot the ESPN-first list draws; null under the classic list (or before the profile's choice is read). */
-    val truth: StateFlow<TruthSnapshot?> = hub.liveNowTruth.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val truth: StateFlow<TruthSnapshot?> =
+        // Review #524 M3: starts from the hub's current answer, so a screen's first frame already knows its list.
+        hub.liveNowTruth.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), hub.liveNowTruthNow.value)
 
     /** [snapshot] read at [nowMs] with the hub's config ([TruthSnapshot.at]): every read goes through it. */
     fun at(snapshot: TruthSnapshot, nowMs: Long): TruthSnapshot = hub.at(snapshot, nowMs)

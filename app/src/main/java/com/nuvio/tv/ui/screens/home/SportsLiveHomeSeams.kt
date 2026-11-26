@@ -224,10 +224,19 @@ internal fun sportsLiveHome(viewModel: HomeViewModel, uiState: HomeUiState, nav:
     // #375: which cards wait for ESPN and which Live Now calls Probably ended, worked out in the scores' own scope.
     // G7b: the profile as a state, so a switch while Home stays composed drops the other profile's pass at once.
     val profileId by viewModel.profileManager.activeProfileId.collectAsStateWithLifecycle()
-    val truth = remember { SportsLiveHomeTruth(homeLiveWorkFor(lastHomeLiveWork, profileId, liveScoresMode, System.currentTimeMillis())) }
     // live.29 step 7a (#524): under the ESPN-first list Home reads the truth pass; Home demands every game it lists (HOME).
     val truthViewModel: SportsLiveTruthViewModel = hiltViewModel()
-    SportsLiveHomeTruthDemand(viewModel, uiState.liveNowItems, truthViewModel)
+    // Review M3: a return to Home starts from the last pass of its own list: the ESPN-first pass under the ESPN-first list
+    // (never a classic verdict there), the classic one under classic (#509).
+    val truth = remember {
+        val nowMs = System.currentTimeMillis()
+        if (truthViewModel.truth.value != null) {
+            SportsLiveHomeTruth(lastTruth = homeTruthWorkFor(lastHomeTruthWork, profileId, nowMs))
+        } else {
+            SportsLiveHomeTruth(homeLiveWorkFor(lastHomeLiveWork, profileId, liveScoresMode, nowMs))
+        }
+    }
+    SportsLiveHomeTruthDemand(viewModel, truthViewModel)
     SportsLiveHomeScores(viewModel, uiState.liveNowItems, liveScores, liveScoresMode, unmatchedScores, truth, liveScoresViewModel::espnUnreachable, profileId, truthViewModel)
     // V2 phase 10: Live now games are drawn as the section's game card; See all counts every live game.
     val liveNowCardArt = rememberLiveNowCardArt(uiState.liveNowItems, liveScores, liveScoresMode, unmatchedScores, truth)
@@ -268,25 +277,32 @@ private fun SportsLiveHomeScores(
     // live.29 step 7a (#524): under the ESPN-first list every verdict comes from the truth pass, read at the moment, with
     // Live now's one producer ([homeTruthWork]); null under the classic list, which keeps every rule below unchanged.
     val truthSnapshot by truthViewModel.truth.collectAsStateWithLifecycle()
-    var truthPass by remember { mutableStateOf<HomeTruthWork?>(null) }
+    // Review M2: every live game, so a change past the row's first cards re-judges the count.
+    val allLive by viewModel.liveNowAll.collectAsStateWithLifecycle()
+    // Review M3: a return to Home starts from its last ESPN-first pass (this profile, recent), never from nothing.
+    var truthPass by remember { mutableStateOf(homeTruthWorkFor(lastHomeTruthWork, profileId, System.currentTimeMillis())) }
     // Each ended row's first-seen end, kept per profile (Live now's linger rule), handed from pass to pass.
     val truthEnded = remember { HomeTruthEnded() }
-    LaunchedEffect(truthSnapshot, items, current, clockMs, wake) {
+    LaunchedEffect(truthSnapshot, items, allLive, current, clockMs, wake, profileId) {
         val snapshot = truthSnapshot
         if (snapshot == null) {
             truthPass = null
             return@LaunchedEffect
         }
-        val all = viewModel.liveNowAllItems
+        // Review L1: another profile's snapshot (a switch not rebuilt yet) is never judged for this one.
+        if (snapshot.profileId != profileId) return@LaunchedEffect
+        val all = allLive.ifEmpty { viewModel.liveNowAllItems }
         val since = truthEnded.of(snapshot.profileId)
         val done = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val nowMs = System.currentTimeMillis()
-            homeTruthWork(items, all, truthViewModel.at(snapshot, nowMs), current, nowMs, since)
+            homeTruthWork(items, all, truthViewModel.at(snapshot, nowMs), current, nowMs, since).copy(profileId = snapshot.profileId)
         }
         truthEnded.keep(snapshot.profileId, done.endedSince)
         truthPass = done
+        lastHomeTruthWork = HomeTruthWorkCache(done, System.currentTimeMillis())
     }
-    val truthWork = truthPass?.takeIf { truthSnapshot != null }
+    // Review L1: only a pass made for the active profile.
+    val truthWork = truthPass?.takeIf { truthSnapshot != null && it.profileId == profileId }
     // Under the ESPN-first list a row the pass does not confirm shows no score of its own (Live now's rule).
     val shownScores = remember(current, truthWork) { truthWork?.let { sportsLiveTruthScores(current, it.statuses) } ?: current }
     val scoreChipStrings = rememberScoreChipStrings()
@@ -343,13 +359,17 @@ private fun SportsLiveHomeScores(
     val postponedWord = stringResource(R.string.sports_live_chip_postponed)
     val probablyLiveWord = stringResource(R.string.sports_live_probably_live)
     val probablyLive = truthWork?.probablyLive.orEmpty()
-    val starts = remember(items, shownScores, clockMs, startsFormat, tomorrowFormat, homeTruth, checkingWord, startedFormat, probablyEndedWord, postponedWord, scoreChipStrings, probablyLive, probablyLiveWord) {
+    val statusStrings = com.nuvio.tv.ui.screens.sportslive.rememberGameStatusStrings()
+    val truthStatuses = truthWork?.statuses
+    val starts = remember(items, shownScores, clockMs, startsFormat, tomorrowFormat, homeTruth, checkingWord, startedFormat, probablyEndedWord, postponedWord, scoreChipStrings, probablyLive, probablyLiveWord, truthStatuses, statusStrings) {
         SportsLiveHomeRow.starts(
             items, shownScores, startsFormat, tomorrowFormat, clockMs,
             awaiting = homeTruth.awaiting, checkingWord = checkingWord, startedFormat = startedFormat,
             probablyEnded = homeTruth.probablyEnded, probablyEndedWord = probablyEndedWord, postponedWord = postponedWord,
             chipStrings = scoreChipStrings,
-            probablyLive = probablyLive, probablyLiveWord = probablyLiveWord
+            probablyLive = probablyLive, probablyLiveWord = probablyLiveWord,
+            // Review M1: a game the pass calls not started, postponed or over reads the card's own words in the hero.
+            truthWords = truthStatuses?.let { statuses -> { key: String -> homeTruthWords(statuses[key], statusStrings, homeTruthTimeOf) } }
         )
     }
     LaunchedEffect(labels, tags, starts) { viewModel.setLiveNowScoreLabels(labels, tags, starts) }
@@ -385,16 +405,29 @@ private class HomeTruthEnded {
  * Home's view models go ([SportsLiveTruthViewModel]).
  */
 @Composable
-private fun SportsLiveHomeTruthDemand(viewModel: HomeViewModel, items: List<SportsLiveItem>, truthViewModel: SportsLiveTruthViewModel) {
+private fun SportsLiveHomeTruthDemand(viewModel: HomeViewModel, truthViewModel: SportsLiveTruthViewModel) {
     val seam = remember(truthViewModel) { truthViewModel.seam(DemandScope.HOME) }
-    LaunchedEffect(items, seam) {
-        // Every live game Home lists (the row is its first cards), so See all's count reads judged games.
-        val all = viewModel.liveNowAllItems
-        seam(if (all.isEmpty()) items else all)
-    }
-    DisposableEffect(seam) {
-        seam.visible(true)
-        onDispose { seam.visible(false) }
+    // Review M2: every live game Home lists (the row is its first cards), keyed on the whole list, so a game listed or
+    // gone past the row's first cards is demanded or dropped too, and See all's count reads judged games.
+    val all by viewModel.liveNowAll.collectAsStateWithLifecycle()
+    LaunchedEffect(all, seam) { seam(all) }
+    // Review M4 (as Live now, #532 F8): shown only while Home is resumed; paused (the HOME key, another app, the
+    // screensaver) or gone, its games stay judged but are neither polled nor link-checked.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(seam, lifecycle) {
+        seam.visible(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> seam.visible(true)
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> seam.visible(false)
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            seam.visible(false)
+        }
     }
 }
 
@@ -520,7 +553,8 @@ internal fun homeLiveTruth(
 }
 
 /** #375: Home's Live now cards' waiting and Probably ended keys, written by [SportsLiveHomeScores], read by each card. */
-internal class SportsLiveHomeTruth(last: HomeLiveWork? = null) {
+internal class SportsLiveHomeTruth(classic: HomeLiveWork? = null, lastTruth: HomeTruthWork? = null) {
+    private val last: HomeLiveWork? = lastTruth?.work ?: classic
     val awaiting: MutableState<Set<String>> = mutableStateOf(last?.truth?.awaiting.orEmpty())
     val probablyEnded: MutableState<Set<String>> = mutableStateOf(last?.truth?.probablyEnded.orEmpty())
     /** #509: the row cards the last pass judged; null before any pass ([homeCardWaits]). */
@@ -529,11 +563,11 @@ internal class SportsLiveHomeTruth(last: HomeLiveWork? = null) {
      * live.29 step 7a: each card's status from the truth pass under the ESPN-first list ([homeTruthWork]); null under the
      * classic list, whose cards keep their classic rules.
      */
-    val statuses: MutableState<Map<String, com.nuvio.tv.core.sportslive.GameStatus>?> = mutableStateOf(null)
+    val statuses: MutableState<Map<String, com.nuvio.tv.core.sportslive.GameStatus>?> = mutableStateOf(lastTruth?.statuses)
     /** live.29 step 7a: the cards reading "Probably live" (ESPN-first only). */
-    val probablyLive: MutableState<Set<String>> = mutableStateOf(emptySet())
+    val probablyLive: MutableState<Set<String>> = mutableStateOf(lastTruth?.probablyLive.orEmpty())
     /** live.29 step 7a: See all's "N live" under the ESPN-first list (Live now's count); null under the classic list. */
-    val liveCount: MutableState<Int?> = mutableStateOf(null)
+    val liveCount: MutableState<Int?> = mutableStateOf(lastTruth?.liveCount)
 }
 
 /** Provides Home's content the Sports & Live drawn card art, Live now's See all line and My games today. */

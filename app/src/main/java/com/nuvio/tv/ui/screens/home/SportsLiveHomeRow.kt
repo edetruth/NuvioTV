@@ -167,8 +167,14 @@ object SportsLiveHomeRow {
         chipStrings: ScoreChipStrings? = null,
         /** live.29 step 7a (ESPN-first list only): games ESPN has not confirmed: [probablyLiveWord], never "Live now". */
         probablyLive: Set<String> = emptySet(),
-        probablyLiveWord: String? = null
+        probablyLiveWord: String? = null,
+        /**
+         * Review M1 (ESPN-first list only): the card's truth words by card key ([homeTruthWords]) for a game not started,
+         * postponed or over: the hero says what its card says. Null under the classic list.
+         */
+        truthWords: ((String) -> String?)? = null
     ): Map<String, String> = items.mapNotNull { item ->
+        truthWords?.invoke(item.streamKey)?.let { return@mapNotNull item.streamKey to it }
         val snapshot = scores[item.streamKey]
         // G12: suspended or delayed too (ESPN's OFF state), as its card's footer says: the hero never reads "Live now" then.
         if (postponedWord != null && !item.isChannel && ScoreChips.matchedEvent(item, snapshot)?.state == ScoreState.OFF) {

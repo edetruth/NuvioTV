@@ -489,6 +489,10 @@ class SportsLiveZapViewModel internal constructor(
     private var panelEndedSince: Map<String, Long> = emptyMap()
     private var panelEndedProfile: Int? = null
 
+    // Review L2: set first in onCleared; the lineup's build demands nothing after it.
+    @Volatile
+    private var panelCleared = false
+
     // When a key was last pressed in the open panel: after PANEL_IDLE_REORDER_MS without one, the order is taken afresh.
     @Volatile
     private var lastPanelKeyAtMs = 0L
@@ -564,7 +568,8 @@ class SportsLiveZapViewModel internal constructor(
         combine(ticking, liveScores.scores, liveScores.mode, reveal.revealed, unmatchedAndTruth) { (panelList, loaded, picks), scores, scoresMode, revealed, (unmatched, truthSnapshot) ->
             val list = panelList.shown
             // live.29 step 7b (#524): the panel's games are the truth hub's PANEL demand (judged; polled while it is open).
-            panelSeam?.invoke(panelList.all.filterNot { it.isChannel })
+            // Review L2: never again once the player is gone (a build in flight as it closes).
+            if (!panelCleared) panelSeam?.invoke(panelList.all.filterNot { it.isChannel })
             // Channels phase 1: the favorites among the panel's channels, by stream key.
             val favorites = if (picks.favorites.isEmpty()) {
                 emptySet()
@@ -575,7 +580,9 @@ class SportsLiveZapViewModel internal constructor(
             // live.29 step 7b (#524): under the ESPN-first list every status comes from the truth pass, through Live now's one
             // producer ([SportsLiveTruthLiveNow.rows]), so a game reads the same and counts the same on Live now and here
             // (#496). Null under the classic list: the rules below, unchanged.
-            val fromTruth = truthSnapshot?.let { snapshot ->
+            val fromTruth = truthSnapshot?.let { built ->
+                // Review L1: another profile's snapshot (a switch not rebuilt yet) is never this player's: wait (Checking).
+                val snapshot = if (built.profileId == profileId) built else TruthSnapshot.warming(nowMs, profileId)
                 val read = truthAt(snapshot, nowMs)
                 if (read.profileId != panelEndedProfile) {
                     panelEndedProfile = read.profileId
@@ -1611,6 +1618,7 @@ class SportsLiveZapViewModel internal constructor(
 
     override fun onCleared() {
         // live.29 step 7b: the player is gone: the panel demands nothing from the truth hub any more.
+        panelCleared = true
         panelSeam?.invoke(emptyList())
         SportsLiveHoldOk.playerClosed(this)
         scoreTracker.onStop()

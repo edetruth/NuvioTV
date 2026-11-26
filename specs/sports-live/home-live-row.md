@@ -78,9 +78,13 @@ Under the ESPN-first list ("Live Now: classic list" off for the profile) Home re
 producer (`homeTruthWork` over `SportsLiveTruthLiveNow.rows`): a game reads the same status and counts the same on Live
 now and on Home (#496). Under the classic list nothing above changes (`SportsLiveTruthViewModel.truth` is null and the
 classic pass runs).
-- **Demand**: Home demands every game it lists (`HOME`: the row's cards, the hero and the count) from the truth hub,
-  shown while Home is on screen and hidden (judged, not polled) while another screen covers it; cleared when Home's view
-  models go.
+- **Demand**: Home demands every game it lists (`HOME`: the row's cards, the hero and the count; keyed on the whole list,
+  so a change past the row's first 20 cards counts too) from the truth hub, shown while Home is resumed and hidden
+  (judged, neither polled nor link-checked) while paused (HOME key, another app, the screensaver) or covered by another
+  screen; cleared when Home's view models go.
+- **Return to Home**: starts from Home's last ESPN-first pass of the same profile (at most 10 min old), never from a
+  classic verdict and never with a "Checking" flash; a pass made for another profile is never shown.
+- **Hero = card**: a game not started, postponed or over reads its card's words in the hero (one formatter).
 - **Card footer, one mapping** (status -> footer; never red unless ESPN serves it in play, `homeTruthFooter`):
 
 | Truth status | Card footer | Hero eyebrow | In the row | In "N live" / zap list |

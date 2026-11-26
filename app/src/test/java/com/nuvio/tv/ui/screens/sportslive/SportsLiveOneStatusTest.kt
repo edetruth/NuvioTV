@@ -20,7 +20,10 @@ import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.core.sportslive.truth.TruthStatus
 import com.nuvio.tv.core.sportslive.truth.WhyCode
 import com.nuvio.tv.domain.model.SportsLiveItem
+import com.nuvio.tv.ui.screens.home.HomeTruthWorkCache
 import com.nuvio.tv.ui.screens.home.homeTruthFooter
+import com.nuvio.tv.ui.screens.home.homeTruthWords
+import com.nuvio.tv.ui.screens.home.homeTruthWorkFor
 import com.nuvio.tv.ui.screens.home.homeTruthWork
 import com.nuvio.tv.ui.screens.sportslive.dual.dualPickerBoards
 import org.junit.Assert.assertEquals
@@ -132,6 +135,39 @@ class SportsLiveOneStatusTest {
             assertFalse(item.meta.name, footer.live)
             assertEquals(item.meta.name, words(status), footer.lead)
         }
+    }
+
+    @Test
+    fun `review 524 M1 - Home's hero reads its card's words for a game not started, postponed or over`() {
+        val home = homeTruthWork(all, all, snapshot, scores, now)
+        val red = DrawnCardFooter(lead = "Live", live = true)
+        val starts = com.nuvio.tv.ui.screens.home.SportsLiveHomeRow.starts(
+            all, sportsLiveTruthScores(scores, home.statuses), "Starts %1\$s", "Tomorrow %1\$s", now,
+            awaiting = home.work.truth.awaiting, checkingWord = "Checking score…",
+            probablyEnded = home.work.truth.probablyEnded, probablyEndedWord = "Probably ended", postponedWord = "Postponed",
+            probablyLive = home.probablyLive, probablyLiveWord = "Probably live",
+            truthWords = { key -> homeTruthWords(home.statuses[key], strings, timeOf) }
+        )
+        for (item in listOf(notStarted, postponed, estimate)) {
+            assertEquals(item.meta.name, homeTruthFooter(red, home.statuses[item.streamKey], strings, timeOf).lead, starts[item.streamKey])
+        }
+        assertEquals("Probably live", starts[probably.streamKey])
+        // The game ESPN serves in play keeps "Live now" (no eyebrow word of its own).
+        assertNull(starts[live.streamKey])
+    }
+
+    @Test
+    fun `review 524 M3 and L1 - a return to Home starts from its last ESPN-first pass of this profile only, while recent`() {
+        val home = homeTruthWork(all, all, snapshot, scores, now).copy(profileId = 1)
+        val cache = HomeTruthWorkCache(home, now)
+        assertSame(home, homeTruthWorkFor(cache, 1, now + 60_000))
+        assertNull(homeTruthWorkFor(cache, 2, now + 60_000))
+        assertNull(homeTruthWorkFor(cache, 1, now + com.nuvio.tv.ui.screens.home.HOME_LIVE_WORK_MAX_AGE_MS + 1))
+        // Seeded from it, Home's cards draw its statuses at once: no classic verdict, no "Checking" flash.
+        val seeded = com.nuvio.tv.ui.screens.home.SportsLiveHomeTruth(lastTruth = home)
+        assertEquals(home.statuses, seeded.statuses.value)
+        assertEquals(home.liveCount, seeded.liveCount.value)
+        assertEquals(home.work.seen, seeded.seen.value)
     }
 
     @Test
