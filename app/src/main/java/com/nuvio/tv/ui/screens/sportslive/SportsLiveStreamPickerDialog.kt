@@ -36,7 +36,7 @@ internal fun SportsLiveStreamPickerDialog(
     val context = LocalContext.current
     val notices = remember(streams) { streams.filter(SportsLiveZapResolver::isNoticeEntry).toSet() }
     // Links that failed for this game (#156) go to a trailing "Didn't work" group; protected ones too, unless hidden (#166).
-    val linkMarks = rememberSportsLiveLinkMarks(item.id, knownSports = true)
+    val linkMarks = rememberSportsLiveLinkMarks(item.id, gameKey = item.streamKey, knownSports = true)
     val grouped = remember(streams, notices, linkMarks) {
         val noticesLast = sportsLiveNoticesLast(streams) { it in notices }
         linkMarks?.group(noticesLast, isNotice = { it in notices }) ?: SportsLiveLinkGroups(noticesLast, -1)

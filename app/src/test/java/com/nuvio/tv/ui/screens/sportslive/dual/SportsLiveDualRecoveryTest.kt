@@ -210,23 +210,23 @@ class SportsLiveDualRecoveryTest {
         viewModel.playing()
 
         viewModel.onUnhealthy(a, Problem.FROZEN)
-        assertTrue(links.isQuarantined(a.id, streamA.url))
-        assertFalse(links.isQuarantined(b.id, streamB.url))
+        assertTrue(links.isQuarantined(a.streamKey, streamA.url))
+        assertFalse(links.isQuarantined(b.streamKey, streamB.url))
     }
 
     @Test
     fun `a known good link survives one freeze and is quarantined on the second`() = runTest(mainDispatcherRule.dispatcher) {
-        links.markGood(a.id, streamA.url)
+        links.markGood(a.streamKey, streamA.url)
         val viewModel = newViewModel()
         runCurrent()
         viewModel.playing()
 
         viewModel.onUnhealthy(a, Problem.FROZEN)
-        assertFalse(links.isQuarantined(a.id, streamA.url))
+        assertFalse(links.isQuarantined(a.streamKey, streamA.url))
         viewModel.onMoving(a)
         now += 60_000
         viewModel.onUnhealthy(a, Problem.FROZEN)
-        assertTrue(links.isQuarantined(a.id, streamA.url))
+        assertTrue(links.isQuarantined(a.streamKey, streamA.url))
     }
 
     @Test
@@ -310,7 +310,7 @@ class SportsLiveDualRecoveryTest {
         runCurrent()
         assertEquals(streamA2, viewModel.current().left.stream)
         // A slow start is quarantined for two minutes only.
-        assertTrue(links.isQuarantined(a.id, streamA.url))
+        assertTrue(links.isQuarantined(a.streamKey, streamA.url))
     }
 
 
@@ -330,7 +330,7 @@ class SportsLiveDualRecoveryTest {
         assertEquals(streamA2, left.stream)
         assertEquals(PaneStatus.Loading, left.status)
         assertEquals(2, left.linkNumber)
-        assertTrue(links.isQuarantined(a.id, streamA.url))
+        assertTrue(links.isQuarantined(a.streamKey, streamA.url))
     }
 
     @Test
@@ -382,7 +382,7 @@ class SportsLiveDualRecoveryTest {
         runCurrent()
 
         assertEquals(streamA2, viewModel.current().left.stream)
-        assertFalse(links.isQuarantined(a.id, streamA.url))
+        assertFalse(links.isQuarantined(a.streamKey, streamA.url))
         assertEquals(setOf(SportsLiveWorkingLinks.linkKey(streamA.url)!!), lookups.last().second)
         // The other pane is untouched.
         assertEquals(streamB, viewModel.current().right.stream)
@@ -430,6 +430,6 @@ class SportsLiveDualRecoveryTest {
         val left = viewModel.current().left
         assertEquals(streamA2, left.stream)
         assertEquals(0, left.attempt)
-        assertTrue(links.isQuarantined(a.id, streamA.url))
+        assertTrue(links.isQuarantined(a.streamKey, streamA.url))
     }
 }

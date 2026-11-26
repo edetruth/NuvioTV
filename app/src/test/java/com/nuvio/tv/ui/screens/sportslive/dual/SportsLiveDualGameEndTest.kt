@@ -58,7 +58,7 @@ class SportsLiveDualGameEndTest {
     }
 
     /** "▶ Ready" marks: b holds a verified link unless a test says otherwise. */
-    private fun readyB(): SportsLiveGameReadiness = SportsLiveGameReadiness(nowMs = { now }).also { it.ready(b.id, dualStream("b")) }
+    private fun readyB(): SportsLiveGameReadiness = SportsLiveGameReadiness(nowMs = { now }).also { it.ready(b.streamKey, dualStream("b")) }
 
     private fun newViewModel(
         left: SportsLiveItem,
@@ -173,8 +173,8 @@ class SportsLiveDualGameEndTest {
     fun `Up next in a pane skips a game whose every known link failed`() = runTest(mainDispatcherRule.dispatcher) {
         val links = SportsLiveWorkingLinks(nowMs = { now })
         val dead = dualStream("b-only")
-        links.noteLinks(b.id, listOf(dead))
-        links.failed(b.id, dead.url)
+        links.noteLinks(b.streamKey, listOf(dead))
+        links.failed(b.streamKey, dead.url)
         val viewModel = newViewModelWith(links = links)
         runCurrent()
         viewModel.playing()
@@ -304,7 +304,7 @@ class SportsLiveDualGameEndTest {
     fun `Up next prefers my Ready game over the next one in the lineup`() = runTest(mainDispatcherRule.dispatcher) {
         // c comes first after a, but e is mine and Ready: it is the one the card names and moves to.
         val e = game("e", hour).copy(followed = true)
-        val readiness = SportsLiveGameReadiness(nowMs = { now }).also { it.ready(e.id, dualStream("e")) }
+        val readiness = SportsLiveGameReadiness(nowMs = { now }).also { it.ready(e.streamKey, dualStream("e")) }
         val viewModel = newViewModel(a, d, readiness = readiness, lineup = listOf(a, c, d, e))
         runCurrent()
         viewModel.playing()

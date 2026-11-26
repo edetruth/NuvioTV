@@ -79,7 +79,8 @@ internal fun sportsLiveOpenDetail(item: SportsLiveItem, hidden: Boolean, open: (
 internal fun sportsLiveDetailMeta(itemId: String, meta: Meta): Meta {
     // The page plays under meta.id, which an addon may give differently from the catalog's id (F3, F8).
     if (meta.id.isNotBlank() && meta.id != itemId && SportsLiveExtraSources.isSportsPlayback(itemId)) {
-        SportsLiveExtraSources.markSportsPlayback(meta.id)
+        // #433: under its card's full game key, so its marks stay that card's.
+        SportsLiveExtraSources.markSportsPlayback(meta.id, gameKey = SportsLiveExtraSources.gameKeyFor(itemId))
     }
     val id = listOf(itemId, meta.id).firstOrNull(SportsLiveExtraSources::isSpoilerSafe) ?: return meta
     // The page plays under meta.id, which an addon may give differently from the catalog's id (F8).

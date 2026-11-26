@@ -1009,7 +1009,7 @@ class SportsLiveZapViewModel internal constructor(
         // One of my games showing "▶ Ready" before all: the only kind the card moves to by itself (research 6).
         val next = SportsLiveNextGame.pick(
             item, lineupItems, scores, finished, tried.ids(),
-            knownGood = { game -> readiness.of(game) == SportsLiveReadyMark.READY || workingLinks.goodStream(game.id) != null },
+            knownGood = { game -> readiness.of(game) == SportsLiveReadyMark.READY || workingLinks.goodStream(game.streamKey) != null },
             noStream = noStreamIds(lineupItems),
             savedForLater = savedForLater,
             mineReady = { game -> isReady(game) && isMine(game) },
@@ -1192,7 +1192,7 @@ class SportsLiveZapViewModel internal constructor(
             finishedKeys = finished,
             tried = tried.ids(),
             // #147: ✓ ready (a check, a race, a first frame) or a link that played; ⚠ only when no other is left.
-            knownGood = { item -> readiness.of(item) == SportsLiveReadyMark.READY || workingLinks.goodStream(item.id) != null },
+            knownGood = { item -> readiness.of(item) == SportsLiveReadyMark.READY || workingLinks.goodStream(item.streamKey) != null },
             noStream = noStreamIds(lineupItems),
             // #184: never a game saved with Watch later, which would play live.
             savedForLater = sportsLiveSavedForLater(liveScores.protection.value, scores),
@@ -1445,7 +1445,7 @@ class SportsLiveZapViewModel internal constructor(
                 ?: (repo.endedKeys.value + panelEndedKeys() +
                     SportsLiveEndedGames.shared.confirmedEndedSourceKeys(items(session), liveScores.scores.value, System.currentTimeMillis())),
             // The game playing keeps its working stream in dual screen, with no new lookup (#65).
-            chosenStream = workingLinks.playing(session.current.id),
+            chosenStream = workingLinks.playing(session.current.streamKey),
             // The picker draws each game's logos and score chip as the panel row did (M11).
             rows = panel.value?.rows?.associateBy { it.item.streamKey }.orEmpty(),
             // Back from dual screen plays this game full screen again (M11).

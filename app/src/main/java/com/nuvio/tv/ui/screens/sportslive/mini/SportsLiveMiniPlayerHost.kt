@@ -211,7 +211,7 @@ internal class SportsLiveMiniPlayback(
                     reportLink(loadedSessionId, true)
                     // The link plays: its "didn't work" mark clears in the stream lists (#156).
                     val shown = this@SportsLiveMiniPlayback.stream
-                    this@SportsLiveMiniPlayback.item?.let { SportsLiveLinkMarks.shared.played(it.id, shown?.getStreamUrl()) }
+                    this@SportsLiveMiniPlayback.item?.let { SportsLiveLinkMarks.shared.played(it.streamKey, shown?.getStreamUrl()) }
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
@@ -345,9 +345,9 @@ internal class SportsLiveMiniPlayback(
             SportsLiveExtraSources.sourceKeyFor(game, failed),
             if (problem.isStall) SportsLiveSourceReliability.Outcome.STALL else SportsLiveSourceReliability.Outcome.FAILURE
         )
-        SportsLiveWorkingLinks.shared.failed(game.id, url, problem)
+        SportsLiveWorkingLinks.shared.failed(game.streamKey, url, problem)
         SportsLiveWorkingLinks.linkKey(url)?.let(tried::add)
-        when (ladder.decide(game.id, url, problem)) {
+        when (ladder.decide(game.streamKey, url, problem)) {
             SportsLiveRecoveryLadder.Step.RETRY_SAME -> {
                 reconnecting = true
                 health.rebaseline()

@@ -20,6 +20,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/navigation/SportsLiveNavGraph.kt
   - resource: issue:#551
   - resource: issue:#555
+  - resource: issue:#433
 ---
 
 # Purpose
@@ -88,6 +89,8 @@ corner, or as a small chip, and Picture-in-picture when the device has it.
   While it plays, the Live now hover preview is off. Report a problem opens the QR prompt only when no video plays.
 
 # Decisions
+- The mini player's first frame and failures mark the game by its full game key (addon + id), as the full player and dual
+  screen do, so its "Played before" / "Didn't work" marks follow the game into the full player (2026-11-26, #433)
 - The Your teams strip card of the mini player's game reads "Watching"; other live cards stay "Live" (2026-11-25, #551 #555)
 
 # Related specs

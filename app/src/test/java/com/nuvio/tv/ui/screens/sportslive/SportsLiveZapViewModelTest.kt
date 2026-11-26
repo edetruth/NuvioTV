@@ -314,8 +314,8 @@ class SportsLiveZapViewModelTest {
         val celtics = game("Boston Celtics at New York Knicks")
         val links = SportsLiveWorkingLinks()
         val dead = STREAM.copy(url = "https://example.invalid/hawks.m3u8")
-        links.noteLinks(hawks.id, listOf(dead))
-        links.failed(hawks.id, dead.url)
+        links.noteLinks(hawks.streamKey, listOf(dead))
+        links.failed(hawks.streamKey, dead.url)
         val watch = SportsLiveGameWatch()
         val viewModel = fullTimeViewModel(MutableStateFlow(emptyMap()), ScoresMode.SHOW, pacers, listOf(hawks, celtics), watch = watch, links = links)
         runCurrent()
@@ -379,7 +379,7 @@ class SportsLiveZapViewModelTest {
     }
 
     /** "▶ Ready" for [game]: a verified link held now. */
-    private fun readyFor(game: SportsLiveItem) = SportsLiveGameReadiness().also { it.ready(game.id, STREAM) }
+    private fun readyFor(game: SportsLiveItem) = SportsLiveGameReadiness().also { it.ready(game.streamKey, STREAM) }
 
     @Test
     fun `Up next that is not one of my games, or not Ready, waits for OK with no countdown`() = runPanelTest(mainDispatcherRule.dispatcher) {

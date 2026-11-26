@@ -277,10 +277,10 @@ class SportsLiveZapResolver @Inject constructor(
      * links is searched at most once per quarantine window.
      */
     private fun cachedPick(item: SportsLiveItem): Stream? =
-        readiness.heldLink(item)?.takeUnless { workingLinks.isQuarantined(item.id, it) }
-            ?: workingLinks.goodStream(item.id)
-            ?: resolveCache.get(item.streamKey)?.takeUnless { workingLinks.isQuarantined(item.id, it) }
-            ?: workingLinks.fallback(item.id)
+        readiness.heldLink(item)?.takeUnless { workingLinks.isQuarantined(item.streamKey, it) }
+            ?: workingLinks.goodStream(item.streamKey)
+            ?: resolveCache.get(item.streamKey)?.takeUnless { workingLinks.isQuarantined(item.streamKey, it) }
+            ?: workingLinks.fallback(item.streamKey)
 
     private suspend fun lookupNow(item: SportsLiveItem, forceRefresh: Boolean, prefetch: Boolean): SportsLiveLookup =
         try {
@@ -291,11 +291,11 @@ class SportsLiveZapResolver @Inject constructor(
                 val found = if (item.alternates.isEmpty()) search(item) else bestAcrossSources(item, prefetch)
                 if (found is SportsLiveLookup.Found) {
                     resolveCache.put(item.streamKey, found.stream)
-                    if (workingLinks.isQuarantined(item.id, found.stream)) workingLinks.noteFallback(item.id, found.stream)
+                    if (workingLinks.isQuarantined(item.streamKey, found.stream)) workingLinks.noteFallback(item.streamKey, found.stream)
                     found
                 } else {
                     // An addon cooling down was left out of the search: a link known to work still plays (C1).
-                    workingLinks.goodStream(item.id)
+                    workingLinks.goodStream(item.streamKey)
                         ?.takeIf { cooldown.coolingBaseUrls().isNotEmpty() }
                         ?.let { SportsLiveLookup.Found(it) }
                         ?: found
@@ -315,7 +315,7 @@ class SportsLiveZapResolver @Inject constructor(
      * cancelled within [PREVIEW_FREE_CANCEL_MS] (the hover moved on) is not counted.
      */
     suspend fun previewLookup(item: SportsLiveItem): SportsLivePreviewLookup {
-        val cached = resolveCache.get(item.streamKey)?.takeUnless { workingLinks.isQuarantined(item.id, it) }
+        val cached = resolveCache.get(item.streamKey)?.takeUnless { workingLinks.isQuarantined(item.streamKey, it) }
         val stream = cached ?: run {
             val startedAtMs = takePreviewResolve(item) ?: return SportsLivePreviewLookup.NotPreviewable
             val resolved = try {
@@ -397,7 +397,7 @@ class SportsLiveZapResolver @Inject constructor(
                 ).flatMap { it.streams }
             }
             val pick: suspend (List<Stream>, List<Stream>) -> Stream? = { primary, siblings ->
-                SportsLiveRecoveryCandidates.order(item.id, primary, siblings, tried, workingLinks, cooldown.coolingNames())
+                SportsLiveRecoveryCandidates.order(item.streamKey, primary, siblings, tried, workingLinks, cooldown.coolingNames())
                     .firstOrNull { sportsLiveLightPlayable(it, directDebridResolver) }
             }
             pick(cached.first(), cached.drop(1).flatten())
@@ -564,10 +564,10 @@ class SportsLiveZapResolver @Inject constructor(
                 while (true) {
                     for (index in sources.indices) {
                         if (answered[index] != null || !fetches[index].isCompleted) continue
-                        val streams = workingLinks.order(item.id, linkSpeed.order(item.id, playablePerSource(item, sources[index], answerOf(fetches[index]))))
-                        workingLinks.noteLinks(item.id, streams)
+                        val streams = workingLinks.order(item.streamKey, linkSpeed.order(item.id, playablePerSource(item, sources[index], answerOf(fetches[index]))))
+                        workingLinks.noteLinks(item.streamKey, streams)
                         answered[index] = streams
-                        picks[index] = preferredStream(workingLinks.withoutQuarantined(item.id, streams), settings, installedNames)
+                        picks[index] = preferredStream(workingLinks.withoutQuarantined(item.streamKey, streams), settings, installedNames)
                     }
                     val answers = sources.indices.map { index ->
                         when {
@@ -598,10 +598,10 @@ class SportsLiveZapResolver @Inject constructor(
         }
         if (chosen != null) {
             val picked = picks[chosen]!!
-            val fresh = workingLinks.withoutQuarantined(item.id, answered[chosen].orEmpty())
+            val fresh = workingLinks.withoutQuarantined(item.streamKey, answered[chosen].orEmpty())
             // #147: the other sources that already answered race too, one link per addon.
             val others = sources.indices.filter { it != chosen }.flatMap { index ->
-                answered[index]?.let { workingLinks.withoutQuarantined(item.id, it) }.orEmpty()
+                answered[index]?.let { workingLinks.withoutQuarantined(item.streamKey, it) }.orEmpty()
             }
             return SportsLiveLookup.Found(raced(item, picked, fresh + others, settings))
         }
@@ -611,10 +611,10 @@ class SportsLiveZapResolver @Inject constructor(
             if (honoursAutoPlayFilters(settings)) null
             else lists.firstNotNullOfOrNull { streams -> streams.firstOrNull(StreamAutoPlaySelector::isPlayable) }
         }
-        firstPlayable(fetched.map { workingLinks.withoutQuarantined(item.id, it) })
+        firstPlayable(fetched.map { workingLinks.withoutQuarantined(item.streamKey, it) })
             ?.let { return SportsLiveLookup.Found(it) }
         // Nothing else is left: a quarantined link, picked the same way.
-        val quarantined = fetched.map { streams -> streams.filter { workingLinks.isQuarantined(item.id, it) } }
+        val quarantined = fetched.map { streams -> streams.filter { workingLinks.isQuarantined(item.streamKey, it) } }
         (preferredStream(quarantined.flatten(), settings, installedOrder.toSet()) ?: firstPlayable(quarantined))
             ?.let { return SportsLiveLookup.Found(it) }
         val all = fetched.flatten()
@@ -738,7 +738,7 @@ class SportsLiveZapResolver @Inject constructor(
                         // An informational entry or junk link is never picked (C1).
                         // #147: within that, the links that start fastest for this game (or addon) first.
                         val ordered = workingLinks.order(
-                            item.id,
+                            item.streamKey,
                             linkSpeed.order(
                                 item.id,
                                 StreamAutoPlaySelector.orderAddonStreams(
@@ -747,7 +747,7 @@ class SportsLiveZapResolver @Inject constructor(
                                 ).flatMap { it.streams }.filterNot(::isNonStream)
                             )
                         )
-                        fresh = workingLinks.withoutQuarantined(item.id, ordered)
+                        fresh = workingLinks.withoutQuarantined(item.streamKey, ordered)
                         val preferred = preferredStream(fresh, settings, installedOrder.toSet())
                         picked = when {
                             finished -> Decision(
@@ -787,7 +787,7 @@ class SportsLiveZapResolver @Inject constructor(
             installedOrder
         ).flatMap { it.streams }.filterNot(::isNonStream)
         // Every link found joins the game's known links: a next-game pick skips a game whose every link failed.
-        workingLinks.noteLinks(item.id, came)
+        workingLinks.noteLinks(item.streamKey, came)
         // A timeout is inconclusive, so it is not reported; the probe would keep the old verdict anyway.
         if (decision != null) last?.let { streamProbe.recordResult(item, it) }
         (last as? NetworkResult.Success)?.data?.let(cooldown::noteNotices)
@@ -804,7 +804,7 @@ class SportsLiveZapResolver @Inject constructor(
      */
     private suspend fun raced(item: SportsLiveItem, picked: Stream, candidates: List<Stream>, settings: PlayerSettings): Stream {
         val probe = probe ?: return picked
-        if (honoursAutoPlayFilters(settings) || workingLinks.isGood(item.id, picked.getStreamUrl())) return picked
+        if (honoursAutoPlayFilters(settings) || workingLinks.isGood(item.streamKey, picked.getStreamUrl())) return picked
         // Only links the player opens as they are; one the app prepares first (debrid, a server) is never probed.
         val ordered = probeableOf(listOf(picked) + candidates.filter { it != picked && StreamAutoPlaySelector.isPlayable(it) })
         if (ordered.firstOrNull() != picked) return picked
@@ -817,7 +817,7 @@ class SportsLiveZapResolver @Inject constructor(
                 "first=${winner == picked} " + results.joinToString(" ") { "${SportsLiveDebugTiming.label(it.stream.addonName)}=${it.verdict}/${it.ms}" }
         }
         if (winner != null) {
-            readiness.ready(item.id, winner)
+            readiness.ready(item.streamKey, winner)
             return winner
         }
         return SportsLiveLinkRace.afterNoWinner(ordered, results, picked)
@@ -844,7 +844,7 @@ class SportsLiveZapResolver @Inject constructor(
                 ProbeVerdict.OK -> linkSpeed.recordProbe(item.id, result.stream.addonName, ok = true)
                 ProbeVerdict.DEAD -> {
                     linkSpeed.recordProbe(item.id, result.stream.addonName, ok = false)
-                    workingLinks.failed(item.id, result.stream.getStreamUrl(), SportsLiveStreamHealth.Problem.NO_START)
+                    workingLinks.failed(item.streamKey, result.stream.getStreamUrl(), SportsLiveStreamHealth.Problem.NO_START)
                 }
                 ProbeVerdict.UNKNOWN -> Unit
             }
@@ -878,7 +878,7 @@ class SportsLiveZapResolver @Inject constructor(
         val settings = playerSettingsDataStore.playerSettings.first()
         val installedOrder = installedOrder()
         // A cached link since found protected (#166) is never probed: it could mark the game ready.
-        val cached = resolveCache.get(item.streamKey)?.takeUnless { workingLinks.isQuarantined(item.id, it) || isNonStream(it) }
+        val cached = resolveCache.get(item.streamKey)?.takeUnless { workingLinks.isQuarantined(item.streamKey, it) || isNonStream(it) }
         // Only a search of every source can prove no working stream; a cached link alone cannot.
         var complete = cached == null && checkable.size == sources.size
         val streams = if (cached != null) {
@@ -895,12 +895,12 @@ class SportsLiveZapResolver @Inject constructor(
                 StreamAutoPlaySelector.orderAddonStreams(answer, installedOrder).flatMap { it.streams }.filterNot(::isNonStream)
             }
         }
-        val ordered = workingLinks.withoutQuarantined(item.id, workingLinks.order(item.id, linkSpeed.order(item.id, streams)))
+        val ordered = workingLinks.withoutQuarantined(item.streamKey, workingLinks.order(item.streamKey, linkSpeed.order(item.id, streams)))
             .filter(StreamAutoPlaySelector::isPlayable)
         val picked = preferredStream(ordered, settings, installedOrder.toSet())
             ?: ordered.firstOrNull()?.takeUnless { honoursAutoPlayFilters(settings) }
         if (picked == null) {
-            if (complete) readiness.noStream(item.id)
+            if (complete) readiness.noStream(item.streamKey)
             return
         }
         val probe = probe ?: return
@@ -915,13 +915,13 @@ class SportsLiveZapResolver @Inject constructor(
         when {
             winner != null -> hold(item, winner)
             complete && results.size == entrants.size && results.all { it.verdict == ProbeVerdict.DEAD } ->
-                readiness.noStream(item.id)
+                readiness.noStream(item.streamKey)
         }
     }
 
     /** [link], just verified, is held for [item] (1b): "▶ Ready", and the resolve cache serves it too. */
     private fun hold(item: SportsLiveItem, link: Stream) {
-        readiness.ready(item.id, link)
+        readiness.ready(item.streamKey, link)
         resolveCache.put(item.streamKey, link)
     }
 
@@ -935,8 +935,8 @@ class SportsLiveZapResolver @Inject constructor(
         if (held != null) {
             val verdict = verifyAndHold(item, held)
             if (verdict == ProbeVerdict.OK) return
-            readiness.linkFailed(item.id, held.getStreamUrl())
-            item.alternates.forEach { readiness.linkFailed(it.id, held.getStreamUrl()) }
+            readiness.linkFailed(item.streamKey, held.getStreamUrl())
+            item.alternates.forEach { readiness.linkFailed(it.streamKey, held.getStreamUrl()) }
             // The held link must not be served again by the check's cache path without its own probe.
             resolveCache.invalidate(item.streamKey)
         }

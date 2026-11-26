@@ -51,13 +51,15 @@ internal class SportsLiveLinkMarksView(
 }
 
 /**
- * The marks of [gameKey]'s links for a stream list, kept current (a failure, a play, the hide setting,
- * the age ticking on); null when [gameKey] is not a Sports & Live game, so every other list is as before.
+ * The marks of a game's links for a stream list, kept current (a failure, a play, the hide setting,
+ * the age ticking on); null when [contentId] is not a Sports & Live game, so every other list is as before.
+ * [gameKey]: the full game key (addon|id, #433) the marks are kept under; by default the one noted for [contentId].
  * [knownSports]: the caller lists a Sports & Live game for sure (its picker), whether or not it played yet.
  */
 @Composable
 internal fun rememberSportsLiveLinkMarks(
-    gameKey: String?,
+    contentId: String?,
+    gameKey: String? = SportsLiveExtraSources.gameKeyFor(contentId),
     knownSports: Boolean = false,
     marks: SportsLiveLinkMarks = SportsLiveLinkMarks.shared
 ): SportsLiveLinkMarksView? {
@@ -70,7 +72,7 @@ internal fun rememberSportsLiveLinkMarks(
             now = marks.nowMs()
         }
     }
-    val sports = gameKey != null && (knownSports || SportsLiveExtraSources.isSportsPlayback(gameKey))
+    val sports = gameKey != null && (knownSports || SportsLiveExtraSources.isSportsPlayback(contentId))
     return remember(gameKey, sports, revision, hide, now) {
         if (sports && gameKey != null) SportsLiveLinkMarksView(gameKey, marks, hide, now) else null
     }

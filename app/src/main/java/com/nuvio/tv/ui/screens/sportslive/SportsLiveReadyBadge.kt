@@ -31,7 +31,7 @@ import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens.Colors
  * lookup found nothing playable (BUG2); never as a guess on rows nobody looked up).
  *
  * Reading an item's mark: [rememberSportsLiveReadyMark] in a composable, or SportsLiveGameReadiness.shared.of(item)
- * (marks by game id: SportsLiveGameReadiness.shared.marks). READY stands only while the verified link is held; OK on
+ * (marks by full game key, addon|id: SportsLiveGameReadiness.shared.marks). READY stands only while the verified link is held; OK on
  * the game plays that link (the resolver's lookup serves it first).
  */
 

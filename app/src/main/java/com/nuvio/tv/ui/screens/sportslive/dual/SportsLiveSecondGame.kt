@@ -78,7 +78,7 @@ internal object SportsLiveSecondGame {
      * [lineup]'s live games forward from [current] (wrapping), never one over ([finishedKeys]: ended games and those
      * marked with no working stream) nor one [tried] and failed this session ([current] included), so two dead games
      * never send the viewer back and forth. A game with a known-good link ([knownGood]: ✓ ready) goes first; one
-     * checked with no working stream ([noStream] game ids: ⚠, #147) only when no other is left. Never a game saved
+     * checked with no working stream ([noStream] game keys: ⚠, #147) only when no other is left. Never a game saved
      * with Watch later ([savedForLater], #184): playing it would show it live. Null when every game is used up: the
      * viewer is told so, never looped.
      */
@@ -98,7 +98,7 @@ internal object SportsLiveSecondGame {
             .filter { item -> item.id !in tried && item.alternates.none { it.id in tried } }
             .filterNot(savedForLater)
         if (untried.isEmpty()) return null
-        val left = untried.filterNot { it.id in noStream }.ifEmpty { untried }
+        val left = untried.filterNot { it.streamKey in noStream }.ifEmpty { untried }
         val here = lineup.indexOfFirst { it.streamKey == current.streamKey }
         val forward = if (here < 0) {
             left

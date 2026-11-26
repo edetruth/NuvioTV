@@ -108,7 +108,7 @@ internal fun sportsLiveBackToDual(contentId: String?, openDual: () -> Unit): Boo
     // A TV that can't play two streams (audit G11) never goes back into that failure: Back goes on as before.
     if (!sportsLiveDualAvailable()) return false
     val zap = SportsLiveZapSessions.activeFor(contentId) ?: return false
-    val session = zap.dualSessionOnBack(SportsLiveWorkingLinks.shared.playing(zap.current.id)) ?: return false
+    val session = zap.dualSessionOnBack(SportsLiveWorkingLinks.shared.playing(zap.current.streamKey)) ?: return false
     SportsLiveDualSessions.start(session)
     openDual()
     return true
