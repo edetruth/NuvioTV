@@ -112,6 +112,9 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   previous tab's filter, day and Updated line leave with it. OK or Down on a tab whose list is not built yet stays on
   the tab (never the previous tab's list, never the docked mini player); once built, OK on Results enters Results.
   The docked mini player keeps its slot until the new tab's stage is drawn (Results: until it has loaded).
+  Tabs focus only passes through cost nothing (#558): no list is built for a tab already left (one being built when
+  focus moved on is dropped, never shown), no board is built for any tab but the chosen one, and a tab's catalogs
+  refresh (and a stale Upcoming is sorted again) on opening only once it has stayed chosen 1.5 s.
 
 # ESPN-first list (live.29 step 6, #528; classic stays the default)
 `SportsLiveTruthLiveNow` turns the snapshot (read at the build's clock, the active profile's only) into each row's

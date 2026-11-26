@@ -17,6 +17,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoreTeam
 import com.nuvio.tv.core.sportslive.scores.FollowTarget
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.SportsLiveChannelBrowseKind
 import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
 import com.nuvio.tv.core.sportslive.SportsLiveAddSportPrompt
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
@@ -206,6 +207,221 @@ class SportsLiveViewModelTest {
         assertEquals(SportsLiveTab.LIVE_NOW, viewModel.screenState.value.selectedTab)
         assertFalse(SportsLiveTabSwitch(viewModel.chosenTab.value, viewModel.screenState.value.selectedTab).pending)
     }
+
+    @Test
+    fun `a tab focus has already left when its build would start builds no state and no board`() = runTest {
+        // #558: on the TV each tab passed on the way to Results queued a full state build (1-4 s while a game decodes) and
+        // then its board (5-7 s), all ahead of Results.
+        nextLoad = load(
+            listOf(
+                item("live", isLive = true, sport = "Soccer", name = "A vs B"),
+                item("soon", isLive = false, sport = "Soccer", startMs = NOW + HOUR, name = "C vs D")
+            )
+        )
+        val viewModel = SportsLiveViewModel(repo, computeDispatcher = StandardTestDispatcher(testScheduler, name = "compute"))
+        viewModel.nowMs = { NOW }
+        val boardTabs = mutableListOf<SportsLiveTab>()
+        viewModel.buildBoard = { inputs ->
+            boardTabs += inputs.tab
+            SportsLiveBoard.build(inputs)
+        }
+        val builtTabs = mutableListOf<SportsLiveTab>()
+        backgroundScope.launch { viewModel.uiState.collect { builtTabs += it.selectedTab } }
+        backgroundScope.launch { viewModel.board.collect {} }
+        advanceUntilIdle()
+        builtTabs.clear()
+        boardTabs.clear()
+
+        // Upcoming's inputs come in once focus has already moved on to Results.
+        viewModel.beforeStateBuild = { tab -> if (tab == SportsLiveTab.UPCOMING) viewModel.selectTab(SportsLiveTab.RESULTS) }
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        advanceUntilIdle()
+
+        assertEquals(SportsLiveTab.RESULTS, viewModel.uiState.value.selectedTab)
+        assertFalse("never built for Upcoming", SportsLiveTab.UPCOMING in builtTabs)
+        assertFalse("no Upcoming board", SportsLiveTab.UPCOMING in boardTabs)
+        assertEquals(SportsLiveTab.RESULTS, viewModel.board.value!!.tab)
+    }
+
+    @Test
+    fun `a state built for a tab focus left meanwhile builds no board, and coming back builds it`() = runTest {
+        // #558: the build in progress when focus moves on still lands, but its board (5-7 s on the TV) is not built.
+        nextLoad = load(
+            listOf(
+                item("live", isLive = true, sport = "Soccer", name = "A vs B"),
+                item("soon", isLive = false, sport = "Soccer", startMs = NOW + HOUR, name = "C vs D")
+            )
+        )
+        val viewModel = SportsLiveViewModel(repo, computeDispatcher = StandardTestDispatcher(testScheduler, name = "compute"))
+        var moveOnDuringBuild = false
+        // The state build reads the clock: focus moves to Results while Upcoming's build runs.
+        viewModel.nowMs = {
+            if (moveOnDuringBuild && viewModel.chosenTab.value == SportsLiveTab.UPCOMING) {
+                moveOnDuringBuild = false
+                viewModel.selectTab(SportsLiveTab.RESULTS)
+            }
+            NOW
+        }
+        val boardTabs = mutableListOf<SportsLiveTab>()
+        viewModel.buildBoard = { inputs ->
+            boardTabs += inputs.tab
+            SportsLiveBoard.build(inputs)
+        }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        backgroundScope.launch { viewModel.board.collect {} }
+        advanceUntilIdle()
+        boardTabs.clear()
+
+        moveOnDuringBuild = true
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        advanceUntilIdle()
+        assertFalse(moveOnDuringBuild)
+        assertEquals(SportsLiveTab.RESULTS, viewModel.uiState.value.selectedTab)
+        assertFalse("no Upcoming board", SportsLiveTab.UPCOMING in boardTabs)
+        assertEquals(SportsLiveTab.RESULTS, viewModel.board.value!!.tab)
+
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        advanceUntilIdle()
+        assertEquals(SportsLiveTab.UPCOMING, viewModel.board.value!!.tab)
+        assertEquals(listOf("soon"), viewModel.board.value!!.items.map { it.id })
+    }
+
+    @Test
+    fun `back on a tab whose build was skipped as left is still built`() = runTest {
+        // #558 review F1: Right to Upcoming, Right again, Left back before the first build starts. The return's selection
+        // must never equal the skipped one, or StateFlow conflation drops it and the screen waits on loading rows.
+        nextLoad = load(
+            listOf(
+                item("live", isLive = true, sport = "Soccer", name = "A vs B"),
+                item("soon", isLive = false, sport = "Soccer", startMs = NOW + HOUR, name = "C vs D")
+            )
+        )
+        val viewModel = SportsLiveViewModel(repo, computeDispatcher = StandardTestDispatcher(testScheduler, name = "compute"))
+        viewModel.nowMs = { NOW }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        backgroundScope.launch { viewModel.board.collect {} }
+        advanceUntilIdle()
+
+        var overshoot = true
+        viewModel.beforeStateBuild = { tab ->
+            if (overshoot && tab == SportsLiveTab.UPCOMING) {
+                overshoot = false
+                viewModel.selectTab(SportsLiveTab.CHANNELS)
+                viewModel.selectTab(SportsLiveTab.UPCOMING)
+            }
+        }
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        advanceUntilIdle()
+
+        assertFalse(overshoot)
+        assertEquals(SportsLiveTab.UPCOMING, viewModel.chosenTab.value)
+        assertEquals(SportsLiveTab.UPCOMING, viewModel.uiState.value.selectedTab)
+        assertEquals(SportsLiveTab.UPCOMING, viewModel.board.value!!.tab)
+    }
+
+    @Test
+    fun `a build for a tab focus came back from meanwhile is not shown`() = runTest {
+        // #558 review F3: Right to Upcoming and Left back to Live now while Upcoming's state builds: Upcoming's state must
+        // not land after Live now is back on screen (the screen fell back to loading rows under the user's focus).
+        nextLoad = load(
+            listOf(
+                item("live", isLive = true, sport = "Soccer", name = "A vs B"),
+                item("soon", isLive = false, sport = "Soccer", startMs = NOW + HOUR, name = "C vs D")
+            )
+        )
+        val viewModel = SportsLiveViewModel(repo, computeDispatcher = StandardTestDispatcher(testScheduler, name = "compute"))
+        var backDuringBuild = false
+        viewModel.nowMs = {
+            if (backDuringBuild && viewModel.chosenTab.value == SportsLiveTab.UPCOMING) {
+                backDuringBuild = false
+                viewModel.selectTab(SportsLiveTab.LIVE_NOW)
+            }
+            NOW
+        }
+        val boardTabs = mutableListOf<SportsLiveTab>()
+        viewModel.buildBoard = { inputs ->
+            boardTabs += inputs.tab
+            SportsLiveBoard.build(inputs)
+        }
+        val shownTabs = mutableListOf<SportsLiveTab>()
+        backgroundScope.launch { viewModel.uiState.collect { shownTabs += it.selectedTab } }
+        backgroundScope.launch { viewModel.board.collect {} }
+        advanceUntilIdle()
+        shownTabs.clear()
+        boardTabs.clear()
+
+        backDuringBuild = true
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        advanceUntilIdle()
+
+        assertFalse(backDuringBuild)
+        assertFalse("Upcoming never shown", SportsLiveTab.UPCOMING in shownTabs)
+        assertFalse("no Upcoming board", SportsLiveTab.UPCOMING in boardTabs)
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.uiState.value.selectedTab)
+        assertFalse(SportsLiveTabSwitch(viewModel.chosenTab.value, viewModel.uiState.value.selectedTab).pending)
+    }
+
+    @Test
+    fun `leaving Channels browse builds no Channels board on the way to the next tab`() = runTest {
+        // #558 review F2: leaving Channels clears its browse view at once, a board input of its own; with Channels' state
+        // still the one built, that rebuilt a Channels board for the tab being left.
+        nextLoad = load(
+            listOf(
+                item("live", isLive = true, sport = "Soccer", name = "A vs B"),
+                channel("c1", group = "Sports")
+            )
+        )
+        val viewModel = SportsLiveViewModel(repo, computeDispatcher = StandardTestDispatcher(testScheduler, name = "compute"))
+        viewModel.nowMs = { NOW }
+        val boardTabs = mutableListOf<SportsLiveTab>()
+        viewModel.buildBoard = { inputs ->
+            boardTabs += inputs.tab
+            SportsLiveBoard.build(inputs)
+        }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        backgroundScope.launch { viewModel.board.collect {} }
+        advanceUntilIdle()
+        viewModel.selectTab(SportsLiveTab.CHANNELS)
+        advanceUntilIdle()
+        viewModel.openChannelBrowse(SportsLiveChannelBrowseKind.ALL)
+        advanceUntilIdle()
+        assertEquals(SportsLiveTab.CHANNELS, viewModel.board.value!!.tab)
+        boardTabs.clear()
+
+        viewModel.selectTab(SportsLiveTab.RESULTS)
+        advanceUntilIdle()
+
+        assertFalse("no Channels board", SportsLiveTab.CHANNELS in boardTabs)
+        assertEquals(SportsLiveTab.RESULTS, viewModel.board.value!!.tab)
+    }
+
+    @Test
+    fun `a tab focus only passes through refreshes nothing`() = runTest { hidingShownAtEnd {
+        // #558: Right x4 to Results refreshed Replays on the way (its load re-sorts the whole list, 4-6 s on the TV).
+        nextLoad = load(listOf(item("a", isLive = true, sport = "Soccer")))
+        val viewModel = SportsLiveViewModel(repo, refreshClock = { testScheduler.currentTime }, computeDispatcher = compute)
+        viewModel.nowMs = { NOW }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+        viewModel.show()
+        // Replays' catalogs are now over 10 min old: opening it would refresh them.
+        advanceTimeBy(20 * MINUTE)
+        runCurrent()
+
+        viewModel.selectTab(SportsLiveTab.REPLAYS)
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS / 3)
+        runCurrent()
+        viewModel.selectTab(SportsLiveTab.RESULTS)
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS * 2)
+        runCurrent()
+        assertFalse(kindsAsked.any { it == setOf(SportsLiveKind.REPLAY) })
+
+        // Staying on Replays refreshes it, as before.
+        viewModel.selectTab(SportsLiveTab.REPLAYS)
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS)
+        runCurrent()
+        assertEquals(setOf(SportsLiveKind.REPLAY), kindsAsked.last())
+    } }
 
     @Test
     fun `ended games sit at the end of Live now as Just ended, and the tab counts only the live ones`() = runTest {
@@ -412,8 +628,11 @@ class SportsLiveViewModelTest {
         assertEquals(EVENTS, kindsAsked.last())
         assertEquals(4, kindsAsked.size)
 
-        // Replays: refreshed on opening (its last fetch is 16 min old), never on a timer.
+        // Replays: refreshed on opening (its last fetch is 16 min old), never on a timer; once it has stayed chosen (#558).
         viewModel.selectTab(SportsLiveTab.REPLAYS)
+        runCurrent()
+        assertEquals(4, kindsAsked.size)
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS)
         runCurrent()
         assertEquals(setOf(SportsLiveKind.REPLAY), kindsAsked.last())
         advanceTimeBy(60 * MINUTE)
@@ -427,8 +646,9 @@ class SportsLiveViewModelTest {
         runCurrent()
         assertEquals(5, kindsAsked.size)
 
-        // Back on Live now an hour later: stale, so at once.
+        // Back on Live now an hour later: stale, so as soon as it has stayed chosen.
         viewModel.selectTab(SportsLiveTab.LIVE_NOW)
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS)
         runCurrent()
         assertEquals(6, kindsAsked.size)
 
