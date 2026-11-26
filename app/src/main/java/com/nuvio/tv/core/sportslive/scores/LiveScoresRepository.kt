@@ -266,7 +266,7 @@ class LiveScoresRepository internal constructor(
     fun espnUnreachable(item: SportsLiveItem): Boolean {
         val failing = health.failingLeagues()
         if (failing.isEmpty()) return false
-        val leagues = CoveredLeagues.of(item, logos.directory)
+        val leagues = CoveredLeagues.of(item, logos.directory, compute = false)
         return leagues.isNotEmpty() && leagues.all { it in failing }
     }
 
@@ -526,33 +526,59 @@ class LiveScoresRepository internal constructor(
      * covers are ignored. A merged card is tracked by its primary and routed by the first source with
      * a feed.
      */
-    override fun track(screenId: String, cards: List<SportsLiveItem>) = track(screenId, cards, onlyIfChanged = false)
+    override fun track(screenId: String, cards: List<SportsLiveItem>) {
+        // On the caller's thread (often the main one) the veto is only read from what is remembered ([compute] false); a
+        // pass on [io] then remembers the rest and corrects the tracked set (#536).
+        commit(screenId, cards, buildEntries(cards, compute = false), onlyIfChanged = false)
+        if (cards.isNotEmpty() && logos.directory.loadedLeagues().isNotEmpty()) scope.launch(io) { settle(screenId, cards) }
+    }
 
     /** The cards each screen last asked to track, kept to route them again when a league's list or learned teams change (#536). */
     private val trackedCards = HashMap<String, List<SportsLiveItem>>()
 
+    /** Routes [cards] with the full veto (off the main thread) and replaces [screenId]'s tracked set where a card's feeds changed. */
+    private fun settle(screenId: String, cards: List<SportsLiveItem>) {
+        commit(screenId, cards, buildEntries(cards, compute = true), onlyIfChanged = true)
+    }
+
     /**
      * #536: a vetoed card is routed again when [TeamDirectory.learn] or a list adds the teams of its league: every screen's
-     * cards go through [track] once more (off the main thread), the tracked set replaced only where a card's feeds changed.
+     * cards are routed once more, off the main thread, and the tracked set replaced only where a card's feeds changed.
      */
     private fun retrackAll() {
         val screens = synchronized(trackedCards) { trackedCards.toMap() }
-        screens.forEach { (screenId, cards) -> track(screenId, cards, onlyIfChanged = true) }
-        screens[SCREEN_SPINE]?.let { spineLeagues.value = SpineBudget.leaguesOf(it, logos.directory) }
+        screens.forEach { (screenId, cards) -> settle(screenId, cards) }
+        screens[SCREEN_SPINE]?.let { rows ->
+            val demanded = SpineBudget.leaguesOf(rows, logos.directory)
+            // Not over a newer demand (or an emptied one) that came in meanwhile.
+            synchronized(trackedCards) { if (trackedCards[SCREEN_SPINE] === rows) spineLeagues.value = demanded }
+        }
     }
 
-    private fun track(screenId: String, cards: List<SportsLiveItem>, onlyIfChanged: Boolean) {
+    /**
+     * Stores [cards] and [entries] for [screenId] as one step. A pass that started from older cards ([onlyIfChanged]: the
+     * re-route) writes nothing when the screen has been given other cards or stopped meanwhile, so it never overwrites a
+     * newer [track] nor brings a closed screen back.
+     */
+    private fun commit(screenId: String, cards: List<SportsLiveItem>, entries: List<TrackedCard>, onlyIfChanged: Boolean) {
         synchronized(trackedCards) {
-            // A screen untracked meanwhile stays untracked.
-            if (onlyIfChanged && trackedCards[screenId] !== cards) return
-            if (cards.isEmpty()) trackedCards.remove(screenId) else trackedCards[screenId] = cards
+            if (onlyIfChanged) {
+                if (trackedCards[screenId] !== cards) return
+            } else if (cards.isEmpty()) trackedCards.remove(screenId) else trackedCards[screenId] = cards
+            tracked.update { current ->
+                if (onlyIfChanged && current[screenId]?.let { same(it, entries) } == true) current
+                else if (entries.isEmpty()) current - screenId else current + (screenId to entries)
+            }
         }
+    }
+
+    private fun buildEntries(cards: List<SportsLiveItem>, compute: Boolean): List<TrackedCard> {
         val entries = cards.mapNotNull { item ->
             val card = ScoreCard.from(item) ?: return@mapNotNull null
             val live = item.isLive && !item.isChannel
             val sources = listOf(item) + item.alternates
             // #536: the leagues the loaded lists leave covered; a card routed only to vetoed leagues is uncovered, as every reader says.
-            val routed = sources.asSequence().map { it to CoveredLeagues.ofSource(it, logos.directory) }.firstOrNull { it.second.isNotEmpty() }
+            val routed = sources.asSequence().map { it to CoveredLeagues.ofSource(it, logos.directory, compute) }.firstOrNull { it.second.isNotEmpty() }
             if (routed == null) {
                 // A tennis match (#160): its tour's feeds, matched by the players' surnames.
                 val tennis = sources.asSequence().map(EspnLeagueMap::tennisLeaguesFor).firstOrNull { it.isNotEmpty() }
@@ -585,13 +611,10 @@ class LiveScoresRepository internal constructor(
                 return@mapNotNull TrackedCard(card, (leagues + college).distinct(), item.followed, live, fallback = null, liveKeys = liveKeys, strictLeague = college)
             }
             // A bare sport word's college feed (#66), else a men's soccer league's women's counterpart (live.23).
-            val fallback = CoveredLeagues.fallbackFor(source, logos.directory)?.takeIf { it !in leagues }
+            val fallback = CoveredLeagues.fallbackFor(source, logos.directory, compute)?.takeIf { it !in leagues }
             TrackedCard(card, leagues, item.followed, live, fallback, liveKeys = liveKeys)
         }.distinctBy { it.card.key }
-        tracked.update { current ->
-            if (onlyIfChanged && current[screenId]?.let { same(it, entries) } == true) current
-            else if (entries.isEmpty()) current - screenId else current + (screenId to entries)
-        }
+        return entries
     }
 
     private fun same(a: List<TrackedCard>, b: List<TrackedCard>): Boolean = a.size == b.size && a.indices.all { i ->
@@ -606,8 +629,10 @@ class LiveScoresRepository internal constructor(
      * onDispose), so a closed screen's cards never keep a feed polling. The other screens are unaffected.
      */
     override fun untrack(screenId: String) {
-        synchronized(trackedCards) { trackedCards.remove(screenId) }
-        tracked.update { it - screenId }
+        synchronized(trackedCards) {
+            trackedCards.remove(screenId)
+            tracked.update { it - screenId }
+        }
     }
 
     /**
@@ -1758,7 +1783,7 @@ class LiveScoresRepository internal constructor(
         fun hasScoreFeed(item: SportsLiveItem, directory: TeamDirectory = TeamDirectory.shared): Boolean {
             if (ScoreCard.from(item) == null) return false
             val sources = listOf(item) + item.alternates
-            if (CoveredLeagues.of(item, directory).isNotEmpty() || sources.any { EspnLeagueMap.tennisLeaguesFor(it).isNotEmpty() }) return true
+            if (CoveredLeagues.of(item, directory, compute = false).isNotEmpty() || sources.any { EspnLeagueMap.tennisLeaguesFor(it).isNotEmpty() }) return true
             return !item.isChannel && item.teams != null && sources.none { SportsLiveSportKind.tagOf(it) != null }
         }
 

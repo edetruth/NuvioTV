@@ -143,22 +143,25 @@ class TeamDirectory(
      * NHL, a EuroLeague game "Basketball" routes to the NBA and college basketball. False while a list is missing or
      * when [among] is empty (fail open: an unknown league is never vetoed). Kept per leagues, sides and generations.
      */
-    fun foreignTo(among: List<EspnLeague>, teams: TeamPair): Boolean {
+    fun foreignTo(among: List<EspnLeague>, teams: TeamPair, compute: Boolean = true): Boolean {
         if (among.isEmpty()) return false
-        return among.all { league -> foreignToLeague(league, teams.home) && foreignToLeague(league, teams.away) }
+        return among.all { league -> foreignToLeague(league, teams.home, compute) && foreignToLeague(league, teams.away, compute) }
     }
 
     /**
      * #536: true when [league]'s list is here and [side] names no team of it, list or scoreboard ([learn]). Kept per league,
      * side and THAT league's list and learned generations: a list fetched or a team learned for one league re-reads only it.
+     * With [compute] false (a reader on the main thread) a read not yet remembered is not foreign (fail open: the league
+     * stays) and nothing is scanned; a pass off the main thread ([compute] true) remembers it.
      */
-    private fun foreignToLeague(league: EspnLeague, side: String): Boolean {
+    private fun foreignToLeague(league: EspnLeague, side: String, compute: Boolean): Boolean {
         if (!covers(league)) return false
         val (listAt, learnedAt) = synchronized(this) {
             noteRead(league.path)
             generationOf(league.path) to (learnedGenerations[league.path] ?: 0L)
         }
-        return foreignMemo(ForeignKey(league, side, listAt, learnedAt))
+        val key = ForeignKey(league, side, listAt, learnedAt)
+        return if (compute) foreignMemo(key) else foreignMemo.peek(key) ?: false
     }
 
     private data class ForeignKey(val league: EspnLeague, val side: String, val generation: Long, val learned: Long)
@@ -452,9 +455,13 @@ class TeamDirectory(
         private val TEAM_SPORTS = setOf("basketball", "football", "hockey", "baseball", "soccer")
 
         /** True when [league] has a team list worth asking for: a team sport, never `soccer/all`. */
-        fun covers(league: EspnLeague): Boolean =
+        fun covers(league: EspnLeague): Boolean = coversMemo.getOrPut(league) {
             league.sport in TEAM_SPORTS && league != EspnLeagueMap.SOCCER_ALL &&
                 SLUG.matches(league.sport) && SLUG.matches(league.league)
+        }
+
+        // Pure per league: kept so a veto read never runs the two Regex matches again (#152).
+        private val coversMemo = java.util.concurrent.ConcurrentHashMap<EspnLeague, Boolean>()
 
         /** The listed leagues a card can be on: its first routed source's leagues and college fallback. */
         fun leaguesFor(item: SportsLiveItem): List<EspnLeague> {

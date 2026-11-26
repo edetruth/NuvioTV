@@ -61,10 +61,28 @@ class CoveredLeaguesTest {
         val euro = card("BC Dubai vs Partizan", "Basketball")
         assertTrue(EspnLeagueMap.leaguesFor(euro).isNotEmpty())
         assertEquals(emptyList<EspnLeague>(), CoveredLeagues.of(euro, d))
+        // Now remembered: a main-thread reader sees it too.
+        assertEquals(emptyList<EspnLeague>(), CoveredLeagues.of(euro, d, compute = false))
         assertTrue(SpineBudget.leaguesOf(listOf(euro), d).isEmpty())
         assertTrue(SportsLiveEndedGames.estimateGate(false, emptySet(), d)(euro))
         // The sport tag keeps it off the piggyback path: it reads plain Live, never No score yet.
         assertFalse(LiveScoresRepository.hasScoreFeed(euro, d))
+    }
+
+    @Test
+    fun `a main thread read never scans a cold list and sees the veto once a pass has remembered it`() {
+        val d = directory()
+        val euro = card("BC Dubai vs Partizan", "Basketball")
+        // Cold: fail open, the routed leagues stay (nothing was scanned).
+        assertEquals(EspnLeagueMap.leaguesFor(euro), CoveredLeagues.of(euro, d, compute = false))
+        assertTrue(LiveScoresRepository.hasScoreFeed(euro, d))
+        // The off-thread pass remembers it.
+        assertTrue(CoveredLeagues.of(euro, d).isEmpty())
+        assertTrue(CoveredLeagues.of(euro, d, compute = false).isEmpty())
+        assertFalse(LiveScoresRepository.hasScoreFeed(euro, d))
+        // A team learned moves the generation: cold again, so the league stays until the pass runs.
+        d.learn(EspnLeagueMap.NBA, listOf(game("x2", "BC Dubai", "Partizan")))
+        assertTrue(EspnLeagueMap.NBA in CoveredLeagues.of(euro, d, compute = false))
     }
 
     @Test
@@ -131,6 +149,7 @@ class CoveredLeaguesTest {
     @Test
     fun `500 cards are decided quickly once the lists are loaded`() {
         val d = directory()
+        d.put(EspnLeagueMap.COLLEGE_BASKETBALL, cbbTeams + (1..360).map { team("c$it", "School $it University", "School $it") }, 0L)
         val cards = (1..500).map { card("Club $it vs Side ${it + 1}", "Basketball") }
         CoveredLeagues.of(cards.first(), d)
         val start = System.nanoTime()
@@ -140,7 +159,7 @@ class CoveredLeaguesTest {
         cards.forEach { CoveredLeagues.of(it, d) }
         val memoMs = (System.nanoTime() - again) / 1_000_000
         // Generous JVM bounds; the onn figure is measured on the device.
-        assertTrue("cold pass $coldMs ms", coldMs < 5_000)
+        assertTrue("cold pass $coldMs ms", coldMs < 20_000)
         assertTrue("memoised pass $memoMs ms", memoMs < 500)
     }
 }

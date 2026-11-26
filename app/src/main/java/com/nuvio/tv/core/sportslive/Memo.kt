@@ -12,6 +12,9 @@ internal class Memo<K, V>(private val maxEntries: Int, private val compute: (K) 
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > maxEntries
     }
 
+    /** The remembered answer for [key], or null when it was not computed (or its value is null): never computes. */
+    fun peek(key: K): V? = synchronized(cache) { cache[key] }
+
     operator fun invoke(key: K): V {
         synchronized(cache) {
             // The value itself may be null, so presence is asked separately.

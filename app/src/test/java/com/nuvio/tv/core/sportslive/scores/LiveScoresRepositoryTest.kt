@@ -233,10 +233,35 @@ class LiveScoresRepositoryTest {
         collect(repo)
         val euroleague = item("BC Dubai vs Partizan", "Basketball", "2026-11-15T18:00:00Z")
         assertTrue(directory.foreignTo(listOf(EspnLeagueMap.NBA, EspnLeagueMap.COLLEGE_BASKETBALL), euroleague.teams!!))
+        // Remembered by an earlier pass (the off-thread one), so the caller's own read already sees the veto.
+        CoveredLeagues.of(euroleague, directory)
         repo.track(SECTION, listOf(euroleague))
         runCurrent()
         assertTrue(provider.calls.none { it.league == EspnLeagueMap.NBA })
         assertFalse(repo.espnUnreachable(euroleague))
+    }
+
+    @Test
+    fun `a re-route never brings back a screen that was closed or overwrites newer cards (536 review M2)`() = runTest {
+        provider.respond = { ScoreboardResult(emptyList()) }
+        val directory = TeamDirectory().apply {
+            put(EspnLeagueMap.NBA, nbaTeams, 0L)
+            put(EspnLeagueMap.COLLEGE_BASKETBALL, cbbTeams, 0L)
+        }
+        val repo = repository("2026-11-15T19:00:00Z", logos = TeamLogoBook(directory = directory))
+        collect(repo)
+        // The off-thread pass of the first track is queued; the screen is closed before it runs.
+        repo.track(SECTION, listOf(pacersCard))
+        repo.untrack(SECTION)
+        runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        // Newer cards given before the older pass runs: only the newer ones are tracked.
+        val euroleague = item("BC Dubai vs Partizan", "Basketball", "2026-11-15T18:00:00Z")
+        CoveredLeagues.of(euroleague, directory)
+        repo.track(HOME, listOf(pacersCard))
+        repo.track(HOME, listOf(euroleague))
+        runCurrent()
+        assertTrue(provider.calls.none { it.league == EspnLeagueMap.NBA })
     }
 
     @Test
