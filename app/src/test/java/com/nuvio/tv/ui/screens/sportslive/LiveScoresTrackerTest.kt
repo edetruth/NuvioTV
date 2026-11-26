@@ -21,7 +21,6 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -155,56 +154,5 @@ class LiveScoresTrackerTest {
         runCurrent()
         advanceTimeBy(30 * 60_000L); runCurrent()
         assertEquals(3, requests.size)
-    }
-
-    // #559: Live now -> Upcoming -> Live now within a second dropped Live now's games for a moment, and the scores served
-    // without them reached Live now's list after the return (a final back to LIVE with no score).
-    @Test
-    fun `a card the screen stops listing lingers through a quick hop, then leaves, and stopping untracks at once`() {
-        val recorder = Recorder()
-        var clock = 0L
-        val tracker = LiveScoresTracker("sports_live", recorder, lingerMs = 30_000L, now = { clock })
-        tracker.onStart()
-        tracker.update(listOf(pacers), enabled = true)
-        // Upcoming's cards: Live now's game stays tracked with them.
-        tracker.update(listOf(lakers), enabled = true)
-        assertEquals(30_000L, tracker.nextExpiry.value)
-        // Back on Live now a second later: Upcoming's card lingers in turn.
-        clock = 1_000L
-        tracker.update(listOf(pacers), enabled = true)
-        assertEquals(31_000L, tracker.nextExpiry.value)
-        // Not due yet: nothing changes. Then due: it leaves.
-        clock = 30_999L
-        tracker.expire()
-        clock = 31_000L
-        tracker.expire()
-        assertNull(tracker.nextExpiry.value)
-        // Dropped again, then the screen stops (the player opens): untracked at once, and nothing lingers into the next start.
-        tracker.update(listOf(lakers), enabled = true)
-        tracker.onStop()
-        tracker.onStart()
-        assertEquals(
-            listOf(
-                "track sports_live [${pacers.id}]",
-                "track sports_live [${lakers.id}, ${pacers.id}]",
-                "track sports_live [${pacers.id}, ${lakers.id}]",
-                "track sports_live [${pacers.id}]",
-                "track sports_live [${lakers.id}, ${pacers.id}]",
-                "untrack sports_live",
-                "track sports_live [${lakers.id}]"
-            ),
-            recorder.calls
-        )
-    }
-
-    @Test
-    fun `with no linger a dropped card leaves at once, as before`() {
-        val recorder = Recorder()
-        val tracker = LiveScoresTracker("home", recorder)
-        tracker.onStart()
-        tracker.update(listOf(pacers), enabled = true)
-        tracker.update(listOf(lakers), enabled = true)
-        assertNull(tracker.nextExpiry.value)
-        assertEquals(listOf("track home [${pacers.id}]", "track home [${lakers.id}]"), recorder.calls)
     }
 }

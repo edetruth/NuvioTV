@@ -195,9 +195,7 @@ fun SportsLiveScreen(
         cards = sectionTrackedCards(uiState, laterTodayTracked),
         // Under Off too: only the start of games listed live is read then, never a score (live.20, a wrong LIVE).
         enabled = scoresMode != null,
-        tracking = scoresViewModel.tracking,
-        // #559: a quick hop to another tab and back never drops Live now's scores for a moment.
-        lingerMs = SECTION_TRACK_LINGER_MS
+        tracking = scoresViewModel.tracking
     )
     // Worked out once per card for each scores update (or setting / reveal change), not per recomposition.
     val chipOf: (SportsLiveItem) -> ScoreChip? = remember(scores, scoresMode, revealed, scoredTab, uiState.justEnded, protection) {

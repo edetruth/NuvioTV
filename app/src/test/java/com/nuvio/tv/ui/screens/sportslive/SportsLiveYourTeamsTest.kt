@@ -311,10 +311,16 @@ class SportsLiveYourTeamsTest {
         assertEquals(listOf(mine, tonight), sectionTrackedCards(closed, listOf(tonight)))
         val open = closed.copy(moreLiveOpen = true, visibleItems = listOf(other))
         assertEquals(listOf(mine, other, tonight), sectionTrackedCards(open, listOf(tonight)))
-        // Upcoming tracks what it shows; Channels nothing.
-        val upcoming = closed.copy(selectedTab = com.nuvio.tv.domain.model.SportsLiveTab.UPCOMING, visibleItems = listOf(tonight))
-        assertEquals(listOf(tonight), sectionTrackedCards(upcoming, emptyList()))
-        assertEquals(emptyList<SportsLiveItem>(), sectionTrackedCards(closed.copy(selectedTab = com.nuvio.tv.domain.model.SportsLiveTab.CHANNELS), listOf(tonight)))
+        // Upcoming tracks what it shows, and (#559) Live now's games and the strip's stay tracked on every tab; More live's
+        // view is Live now's alone.
+        val upcoming = open.copy(selectedTab = com.nuvio.tv.domain.model.SportsLiveTab.UPCOMING, visibleItems = listOf(tonight))
+        assertEquals(listOf(mine, tonight), sectionTrackedCards(upcoming, emptyList()))
+        assertEquals(listOf(mine, tonight), sectionTrackedCards(upcoming, listOf(tonight)))
+        val channels = open.copy(selectedTab = com.nuvio.tv.domain.model.SportsLiveTab.CHANNELS)
+        assertEquals(listOf(mine, tonight), sectionTrackedCards(channels, listOf(tonight)))
+        // Nothing listed live and no strip game: a tab other than Upcoming tracks nothing.
+        val empty = SportsLiveUiState(selectedTab = com.nuvio.tv.domain.model.SportsLiveTab.RESULTS)
+        assertEquals(emptyList<SportsLiveItem>(), sectionTrackedCards(empty, emptyList()))
     }
 
     @Test

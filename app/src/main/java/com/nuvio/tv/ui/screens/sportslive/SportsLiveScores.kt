@@ -2,7 +2,6 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
@@ -15,7 +14,6 @@ import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
 import com.nuvio.tv.core.sportslive.scores.LiveScoreTracking
 import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
-import com.nuvio.tv.core.sportslive.scores.ScoreCadence
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
@@ -23,10 +21,8 @@ import com.nuvio.tv.core.sportslive.scores.SpoilerProtectionStore
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,32 +85,11 @@ class SportsLiveScoresViewModel @Inject constructor(
  * while the screen is started and Scores is not Off; stopping, disposing or turning Scores Off
  * untracks the screen, so nothing polls for a screen no one sees.
  */
-internal class LiveScoresTracker(
-    private val screenId: String,
-    private val target: LiveScoreTracking,
-    /**
-     * #559: how long a card the screen stops listing stays tracked (0: it leaves at once). The section tracks the tab it
-     * shows: a quick hop from Live now to Upcoming and back dropped Live now's games for a moment, and the scores published
-     * without them reached Live now's list after the return (a final back to LIVE with no score, the LIVE count jumping).
-     * Lingering, they keep their scores through the hop. Stopping or Scores Off still untracks at once.
-     */
-    private val lingerMs: Long = 0L,
-    private val now: () -> Long = System::currentTimeMillis
-) {
+internal class LiveScoresTracker(private val screenId: String, private val target: LiveScoreTracking) {
     private var cards: List<SportsLiveItem> = emptyList()
     private var enabled = false
     private var started = false
     private var trackedCards: List<SportsLiveItem>? = null
-    // #559: the cards listed at the last sync while tracking, and those since dropped that still linger (until when).
-    private var listed: List<SportsLiveItem> = emptyList()
-    private val lingering = LinkedHashMap<String, Pair<SportsLiveItem, Long>>()
-    private val expiry = MutableStateFlow<Long?>(null)
-
-    /** When the first lingering card is due to leave ([expire] then); null while none lingers. */
-    val nextExpiry: StateFlow<Long?> = expiry
-
-    /** Lets the lingering cards whose time is up leave. */
-    fun expire() = sync()
 
     fun update(cards: List<SportsLiveItem>, enabled: Boolean) {
         this.cards = cards
@@ -133,20 +108,7 @@ internal class LiveScoresTracker(
     }
 
     private fun sync() {
-        val active = started && enabled
-        if (!active || lingerMs <= 0L) {
-            lingering.clear()
-        } else {
-            val nowMs = now()
-            val keys = cards.mapTo(HashSet()) { it.streamKey }
-            for (item in listed) if (item.streamKey !in keys && item.streamKey !in lingering) lingering[item.streamKey] = item to nowMs + lingerMs
-            lingering.keys.removeAll(keys)
-            lingering.values.removeAll { (_, until) -> until <= nowMs }
-        }
-        listed = if (active) cards else emptyList()
-        expiry.value = lingering.values.minOfOrNull { it.second }
-        val shown = if (lingering.isEmpty()) cards else cards + lingering.values.map { it.first }
-        val wanted = shown.takeIf { active && it.isNotEmpty() }
+        val wanted = cards.takeIf { started && enabled && it.isNotEmpty() }
         if (wanted == trackedCards) return
         trackedCards = wanted
         if (wanted == null) target.untrack(screenId) else target.track(screenId, wanted)
@@ -155,28 +117,12 @@ internal class LiveScoresTracker(
 
 /**
  * Tracks [cards] for [screenId] while this composition's lifecycle is started (ON_START tracks, ON_STOP
- * and disposal untrack) and [enabled] (Scores not Off). [lingerMs]: see [LiveScoresTracker] (#559).
+ * and disposal untrack) and [enabled] (Scores not Off).
  */
 @Composable
-internal fun TrackLiveScores(
-    screenId: String,
-    cards: List<SportsLiveItem>,
-    enabled: Boolean,
-    tracking: LiveScoreTracking,
-    lingerMs: Long = 0L
-) {
-    val tracker = remember(screenId, tracking) { LiveScoresTracker(screenId, tracking, lingerMs) }
+internal fun TrackLiveScores(screenId: String, cards: List<SportsLiveItem>, enabled: Boolean, tracking: LiveScoreTracking) {
+    val tracker = remember(screenId, tracking) { LiveScoresTracker(screenId, tracking) }
     SideEffect { tracker.update(cards, enabled) }
-    // #559: a lingering card leaves once its time is up, whether or not anything recomposes.
-    if (lingerMs > 0L) {
-        LaunchedEffect(tracker) {
-            tracker.nextExpiry.collectLatest { at ->
-                if (at == null) return@collectLatest
-                delay((at - System.currentTimeMillis()).coerceAtLeast(0L) + 1)
-                tracker.expire()
-            }
-        }
-    }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, tracker) {
         val observer = LifecycleEventObserver { _, event ->
@@ -204,21 +150,24 @@ internal fun rememberSportsLiveClockMs(stepMs: Long = 30_000L): State<Long> =
         }
     }
 
-/** #559: how long the section keeps tracking the cards a tab switch dropped: one live poll. */
-internal const val SECTION_TRACK_LINGER_MS = ScoreCadence.LIVE_MS
-
 /**
  * The section's cards to track for scores: Live now's whole tab (every filter) and the strip's later-today games
  * ([laterToday], J4); while More live's view is open, its games too (live.23 review M2: they are outside Live now's My
  * sports list, so they never got a score, and a final never moved them out of LIVE). They are live games outside My
  * sports, so they take the feed budget after My sports' own. live.27: Other streams too (More live's last group), as when
  * they were Live now's rows: ESPN is asked again for them, so one ESPN gets a game for comes back. Upcoming tracks what
- * it shows; other tabs nothing. Cards a tab switch drops stay tracked [SECTION_TRACK_LINGER_MS] longer (#559).
+ * it shows too.
+ *
+ * #559: Live now's games and the strip's later-today ones are tracked on every tab while the section is open. The state
+ * builds Live now on every tab (its live / final split, the LIVE count, the board shown at once on return), so dropping
+ * them on a tab switch served a scores map without them, and Live now's rows lost their ESPN game: no score, a final
+ * back to LIVE, the count jumping, until their feeds answered again after the return. Their feeds poll at the pace they
+ * had on Live now (Results' Today reuses those answers, #67); nothing is tracked once the section stops.
  */
-internal fun sectionTrackedCards(state: SportsLiveUiState, laterToday: List<SportsLiveItem>): List<SportsLiveItem> =
-    when (state.selectedTab) {
+internal fun sectionTrackedCards(state: SportsLiveUiState, laterToday: List<SportsLiveItem>): List<SportsLiveItem> {
+    val listed = state.tabs[SportsLiveTab.LIVE_NOW].orEmpty()
+    return when (state.selectedTab) {
         SportsLiveTab.LIVE_NOW -> {
-            val listed = state.tabs[SportsLiveTab.LIVE_NOW].orEmpty()
             val moreLive = if (state.moreLiveOpen) {
                 val keys = listed.mapTo(HashSet()) { it.streamKey }
                 state.visibleItems.filter { it.streamKey !in keys }
@@ -230,6 +179,15 @@ internal fun sectionTrackedCards(state: SportsLiveUiState, laterToday: List<Spor
                 .filter { it.streamKey !in listedKeys }
             listed + moreLive + laterToday + streams
         }
-        SportsLiveTab.UPCOMING -> state.visibleItems
-        else -> emptyList()
+        else -> {
+            val core = listed + laterToday
+            val shown = if (state.selectedTab == SportsLiveTab.UPCOMING) state.visibleItems else emptyList()
+            if (core.isEmpty()) {
+                shown
+            } else {
+                val keys = core.mapTo(HashSet()) { it.streamKey }
+                core + shown.filter { it.streamKey !in keys }
+            }
+        }
     }
+}
