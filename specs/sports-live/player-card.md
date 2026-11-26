@@ -47,8 +47,9 @@ No Back button and no key hints on the card: the Back key returns.
 - Requested only once the card is open (never in the background); kept in memory for 10 minutes (up to 20 cards); the
   athlete and game log load in parallel.
 - **Scores** (`SpoilerSurface.PLAYER_CARD`, [Scores modes](/sports-live/scores-modes.md)): Show: everything. Hide until I
-  reveal: season tiles show; each game's result and line shows while its row has focus, at once, but only after a key has been
-  pressed on the card (the first row's focus on opening gives nothing away), and hides again when focus leaves the row
+  reveal: season tiles show; each game's result and line shows once its row has held focus for 1 s after a D-pad press in the list
+  (#549: Results' dwell and key guard, so arriving on the first row or passing rows with Down shows nothing); it stays
+  shown while the card lives
   (matrix in [Scores modes](/sports-live/scores-modes.md)). Off: no request and no games until Reveal.
 - A **spoiler-safe opener** (a Game page opened from Catch up, a replay's page, a Team page with a protected last result) keeps
   the last games behind Reveal even under Show.
@@ -66,5 +67,4 @@ No Back button and no key hints on the card: the Back key returns.
 # Known gaps
 * OK on an unprotected last-game row does nothing, although the row looks like Team page's Last 5 (which opens the Game page); filed as a UX follow-up.
 * Code comment that contradicts the code (follow-up): `SportsLivePlayerCardViewModel` says under Hide until I reveal "the
-  last games wait for Reveal"; the screen and `showsGame` show each while its row has focus after a key press (the
-  screen's own header says so).
+  last games wait for Reveal"; the screen shows each after the focus dwell (the screen's own header says so).

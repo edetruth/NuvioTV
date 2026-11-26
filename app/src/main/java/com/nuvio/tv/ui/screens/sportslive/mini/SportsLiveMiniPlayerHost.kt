@@ -623,23 +623,24 @@ fun SportsLiveMiniPlayerHost(
         // With predictive back (target SDK 36) Back also reaches the back callbacks, where a screen's would leave
         // Sports Live: while the mini player has focus its own callback, added last, takes Back first (#157).
         if (focused && !inPip) BackHandler { close() }
-        val asChip = chip && !inPip && !hidden
+        val mode = sportsLiveMiniMode(inPip, hidden, chip, dock == SportsLiveMiniDock.Waiting, stageSlot != null && docked != null)
+        val asChip = mode == SportsLiveMiniMode.CHIP
         // Review F1: inside the section with its first stage still coming, nothing shows (no corner box, no card).
-        val asHidden = (hidden || (!chip && dock == SportsLiveMiniDock.Waiting)) && !inPip
-        val placement = when {
-            inPip -> Modifier.fillMaxSize()
-            asHidden -> Modifier.align(Alignment.TopEnd)
-            asChip -> Modifier
+        val asHidden = mode == SportsLiveMiniMode.HIDDEN
+        val placement = when (mode) {
+            SportsLiveMiniMode.PIP -> Modifier.fillMaxSize()
+            SportsLiveMiniMode.HIDDEN -> Modifier.align(Alignment.TopEnd)
+            SportsLiveMiniMode.CHIP -> Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = SportsLiveTokens.Size.SafeTop, end = SportsLiveTokens.Size.SafeEnd)
                 .widthIn(max = SportsLiveMiniGeometry.CHIP_MAX_WIDTH_DP.dp)
-            stageSlot != null && docked != null -> with(density) {
-                val (dockOffset, dockSize) = docked
+            SportsLiveMiniMode.DOCKED -> with(density) {
+                val (dockOffset, dockSize) = checkNotNull(docked)
                 Modifier
                     .offset { dockOffset }
                     .size(dockSize.width.toDp(), dockSize.height.toDp())
             }
-            else -> Modifier
+            SportsLiveMiniMode.CORNER -> Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = SportsLiveMiniGeometry.EDGE_END_DP.dp, bottom = SportsLiveMiniGeometry.EDGE_BOTTOM_DP.dp)
                 .width(maxWidth * SportsLiveMiniGeometry.CORNER_WIDTH_FRACTION)

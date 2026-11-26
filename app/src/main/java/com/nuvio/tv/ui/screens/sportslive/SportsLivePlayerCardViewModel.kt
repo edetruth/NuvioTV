@@ -98,7 +98,7 @@ data class SportsLivePlayerCardUiState(
     /** Whether a last game's result and stat line show, its row [focused] or not. */
     fun showsGame(focused: Boolean): Boolean = spoilers.showsRow(focused)
 
-    /** Whether [game]'s result and stat line show: as [showsGame], never a spoiler-protected game's, whatever Reveal, until its Reveal result ([revealedGames]). */
+    /** Whether [game]'s result and stat line show: as [showsGame] ([focused]: its row held focus for the dwell, #549), never a spoiler-protected game's, whatever Reveal, until its Reveal result ([revealedGames]). */
     fun showsGame(game: PlayerGame, focused: Boolean): Boolean {
         if (game.eventId in revealedGames) return true
         val known = protection ?: return false
@@ -169,6 +169,13 @@ class SportsLivePlayerCardViewModel internal constructor(
     val uiState: StateFlow<SportsLivePlayerCardUiState> = state.asStateFlow()
 
     private val revealRequested = MutableStateFlow(request?.revealed == true)
+
+    // #549: under Hide until I reveal a last game shows its result after 1 s of focus, once a key was pressed in the
+    // list (the screen's [ResultsRevealGuard]), as on Results and the Team page; a revealed game stays revealed.
+    private val gameReveal = ResultSpoilerReveal(viewModelScope)
+
+    /** The last games revealed by focus, by event id. */
+    val gamesRevealed: StateFlow<Set<String>> = gameReveal.revealed
     private val retryTick = MutableStateFlow(0)
 
     init {
@@ -207,6 +214,19 @@ class SportsLivePlayerCardViewModel internal constructor(
         if (state.value.retrying || state.value.status != PlayerCardStatus.FAILED) return
         state.update { it.copy(retrying = true) }
         retryTick.update { it + 1 }
+    }
+
+    /**
+     * A last game's row took focus and may start its reveal ([ResultsRevealGuard.focusTarget]); null: none may (and a
+     * pending one stops). Only while a focused row reveals (Hide until I reveal, not spoiler-safe) and the game is
+     * known not to be protected: a dwell on a protected game would leave it revealed once its protection ends.
+     */
+    fun onGameFocus(eventId: String?) {
+        val now = state.value
+        val game = eventId?.let { id -> now.card?.lastGames?.firstOrNull { it.eventId == id } }
+        val reveals = game != null && now.revealsOnFocus && now.protection != null && now.snapshotOf(game) != null &&
+            !now.offersRevealResult(game) && game.eventId !in now.revealedGames
+        gameReveal.onFocus(game?.eventId?.takeIf { reveals })
     }
 
     /** Reveal: the last games show; under Scores Off this is when the card is first requested. */

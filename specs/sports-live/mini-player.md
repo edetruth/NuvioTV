@@ -41,7 +41,7 @@ corner, or as a small chip, and Picture-in-picture when the device has it.
   (`SportsLiveMiniGeometry`). A section tab with no stage also shows the **Now playing** card with Expand and Stop.
 - **Chip** (`sportsLiveMiniChipOn`): on every screen with content of its own (Game, Team, Player card, Home, Search, Library, Settings)
   it is a "Playing <game>" chip at the top right, at most 130 dp wide, video hidden, sound on. Not on the section root or in the player.
-- **Hidden** (`sportsLiveMiniHiddenOn`, #552): while a player is on top it shows nothing (no video, chip or caption, not focusable).
+- **Hidden** (`sportsLiveMiniHiddenOn`, #552, #554): while a player or Dual Screen is on top it shows nothing (no video, chip or caption, not focusable). The host places it by `sportsLiveMiniMode`, first match wins: PiP > hidden > chip > docked > corner.
   Opening a player (a Game page highlight, a stream) stops it a moment after the route changes, so no frame of the live game shows
   before the new video. Also on the section's own route until the section has drawn (#556): Back from a full player shows the
   section's route at once, but the section can take seconds to draw while the leaving player stays on screen; the mini player

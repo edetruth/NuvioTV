@@ -470,4 +470,62 @@ class SportsLivePlayerCardViewModelTest {
         runCurrent()
         assertEquals(PlayerCardStatus.READY, vm.uiState.value.status)
     }
+
+    // #549: Hide until I reveal on the Player card uses Results' dwell and key guard, so focus passing a row shows nothing.
+
+    @Test
+    fun `549 - Hide until I reveal - focus passing under the dwell never shows a last game, holding it does after a D-pad press`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val vm = viewModel()
+        runCurrent()
+        val games = embiid.lastGames.take(3)
+        val guard = ResultsRevealGuard()
+        // Arriving on the first game by itself starts nothing.
+        vm.onGameFocus(guard.focusTarget(games[0].eventId))
+        advanceTimeBy(5 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertTrue(vm.gamesRevealed.value.isEmpty())
+        // Down, Down, Down: each row holds focus for less than the dwell, none shows its score as focus passes.
+        for (game in games) {
+            vm.onGameFocus(teamListKeyDownTarget(guard, game.eventId, android.view.KeyEvent.KEYCODE_DPAD_DOWN))
+            advanceTimeBy(ResultSpoilerReveal.REVEAL_AFTER_MS - 1); runCurrent()
+            assertFalse(vm.uiState.value.showsGame(game, vm.gamesRevealed.value.contains(game.eventId)))
+        }
+        assertTrue(vm.gamesRevealed.value.isEmpty())
+        // Held for the whole dwell, the last row shows.
+        advanceTimeBy(1); runCurrent()
+        assertEquals(setOf(games.last().eventId), vm.gamesRevealed.value)
+        assertTrue(vm.uiState.value.showsGame(games.last(), vm.gamesRevealed.value.contains(games.last().eventId)))
+        assertFalse(vm.uiState.value.showsGame(games.first(), vm.gamesRevealed.value.contains(games.first().eventId)))
+    }
+
+    @Test
+    fun `549 - a lone last game focused on entry reveals after a D-pad press on it, never after OK, a protected one never`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val saved = embiid.lastGames[0]
+        val now = (saved.startMs ?: 0L) + 60_000L
+        val protection = MutableStateFlow(SpoilerProtection(games = listOf(ProtectedGame(saved.eventId, null, null, saved.startMs, savedAtMs = now)), nowMs = now))
+        val vm = SportsLivePlayerCardViewModel(SportsLivePlayerCardRequest(target), { _, _ -> embiid }, settings, protection)
+        runCurrent()
+        val lone = embiid.lastGames[1]
+        val guard = ResultsRevealGuard()
+        // OK on it neither arms the guard nor starts the dwell.
+        vm.onGameFocus(teamListKeyDownTarget(guard, lone.eventId, android.view.KeyEvent.KEYCODE_DPAD_CENTER))
+        advanceTimeBy(5 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertTrue(vm.gamesRevealed.value.isEmpty())
+        // Down with nowhere to go still starts its dwell.
+        vm.onGameFocus(teamListKeyDownTarget(guard, lone.eventId, android.view.KeyEvent.KEYCODE_DPAD_DOWN))
+        advanceTimeBy(ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertEquals(setOf(lone.eventId), vm.gamesRevealed.value)
+        // A protected game's dwell never starts.
+        vm.onGameFocus(saved.eventId)
+        advanceTimeBy(5 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertEquals(setOf(lone.eventId), vm.gamesRevealed.value)
+    }
+
+    /** What the screen's key handler hands the view model ([teamListKeyDown]) for [keyCode] while [focused] holds focus. */
+    private fun teamListKeyDownTarget(guard: ResultsRevealGuard, focused: String, keyCode: Int): String? {
+        var target: String? = null
+        teamListKeyDown(guard, focused, keyCode) { target = it }
+        return target
+    }
 }
