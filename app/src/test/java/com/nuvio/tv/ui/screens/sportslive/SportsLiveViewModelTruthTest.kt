@@ -10,10 +10,14 @@ import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.ProtectedGame
+import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.core.sportslive.truth.EndSignal
 import com.nuvio.tv.core.sportslive.truth.GameKey
 import com.nuvio.tv.core.sportslive.truth.SpineEvent
 import com.nuvio.tv.core.sportslive.truth.SpineState
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthHub
 import com.nuvio.tv.core.sportslive.truth.TruthGame
 import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.core.sportslive.truth.TruthStatus
@@ -263,6 +267,109 @@ class SportsLiveViewModelTruthTest {
 
         assertEquals(1, viewModel.uiState.value.liveGameCount)
         assertEquals(1, viewModel.uiState.value.countOf(SportsLiveTab.LIVE_NOW))
+    }
+
+    @Test
+    fun `issue 562 - the rows read the scores the statuses were built from, never the screen's fresher copy`() = runTest {
+        nextLoad = load(listOf(nba))
+        val viewModel = newViewModel(flowOf(answered))
+        var built: SportsLiveBoardInputs? = null
+        viewModel.buildBoard = { inputs ->
+            if (inputs.tab == SportsLiveTab.LIVE_NOW) built = inputs
+            SportsLiveBoard.build(inputs)
+        }
+        backgroundScope.launch { viewModel.board.collect {} }
+        // The screen's copy is one answer ahead: the game is final there, still in play in the state's.
+        viewModel.setBoardScores(SportsLiveBoardScores(mapOf(nba.streamKey to AlertFixtures.final(60, 53)), ScoresMode.SHOW))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(mapOf(nba.streamKey to inPlay), state.truthScores)
+        val inputs = built!!
+        // Status, lane, count and score from one answer: the red row's score is the in-play one, never the final.
+        assertEquals(GameStatus.Live(inPlay), inputs.truth[nba.streamKey])
+        assertEquals(inPlay, inputs.scores.scores[nba.streamKey])
+        // The screen's other inputs stay.
+        assertEquals(ScoresMode.SHOW, inputs.scores.mode)
+        assertEquals(1, state.liveGameCount)
+    }
+
+    @Test
+    fun `issue 562 review M1 - a game saved for later hides its row score at once, before the next build`() = runTest {
+        nextLoad = load(listOf(nba))
+        val viewModel = newViewModel(flowOf(answered))
+        var built: SportsLiveBoardInputs? = null
+        viewModel.buildBoard = { inputs ->
+            if (inputs.tab == SportsLiveTab.LIVE_NOW) built = inputs
+            SportsLiveBoard.build(inputs)
+        }
+        backgroundScope.launch { viewModel.board.collect {} }
+        viewModel.setBoardScores(SportsLiveBoardScores(mapOf(nba.streamKey to inPlay), ScoresMode.SHOW))
+        advanceUntilIdle()
+        val builds = viewModel.stateBuilds
+        assertFalse(built!!.scores.scores.getValue(nba.streamKey).spoilerProtected)
+
+        // Watch later (no spoilers): only the protection changes, no new state build.
+        val saved = SpoilerProtection(
+            games = listOf(ProtectedGame(inPlay.eventId, null, null, inPlay.startMs, savedAtMs = NOW)),
+            nowMs = NOW + MINUTE
+        )
+        viewModel.setBoardScores(SportsLiveBoardScores(mapOf(nba.streamKey to inPlay), ScoresMode.SHOW, protection = saved))
+        advanceUntilIdle()
+
+        assertEquals(builds, viewModel.stateBuilds)
+        assertTrue(built!!.scores.scores.getValue(nba.streamKey).spoilerProtected)
+        // The protection now never unstamps a score the build already hid.
+        assertTrue(sportsLiveProtectedNow(mapOf("k" to inPlay.copy(spoilerProtected = true)), SpoilerProtection()).getValue("k").spoilerProtected)
+    }
+
+    @Test
+    fun `issue 562 - the classic list keeps the screen's copy for its rows`() = runTest {
+        nextLoad = load(listOf(nba))
+        val viewModel = newViewModel(flowOf(null))
+        var built: SportsLiveBoardInputs? = null
+        viewModel.buildBoard = { inputs ->
+            if (inputs.tab == SportsLiveTab.LIVE_NOW) built = inputs
+            SportsLiveBoard.build(inputs)
+        }
+        backgroundScope.launch { viewModel.board.collect {} }
+        val screens = AlertFixtures.live(60, 48)
+        viewModel.setBoardScores(SportsLiveBoardScores(mapOf(nba.streamKey to screens), ScoresMode.SHOW))
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.truthScores)
+        assertEquals(screens, built!!.scores.scores[nba.streamKey])
+    }
+
+    @Test
+    fun `issue 579 - a build hands its rows for the profile it took its inputs under`() = runTest {
+        nextLoad = load(listOf(nba, cricket))
+        var active: Int? = 1
+        // Each rows handed: for which profile, and the profile active by then.
+        val handed = mutableListOf<Pair<Int?, Int?>>()
+        val seam = mockk<SportsLiveTruthHub.Seam>(relaxed = true)
+        every { seam.profile() } answers { active }
+        every { seam.invoke(any<List<SportsLiveItem>>(), any<Int>()) } answers {
+            if (firstArg<List<SportsLiveItem>>().isNotEmpty()) handed += secondArg<Int?>() to active
+        }
+        val viewModel = SportsLiveViewModel(
+            repo,
+            endedInputs = flowOf(EndedInputs(mapOf(nba.streamKey to inPlay))),
+            endedGames = SportsLiveEndedGames(),
+            computeDispatcher = compute,
+            truthSeam = seam,
+            truth = flowOf(answered)
+        )
+        viewModel.nowMs = { NOW + testScheduler.currentTime }
+        // A profile switch lands while each build runs, after it took its inputs.
+        viewModel.beforeStateBuild = { active = (active ?: 0) + 1 }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertTrue(handed.isNotEmpty())
+        handed.forEach { (forProfile, activeThen) ->
+            assertEquals("handed for the profile it was built under", activeThen!! - 1, forProfile)
+        }
     }
 
     private fun load(items: List<SportsLiveItem>) =

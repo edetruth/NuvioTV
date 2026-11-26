@@ -899,6 +899,8 @@ class SportsLiveViewModel internal constructor(
             combine(endedInputs, linkChecker?.dead ?: flowOf(emptyMap()), truth) { inputs, linkDead, snapshot -> Triple(inputs, linkDead, snapshot) },
             merge(clock, waitWakes.drop(1).map { }).map { ++clockTicks }
         ) { pinned, endedKeys, (selection, mode, sports), (inputs, linkDead, truthSnapshot), tick ->
+            // #579: the profile this build takes its inputs under; its rows become that profile's demand only.
+            val buildProfile = truthSeam?.profile()
             beforeStateBuild(selection.tab)
             // #558: a selection whose tab the user has already left (focus walking the tab row while a build runs) builds
             // nothing: the builds run one at a time, so each tab passed through queued a full build (1-4 s on the TV while
@@ -912,7 +914,7 @@ class SportsLiveViewModel internal constructor(
             val state = focusState
                 ?: run {
                     val startedAt = System.nanoTime()
-                    buildState(pinned, endedKeys, selection, inputs, mode, linkDead, sports, truthSnapshot).also {
+                    buildState(pinned, endedKeys, selection, inputs, mode, linkDead, sports, truthSnapshot, buildProfile).also {
                         // #143: what a tab switch, a scores update or a learned logo costs before any board is built.
                         SportsLiveDebugTiming.log { "sportsOpen stage=state ms=${(System.nanoTime() - startedAt) / 1_000_000} tab=${selection.tab.name}" }
                     }
@@ -1045,6 +1047,10 @@ class SportsLiveViewModel internal constructor(
     @Volatile
     private var tabOpening: Pair<SportsLiveTab, Long>? = null
 
+    /** Debug timing (#563): back on the section (from the player or not) and when, until Live now's first board is shown. */
+    @Volatile
+    private var returnTiming: Pair<Boolean, Long>? = null
+
     /** Upcoming's board built ahead while Live now is browsed (#143), so its first open shows at once. */
     private var prewarmJob: Job? = null
 
@@ -1156,6 +1162,14 @@ class SportsLiveViewModel internal constructor(
         if (shown.tab == SportsLiveTab.LIVE_NOW) shown.rows?.let { liveNowInPlay = SportsLiveSettledRows.rememberInPlay(liveNowInPlay, it) }
         // #26: Report a problem says how many channels each source loaded and how many the countries list.
         shown.channels?.let { SportsLiveReportTrail.onChannels(it.report) }
+        // #563: Back from the player (or another screen) to Live now's first board, with what the screen holds then. The
+        // first board after a return ends the timing whatever its tab (review L2): a return onto another tab logs nothing.
+        returnTiming?.let { (fromPlayer, at) ->
+            returnTiming = null
+            if (shown.tab == SportsLiveTab.LIVE_NOW) SportsLiveDebugTiming.log {
+                "sportsBack stage=board ms=${(System.nanoTime() - at) / 1_000_000} fromPlayer=$fromPlayer rows=${shown.rows?.size ?: 0}"
+            }
+        }
         val opening = tabOpening
         if (opening != null && opening.first == shown.tab) {
             tabOpening = null
@@ -1596,6 +1610,7 @@ class SportsLiveViewModel internal constructor(
         }
         val since = unwatchedSinceMs ?: return
         unwatchedSinceMs = null
+        returnTiming = leftForPlayer to System.nanoTime()
         // M3: back from the Player (any absence), focus goes to the game playing now (its nearest row if it is gone).
         val playingId = if (leftForPlayer) miniPlayingNow ?: SportsLiveZapSessions.current()?.current?.id else null
         leftForPlayer = false
@@ -1816,7 +1831,9 @@ class SportsLiveViewModel internal constructor(
         /** My sports (#146): scopes Live now, Upcoming and Replays. */
         mySports: MySports = MySports.DEFAULT,
         /** live.29 step 6 (#528): the truth snapshot under the ESPN-first list; null under the classic list. */
-        truth: TruthSnapshot? = null
+        truth: TruthSnapshot? = null,
+        /** #579: the profile active when this build took its inputs ([SportsLiveTruthHub.Seam.profile]). */
+        profileId: Int? = null
     ): SportsLiveUiState {
         lastMySports = mySports
         lastBuiltLiveNow = null
@@ -1856,8 +1873,9 @@ class SportsLiveViewModel internal constructor(
             if (tab == SportsLiveTab.LIVE_NOW && holdLiveNow) {
                 emptyList<SportsLiveItem>()
             } else if (tab == SportsLiveTab.LIVE_NOW) {
-                // live.29 step 5: every row Live now lists is the truth hub's LIVE_NOW demand.
-                truthSeam?.invoke(allItems)
+                // live.29 step 5: every row Live now lists is the truth hub's LIVE_NOW demand; #579: for the profile this
+                // build took its inputs under, so a build finishing after a profile switch never feeds the new profile.
+                truthSeam?.invoke(allItems, profileId)
                 // live.29 step 6 (#528): under the ESPN-first list the rows' statuses come from the truth pass (read at this
                 // build's clock); classic keeps its own producers below.
                 val truthNow = truth?.let { truthAt(it, now) }
@@ -2185,6 +2203,7 @@ class SportsLiveViewModel internal constructor(
             liveNowSettled = liveNowSettled,
             liveNowEpoch = liveNowEpoch,
             truthStatuses = truthRows?.statuses,
+            truthScores = inputs.scores.takeIf { truthRows != null },
             truthWhy = truthRows?.why.orEmpty(),
             probablyLive = truthRows?.probably.orEmpty(),
             truthCounted = truthRows?.countedLive.orEmpty(),

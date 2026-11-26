@@ -584,6 +584,19 @@ class SportsLiveTruthHub internal constructor(
             hub.demand(scope, rows, profileId)
         }
 
+        /** The active profile now: a build reads it as it takes its inputs and hands it back with its rows (#579). */
+        fun profile(): Int? = hub.profile.value
+
+        /**
+         * [rows] as [forProfile]'s demand (#579): a build that took its inputs before a profile switch and finishes after
+         * it never becomes the new profile's demand (the hub keeps only the active profile's). Empty rows as [invoke].
+         */
+        fun invoke(rows: List<SportsLiveItem>, forProfile: Int?) {
+            if (rows.isEmpty()) return invoke(rows)
+            if (forProfile == hub.profile.value) profileId = forProfile
+            hub.demand(scope, rows, forProfile)
+        }
+
         /** The hub runs the ESPN-first list now: it checks the links, not the screen (#532 review F14). */
         val hubChecksLinks: Boolean get() = hub.running
 
