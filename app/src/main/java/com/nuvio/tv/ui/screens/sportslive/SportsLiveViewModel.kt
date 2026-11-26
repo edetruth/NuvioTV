@@ -336,7 +336,12 @@ class SportsLiveViewModel internal constructor(
         val failures: List<SportsLiveFailure> = emptyList(),
         val lastRefreshedMs: Long? = null,
         /** Each source's run of refreshes (#170): the dot on Refresh. */
-        val sources: SportsLiveSources = SportsLiveSources()
+        val sources: SportsLiveSources = SportsLiveSources(),
+        /**
+         * Bumped by every tab switch (#558 review F1): a selection the build pipeline skipped as left is never equal to a
+         * later return to the same tab, so StateFlow conflation cannot swallow that return.
+         */
+        val tabSeq: Long = 0L
     )
 
     /** A load sorted into tabs; recomputed only when the load or the claimed catalogs change. */
@@ -551,6 +556,9 @@ class SportsLiveViewModel internal constructor(
 
     @Volatile
     private var lastSortInputs: SortInputs? = null
+
+    // #558 review F4: Upcoming's re-sort on opening, once the tab has settled.
+    private var resortJob: Job? = null
 
     private fun resortUpcomingIfStale() {
         if (selectionState.value.tab == SportsLiveTab.UPCOMING && lastSortInputs?.upcomingStale == true) upcomingResorts.update { it + 1 }
@@ -849,7 +857,7 @@ class SportsLiveViewModel internal constructor(
             // #558: a selection whose tab the user has already left (focus walking the tab row while a build runs) builds
             // nothing: the builds run one at a time, so each tab passed through queued a full build (1-4 s on the TV while
             // a game decodes) ahead of the tab chosen. The newer selection is always built next.
-            if (selection.tab != selectionState.value.tab) {
+            if (selection.tabSeq != selectionState.value.tabSeq) {
                 SportsLiveDebugTiming.log { "sportsOpen stage=stateSkipped tab=${selection.tab.name}" }
                 return@combineTransform
             }
@@ -861,11 +869,17 @@ class SportsLiveViewModel internal constructor(
                         // #143: what a tab switch, a scores update or a learned logo costs before any board is built.
                         SportsLiveDebugTiming.log { "sportsOpen stage=state ms=${(System.nanoTime() - startedAt) / 1_000_000} tab=${selection.tab.name}" }
                     }
-                }.also { built ->
-                    stateBuilds++
-                    ShownGamesLog.noteTab(built.selectedTab, built.visibleItems, boardScores.value.let { b -> b.scores.takeUnless { b.mode == null || b.mode == ScoresMode.OFF } }, built.justEnded.keys)
-                    lastBuild = StateBuild(pinned, endedKeys, selection, inputs, mode, linkDead, sports, tick, lastBuiltLiveNow, lastBuiltLiveCount, built)
                 }
+            // #558 review F3: focus left (or came back from) this tab while it was being built: not published. Shown, it
+            // flipped the screen back to loading rows under a list the user had already returned to. The newer selection
+            // is built next.
+            if (selection.tabSeq != selectionState.value.tabSeq) {
+                SportsLiveDebugTiming.log { "sportsOpen stage=stateDropped tab=${selection.tab.name}" }
+                return@combineTransform
+            }
+            stateBuilds++
+            ShownGamesLog.noteTab(state.selectedTab, state.visibleItems, boardScores.value.let { b -> b.scores.takeUnless { b.mode == null || b.mode == ScoresMode.OFF } }, state.justEnded.keys)
+            lastBuild = StateBuild(pinned, endedKeys, selection, inputs, mode, linkDead, sports, tick, lastBuiltLiveNow, lastBuiltLiveCount, state)
             emit(state)
         }
             // A rebuild never runs on the main thread (#143).
@@ -1006,8 +1020,7 @@ class SportsLiveViewModel internal constructor(
             // #558: only the tab the user is on. A state built for a tab focus has since left (it was the tab when its build
             // started) builds no board: on the TV each such board (5-7 s) took a compute thread from the chosen tab's build.
             // Coming back to that tab re-reads it here, so its board is built then.
-            combine(uiState.filter { sportsLiveListsBoard(it) }, chosenTabState) { state, chosen -> state.takeIf { it.selectedTab == chosen } }
-                .filterNotNull(),
+            combine(uiState.filter { sportsLiveListsBoard(it) }, chosenTabState, ::Pair),
             // live.25 #226: back from the player, the current scores right after the stale first value, never a window later.
             boardScores.firstThenCoalesce(scoresSettleMs, SCORES_CATCH_UP_MS),
             repo.followedTeams,
@@ -1018,7 +1031,7 @@ class SportsLiveViewModel internal constructor(
                 combine(combine(repo.claimedCatalogs, mySports, hiddenTitles, ::Triple), activeProfile, protectionScope, ::Triple),
                 ::Triple
             )
-        ) { state, scores, followed, revision, (books, listsAndUnmatched, profileIdAndProtection) ->
+        ) { (state, chosen), scores, followed, revision, (books, listsAndUnmatched, profileIdAndProtection) ->
             val (lists, unmatched) = listsAndUnmatched
             // #143: another profile or setting drops every tab's kept board before any is shown again; so does a
             // spoiler protection change (a Watch later save, Hide my teams' scores; review S2).
@@ -1030,6 +1043,9 @@ class SportsLiveViewModel internal constructor(
                 liveNowInPlay = emptySet()
             }
             lastStandings = books
+            // #558 review F2: another input changing while the chosen tab's state is still being built never builds a
+            // board for the tab left (the scope above still applies at once).
+            if (state.selectedTab != chosen) return@combine null
             sportsLiveBoardInputsOf(
                 state = state,
                 tab = state.selectedTab,
@@ -1043,6 +1059,7 @@ class SportsLiveViewModel internal constructor(
                 unmatched = unmatched
             )
         }
+            .filterNotNull()
             .distinctUntilChanged()
             // F21: an update of the same tab and filter lets the board being built finish (the newest follows); another
             // tab or filter cancels it.
@@ -1257,16 +1274,26 @@ class SportsLiveViewModel internal constructor(
         if (tab != SportsLiveTab.LIVE_NOW) leaveAddSportCard()
         tabOpening = tab to System.nanoTime()
         noteUpcomingFilter(tab, remembered)
+        // #558 review F2: the chosen tab first, so no board is built for a state of the tab being left meanwhile.
+        chosenTabState.value = tab
         if (tab == SportsLiveTab.CHANNELS) takeChannelOrder() else channelBrowseState.value = null
         selectionState.update {
             it.copy(
                 tab = tab, filter = remembered, itemId = null, browsing = false, moreLiveOpen = false,
-                addSportShown = it.addSport != null && tab == SportsLiveTab.LIVE_NOW
+                addSportShown = it.addSport != null && tab == SportsLiveTab.LIVE_NOW, tabSeq = it.tabSeq + 1
             )
         }
-        chosenTabState.value = tab
-        // live.26: Upcoming kept from an older team directory while another tab showed is sorted again now.
-        resortUpcomingIfStale()
+        // live.26: Upcoming kept from an older team directory while another tab showed is sorted again, once it has stayed
+        // chosen a moment (#558 review F4: a tab focus only passes through re-sorted Upcoming in full, 3-7 s on the TV).
+        resortJob?.cancel()
+        resortJob = if (tab == SportsLiveTab.UPCOMING) {
+            viewModelScope.launch {
+                delay(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS)
+                resortUpcomingIfStale()
+            }
+        } else {
+            null
+        }
         previewController.onTab(tab)
         // The new tab's catalogs on its own cadence (#71).
         // #558: once the tab has stayed chosen a moment, so a tab focus only passes through refreshes nothing.
@@ -1644,7 +1671,8 @@ class SportsLiveViewModel internal constructor(
         ) {
             return null
         }
-        if (last.selection.copy(itemId = null) != selection.copy(itemId = null)) return null
+        // #558: a tab switch's count alone (back on the tab built last, the one between skipped) changes nothing shown.
+        if (last.selection.copy(itemId = null, tabSeq = 0L) != selection.copy(itemId = null, tabSeq = 0L)) return null
         // Report #25: Upcoming's started row kept for focus leaves once focus moves off it.
         if (upcomingHeldId != null && selection.itemId != upcomingHeldId) return null
         val built = last.builtLiveNow

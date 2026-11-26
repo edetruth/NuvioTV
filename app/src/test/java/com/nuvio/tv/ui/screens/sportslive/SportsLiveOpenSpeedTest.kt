@@ -392,8 +392,9 @@ class SportsLiveOpenSpeedTest {
         assertEquals(listOf("next"), viewModel.uiState.value.tabs.getValue(SportsLiveTab.UPCOMING).map { it.id })
         assertEquals(listOf("live"), viewModel.uiState.value.visibleItems.map { it.id })
 
-        // Opened: sorted again at once, with the directory as it is now, and only once.
+        // Opened: sorted again once it has stayed chosen (#558 review F4), with the directory as it is now, and only once.
         viewModel.selectTab(SportsLiveTab.UPCOMING)
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS)
         runCurrent()
         val resorted = shared.upcomingSorted
         assertTrue(resorted > sorted)
@@ -403,6 +404,49 @@ class SportsLiveOpenSpeedTest {
         viewModel.selectTab(SportsLiveTab.UPCOMING)
         runCurrent()
         assertEquals(resorted, shared.upcomingSorted)
+    }
+
+    @Test
+    fun `Upcoming passed through on the way to another tab is not sorted again`() = runTest {
+        // #558 review F4: Right x4 to Results re-sorted a stale Upcoming in full (3-7 s on the TV) on the way.
+        latestFlow.value = load(listOf(item("live", isLive = true), item("next", isLive = false, startMs = NOW + HOUR)))
+        val shared = SportsLiveSharedBuckets()
+        val directoryChanges = MutableSharedFlow<Unit>()
+        var stamp = 0L
+        val viewModel = SportsLiveViewModel(
+            repo,
+            refreshClock = { testScheduler.currentTime },
+            directoryChanges = directoryChanges,
+            directoryStamp = { stamp },
+            sharedBuckets = shared,
+            computeDispatcher = compute,
+            upcomingWindowDays = 3,
+            zone = ZoneOffset.UTC
+        )
+        viewModel.nowMs = { NOW + testScheduler.currentTime }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        advanceTimeBy(SportsLiveCalmOpen.HOLD_MS + 1)
+        runCurrent()
+        // A directory change on Live now leaves Upcoming's sorting stale (kept until Upcoming is opened).
+        stamp = 1L
+        directoryChanges.emit(Unit)
+        advanceTimeBy(3_000)
+        runCurrent()
+        val sorted = shared.upcomingSorted
+
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS - 1)
+        runCurrent()
+        viewModel.selectTab(SportsLiveTab.RESULTS)
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS * 2)
+        runCurrent()
+        assertEquals(sorted, shared.upcomingSorted)
+
+        // Staying on Upcoming sorts it again, as before.
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS)
+        runCurrent()
+        assertTrue(shared.upcomingSorted > sorted)
     }
 
     @Test
