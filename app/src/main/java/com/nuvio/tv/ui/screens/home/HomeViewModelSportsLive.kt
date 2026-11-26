@@ -7,7 +7,6 @@ import com.nuvio.tv.core.sportslive.scores.CatchUpItem
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
-import com.nuvio.tv.domain.model.stableKey
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveZapSession
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveZapSessions
 import kotlinx.coroutines.CancellationException
@@ -76,10 +75,6 @@ internal fun HomeViewModel.settleLiveNowOrder(profile: Any?, keys: List<String>)
 
 /** #580: the classic list keeps the feed's importance order. */
 internal fun HomeViewModel.clearLiveNowOrder() = applyLiveNowOrder(null)
-
-/** Whether [rowKey] is the Live now row's. */
-internal fun HomeViewModel.isLiveNowRowKey(rowKey: String): Boolean =
-    _uiState.value.homeRows.any { it is HomeRow.Catalog && SportsLiveHomeRow.isLiveNowRow(it.row.addonBaseUrl) && it.row.stableKey() == rowKey }
 
 /** The Live now cards in the kept order of the active profile, the first [LIVE_NOW_ROW_LIMIT] after ordering (never before). */
 private fun HomeViewModel.orderedLiveNowItems(all: List<SportsLiveItem>): List<SportsLiveItem> =

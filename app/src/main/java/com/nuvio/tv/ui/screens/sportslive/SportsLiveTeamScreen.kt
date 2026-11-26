@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -655,7 +657,7 @@ private fun RecentRow(
         // The pill's room is kept only while some row of the list has a replay, so results line up then; else the
         // opponent's name takes it (#561: names were cut with the column empty).
         if (pillRoom) {
-            Box(modifier = Modifier.widthIn(min = PILL_COLUMN), contentAlignment = Alignment.CenterEnd) {
+            Box(modifier = Modifier.widthIn(min = pillColumnWidth(LocalDensity.current.fontScale)), contentAlignment = Alignment.CenterEnd) {
                 if (hasReplay) SportsLiveReplayPill()
             }
         }
@@ -727,4 +729,7 @@ private val LEADER_ROW = 44.dp
 private val DATE_COLUMN = 84.dp
 private val RESULT_COLUMN = 104.dp
 private val PILL_COLUMN = 64.dp
+
+/** #600: the Replay pill's column grows with the font scale, so replay and no-replay rows keep one width (the pill's text scales too). */
+internal fun pillColumnWidth(fontScale: Float): Dp = PILL_COLUMN * fontScale.coerceAtLeast(1f)
 private val POSITION_COLUMN = 24.dp

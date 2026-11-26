@@ -1050,8 +1050,10 @@ class HomeViewModel @Inject constructor(
 
     /** Called by the Home content when the focused row changes. */
     fun setLiveFocusedRowKey(rowKey: String?) {
+        val previousKey = liveFocusedRowKey
         liveFocusedRowKey = rowKey
-        liveNowRowFocused.value = rowKey != null && isLiveNowRowKey(rowKey)
+        liveNowRowFocused.value = rowKey != null && SportsLiveHomeRow.isLiveNowRowKey(rowKey)
+        if (rowKey == previousKey) return
         onFocusedRowChangedForMdbBatch(rowKey)
     }
 

@@ -132,6 +132,8 @@ internal fun ModernHomeRowsList(
     pendingRowFocusNonce: State<Int>,
     onPendingRowFocusCleared: () -> Unit,
     onActiveRowKeyChange: (String?) -> Unit,
+    /** #580: every real focus event on a row's card, even when the row was already the active one (an auto-focused row). */
+    onRowItemFocusEvent: (String) -> Unit = {},
     onActiveItemIndexChange: (Int) -> Unit,
     lastHeroNavigationAtMs: State<Long>,
     onLastHeroNavigationAtMsChange: (Long) -> Unit,
@@ -374,6 +376,7 @@ internal fun ModernHomeRowsList(
                 }
                 val stableOnRowItemFocused = remember {
                     { rowKey: String, index: Int, isContinueWatchingRow: Boolean ->
+                        onRowItemFocusEvent(rowKey)
                         val rowBecameActive = activeRowKey.value != rowKey
                         val itemChanged = activeItemIndex.value != index
                         

@@ -6,7 +6,9 @@ import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** #580 (decision #487): confirmed games first, Probably live after, frozen at a fresh layout, never moved under focus. */
@@ -76,5 +78,16 @@ class SportsLiveHomeOrderTest {
         assertEquals(listOf("x"), homeRowOrderKeysFor(order, 1))
         assertNull(homeRowOrderKeysFor(order, 2))
         assertNull(homeRowOrderKeysFor(null, 1))
+    }
+
+    @Test
+    fun `#580 - the Live now row's key is recognised whatever type the layout passes (Modern, Classic and Grid)`() {
+        fun key(type: String) = com.nuvio.tv.domain.model.catalogRowStableKey(
+            SportsLiveHomeRow.ADDON_ID, SportsLiveHomeRow.BASE_URL, type, SportsLiveHomeRow.CATALOG_ID
+        )
+        // A grid card passes its item's own type; a row passes the catalog's.
+        for (type in listOf("sport", "movie", "tv", "")) assertTrue(SportsLiveHomeRow.isLiveNowRowKey(key(type)))
+        assertFalse(SportsLiveHomeRow.isLiveNowRowKey(com.nuvio.tv.domain.model.catalogRowStableKey("other.addon", "https://example.invalid", "movie", "top")))
+        assertFalse(SportsLiveHomeRow.isLiveNowRowKey(com.nuvio.tv.domain.model.catalogRowStableKey(SportsLiveHomeRow.ADDON_ID, SportsLiveHomeRow.BASE_URL, "sport", "catch_up")))
     }
 }
