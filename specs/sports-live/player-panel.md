@@ -22,6 +22,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLivePanelTruth.kt
   - resource: issue:#524
   - resource: issue:#581
+  - resource: issue:#433
 ---
 
 # Purpose
@@ -76,6 +77,11 @@ Before #583 a list without the game started no session, and that player stayed p
   end card) a hold opens the player menu; a **replay** has no zap session, so a hold there opens the app-wide Hold OK sheet
   (Report a problem and Cancel only, `SportsLiveHoldOkHost`), as in [Replays](/sports-live/replays.md).
 - Zap keys are inactive during a watch party.
+- **Marks per game, not per raw id** (#433): a row's ready / no-working-stream mark, the stream lists' "Didn't work" /
+  "Played before" marks and the link memory (good / quarantined links, the stream playing for dual screen) are kept by
+  the full game key (addon + id, `SportsLiveItem.streamKey`). The full player carries that key from the card it was
+  opened for (`SportsLiveExtraSources.gameKeyFor`, read once when it opens), so two addons listing different games
+  under the same raw id never share a mark. Classic and ESPN-first lists alike; nothing is stored, so nothing migrates.
 - Key priority when an alert card also shows: the card's OK and Back first, then the screens ([Alerts](/sports-live/alerts.md)); the guide closes itself after 20 s without a key, and an alert card waits while the guide is open.
 
 # ESPN-first panel (live.29 step 7b, #524; classic stays the default)
@@ -113,6 +119,8 @@ ended split, extra end rules and score wait. Classic is unchanged.
 
 # Decisions
 - The stream picker shows a source's name only to tell otherwise-identical links apart (Principle 9) (2026-11-23, #252)
+- Ready marks, link marks and the link memory key by the full game key (addon + id), never the raw id; the full player
+  carries it (2026-11-26, #433, Gemini C1)
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)

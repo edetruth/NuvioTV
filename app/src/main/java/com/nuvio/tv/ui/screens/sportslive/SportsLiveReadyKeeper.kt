@@ -98,7 +98,7 @@ class SportsLiveReadyKeeper internal constructor(
 
     private val now = MutableStateFlow(MyGamesNow(emptyList(), emptySet()))
 
-    /** Game id -> when its last check (or refresh) started. Only the keeper's loop touches it. */
+    /** Game key -> when its last check (or refresh) started. Only the keeper's loop touches it. */
     private val lastCheckAt = HashMap<String, Long>()
 
     @Volatile
@@ -138,15 +138,15 @@ class SportsLiveReadyKeeper internal constructor(
         val overKeys = readyOverKeys(mine, eventOf, truth())
         now.value = MyGamesNow(mine, overKeys)
         // BUG-F: only my games' rows say "▶ Ready" (never one ESPN calls over: BUG-A2), merged sources included.
-        readiness.setMine(mine.filter { it.streamKey !in overKeys }.flatMap { listOf(it) + it.alternates }.mapTo(HashSet()) { it.id })
+        readiness.setMine(mine.filter { it.streamKey !in overKeys }.flatMap { listOf(it) + it.alternates }.mapTo(HashSet()) { it.streamKey })
         val at = nowMs()
         val due = mine.mapNotNull { item ->
             val action = SportsLiveReadySchedule.next(
                 item = item,
                 nowMs = at,
                 over = item.streamKey in overKeys,
-                heldAtMs = readiness.heldAt(item.id),
-                lastCheckAtMs = lastCheckAt[item.id]
+                heldAtMs = readiness.heldAt(item.streamKey),
+                lastCheckAtMs = lastCheckAt[item.streamKey]
             )
             if (action == SportsLiveReadySchedule.Action.NONE) null else item to action
         }.sortedBy { it.first.startMs ?: Long.MAX_VALUE }
@@ -154,10 +154,10 @@ class SportsLiveReadyKeeper internal constructor(
             val (item, action) = entry
             if (skips(item)) continue
             if (index > 0) delay(SportsLiveStreamThresholds.READY_GAP_MS)
-            lastCheckAt[item.id] = nowMs()
+            lastCheckAt[item.streamKey] = nowMs()
             quietly {
                 // Rows show the check running (live.20), so an unchecked game reads apart from one with no stream.
-                readiness.whileChecking(item.id) {
+                readiness.whileChecking(item.streamKey) {
                     when (action) {
                         SportsLiveReadySchedule.Action.REFRESH -> refresh(item)
                         else -> check(item)
@@ -165,7 +165,7 @@ class SportsLiveReadyKeeper internal constructor(
                 }
             }
         }
-        if (lastCheckAt.size > MAX_GAMES) lastCheckAt.keys.retainAll(mine.mapTo(HashSet()) { it.id })
+        if (lastCheckAt.size > MAX_GAMES) lastCheckAt.keys.retainAll(mine.mapTo(HashSet()) { it.streamKey })
     }
 
     private suspend fun quietly(block: suspend () -> Unit) {

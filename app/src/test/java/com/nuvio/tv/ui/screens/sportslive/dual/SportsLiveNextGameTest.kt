@@ -115,8 +115,8 @@ class SportsLiveNextGameTest {
     @Test
     fun `a game marked with no working stream is never Up next, and null when only such games are left`() {
         val lineup = listOf(nbaQuiet, ended, nbaBlowout)
-        assertEquals(nbaQuiet, SportsLiveNextGame.pick(ended, lineup, scores, emptySet(), emptySet(), noStream = setOf(nbaBlowout.id)))
-        assertNull(SportsLiveNextGame.pick(ended, lineup, scores, emptySet(), emptySet(), noStream = setOf(nbaBlowout.id, nbaQuiet.id)))
+        assertEquals(nbaQuiet, SportsLiveNextGame.pick(ended, lineup, scores, emptySet(), emptySet(), noStream = setOf(nbaBlowout.streamKey)))
+        assertNull(SportsLiveNextGame.pick(ended, lineup, scores, emptySet(), emptySet(), noStream = setOf(nbaBlowout.streamKey, nbaQuiet.streamKey)))
     }
 
     // #184: a game saved with Watch later is never a next-game pick, which would play it live.
@@ -167,10 +167,10 @@ class SportsLiveNextGameTest {
         val links = SportsLiveWorkingLinks(nowMs = { START })
         val readiness = SportsLiveGameReadiness(nowMs = { START })
         val only = dualStream("quiet-only")
-        links.noteLinks(nbaQuiet.id, listOf(only))
+        links.noteLinks(nbaQuiet.streamKey, listOf(only))
         assertEquals(emptySet<String>(), sportsLiveNoStreamIds(listOf(nbaQuiet, nbaBlowout), readiness, links))
-        links.failed(nbaQuiet.id, only.url)
-        assertEquals(setOf(nbaQuiet.id), sportsLiveNoStreamIds(listOf(nbaQuiet, nbaBlowout), readiness, links))
+        links.failed(nbaQuiet.streamKey, only.url)
+        assertEquals(setOf(nbaQuiet.streamKey), sportsLiveNoStreamIds(listOf(nbaQuiet, nbaBlowout), readiness, links))
         // Up next goes past it: lineup order would pick it first.
         val lineup = listOf(ended, nbaQuiet, nbaBlowout)
         assertEquals(nbaQuiet, SportsLiveNextGame.pick(ended, lineup, scores, emptySet(), emptySet()))

@@ -103,8 +103,8 @@ class SportsLiveDualErrorZapTest {
         runCurrent()
         viewModel.onFirstFrame(a)
         val only = dualStream("b-only")
-        links.noteLinks(b.id, listOf(only))
-        links.failed(b.id, only.url)
+        links.noteLinks(b.streamKey, listOf(only))
+        links.failed(b.streamKey, only.url)
         assertTrue(viewModel.zap(forward = true))
         assertEquals(c, viewModel.left().item)
     }

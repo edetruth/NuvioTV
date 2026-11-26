@@ -73,6 +73,9 @@ object SportsLiveExtraSources {
     // player can scope auto-failover and the error overlay to sports only. Bounded like [entries].
     private val sportsPlaybackIds = LinkedHashSet<String>()
 
+    // #433: per played content id, the full game key its marks are kept under ([gameKeyFor]). Guarded by [sportsPlaybackIds].
+    private val gameKeys = HashMap<String, String>()
+
     // Content ids of replays played spoiler-safe (#223): every list of their links masks scores. Bounded like [entries].
     private val spoilerSafeIds = LinkedHashSet<String>()
 
@@ -160,14 +163,17 @@ object SportsLiveExtraSources {
 
     /**
      * Marks [contentId] as a Sports & Live playback (merged or single-addon) so the full player
-     * scopes auto-failover and the recovery overlay to sports. Set before the player opens.
+     * scopes auto-failover and the recovery overlay to sports. Set before the player opens. [gameKey]: the full game
+     * key its ready marks, link marks and working links are kept under ([gameKeyFor], #433), [item]'s by default.
      */
-    fun markSportsPlayback(contentId: String?, item: SportsLiveItem? = null) {
+    fun markSportsPlayback(contentId: String?, item: SportsLiveItem? = null, gameKey: String? = item?.streamKey) {
         if (contentId == null) return
         synchronized(sportsPlaybackIds) {
             sportsPlaybackIds.remove(contentId)
             sportsPlaybackIds.add(contentId)
+            if (gameKey != null) gameKeys[contentId] = gameKey else gameKeys.remove(contentId)
             while (sportsPlaybackIds.size > MAX_ENTRIES) sportsPlaybackIds.remove(sportsPlaybackIds.first())
+            gameKeys.keys.retainAll(sportsPlaybackIds)
         }
         saveMasks()
         if (item != null) {
@@ -375,6 +381,14 @@ object SportsLiveExtraSources {
     fun spoilerSafeStreams(contentId: String?, streams: List<Stream>): List<Stream> =
         if (!isSpoilerSafe(contentId)) streams else streams.map(::spoilerSafeReplayStream)
 
+    /**
+     * The full game key (#433) the player showing [contentId] keeps marks under: its card's
+     * [SportsLiveItem.streamKey] (addon|id) as [markSportsPlayback] noted it, so a mark never lands on another addon's
+     * game with the same raw id; [contentId] itself when no card was noted. The full player reads it once, when it opens.
+     */
+    fun gameKeyFor(contentId: String?): String? =
+        contentId?.let { synchronized(sportsPlaybackIds) { gameKeys[it] } ?: it }
+
     /** Whether the player for [contentId] is playing a Sports & Live game/channel. */
     fun isSportsPlayback(contentId: String?): Boolean =
         contentId != null && synchronized(sportsPlaybackIds) { contentId in sportsPlaybackIds }
@@ -482,7 +496,10 @@ object SportsLiveExtraSources {
     @VisibleForTesting
     internal fun reset() {
         synchronized(entries) { entries.clear() }
-        synchronized(sportsPlaybackIds) { sportsPlaybackIds.clear() }
+        synchronized(sportsPlaybackIds) {
+            sportsPlaybackIds.clear()
+            gameKeys.clear()
+        }
         synchronized(spoilerSafeIds) {
             spoilerSafeIds.clear()
             spoilerSafeVideos.clear()

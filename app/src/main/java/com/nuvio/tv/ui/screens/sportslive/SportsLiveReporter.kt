@@ -276,7 +276,7 @@ class SportsLiveReporter @Inject constructor(
                     ?: SportsLiveMatchedEvents.shared.leagueOf(it.streamKey)?.let { league -> "matched ${league.path}" }
             )
         }
-        val (failed, played) = item?.let { SportsLiveLinkMarks.shared.counts(it.id) } ?: (emptyMap<SportsLiveLinkFailure, Int>() to 0)
+        val (failed, played) = item?.let { SportsLiveLinkMarks.shared.counts(it.streamKey) } ?: (emptyMap<SportsLiveLinkFailure, Int>() to 0)
         return SportsLiveReportInput(
             number = number,
             savedAtMs = now,

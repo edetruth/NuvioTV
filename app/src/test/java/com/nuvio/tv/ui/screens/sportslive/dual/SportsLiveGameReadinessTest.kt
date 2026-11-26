@@ -21,6 +21,8 @@ class SportsLiveGameReadinessTest {
 
     private val lineup = listOf("a", "b", "c", "d").map(::dualItem)
     private fun item(id: String) = lineup.first { it.id == id }
+    /** The full game key (#433) marks are kept under. */
+    private fun key(id: String) = item(id).streamKey
     private var now = 5_000_000L
     private val readiness = SportsLiveGameReadiness(nowMs = { now })
 
@@ -37,26 +39,26 @@ class SportsLiveGameReadinessTest {
 
     @Test
     fun `next live game goes to a game marked ready first`() {
-        readiness.ready("d", link("d"))
+        readiness.ready(key("d"), link("d"))
         assertEquals("d", next(item("a"))?.id)
     }
 
     @Test
     fun `next live game passes over a game with no working stream`() {
-        readiness.noStream("b")
+        readiness.noStream(key("b"))
         assertEquals("c", next(item("a"))?.id)
     }
 
     @Test
     fun `a game with no working stream is still offered when no other is left`() {
-        listOf("b", "c", "d").forEach { readiness.noStream(it) }
+        listOf("b", "c", "d").forEach { readiness.noStream(key(it)) }
         assertEquals("b", next(item("a"))?.id)
     }
 
     @Test
     fun `No stream yet stands about three minutes and Ready as long as its held link`() {
-        readiness.noStream("b")
-        readiness.ready("c", link("c"))
+        readiness.noStream(key("b"))
+        readiness.ready(key("c"), link("c"))
         now += SportsLiveStreamThresholds.CHECK_AHEAD_CACHE_MS
         assertNull(readiness.of(item("b")))
         assertEquals(SportsLiveReadyMark.READY, readiness.of(item("c")))
@@ -65,7 +67,7 @@ class SportsLiveGameReadinessTest {
         now = 5_000_000L + SportsLiveStreamThresholds.READY_HOLD_MS
         assertNull(readiness.of(item("c")))
         assertNull(readiness.heldLink(item("c")))
-        assertNull(readiness.heldAt("c"))
+        assertNull(readiness.heldAt(key("c")))
         readiness.prune()
         assertTrue(readiness.marks.value.isEmpty())
         // With the marks gone, b is the next game again.
@@ -74,13 +76,13 @@ class SportsLiveGameReadinessTest {
 
     @Test
     fun `Ready shows only while its verified link is held`() {
-        readiness.ready("c", link("c"))
+        readiness.ready(key("c"), link("c"))
         assertEquals(SportsLiveReadyMark.READY, readiness.of(item("c")))
 
         // Another link of the game failing leaves it Ready; its held link failing takes the mark away at once.
-        readiness.linkFailed("c", "https://cdn.example.invalid/other.m3u8")
+        readiness.linkFailed(key("c"), "https://cdn.example.invalid/other.m3u8")
         assertEquals(link("c"), readiness.heldLink(item("c")))
-        readiness.linkFailed("c", link("c").url)
+        readiness.linkFailed(key("c"), link("c").url)
         assertNull(readiness.of(item("c")))
         assertNull(readiness.heldLink(item("c")))
         assertTrue(readiness.marks.value.isEmpty())
@@ -88,10 +90,10 @@ class SportsLiveGameReadinessTest {
 
     @Test
     fun `verifying the held link again keeps it Ready from then on`() {
-        readiness.ready("c", link("c"))
+        readiness.ready(key("c"), link("c"))
         now += SportsLiveStreamThresholds.READY_REFRESH_MS
-        readiness.ready("c", link("c"))
-        assertEquals(now, readiness.heldAt("c"))
+        readiness.ready(key("c"), link("c"))
+        assertEquals(now, readiness.heldAt(key("c")))
         now += SportsLiveStreamThresholds.READY_HOLD_MS - 1
         assertEquals(SportsLiveReadyMark.READY, readiness.of(item("c")))
     }
@@ -99,16 +101,16 @@ class SportsLiveGameReadinessTest {
     @Test
     fun `a link failing in the shared working links takes its Ready mark away`() {
         val links = com.nuvio.tv.core.sportslive.SportsLiveWorkingLinks(nowMs = { now }, readiness = readiness)
-        readiness.ready("c", link("c"))
-        links.failed("c", link("c").url)
+        readiness.ready(key("c"), link("c"))
+        links.failed(key("c"), link("c").url)
         assertNull(readiness.of(item("c")))
     }
 
     @Test
     fun `a merged card is ready when any of its sources is`() {
         val merged = item("a").copy(alternates = listOf(item("b")))
-        readiness.noStream("a")
-        readiness.ready("b", link("b"))
+        readiness.noStream(key("a"))
+        readiness.ready(key("b"), link("b"))
         assertEquals(SportsLiveReadyMark.READY, readiness.of(merged))
         assertEquals(link("b"), readiness.heldLink(merged))
     }
@@ -126,13 +128,13 @@ class SportsLiveGameReadinessTest {
     fun `a game is checking only while its check runs, a refresh inside a check included`() = kotlinx.coroutines.test.runTest {
         val merged = item("a").copy(alternates = listOf(item("b")))
         assertTrue(readiness.checking.value.isEmpty())
-        readiness.whileChecking("b") {
+        readiness.whileChecking(key("b")) {
             // A merged card reads as checking while any of its sources is.
             assertTrue(readiness.isChecking(merged))
             assertEquals(false, readiness.isChecking(item("c")))
-            readiness.whileChecking("b") { assertEquals(setOf("b"), readiness.checking.value) }
+            readiness.whileChecking(key("b")) { assertEquals(setOf(key("b")), readiness.checking.value) }
             // The inner check ended, the outer one still runs.
-            assertEquals(setOf("b"), readiness.checking.value)
+            assertEquals(setOf(key("b")), readiness.checking.value)
         }
         assertTrue(readiness.checking.value.isEmpty())
         assertEquals(false, readiness.isChecking(merged))
@@ -140,7 +142,7 @@ class SportsLiveGameReadinessTest {
 
     @Test
     fun `a failed check stops reading as checking`() = kotlinx.coroutines.test.runTest {
-        runCatching { readiness.whileChecking<Unit>("c") { error("probe failed") } }
+        runCatching { readiness.whileChecking<Unit>(key("c")) { error("probe failed") } }
         assertTrue(readiness.checking.value.isEmpty())
         // A checked game keeps its verdict apart: no mark is not the same as checking.
         assertNull(readiness.of(item("c")))
@@ -148,10 +150,10 @@ class SportsLiveGameReadinessTest {
 
     @Test
     fun `a row reads Ready only for my games, merged sources included, and No stream yet is never gated`() {
-        readiness.ready("a", link("a"))
-        readiness.ready("b", link("b"))
-        readiness.noStream("c")
-        readiness.setMine(setOf("b"))
+        readiness.ready(key("a"), link("a"))
+        readiness.ready(key("b"), link("b"))
+        readiness.noStream(key("c"))
+        readiness.setMine(setOf(key("b")))
         assertNull(readiness.rowOf(item("a")))
         assertEquals(SportsLiveReadyMark.READY, readiness.of(item("a")))
         assertEquals(SportsLiveReadyMark.READY, readiness.rowOf(item("b")))

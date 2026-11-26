@@ -102,7 +102,7 @@ class SportsLiveDebugProbe @Inject constructor(
                 "licenceFields=${streams.count { SportsLiveStreamLicences.describe(it.getStreamUrl()) != "none" }}"
         }
         streams.take(links).forEachIndexed { linkIndex, stream ->
-            probeLink(index, linkIndex, stream, maxMs, item.id)
+            probeLink(index, linkIndex, stream, maxMs, item.streamKey)
             delay(1_000L)
         }
     }
@@ -116,7 +116,7 @@ class SportsLiveDebugProbe @Inject constructor(
         val found = resolver.lookup(item, forceRefresh = true)
         SportsLiveDebugTiming.log { "probeWatch g=$index outcome=${found::class.simpleName} title=${SportsLiveDebugTiming.label(item.meta.name)}" }
         if (found is SportsLiveLookup.Found) {
-            probeLink(index, 0, found.stream, maxMs, item.id)
+            probeLink(index, 0, found.stream, maxMs, item.streamKey)
             return
         }
         delay(30_000L)

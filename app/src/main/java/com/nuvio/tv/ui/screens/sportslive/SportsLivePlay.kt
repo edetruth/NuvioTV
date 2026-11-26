@@ -126,7 +126,7 @@ internal suspend fun sportsLiveZapTarget(
     // Scope the full player's auto-failover and recovery overlay to this sports game/channel.
     SportsLiveExtraSources.markSportsPlayback(item.id, item)
     // The player finds this exact stream again once it plays, for dual screen to take over (#65).
-    SportsLiveWorkingLinks.shared.noteLaunch(item.id, stream)
+    SportsLiveWorkingLinks.shared.noteLaunch(item.streamKey, stream)
     // The full-player launch carries only request headers; stash the response headers so the player
     // seeds them at init and plays with the same proxy headers as the details -> play / preview paths.
     playback?.url?.let { url ->

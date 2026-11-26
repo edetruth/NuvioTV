@@ -626,24 +626,24 @@ class SportsLiveZapResolverTest {
         streams.response = { result(SD, HD) }
         // The ordering rules themselves are SportsLiveWorkingLinksTest's; this is the resolver's wiring.
         // Each case starts from empty links and a fresh resolver (empty cache).
-        links.quarantine(ITEM.id, SD.url)
+        links.quarantine(ITEM.streamKey, SD.url)
         assertEquals("a quarantined link is skipped", HD, newResolver().resolve(ITEM))
 
         links.clear()
-        links.markGood(ITEM.id, HD.url)
+        links.markGood(ITEM.streamKey, HD.url)
         assertEquals("a link known to work is preferred", HD, newResolver().resolve(ITEM))
 
         links.clear()
-        links.quarantine(ITEM.id, SD.url)
-        links.quarantine(ITEM.id, HD.url)
+        links.quarantine(ITEM.streamKey, SD.url)
+        links.quarantine(ITEM.streamKey, HD.url)
         assertEquals("every link quarantined: the usual pick plays", SD, newResolver().resolve(ITEM))
     }
 
     @Test
     fun `a link known to play the game is served first, with no search (#173 Watch)`() = runTest {
         streams.response = { result(SD, HD) }
-        links.noteLaunch(ITEM.id, HD)
-        links.markGood(ITEM.id, HD.url)
+        links.noteLaunch(ITEM.streamKey, HD)
+        links.markGood(ITEM.streamKey, HD.url)
         assertEquals(HD, newResolver().resolve(ITEM))
         assertTrue(streams.calls.isEmpty())
     }
@@ -653,7 +653,7 @@ class SportsLiveZapResolverTest {
         streams.response = { result(SD, HD) }
         val resolver = newResolver()
         assertEquals(SD, resolver.resolve(ITEM))
-        links.quarantine(ITEM.id, SD.url)
+        links.quarantine(ITEM.streamKey, SD.url)
 
         assertEquals(HD, resolver.resolve(ITEM))
         assertEquals(2, streams.calls.size)
@@ -662,8 +662,8 @@ class SportsLiveZapResolverTest {
     @Test
     fun `a game with only quarantined links is searched at most once per quarantine window`() = runTest {
         streams.response = { result(SD, HD) }
-        links.quarantine(ITEM.id, SD.url)
-        links.quarantine(ITEM.id, HD.url)
+        links.quarantine(ITEM.streamKey, SD.url)
+        links.quarantine(ITEM.streamKey, HD.url)
         val resolver = newResolver()
         resolveCache.nowMs = { linkNow }
 
@@ -685,7 +685,7 @@ class SportsLiveZapResolverTest {
         streams.responses["game"] = { flowOf(success(SD)) }
         streams.responses["alt1"] = { flowOf(success(HD, addon = "Other")) }
         streams.responses["alt2"] = { flowOf(success()) }
-        links.quarantine(MERGED.id, SD.url)
+        links.quarantine(MERGED.streamKey, SD.url)
 
         assertEquals(HD, newResolver().resolve(MERGED))
     }
@@ -695,7 +695,7 @@ class SportsLiveZapResolverTest {
         streams.responses["game"] = { flowOf(success(SD)) }
         streams.responses["alt1"] = { flowOf(success()) }
         streams.responses["alt2"] = { flowOf(success()) }
-        links.quarantine(MERGED.id, SD.url)
+        links.quarantine(MERGED.streamKey, SD.url)
 
         assertEquals(SD, newResolver().resolve(MERGED))
     }
@@ -751,7 +751,7 @@ class SportsLiveZapResolverTest {
 
         // Other never answered in time and Sports' best was dead: the start goes to the next link not found dead.
         assertEquals(raceHd, resolver.resolve(ITEM))
-        assertTrue(links.isQuarantined(ITEM.id, raceSd.url))
+        assertTrue(links.isQuarantined(ITEM.streamKey, raceSd.url))
         assertTrue(speed.rank(ITEM.id, "Sports").rate < 0.5)
     }
 
@@ -768,7 +768,7 @@ class SportsLiveZapResolverTest {
         assertTrue(probed.isEmpty())
 
         val known = racingResolver(emptyMap())
-        links.markGood(ITEM.id, raceSd.url)
+        links.markGood(ITEM.streamKey, raceSd.url)
         assertEquals(raceSd, known.resolve(ITEM))
         assertTrue(probed.isEmpty())
     }
@@ -831,8 +831,8 @@ class SportsLiveZapResolverTest {
         // Even with the resolve cache emptied and another link known good for the game, OK plays the held link,
         // at once: no search and no race.
         resolveCache.clear()
-        links.startedPlaying(ITEM.id, raceHd)
-        links.markGood(ITEM.id, raceHd.url)
+        links.startedPlaying(ITEM.streamKey, raceHd)
+        links.markGood(ITEM.streamKey, raceHd.url)
         val searches = streams.calls.size
         val probes = probed.size
         assertEquals(SportsLiveLookup.Found(raceOther), resolver.lookup(ITEM))
@@ -847,8 +847,8 @@ class SportsLiveZapResolverTest {
         resolver.checkAhead(ITEM)
         assertEquals(raceOther, readiness.heldLink(ITEM))
 
-        readiness.linkFailed(ITEM.id, raceOther.url)
-        links.failed(ITEM.id, raceOther.url)
+        readiness.linkFailed(ITEM.streamKey, raceOther.url)
+        links.failed(ITEM.streamKey, raceOther.url)
         assertNull(readiness.of(ITEM))
         assertTrue(resolver.lookup(ITEM) is SportsLiveLookup.Found)
         assertTrue((resolver.lookup(ITEM) as SportsLiveLookup.Found).stream != raceOther)
@@ -887,7 +887,7 @@ class SportsLiveZapResolverTest {
 
         assertNull(readiness.heldLink(ITEM))
         assertEquals(SportsLiveReadyMark.NO_STREAM, readiness.of(ITEM))
-        assertTrue(links.isQuarantined(ITEM.id, raceOther.url))
+        assertTrue(links.isQuarantined(ITEM.streamKey, raceOther.url))
     }
 
     @Test

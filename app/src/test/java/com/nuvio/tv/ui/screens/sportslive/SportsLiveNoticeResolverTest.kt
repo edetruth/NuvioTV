@@ -199,8 +199,8 @@ class SportsLiveNoticeResolverTest {
         // Only the cooling addon had streams: the link known to work plays.
         resolveCache.clear()
         streams.response = { flowOf(success(SD)) }
-        links.noteLaunch(ITEM.id, HD)
-        links.markGood(ITEM.id, HD.url)
+        links.noteLaunch(ITEM.streamKey, HD)
+        links.markGood(ITEM.streamKey, HD.url)
         assertEquals(HD, resolver.resolve(ITEM))
     }
 
