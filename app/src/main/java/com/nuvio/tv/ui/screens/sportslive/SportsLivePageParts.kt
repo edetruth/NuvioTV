@@ -130,6 +130,7 @@ internal fun SportsLiveReplayPill() {
         style = SportsLiveTokens.style(SportsLiveTokens.Type.Pill).sportsLiveBold(),
         color = Colors.ReplayGreenText,
         maxLines = 1,
+        softWrap = false,
         modifier = Modifier
             .clip(SportsLiveTokens.Radius.PillShape)
             .background(Colors.ReplayGreen)

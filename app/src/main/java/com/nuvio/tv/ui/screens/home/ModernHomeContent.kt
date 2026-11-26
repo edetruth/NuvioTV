@@ -1168,6 +1168,7 @@ fun ModernHomeContent(
                     latestOnFocusedRowKeyChanged(key)
                 }
             }
+            val onRowItemFocusEventLambda = remember { { key: String -> latestOnFocusedRowKeyChanged(key) } }
             val onActiveItemIndexChangeLambda = remember { { index: Int -> focusHolder.activeItemIndex = index; activeItemIndex.intValue = index } }
             val onLastHeroNavigationAtMsChangeLambda = remember { { ms: Long -> lastHeroNavigationAtMs.longValue = ms } }
             val onHeroFocusSettleDelayChangeLambda = remember { { delay: Long -> heroFocusSettleDelayMs.longValue = delay } }
@@ -1260,6 +1261,7 @@ fun ModernHomeContent(
                 pendingRowFocusNonce = pendingRowFocusNonce,
                 onPendingRowFocusCleared = onPendingRowFocusClearedLambda,
                 onActiveRowKeyChange = onActiveRowKeyChangeLambda,
+                onRowItemFocusEvent = onRowItemFocusEventLambda,
                 onActiveItemIndexChange = onActiveItemIndexChangeLambda,
                 lastHeroNavigationAtMs = lastHeroNavigationAtMs,
                 onLastHeroNavigationAtMsChange = onLastHeroNavigationAtMsChangeLambda,

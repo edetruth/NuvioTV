@@ -246,6 +246,10 @@ class HomeViewModel @Inject constructor(
     internal var sportsLiveClaimedKeys: Set<String> = emptySet()
     /** Every Live now game, uncapped: the Live now row shows the first ones, a zap session has them all (#68). */
     internal var liveNowAllItems: List<SportsLiveItem> = emptyList()
+    /** #580: the Live now row's kept order (ESPN-first list, one profile); null = the feed's importance order. */
+    internal var liveNowOrder: HomeRowOrder? = null
+    /** #580: the Live now row holds Home's focus; its order is kept while it does. */
+    internal val liveNowRowFocused = kotlinx.coroutines.flow.MutableStateFlow(false)
     internal val liveNowAll = kotlinx.coroutines.flow.MutableStateFlow<List<SportsLiveItem>>(emptyList()) // live.29 #524 review M2
     /** The Live now cards' score labels by item streamKey (see [SportsLiveHomeRow.scoreLabels]). */
     internal var liveNowScoreLabels: Map<String, String> = emptyMap()
@@ -1046,7 +1050,10 @@ class HomeViewModel @Inject constructor(
 
     /** Called by the Home content when the focused row changes. */
     fun setLiveFocusedRowKey(rowKey: String?) {
+        val previousKey = liveFocusedRowKey
         liveFocusedRowKey = rowKey
+        liveNowRowFocused.value = rowKey != null && SportsLiveHomeRow.isLiveNowRowKey(rowKey)
+        if (rowKey == previousKey) return
         onFocusedRowChangedForMdbBatch(rowKey)
     }
 

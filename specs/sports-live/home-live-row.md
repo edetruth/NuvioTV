@@ -112,8 +112,16 @@ classic pass runs).
 
 - **Count**: See all's "N live" is Live now's count (games ESPN serves in play, and a delay after play started); with none
   confirmed See all shows no number, never "0 live" (plan §1.7).
-- Not built yet: the order "confirmed first, then Probably live" (decision #487) needs a design call on moving cards under
-  focus (follow-up).
+- **Order** (#580, decision #487): games ESPN serves in play first, then "Probably live", then the rest (not started,
+  postponed, probably ended, channels), each tier in the feed's importance order (`homeConfirmedFirstKeys`, over every live
+  game, before the row's 20-card cap). The order is recomputed only while the Live now row does NOT hold Home's focus
+  (`liveNowRowFocused`) and once no game waits for ESPN; while it holds focus the last order is kept and no card moves,
+  whatever ESPN confirms. A game listed while focused joins at the end. Focus leaving the row (or a return to Home with
+  focus elsewhere) re-sorts it. The order belongs to one profile (another's is never applied); under the classic list the
+  feed's importance order stays.
+
+# Decisions
+- Home re-sorts confirmed-first only while the Live now row is not focused and keeps the order while it is; design-lead call (the Live now rule: graduation in place, never a card moved under focus), easy to undo, for the user's TV check (2026-11-26, #580)
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)

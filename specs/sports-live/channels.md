@@ -52,7 +52,7 @@ Sports & Live section, third tab. Live now also lists channels in its CHANNELS g
 | OK | Countries / a kind chip / Find a channel | opens the country panel / switches the list / opens the search |
 | OK | channel row | plays the channel (best link; falls over to alternates) |
 | OK | entry row | opens that browse view |
-| Hold OK | channel row | the card menu: Add to favorites (reads Remove from favorites on a favorite), Choose stream, Watch with another game, Details, Report last (no Follow on a channel; shared menu rules in [Live Now](/sports-live/live-now.md)) |
+| Hold OK | channel row | the card menu: Choose stream, Watch with another game, Add to favorites (reads Remove from favorites on a favorite; after the watch actions, #601), Details, Report last (no Follow on a channel; shared menu rules in [Live Now](/sports-live/live-now.md)) |
 | Back | browse view | back to the Channels tab |
 | Back | tab content | focus to the tab bar |
 

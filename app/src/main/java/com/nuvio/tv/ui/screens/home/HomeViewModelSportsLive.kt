@@ -64,6 +64,32 @@ internal fun HomeViewModel.setLiveNowScoreLabels(
     replaceLiveNowRow()
 }
 
+/**
+ * #580: sets the Live now row's order ([keys], confirmed-first) for [profile] while the row is not focused; a call made
+ * while it holds focus changes nothing, so a card never moves under focus.
+ */
+internal fun HomeViewModel.settleLiveNowOrder(profile: Any?, keys: List<String>) {
+    if (liveNowRowFocused.value) return
+    applyLiveNowOrder(HomeRowOrder(profile, keys))
+}
+
+/** #580: the classic list keeps the feed's importance order. */
+internal fun HomeViewModel.clearLiveNowOrder() = applyLiveNowOrder(null)
+
+/** The Live now cards in the kept order of the active profile, the first [LIVE_NOW_ROW_LIMIT] after ordering (never before). */
+private fun HomeViewModel.orderedLiveNowItems(all: List<SportsLiveItem>): List<SportsLiveItem> =
+    homeApplyRowOrder(all, homeRowOrderKeysFor(liveNowOrder, profileManager.activeProfileId.value)).take(LIVE_NOW_ROW_LIMIT)
+
+private fun HomeViewModel.applyLiveNowOrder(order: HomeRowOrder?) {
+    if (order == liveNowOrder) return
+    liveNowOrder = order
+    val items = orderedLiveNowItems(liveNowAllItems)
+    if (items == _uiState.value.liveNowItems) return
+    _uiState.update { it.copy(liveNowItems = items) }
+    replaceLiveNowRow()
+    if (addonsCache.isNotEmpty()) scheduleUpdateCatalogRows()
+}
+
 /** Rebuilds the Live now row in place from [HomeUiState.liveNowShown]; with none left it leaves Home's rows. */
 private fun HomeViewModel.replaceLiveNowRow() {
     _uiState.update { state ->
@@ -130,7 +156,7 @@ internal fun HomeViewModel.observeLiveNowPipeline() {
             // live.29 #524 review M2: every live game as state, so Home's truth demand and count follow a change past the
             // row's first cards too.
             liveNowAll.value = all
-            val items = all.take(LIVE_NOW_ROW_LIMIT)
+            val items = orderedLiveNowItems(all)
             if (items == _uiState.value.liveNowItems) return@collect
             _uiState.update { it.copy(liveNowItems = items) }
             if (addonsCache.isNotEmpty()) scheduleUpdateCatalogRows()

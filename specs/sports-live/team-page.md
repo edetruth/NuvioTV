@@ -81,6 +81,9 @@ from a Replays card, or from a spoiler-safe Game page (Catch up), is itself spoi
 - Follow follows by ESPN's name, id and league, the same as on the Game page and Results.
 - **After process death** the page's team is gone: it goes straight back (`onBack`).
 
+# Decisions
+- The Last 5 Replay pill's column is a minimum width (64 dp), not a fixed one, so the full word shows at any font scale and names keep their room; while the mini player's "Playing" chip is on, the header starts 40 dp lower, below the chip even when focused (2026-11-26, #600; for the user's TV check)
+
 # Related specs
 * [Game page](/sports-live/game-page.md)
 * [Player card](/sports-live/player-card.md)

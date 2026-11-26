@@ -168,7 +168,7 @@ internal fun SportsLiveCardMenu(
     onScoresAhead: (() -> Unit)? = null,
     /** "Report a problem" (#172, TV QA): saves a report as the Play/Pause hold does; always last (user, live.25); null hides it. */
     onReport: (() -> Unit)? = null,
-    /** "Add to favorites" / "Remove from favorites" (Channels phase 1) by [favorite]: first in a channel's menu; null hides it. */
+    /** "Add to favorites" / "Remove from favorites" (Channels phase 1) by [favorite]: after a channel's watch actions (#601); null hides it. */
     onToggleFavorite: (() -> Unit)? = null,
     favorite: Boolean = false
 ) {
@@ -206,15 +206,18 @@ internal fun SportsLiveCardMenu(
         page = teamsOpen
     ) { first ->
         if (teamsOpen) {
-            // Teams…: Follow, the team reminders (#154) and the team pages (#62), each kind together.
-            sides.indices.forEach { index ->
-                SportsLiveFollowEntry(sides[index], followingLabel, onClick = { onToggleFollow(index) }, modifier = first())
-            }
-            teamReminders.indices.forEach { index ->
-                SportsLiveTeamReminderEntry(teamReminders[index], onClick = { onToggleTeamReminder(index) }, modifier = first())
-            }
-            teamPages.forEach { (name, open) ->
-                SportsLiveMenuButton(text = stringResource(R.string.sports_live_team_page, name), onClick = open, modifier = first())
+            // Teams…: the team pages (#62), Follow and the team reminders (#154), each kind together.
+            // #601: the team pages (they only open) first, so a reflex OK never follows a team.
+            sportsLiveTeamsEntries(sides.size, teamReminders.size, teamPages.size).forEach { (kind, index) ->
+                when (kind) {
+                    SportsLiveTeamsEntry.TEAM_PAGE -> teamPages[index].let { (name, open) ->
+                        SportsLiveMenuButton(text = stringResource(R.string.sports_live_team_page, name), onClick = open, modifier = first())
+                    }
+                    SportsLiveTeamsEntry.FOLLOW ->
+                        SportsLiveFollowEntry(sides[index], followingLabel, onClick = { onToggleFollow(index) }, modifier = first())
+                    SportsLiveTeamsEntry.REMINDER ->
+                        SportsLiveTeamReminderEntry(teamReminders[index], onClick = { onToggleTeamReminder(index) }, modifier = first())
+                }
             }
             return@SportsLiveSheet
         }
@@ -377,7 +380,7 @@ internal data class SportsLiveMenuOffer(
 /**
  * The sheet's top level (Hold OK menu trim, docs/design/hold-ok-menu-trim.md; NN/g contextual menus: frequency order,
  * short enough never to scroll). Things for this game first, the teams' in one entry, info and support last:
- * ★ Add to favorites (a channel) ·
+ * (Add to favorites (a channel) sits after Reveal all for this day, #601) ·
  * Hide this ([SportsLiveMenuOffer.hideFirst]) · Watch postgame · Remind me · Choose stream… · Watch with another game
  * (before Choose stream where [SportsLiveMenuOffer.watchWithFirst], the player's "Watch both") · Game stats ·
  * Watch later · Reveal all for this day (Results) · **Teams…** · Scores ahead · Details · Hide from Live Now · Report a problem (last, always on screen).
@@ -386,7 +389,6 @@ internal data class SportsLiveMenuOffer(
  * game; where it would make an 8th entry, Details (the least used) leaves the top level so the sheet never scrolls.
  */
 internal fun sportsLiveMenuSlots(offer: SportsLiveMenuOffer): List<SportsLiveMenuSlot> = buildList {
-    if (offer.favorite) add(SportsLiveMenuSlot.FAVORITE)
     if (offer.hide && offer.hideFirst) add(SportsLiveMenuSlot.HIDE)
     if (offer.postgame) add(SportsLiveMenuSlot.POSTGAME)
     if (offer.remind) add(SportsLiveMenuSlot.REMIND)
@@ -397,6 +399,8 @@ internal fun sportsLiveMenuSlots(offer: SportsLiveMenuOffer): List<SportsLiveMen
     if (offer.gameStats) add(SportsLiveMenuSlot.GAME_STATS)
     if (offer.watchLater) add(SportsLiveMenuSlot.WATCH_LATER)
     if (offer.revealDay) add(SportsLiveMenuSlot.REVEAL_DAY)
+    // #601: a toggle never takes the first focus; Add to favorites sits after what the menu was opened for.
+    if (offer.favorite) add(SportsLiveMenuSlot.FAVORITE)
     when {
         offer.follows + offer.teamReminders + offer.teamPages > 1 -> add(SportsLiveMenuSlot.TEAMS)
         offer.follows == 1 -> add(SportsLiveMenuSlot.FOLLOW)
@@ -409,7 +413,26 @@ internal fun sportsLiveMenuSlots(offer: SportsLiveMenuOffer): List<SportsLiveMen
     // Report a problem last everywhere (user, live.25; NN/g and Android TV: most-used first, the rare one last, always shown).
     if (offer.report) add(SportsLiveMenuSlot.REPORT)
     if (size > SPORTS_LIVE_MENU_MAX && SportsLiveMenuSlot.WATCH_WITH_TEAM in this) remove(SportsLiveMenuSlot.DETAILS)
+    // #601: a toggle (favorite, watch later / reveal, follow, team reminder) never takes the first focus while the menu has
+    // another entry that only opens or plays something; that one moves to the front (Report, a rare action, never does).
+    if (firstOrNull() in SPORTS_LIVE_TOGGLE_SLOTS) {
+        val safe = indexOfFirst { it !in SPORTS_LIVE_TOGGLE_SLOTS && it != SportsLiveMenuSlot.REPORT }
+        if (safe > 0) add(0, removeAt(safe))
+    }
 }
+
+/** Entries that change the user's data or reveal a hidden result: reading "OK" on them by reflex must not be the default (#601). */
+private val SPORTS_LIVE_TOGGLE_SLOTS = setOf(
+    SportsLiveMenuSlot.FAVORITE, SportsLiveMenuSlot.WATCH_LATER, SportsLiveMenuSlot.FOLLOW, SportsLiveMenuSlot.TEAM_REMINDER
+)
+
+/** What the Teams... page lists, in order (#601: the team pages, which only open, first; then Follow; then the reminders). */
+internal enum class SportsLiveTeamsEntry { TEAM_PAGE, FOLLOW, REMINDER }
+
+internal fun sportsLiveTeamsEntries(follows: Int, teamReminders: Int, teamPages: Int): List<Pair<SportsLiveTeamsEntry, Int>> =
+    (0 until teamPages).map { SportsLiveTeamsEntry.TEAM_PAGE to it } +
+        (0 until follows).map { SportsLiveTeamsEntry.FOLLOW to it } +
+        (0 until teamReminders).map { SportsLiveTeamsEntry.REMINDER to it }
 
 /** The most top-level entries the sheet holds, so it never scrolls at 1080p (docs/design/hold-ok-menu-trim.md). */
 internal const val SPORTS_LIVE_MENU_MAX = 7

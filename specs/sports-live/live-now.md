@@ -90,15 +90,15 @@ Live now / Upcoming / Channels / Replays / Results. Reached from Home, the secti
 
 # Card menu (Hold OK; the same menu on Home, Upcoming, Channels, Replays, Results and the panel)
 One definition, `sportsLiveMenuSlots`; other specs name only what differs. Top level, in this order, each only where it
-applies: Add to favorites (channel); Hide this (first, when no sport is known); Watch postgame; Remind me; Choose stream...;
+applies: Hide this (first, when no sport is known); Watch postgame; Remind me; Choose stream...;
 Watch with the <team> game; Watch with another game (the picker); Game stats ("Game preview" for an upcoming game; strict
-ESPN match only); Watch later (reads **Reveal result** on a saved game); Reveal all for this day (Results); the teams entry;
+ESPN match only); Watch later (reads **Reveal result** on a saved game); Reveal all for this day (Results); Add to favorites (channel, #601: a toggle sits after the actions the menu is opened for); the teams entry;
 Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem always last**.
 - **Teams...** : when the Follow, per-team reminder and Team page entries add up to more than one they collapse into one
   `Teams...` submenu ("★ Teams... - Lakers" names the followed ones); a lone one is listed as itself.
 - **At most 7 top-level entries** (`SPORTS_LIVE_MENU_MAX`), so the sheet never scrolls: where Watch with the <team> game would
   make an 8th, Details leaves the top level.
-- The first entry takes focus; the menu never re-orders under focus; the OK that opened it is swallowed until a fresh press.
+- The first entry takes focus (never a toggle, #601); the menu never re-orders under focus; the OK that opened it is swallowed until a fresh press.
 - Channels: favorites, Choose stream, Watch with another game, Details, Report. Replays: Game stats and Team pages from the
   replay's strict game, no Follow.
 
@@ -249,6 +249,7 @@ States × events (lane = where the row is shown; status = what it reads):
 - Overdue limit = expected length + late start + 30 min, every sport, never shorter (2026-11-24, #454)
 - The My sports pill reads "More live" / "All sports" while that view is open (2026-11-23, notes:tasks/BATCH.md)
 - Coming back from the player, the highlight lands on the game that is PLAYING (2026-11-22, notes:tasks/BATCH.md)
+- Hold OK menus open on the action the user opened them for, never on a toggle: Add to favorites moved below the watch actions, a toggle (favorite, Watch later / Reveal result, Follow, team reminder) is never the first entry while the menu has a safe one (it moves ahead: a finished Game page opens on Teams..., a channel with no watch action on Details), and the Teams... submenu lists Team page first, then Follow and the team reminders; Remind me stays first on an upcoming game (it is what that menu is opened for); same rule as the Team page's first focus (#561) and Android TV guidance (default focus on the primary, non-destructive action; a reflex OK must not change data). Hide this stays first where no sport is known (it is the item's only purpose there; undoable in Settings). Design-lead call, easy to undo, for the user's TV check (2026-11-26, #601)
 
 # Related specs
 * [Home Live now row](/sports-live/home-live-row.md)

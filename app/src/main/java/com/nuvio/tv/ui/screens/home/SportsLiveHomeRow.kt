@@ -207,6 +207,12 @@ object SportsLiveHomeRow {
 
     fun isLiveNowRow(addonBaseUrl: String): Boolean = addonBaseUrl == BASE_URL
 
+    /**
+     * Whether [stableKey] ([com.nuvio.tv.domain.model.catalogRowStableKey]: "<addon>_<url hash>_<type>_<catalog>") is the Live now
+     * row's, whatever the type part reads (a grid card passes its own item type; #580).
+     */
+    fun isLiveNowRowKey(stableKey: String): Boolean = stableKey.startsWith("${ADDON_ID}_") && stableKey.endsWith("_$CATALOG_ID")
+
     /** The Live now row always ends with See all, which opens the section, whatever its size. */
     fun alwaysShowsSeeAll(row: CatalogRow): Boolean = isLiveNowRow(row.addonBaseUrl)
 }
