@@ -12,6 +12,7 @@ import com.nuvio.tv.domain.model.catalogRowLegacyKey
 import com.nuvio.tv.domain.repository.SportsLiveLoad
 import com.nuvio.tv.domain.repository.SportsLiveRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveZapSessions
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -119,6 +120,25 @@ class HomeSportsLiveExclusionTest {
 
         coVerify { sportsLiveRepository.load(false, false) }
         coVerify(exactly = 0) { sportsLiveRepository.load(any(), true) }
+    }
+
+    @Test
+    fun `a Live now card Home counts as over still starts its zap session, first (TV bug 583)`() {
+        val viewModel = newViewModel()
+        val a = SportsLiveHomeRowTest.item("a")
+        val b = SportsLiveHomeRowTest.item("b")
+        viewModel.liveNowAllItems = listOf(a, b)
+        // Home's zap list leaves A out (an ESPN final in its grace), yet A is played.
+        viewModel.setLiveNowEnded(viewModel._uiState.value.liveNowEnded, over = setOf(a.streamKey))
+        try {
+            viewModel.startLiveNowZapSession(a)
+            val session = SportsLiveZapSessions.activeFor(a.id)!!
+            assertEquals(a, session.current)
+            assertEquals(listOf(a, b), session.items)
+            assertTrue(session.returnToHomeOnBack)
+        } finally {
+            SportsLiveZapSessions.clear()
+        }
     }
 
     @Test

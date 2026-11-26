@@ -3,6 +3,8 @@ package com.nuvio.tv.ui.screens.sportslive
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.ui.screens.sportslive.dual.sharesSourceWith
+import com.nuvio.tv.ui.screens.sportslive.dual.sourceKeys
 
 /**
  * The list a game was started from in Sports & Live, so the player can flip to the next or previous
@@ -184,7 +186,13 @@ data class SportsLiveZapSession(
             filter: String?,
             returnToHomeOnBack: Boolean
         ): SportsLiveZapSession {
-            val listed = if (items.any { it.streamKey == item.streamKey }) items else listOf(item) + items
+            val listed = if (items.any { it.streamKey == item.streamKey }) {
+                items
+            } else {
+                // The same game listed under another source (a merged card's other key) is left out: one game, one row.
+                val keys = item.sourceKeys()
+                listOf(item) + items.filterNot { it.sharesSourceWith(keys) }
+            }
             return checkNotNull(of(listed, item.streamKey, tab, filter, returnToHomeOnBack))
         }
     }
