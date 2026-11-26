@@ -581,6 +581,11 @@ class SportsLiveViewModel internal constructor(
     private var liveFirstDone = false
     private var lastSorted: Bucketed? = null
 
+    // #604: this collection of [bucketed] has emitted. The screen stops collecting 5 s after it leaves (the full player);
+    // collected again, the sorting must send its list once even when nothing is new, or no state is built again.
+    @Volatile
+    private var bucketedEmitted = false
+
     /** What the last full sorting was built from, and at what time (live.25, #221). */
     private class SortInputs(
         val load: SportsLiveLoad,
@@ -663,7 +668,11 @@ class SportsLiveViewModel internal constructor(
                 !SportsLiveItemBucketer.clockChangedBetween(items, last.atMs, now) &&
                 !(last.upcomingStale && selectionState.value.tab == SportsLiveTab.UPCOMING)
             ) {
-                SportsLiveDebugTiming.log { "sportsOpen stage=bucketSkipped t=${sinceOpenMs()}" }
+                // #604: collected again (back from the player), the last sorting is sent as it is: skipped, nothing
+                // downstream had a list, so no tab's state was ever built again and every tab but Live now stayed loading.
+                val resend = lastSorted.takeUnless { bucketedEmitted }
+                SportsLiveDebugTiming.log { "sportsOpen stage=${if (resend != null) "bucketResent" else "bucketSkipped"} t=${sinceOpenMs()}" }
+                resend?.let { emit(it) }
                 return@combineTransform
             }
         }
@@ -744,7 +753,7 @@ class SportsLiveViewModel internal constructor(
         // Upcoming opened while this kept it (the selection read above was Live now's).
         resortUpcomingIfStale()
         emit(done)
-    }.flowOn(computeDispatcher)
+    }.onEach { bucketedEmitted = true }.onStart { bucketedEmitted = false }.flowOn(computeDispatcher)
 
     /** The saved list's tabs for [claimed] at [now], with when it was loaded; null when there is none to show. */
     private suspend fun savedTabs(claimed: List<ClaimedCatalog>, now: Long): Pair<Map<SportsLiveTab, List<SportsLiveItem>>, Long>? {

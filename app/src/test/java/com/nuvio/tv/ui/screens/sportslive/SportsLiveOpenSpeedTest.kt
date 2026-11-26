@@ -450,6 +450,46 @@ class SportsLiveOpenSpeedTest {
     }
 
     @Test
+    fun `back from the player every tab hopped to lands its rows without sorting the list again (604)`() = runTest {
+        // #604: on the TV, back from the full player (the screen away longer than the 5 s its state stays collected)
+        // with the list unchanged, the re-collected sorting skipped as "nothing new" and emitted nothing, so no state
+        // was built again: Live now kept its last state and every other tab stayed on loading rows until Refresh.
+        latestFlow.value = load(listOf(item("live", isLive = true), item("next", isLive = false, startMs = NOW + HOUR)))
+        val shared = SportsLiveSharedBuckets()
+        val viewModel = SportsLiveViewModel(
+            repo,
+            refreshClock = { testScheduler.currentTime },
+            sharedBuckets = shared,
+            computeDispatcher = compute,
+            upcomingWindowDays = 3,
+            zone = ZoneOffset.UTC
+        )
+        viewModel.nowMs = { NOW + testScheduler.currentTime }
+        var screen = backgroundScope.launch { viewModel.uiState.collect {} }
+        advanceTimeBy(SportsLiveCalmOpen.HOLD_MS + 1)
+        runCurrent()
+        val sorted = shared.upcomingSorted
+        val hops = listOf(SportsLiveTab.UPCOMING, SportsLiveTab.CHANNELS, SportsLiveTab.REPLAYS, SportsLiveTab.RESULTS, SportsLiveTab.LIVE_NOW)
+        repeat(3) { round ->
+            // The player: the screen stops collecting, past the 5 s keep-alive, then Back.
+            screen.cancel()
+            advanceTimeBy(30_000)
+            screen = backgroundScope.launch { viewModel.uiState.collect {} }
+            runCurrent()
+            hops.forEach { tab ->
+                viewModel.selectTab(tab)
+                advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS * 2)
+                runCurrent()
+                assertEquals("round $round", tab, viewModel.uiState.value.selectedTab)
+            }
+            assertEquals(listOf("next"), viewModel.uiState.value.tabs.getValue(SportsLiveTab.UPCOMING).map { it.id })
+        }
+        // The list kept from before the player is published again, never sorted again.
+        assertEquals(sorted, shared.upcomingSorted)
+        screen.cancel()
+    }
+
+    @Test
     fun `a new load is sorted in full, Upcoming included, while Live now shows`() = runTest {
         // live.26: only a directory change keeps Upcoming's sorting; new games are never left out of it.
         latestFlow.value = load(listOf(item("live", isLive = true), item("next", isLive = false, startMs = NOW + HOUR)))

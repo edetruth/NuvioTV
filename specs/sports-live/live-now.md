@@ -128,6 +128,8 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   Tabs focus only passes through cost nothing (#558): no list is built for a tab already left (one being built when
   focus moved on is dropped, never shown), no board is built for any tab but the chosen one, and a tab's catalogs
   refresh (and a stale Upcoming is sorted again) on opening only once it has stayed chosen 1.5 s.
+  Back from the player (or Dual) with the list unchanged, every tab lands as before: the list kept from before is sent
+  again as it is (never sorted again), so no tab is left on loading rows (#604, #599; log `stage=bucketResent`).
   Debug builds log `NuvioTiming sportsBack stage=board ms=N fromPlayer=B rows=R` from coming back to the section to
   Live now's first board after it (#563, the onn's Back-from-player timing).
 
