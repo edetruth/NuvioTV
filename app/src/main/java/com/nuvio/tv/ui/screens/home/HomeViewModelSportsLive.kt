@@ -64,6 +64,33 @@ internal fun HomeViewModel.setLiveNowScoreLabels(
     replaceLiveNowRow()
 }
 
+/**
+ * #580: freezes the Live now row's order at a fresh layout and keeps it. [firstOfLayout] (the first settled pass of this Home
+ * visit) takes the kept order of the same profile (at most 10 min old, so a restored focus lands on the same card) or else
+ * [freshKeys]; later passes keep the frozen order, so a card never moves under focus. Another profile re-freezes.
+ */
+internal fun HomeViewModel.settleLiveNowOrder(profile: Any?, firstOfLayout: Boolean, freshKeys: () -> List<String>) {
+    val now = System.currentTimeMillis()
+    val current = liveNowOrder?.takeIf { it.profileId == profile }
+    val order = (if (firstOfLayout) null else current)
+        ?: homeRowOrderFor(lastHomeRowOrder, profile, now)
+        ?: HomeRowOrder(profile, freshKeys(), now).also { lastHomeRowOrder = it }
+    applyLiveNowOrder(order)
+}
+
+/** #580: the classic list keeps the feed's importance order. */
+internal fun HomeViewModel.clearLiveNowOrder() = applyLiveNowOrder(null)
+
+private fun HomeViewModel.applyLiveNowOrder(order: HomeRowOrder?) {
+    if (order == liveNowOrder) return
+    liveNowOrder = order
+    val items = homeApplyRowOrder(liveNowAllItems.take(LIVE_NOW_ROW_LIMIT), order?.keys)
+    if (items == _uiState.value.liveNowItems) return
+    _uiState.update { it.copy(liveNowItems = items) }
+    replaceLiveNowRow()
+    if (addonsCache.isNotEmpty()) scheduleUpdateCatalogRows()
+}
+
 /** Rebuilds the Live now row in place from [HomeUiState.liveNowShown]; with none left it leaves Home's rows. */
 private fun HomeViewModel.replaceLiveNowRow() {
     _uiState.update { state ->
@@ -130,7 +157,7 @@ internal fun HomeViewModel.observeLiveNowPipeline() {
             // live.29 #524 review M2: every live game as state, so Home's truth demand and count follow a change past the
             // row's first cards too.
             liveNowAll.value = all
-            val items = all.take(LIVE_NOW_ROW_LIMIT)
+            val items = homeApplyRowOrder(all.take(LIVE_NOW_ROW_LIMIT), liveNowOrder?.keys)
             if (items == _uiState.value.liveNowItems) return@collect
             _uiState.update { it.copy(liveNowItems = items) }
             if (addonsCache.isNotEmpty()) scheduleUpdateCatalogRows()

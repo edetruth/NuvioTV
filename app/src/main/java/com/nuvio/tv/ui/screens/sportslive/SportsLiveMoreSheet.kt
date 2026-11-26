@@ -206,15 +206,16 @@ internal fun SportsLiveCardMenu(
         page = teamsOpen
     ) { first ->
         if (teamsOpen) {
-            // Teams…: Follow, the team reminders (#154) and the team pages (#62), each kind together.
+            // Teams…: the team pages (#62), Follow and the team reminders (#154), each kind together.
+            // #601: the team pages (they only open) first, so a reflex OK never follows a team.
+            teamPages.forEach { (name, open) ->
+                SportsLiveMenuButton(text = stringResource(R.string.sports_live_team_page, name), onClick = open, modifier = first())
+            }
             sides.indices.forEach { index ->
                 SportsLiveFollowEntry(sides[index], followingLabel, onClick = { onToggleFollow(index) }, modifier = first())
             }
             teamReminders.indices.forEach { index ->
                 SportsLiveTeamReminderEntry(teamReminders[index], onClick = { onToggleTeamReminder(index) }, modifier = first())
-            }
-            teamPages.forEach { (name, open) ->
-                SportsLiveMenuButton(text = stringResource(R.string.sports_live_team_page, name), onClick = open, modifier = first())
             }
             return@SportsLiveSheet
         }
@@ -377,7 +378,7 @@ internal data class SportsLiveMenuOffer(
 /**
  * The sheet's top level (Hold OK menu trim, docs/design/hold-ok-menu-trim.md; NN/g contextual menus: frequency order,
  * short enough never to scroll). Things for this game first, the teams' in one entry, info and support last:
- * ★ Add to favorites (a channel) ·
+ * (Add to favorites (a channel) sits after Reveal all for this day, #601) ·
  * Hide this ([SportsLiveMenuOffer.hideFirst]) · Watch postgame · Remind me · Choose stream… · Watch with another game
  * (before Choose stream where [SportsLiveMenuOffer.watchWithFirst], the player's "Watch both") · Game stats ·
  * Watch later · Reveal all for this day (Results) · **Teams…** · Scores ahead · Details · Hide from Live Now · Report a problem (last, always on screen).
@@ -386,7 +387,6 @@ internal data class SportsLiveMenuOffer(
  * game; where it would make an 8th entry, Details (the least used) leaves the top level so the sheet never scrolls.
  */
 internal fun sportsLiveMenuSlots(offer: SportsLiveMenuOffer): List<SportsLiveMenuSlot> = buildList {
-    if (offer.favorite) add(SportsLiveMenuSlot.FAVORITE)
     if (offer.hide && offer.hideFirst) add(SportsLiveMenuSlot.HIDE)
     if (offer.postgame) add(SportsLiveMenuSlot.POSTGAME)
     if (offer.remind) add(SportsLiveMenuSlot.REMIND)
@@ -397,6 +397,8 @@ internal fun sportsLiveMenuSlots(offer: SportsLiveMenuOffer): List<SportsLiveMen
     if (offer.gameStats) add(SportsLiveMenuSlot.GAME_STATS)
     if (offer.watchLater) add(SportsLiveMenuSlot.WATCH_LATER)
     if (offer.revealDay) add(SportsLiveMenuSlot.REVEAL_DAY)
+    // #601: a toggle never takes the first focus; Add to favorites sits after what the menu was opened for.
+    if (offer.favorite) add(SportsLiveMenuSlot.FAVORITE)
     when {
         offer.follows + offer.teamReminders + offer.teamPages > 1 -> add(SportsLiveMenuSlot.TEAMS)
         offer.follows == 1 -> add(SportsLiveMenuSlot.FOLLOW)

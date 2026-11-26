@@ -246,6 +246,8 @@ class HomeViewModel @Inject constructor(
     internal var sportsLiveClaimedKeys: Set<String> = emptySet()
     /** Every Live now game, uncapped: the Live now row shows the first ones, a zap session has them all (#68). */
     internal var liveNowAllItems: List<SportsLiveItem> = emptyList()
+    /** #580: the frozen Live now row order of this Home visit (ESPN-first list); null = the feed's importance order. */
+    internal var liveNowOrder: HomeRowOrder? = null
     internal val liveNowAll = kotlinx.coroutines.flow.MutableStateFlow<List<SportsLiveItem>>(emptyList()) // live.29 #524 review M2
     /** The Live now cards' score labels by item streamKey (see [SportsLiveHomeRow.scoreLabels]). */
     internal var liveNowScoreLabels: Map<String, String> = emptyMap()

@@ -434,7 +434,8 @@ private fun TeamHeader(
     val header = state.data?.header
     val name = header?.name ?: team.name
     val separator = stringResource(R.string.sports_live_game_info_separator)
-    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // #600: clear of the mini player's "Playing" chip at the top right.
+    Row(modifier = modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         // The logo when the team has one, else nothing (#130): the name block moves left.
         rememberTeamLogo(header?.logo ?: team.team.logo, px = 280)?.let {
             TeamLogoSlot(it.painter, it.shown, TEAM_LOGO)
@@ -651,7 +652,7 @@ private fun RecentRow(
         // The pill's room is kept only while some row of the list has a replay, so results line up then; else the
         // opponent's name takes it (#561: names were cut with the column empty).
         if (pillRoom) {
-            Box(modifier = Modifier.width(PILL_COLUMN), contentAlignment = Alignment.CenterEnd) {
+            Box(modifier = Modifier.widthIn(min = PILL_COLUMN), contentAlignment = Alignment.CenterEnd) {
                 if (hasReplay) SportsLiveReplayPill()
             }
         }
@@ -722,5 +723,5 @@ private val RECENT_ROW = 36.dp
 private val LEADER_ROW = 44.dp
 private val DATE_COLUMN = 84.dp
 private val RESULT_COLUMN = 104.dp
-private val PILL_COLUMN = 56.dp
+private val PILL_COLUMN = 76.dp
 private val POSITION_COLUMN = 24.dp

@@ -43,9 +43,9 @@ class SportsLiveMenuTrimTest {
     }
 
     @Test
-    fun `a channel starts with Add to favorites`() {
+    fun `a channel lists Add to favorites after its watch actions`() {
         val channel = SportsLiveMenuOffer(report = true, favorite = true, chooseStream = true, watchWith = true, details = true)
-        assertEquals(listOf(FAVORITE, CHOOSE_STREAM, WATCH_WITH, DETAILS, REPORT), sportsLiveMenuSlots(channel))
+        assertEquals(listOf(CHOOSE_STREAM, WATCH_WITH, FAVORITE, DETAILS, REPORT), sportsLiveMenuSlots(channel))
     }
 
     @Test
@@ -63,8 +63,8 @@ class SportsLiveMenuTrimTest {
             gameStats = true, follows = 2, scoresAhead = true
         )
         assertEquals(listOf(POSTGAME, WATCH_WITH, CHOOSE_STREAM, GAME_STATS, TEAMS, SCORES_AHEAD, REPORT), sportsLiveMenuSlots(panel))
-        // A channel row: Add to favorites first, Report last.
-        assertEquals(listOf(FAVORITE, CHOOSE_STREAM, REPORT), sportsLiveMenuSlots(SportsLiveMenuOffer(report = true, favorite = true, chooseStream = true)))
+        // A channel row: Add to favorites after the watch actions (#601), Report last.
+        assertEquals(listOf(CHOOSE_STREAM, FAVORITE, REPORT), sportsLiveMenuSlots(SportsLiveMenuOffer(report = true, favorite = true, chooseStream = true)))
         // The player menu (#218): Report last too.
         val player = SportsLiveMenuOffer(report = true, chooseStream = true, scoresAhead = true)
         assertEquals(listOf(CHOOSE_STREAM, SCORES_AHEAD, REPORT), sportsLiveMenuSlots(player))
