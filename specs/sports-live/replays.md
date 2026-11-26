@@ -62,6 +62,9 @@ replays with their own lifetime rule (below).
 # Decisions
 - Hide Add to Library on hidden replays only; other titles unchanged (2026-11-24, #426)
 - A replay's Details opens MASKED, not hidden (2026-11-24, #243)
+- A hidden replay's player shows the elapsed time only: no total length and no "Ends at" (a long match or extra time would
+  hint the result). The seek bar stays, as seeking needs it. Same mask as the link names (`SportsLiveExtraSources.isSpoilerSafe`);
+  live games and ordinary titles are unchanged (2026-11-26, #364; design call, for the user's TV check)
 
 # Related specs
 * [Results](/sports-live/results.md)

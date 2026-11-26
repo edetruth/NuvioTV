@@ -47,6 +47,35 @@ class SportsLiveItemBucketerTest {
     }
 
     @Test
+    fun `a released stamp at the request time is no start and makes no false live`() {
+        // 14:30:12.345 = now plus 12.345 s: not a whole minute, from released alone (#546).
+        val stamped = SportsLiveItemBucketer.describe(
+            meta("stamped", "Some Event", released = "2026-11-15T14:30:12.345Z"),
+            highflyFootball,
+            now
+        )
+        assertNull(stamped.startMs)
+        assertFalse(stamped.isLive)
+
+        // The same stamp a few seconds in the past reads the same way.
+        val past = SportsLiveItemBucketer.describe(
+            meta("past", "Some Event", released = "2026-11-15T14:29:41.100Z"),
+            highflyFootball,
+            now
+        )
+        assertNull(past.startMs)
+        assertFalse(past.isLive)
+
+        // A start in releaseInfo is still a start, and a whole-minute released is still one.
+        val info = SportsLiveItemBucketer.describe(
+            meta("info", "Some Event", releaseInfo = "15 Nov 2026 · 14:00 UTC", released = "2026-11-15T14:30:12.345Z"),
+            highflyFootball,
+            now
+        )
+        assertEquals(Instant.parse("2026-11-15T14:00:00Z").toEpochMilli(), info.startMs)
+    }
+
+    @Test
     fun `leaf items are channels and appear in CHANNELS only`() {
         val items = describeAll(loadMetas("highfly_today.json", "sport"), highflyToday)
         val leaf = items.single { it.id == "leaf:ca-tsn-44343" }
