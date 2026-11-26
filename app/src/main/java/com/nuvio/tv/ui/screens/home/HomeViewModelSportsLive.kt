@@ -33,17 +33,18 @@ internal fun HomeViewModel.observeSportsLiveClaimedKeysPipeline() {
 
 /**
  * Before [item] of the Live now row is played: the player may zap through every Live now game, the
- * row's first (#68: not only the ones the row has room for). With no session to start, any earlier one ends.
+ * row's first (#68: not only the ones the row has room for). [item] always gets its session (#583), put first when the
+ * list lacks it.
  */
 internal fun HomeViewModel.startLiveNowZapSession(item: SportsLiveItem) {
-    val session = SportsLiveZapSession.of(
+    val session = SportsLiveZapSession.forPlay(
         items = sportsLiveHomeLiveGames(liveNowAllItems, _uiState.value.liveNowOver),
-        itemKey = item.streamKey,
+        item = item,
         tab = SportsLiveTab.LIVE_NOW,
         filter = null,
         returnToHomeOnBack = true
     )
-    if (session != null) SportsLiveZapSessions.start(session) else SportsLiveZapSessions.clear()
+    SportsLiveZapSessions.start(session)
 }
 
 /**

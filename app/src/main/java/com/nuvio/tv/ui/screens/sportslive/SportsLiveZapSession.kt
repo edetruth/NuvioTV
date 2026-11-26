@@ -3,6 +3,8 @@ package com.nuvio.tv.ui.screens.sportslive
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.ui.screens.sportslive.dual.sharesSourceWith
+import com.nuvio.tv.ui.screens.sportslive.dual.sourceKeys
 
 /**
  * The list a game was started from in Sports & Live, so the player can flip to the next or previous
@@ -170,6 +172,29 @@ data class SportsLiveZapSession(
             if (snapshot.isEmpty()) return null
             return SportsLiveZapSession(snapshot, 0, tab, filter, returnToHomeOnBack).moveTo(itemKey)
         }
+
+        /**
+         * The session for [item], about to play, over [items] (#583): [item] put first when the list lacks it (a panel
+         * list that left the game playing out, a dual picker wider than its list, a list refreshed meanwhile). Never
+         * null: a game that plays always gets its session, or its player falls back to upstream behavior (no guide, CH±
+         * or sports Hold OK menu) for good.
+         */
+        fun forPlay(
+            items: List<SportsLiveItem>,
+            item: SportsLiveItem,
+            tab: SportsLiveTab,
+            filter: String?,
+            returnToHomeOnBack: Boolean
+        ): SportsLiveZapSession {
+            val listed = if (items.any { it.streamKey == item.streamKey }) {
+                items
+            } else {
+                // The same game listed under another source (a merged card's other key) is left out: one game, one row.
+                val keys = item.sourceKeys()
+                listOf(item) + items.filterNot { it.sharesSourceWith(keys) }
+            }
+            return checkNotNull(of(listed, item.streamKey, tab, filter, returnToHomeOnBack))
+        }
     }
 }
 
@@ -269,10 +294,7 @@ internal object SportsLiveZapSessions {
             if (kept.returnToHomeOnBack == returnToHomeOnBack) return kept
             return kept.copy(returnToHomeOnBack = returnToHomeOnBack).also(::update)
         }
-        val items = if (lineup.any { it.streamKey == item.streamKey }) lineup else listOf(item) + lineup
-        val session = checkNotNull(
-            SportsLiveZapSession.of(items, item.streamKey, SportsLiveTab.LIVE_NOW, filter = null, returnToHomeOnBack = returnToHomeOnBack)
-        )
+        val session = SportsLiveZapSession.forPlay(lineup, item, SportsLiveTab.LIVE_NOW, filter = null, returnToHomeOnBack = returnToHomeOnBack)
         start(session)
         return session
     }

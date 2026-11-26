@@ -874,21 +874,23 @@ class SportsLiveDualViewModel internal constructor(
 
     /**
      * Before OK plays [item] full screen: the player zaps through the dual screen's list, and Back
-     * from it returns here. With no session to start, any earlier one ends.
+     * from it returns here. It always gets its session (#583), the list's games after it when the list lacks it.
      */
     fun startZapSession(item: SportsLiveItem, returnToDual: Boolean = true) {
         // Back from that full screen returns here with both games (coordinator decision 1): the other pane's game.
         // Not when Back from dual is what plays it ([keepOnBack], Close this side): Back then leaves.
         val other = if (!returnToDual) null else _state.value?.let { state -> state.sideOf(item)?.let { state.pane(it.other).item } }
-        // Every game of the tab, so the player's panel and zaps are not held to the filter (#68).
-        val session = SportsLiveZapSession.of(
+        // Every game of the tab, so the player's panel and zaps are not held to the filter (#68). A game the list lacks
+        // (the panel's list had left the game playing out) still gets its session (#583): a cleared one left its full
+        // player with no guide, CH± or sports Hold OK menu.
+        val session = SportsLiveZapSession.forPlay(
             items = zapItems,
-            itemKey = item.streamKey,
+            item = item,
             tab = tab,
             filter = filter,
             returnToHomeOnBack = false
-        )?.copy(dualReturn = other?.let { SportsLiveDualReturn(it, items, zapItems, filter, tab, finishedKeys) })
-        if (session != null) SportsLiveZapSessions.start(session) else SportsLiveZapSessions.clear()
+        ).copy(dualReturn = other?.let { SportsLiveDualReturn(it, items, zapItems, filter, tab, finishedKeys) })
+        SportsLiveZapSessions.start(session)
     }
 
     /**

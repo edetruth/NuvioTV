@@ -2086,6 +2086,27 @@ class SportsLiveViewModelTest {
     private fun teamsOf(name: String) = SportsLiveTeams.parse(name)
 
     @Test
+    fun `a game the tab list lacks still starts its zap session, first (TV bug 583)`() = runTest {
+        val b = item("b", isLive = true, sport = "Soccer", startMs = NOW - HOUR)
+        val c = item("c", isLive = true, sport = "Soccer", startMs = NOW - HOUR)
+        nextLoad = load(listOf(b, c))
+        val viewModel = SportsLiveViewModel(repo, computeDispatcher = compute)
+        viewModel.nowMs = { NOW }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        try {
+            // Played while the list no longer holds it (refreshed meanwhile): never no session (a plain player for good).
+            viewModel.startZapSession(item("a", isLive = true, sport = "Soccer", startMs = NOW - HOUR))
+            val session = SportsLiveZapSessions.activeFor("a")!!
+            assertEquals("a", session.current.id)
+            assertEquals("a", session.items.first().id)
+            assertTrue(session.items.map { it.id }.containsAll(listOf("b", "c")))
+        } finally {
+            SportsLiveZapSessions.clear()
+        }
+    }
+
+    @Test
     fun `a game played from the All sports view zaps through every game that view lists`() = runTest {
         val nba = item("nba", isLive = true, sport = "Basketball", name = "Lakers vs Celtics", startMs = NOW - HOUR)
         val cricket = item("cri", isLive = true, sport = "Cricket", name = "India vs Australia", startMs = NOW - HOUR)
