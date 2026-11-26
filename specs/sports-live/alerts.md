@@ -13,12 +13,15 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/SportsLiveKickoffHolds.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/ScoreAlertCadence.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/GameReminders.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/SportsLiveAlertTruth.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAlertsHost.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveToastHost.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveOverMovie.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveActivitySeams.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAlertSurfaces.kt
   - resource: issue:#564
+  - resource: issue:#533
+  - resource: issue:#498
   - resource: issue:#91
   - resource: issue:#268
   - resource: notes:docs/design/notifications-research-2026-11-25.md
@@ -41,7 +44,7 @@ from the delayed ESPN scores; no extra polling beyond followed teams' live games
 - **Kickoff card** ("LIVE - Just started", the matchup, "Stream ready" or "Waiting for a working stream...", keys "OK Watch -
   Back Close"): raised when a reminded or followed game turns live (within 20 min of its start; with no ESPN game, when its
   timed start passes). Asked once; Later (timeout) asks once more after 5 min. It waits for a live stream: the game's links
-  are probed every minute; the first empty probe gives one heads-up toast, and after 20 minutes a quiet note "started,
+  are probed every minute (no heads-up toast on the first empty probe since live.24), and after 20 minutes a quiet note "started,
   but no stream is live yet" with "OK Remind me in 10 min" (which always answers with the card or the note again).
 - **Score card** (a followed team's game, **only while Scores = Show**, never the game on screen): by level. Big moments
   (default): soccer and hockey every goal; basketball and football halftime, end of the 3rd, a late lead change, overtime,
@@ -103,6 +106,30 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   Close finish, At tip-off).
 - Scores under Hide / Off follow [Scores modes](/sports-live/scores-modes.md); an alert that waited in the queue is
   re-checked against the current setting before it shows.
+
+# Under "Live Now: ESPN-first" (live.29, #533)
+Under the classic list (the default) everything above is unchanged. Under ESPN-first the alerts read the truth pass
+(`SportsLiveTruthHub`, through `SportsLiveAlertTruth`): they demand their games as the ALERTS scope (followed teams'
+games, close-finish candidates and reminded games near their start; cleared when the app leaves the foreground) and read
+each game's status from the active profile's snapshot (another profile's snapshot counts as nothing judged yet).
+
+Kickoff card, per game (one prompt per game: by its two sides and day, and by its truth GameKey, so two cards of one
+ESPN game, or a game attached mid-way, are asked once):
+
+| Truth status this pass | Not asked yet | Asked (Later or deferred offer pending) |
+|---|---|---|
+| not judged yet, Checking | wait | wait |
+| Confirmed Pre, pre-game delay | wait; notes the time it was seen Pre | wait |
+| Confirmed Live | the card, "LIVE · Just started", only if it started at most 20 min ago: the Pre → Live change seen (Pre seen within the last 5 min), else ESPN's start. Otherwise nothing, also when a Probably game graduates mid-match (#498) | re-ask / deferred offer as above |
+| Probably live, timed start passed at most 20 min ago | held until a stream is verified (probe or "▶ Ready"), never unchecked; the card says "Stream ready", no red LIVE; nothing verified within 20 min: the quiet no-stream note | re-ask / deferred offer as above |
+| Probably live with no start, Probably not started, delayed in play | wait | wait |
+| Final, postponed / cancelled, Probably ended, or playing | done | done |
+
+- "Just started" only while the game started at most 20 min ago, read when the card shows: a card that waited (another
+  card, an overlay, a pause offer, a Later re-ask) past that shows "LIVE" alone. A Probably game's card never says LIVE.
+- Score, close finish and full time cards only for a game the truth attaches to that same ESPN game with a Confirmed
+  status; otherwise the score is only observed (the cadence keeps the game's course), never announced.
+- Reminders ("Remind me") are unchanged: offered only before a timed start.
 
 # Decisions
 - Close finish only for profiles that follow a team or picked My sports; none under Hide (2026-11-25, #564 #566)

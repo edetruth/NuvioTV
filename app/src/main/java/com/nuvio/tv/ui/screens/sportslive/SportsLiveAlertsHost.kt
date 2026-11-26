@@ -89,7 +89,9 @@ import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
 import com.nuvio.tv.core.sportslive.alerts.AlertAnswer
 import com.nuvio.tv.core.sportslive.alerts.AlertContent
 import com.nuvio.tv.core.sportslive.alerts.AlertSide
+import com.nuvio.tv.core.sportslive.alerts.KickoffHeader
 import com.nuvio.tv.core.sportslive.alerts.KickoffStyle
+import com.nuvio.tv.core.sportslive.alerts.SportsLiveAlertTruthRules
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveGameReadiness
 import com.nuvio.tv.core.sportslive.SportsLiveReadyMark
@@ -616,6 +618,8 @@ fun SportsLiveAlertsHost(
                             content = kickoffContent,
                             compact = SportsLiveAlertEngine.kickoffStyle(watching) == KickoffStyle.COMPACT,
                             noStreamYet = kickoff.noStreamYet,
+                            // #533: "Just started" only near the start; a Probably live game's card says "Stream ready".
+                            header = SportsLiveAlertTruthRules.header(kickoff, System.currentTimeMillis()),
                             streamReady = streamReady,
                             watchingTitle = playerTitle?.let(::sportsLivePlainTitle),
                             // A time only when it is the real kickoff (F11: never "12:00 AM").
@@ -726,12 +730,15 @@ internal fun alertCardPlace(
  * The kickoff card (live.24, replacing research Q17's "▶ or hold OK" toast): "LIVE · Just started", the matchup,
  * "Stream ready" or "Waiting for a working stream…", and its keys "OK Watch · Back Close". The no-stream note
  * ([noStreamYet], #162) offers "OK Remind me in 10 min · Back Close". Its time and its keys are the host's.
+ * [header] (#533): "LIVE" alone once past the kickoff window; a Probably live game's "Stream ready" with no red and no
+ * second "Stream ready" line.
  */
 @Composable
 private fun KickoffToast(
     content: AlertContent.Kickoff,
     compact: Boolean,
     noStreamYet: Boolean,
+    header: KickoffHeader,
     streamReady: Boolean,
     watchingTitle: String?,
     kickoffLabel: String?,
@@ -762,7 +769,7 @@ private fun KickoffToast(
         verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!noStreamYet) {
+            if (!noStreamYet && header != KickoffHeader.STREAM_READY) {
                 // #95: the rows' grammar, a red dot and "LIVE" in the light red, never a red fill under small text.
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     SportsLiveLiveDot()
@@ -773,11 +780,23 @@ private fun KickoffToast(
                     )
                 }
             }
-            Text(
-                text = stringResource(if (noStreamYet) R.string.sports_live_alert_no_stream_yet else R.string.sports_live_alert_just_started),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = if (noStreamYet) ArtColors.Secondary else ArtColors.LiveText
-            )
+            val headerText = when {
+                noStreamYet -> R.string.sports_live_alert_no_stream_yet
+                header == KickoffHeader.STREAM_READY -> R.string.sports_live_kickoff_stream_ready_short
+                header == KickoffHeader.JUST_STARTED -> R.string.sports_live_alert_just_started
+                else -> null
+            }
+            if (headerText != null) {
+                Text(
+                    text = stringResource(headerText),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = when {
+                        noStreamYet -> ArtColors.Secondary
+                        header == KickoffHeader.STREAM_READY -> ArtColors.Text
+                        else -> ArtColors.LiveText
+                    }
+                )
+            }
             if (content.followed) StarIcon()
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -814,7 +833,7 @@ private fun KickoffToast(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        if (!noStreamYet && !passive) {
+        if (!noStreamYet && !passive && header != KickoffHeader.STREAM_READY) {
             // live.20 1b wording, kept: a verified link held, or not yet.
             Text(
                 text = stringResource(if (streamReady) R.string.sports_live_kickoff_stream_ready_short else R.string.sports_live_kickoff_waiting_stream),

@@ -8,7 +8,8 @@ import com.nuvio.tv.domain.model.Stream
  * Kickoff alerts wait for a live stream (#162). At kickoff the game's links are probed
  * ([SportsLiveLiveCheck], one link per addon) before "Watch now?" shows:
  * - a live link: the alert fires at once with that link ([Event.Fire]), which Watch plays first;
- * - no link can be checked (none is HLS, e.g. only torrents): the alert fires as before, unchecked;
+ * - no link can be checked (none is HLS, e.g. only torrents): the alert fires as before, unchecked; never for a Probably
+ *   live game (ESPN-first, #533), which keeps waiting for a verified link and else ends in the note;
  * - otherwise it is held and probed again every [RECHECK_MS], for up to [GIVE_UP_MS]; then a quiet note
  *   ([Event.GiveUp]) "‹game› started, but no stream is live yet", whose Remind me in 10 min asks for one
  *   more probe ([remindLater]); that probe always answers, with the prompt or the note again (research 4: a
@@ -99,7 +100,8 @@ class SportsLiveKickoffHolds(
                     held.remove(key)
                     events += Event.Fire(entry.alert, outcome.live)
                 }
-                outcome != null && !outcome.checkable && !entry.last -> {
+                // ESPN-first (#533): a Probably live game is asked only with a verified stream, never unchecked.
+                outcome != null && !outcome.checkable && !entry.last && !entry.alert.probable -> {
                     held.remove(key)
                     events += Event.Fire(entry.alert, null)
                 }

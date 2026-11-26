@@ -172,6 +172,27 @@ object SportsLiveAlertScope {
             .toList()
     }
 
+    /** Games handed to the truth pass for kickoffs (#533), at most. */
+    const val MAX_JUDGED = 16
+
+    /**
+     * live.29 #533: the games a kickoff may be about, for the truth pass to judge (the ALERTS scope): reminded
+     * ([isReminded]) or followed games, live or kicking off within [LEAD_MS], whatever their league, not over ([ended]),
+     * soonest first, at most [MAX_JUDGED].
+     */
+    fun gamesToJudge(
+        cards: List<SportsLiveItem>,
+        isReminded: (SportsLiveItem) -> Boolean,
+        nowMs: Long,
+        ended: Set<String> = emptySet()
+    ): List<SportsLiveItem> = cards.asSequence()
+        .filter { !it.isChannel && isLiveOrKickingOff(it, nowMs) && (it.followed || isReminded(it)) }
+        .filter { SportsLiveAlertEngine.gameKey(it) !in ended }
+        .distinctBy { it.streamKey }
+        .sortedBy { it.startMs ?: Long.MIN_VALUE }
+        .take(MAX_JUDGED)
+        .toList()
+
     /** Live games tracked for crunch time (#137), at most: the soonest started first. */
     const val MAX_CRUNCH_CARDS = 12
 

@@ -9,6 +9,8 @@ import com.nuvio.tv.core.sportslive.scores.ScoreSide
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.truth.TruthGame
+import com.nuvio.tv.core.sportslive.truth.TruthStatus
 import com.nuvio.tv.domain.model.SportsLiveItem
 import kotlin.math.abs
 
@@ -92,7 +94,9 @@ data class AlertGame(
     /** Reminded by hand, or automatically as a followed team's game ([RemindersState.isReminded]). */
     val reminded: Boolean,
     /** The sides of [snapshot] a followed team is, by ESPN data ([com.nuvio.tv.core.sportslive.scores.TeamFollows]). */
-    val followedSides: Set<ScoreSide> = emptySet()
+    val followedSides: Set<ScoreSide> = emptySet(),
+    /** Under ESPN-first (#533): the game's row in the truth snapshot; null when not judged yet (or the classic list). */
+    val truth: TruthGame? = null
 )
 
 /** How a kickoff prompt shows, by what is on screen ([SportsLiveAlertEngine.kickoffStyle]). */
@@ -127,7 +131,17 @@ sealed interface SportsLiveAlert {
          */
         val passive: Boolean = false,
         /** The one deferred offer (#91): the viewer paused or left the movie while the game is live. */
-        val deferred: Boolean = false
+        val deferred: Boolean = false,
+        /**
+         * ESPN-first (#533): a Probably live game, asked only once a stream is verified ([SportsLiveKickoffHolds]); its
+         * card says "Stream ready", never LIVE.
+         */
+        val probable: Boolean = false,
+        /**
+         * ESPN-first (#533): when the game started ([SportsLiveAlertTruthRules.startedAt]); the card says "Just started"
+         * only within the kickoff window of it ([SportsLiveAlertTruthRules.header]). Null: undated (the classic list).
+         */
+        val startedAtMs: Long? = null
     ) : SportsLiveAlert
 
     /**
@@ -191,7 +205,9 @@ class SportsLiveAlertEngine {
         var laterUsed: Boolean = false,
         var done: Boolean = false,
         /** A passive card ran its time over a movie (#91): one actionable offer waits for the viewer to be free. */
-        var deferred: Boolean = false
+        var deferred: Boolean = false,
+        /** ESPN-first (#533): when the game started, as the first ask dated it; re-asks keep it. */
+        var startedAtMs: Long? = null
     )
 
     private class Seen(val state: ScoreState, val home: Int?, val away: Int?)
@@ -205,19 +221,32 @@ class SportsLiveAlertEngine {
     private val cadence = ScoreAlertCadence()
     private val finals = HashSet<String>()
 
+    /** ESPN-first (#533), by [gameKey]: when the game was last seen Pre, and first seen confirmed live. */
+    private val truthPreAt = HashMap<String, Long>()
+    private val truthLiveAt = HashMap<String, Long>()
+
+    /**
+     * [espnFirst] (#533): the profile runs "Live Now: ESPN-first", so kickoffs follow each game's [AlertGame.truth]
+     * ([kickoffOnTruth]) and a score, close finish or full time needs the truth to confirm its ESPN game.
+     */
     fun update(
         nowMs: Long,
         games: List<AlertGame>,
         settings: SportsLiveAlertSettings,
         mode: ScoresMode,
-        watching: SportsLiveWatching
+        watching: SportsLiveWatching,
+        espnFirst: Boolean = false
     ): List<SportsLiveAlert> {
         trim()
         val settling = watching.streamStartedAtMs?.let { nowMs - it < STREAM_SETTLE_MS } == true
         val alerts = ArrayList<SportsLiveAlert>()
         for (game in games.distinctBy { gameKey(it.item) }) {
             val playing = isPlaying(game.item, watching, game.snapshot)
-            if (game.reminded) kickoff(game, nowMs, playing, holding = settling || watching.dual, watching = watching)?.let(alerts::add)
+            if (game.reminded) {
+                val holding = settling || watching.dual
+                val asked = if (espnFirst) kickoffOnTruth(game, nowMs, playing, holding, watching) else kickoff(game, nowMs, playing, holding, watching)
+                asked?.let(alerts::add)
+            }
             // A score kept from before the app closed (live.23) is old: no change is measured from it.
             val event = game.snapshot?.takeIf { !it.kept } ?: continue
             val before = seen[event.eventId]
@@ -229,8 +258,10 @@ class SportsLiveAlertEngine {
                 cadence.forget(event.eventId)
                 continue
             }
-            scoreChange(game, event, nowMs, settings, mode, watching, settling)?.let(alerts::add)
-            if (before == null || settling) continue
+            // ESPN-first (#533): only a game the truth confirms as this ESPN game is announced; others are only observed.
+            val confirmed = !espnFirst || SportsLiveAlertTruthRules.confirms(game.truth, event.eventId)
+            scoreChange(game, event, nowMs, settings, mode, watching, settling, confirmed)?.let(alerts::add)
+            if (before == null || settling || !confirmed) continue
             fullTime(game, event, before, settings, mode)?.let(alerts::add)
         }
         return alerts
@@ -259,6 +290,58 @@ class SportsLiveAlertEngine {
     fun deferOffer(item: SportsLiveItem) {
         val prompt = prompts.getOrPut(gameKey(item)) { Prompt(shown = true) }
         if (!prompt.done) prompt.deferred = true
+    }
+
+    /**
+     * One prompt per game (#533, D3): by [gameKey], and under ESPN-first by the truth's GameKey too, so two cards of one
+     * ESPN game, or a game attached mid-way, share it. Classic: by [gameKey] alone, as before.
+     */
+    private fun promptOf(game: AlertGame): Prompt {
+        val keys = listOfNotNull(gameKey(game.item), game.truth?.gameKey?.value)
+        val prompt = keys.firstNotNullOfOrNull { prompts[it] } ?: Prompt()
+        for (key in keys) prompts[key] = prompt
+        return prompt
+    }
+
+    /**
+     * The kickoff under ESPN-first (#533; the table in specs/sports-live/alerts.md): asked once a game is confirmed live
+     * within [KICKOFF_WINDOW_MS] of its start ([SportsLiveAlertTruthRules.startedAt]), or Probably live within it (held
+     * for a verified stream, [SportsLiveAlert.Kickoff.probable]); never late, never on graduation (#498). Over, or
+     * playing: done. Not judged yet, Checking, Pre, not started: it waits. Later and the deferred offer as [kickoff].
+     */
+    private fun kickoffOnTruth(game: AlertGame, nowMs: Long, playing: Boolean, holding: Boolean, watching: SportsLiveWatching): SportsLiveAlert.Kickoff? {
+        val prompt = promptOf(game)
+        if (prompt.done) return null
+        val truth = game.truth
+        val status = truth?.status
+        if (playing || SportsLiveAlertTruthRules.over(status)) {
+            prompt.done = true
+            return null
+        }
+        // Noted while held too, so a kickoff after a held moment is still dated right.
+        val key = gameKey(game.item)
+        if (SportsLiveAlertTruthRules.preGame(status)) truthPreAt[key] = nowMs
+        if (status == TruthStatus.Confirmed.Live) truthLiveAt.getOrPut(key) { nowMs }
+        if (holding) return null
+        val live = SportsLiveAlertTruthRules.liveNow(status)
+        val probable = status is TruthStatus.Probably.Live
+        if (prompt.deferred) {
+            if (!live || !viewerFree(watching)) return null
+            prompt.deferred = false
+            return SportsLiveAlert.Kickoff(game.item, game.snapshot, again = true, deferred = true, probable = probable, startedAtMs = prompt.startedAtMs)
+        }
+        val laterAt = prompt.laterAt
+        if (laterAt != null) {
+            if (nowMs < laterAt || !live) return null
+            prompt.laterAt = null
+            return SportsLiveAlert.Kickoff(game.item, game.snapshot, again = true, probable = probable, startedAtMs = prompt.startedAtMs)
+        }
+        if (prompt.shown || truth == null || !live) return null
+        val startedAt = SportsLiveAlertTruthRules.startedAt(truth, truthPreAt[key], truthLiveAt[key])
+        if (!SportsLiveAlertTruthRules.kickingOff(startedAt, nowMs)) return null
+        prompt.shown = true
+        prompt.startedAtMs = startedAt
+        return SportsLiveAlert.Kickoff(game.item, game.snapshot, probable = probable, startedAtMs = startedAt)
     }
 
     private fun kickoff(game: AlertGame, nowMs: Long, playing: Boolean, holding: Boolean, watching: SportsLiveWatching): SportsLiveAlert.Kickoff? {
@@ -328,9 +411,10 @@ class SportsLiveAlertEngine {
         settings: SportsLiveAlertSettings,
         mode: ScoresMode,
         watching: SportsLiveWatching,
-        settling: Boolean
+        settling: Boolean,
+        confirmed: Boolean = true
     ): SportsLiveAlert.ScoreChange? {
-        val allowed = mode == ScoresMode.SHOW && !event.spoilerProtected && !settling &&
+        val allowed = confirmed && mode == ScoresMode.SHOW && !event.spoilerProtected && !settling &&
             (watching.inPlayer || watching.dual || watching.miniPlaying)
         val call = cadence.observe(event, nowMs, settings.scoreAlertLevel, allowed) ?: return null
         return SportsLiveAlert.ScoreChange(
@@ -362,6 +446,8 @@ class SportsLiveAlertEngine {
         if (seen.size > MAX_REMEMBERED) seen.clear()
         if (sawPregame.size > MAX_REMEMBERED) sawPregame.clear()
         if (finals.size > MAX_REMEMBERED) finals.clear()
+        if (truthPreAt.size > MAX_REMEMBERED) truthPreAt.clear()
+        if (truthLiveAt.size > MAX_REMEMBERED) truthLiveAt.clear()
     }
 
     companion object {
