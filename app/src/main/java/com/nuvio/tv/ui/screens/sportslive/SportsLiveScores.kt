@@ -156,12 +156,18 @@ internal fun rememberSportsLiveClockMs(stepMs: Long = 30_000L): State<Long> =
  * sports list, so they never got a score, and a final never moved them out of LIVE). They are live games outside My
  * sports, so they take the feed budget after My sports' own. live.27: Other streams too (More live's last group), as when
  * they were Live now's rows: ESPN is asked again for them, so one ESPN gets a game for comes back. Upcoming tracks what
- * it shows; other tabs nothing.
+ * it shows too.
+ *
+ * #559: Live now's games and the strip's later-today ones are tracked on every tab while the section is open. The state
+ * builds Live now on every tab (its live / final split, the LIVE count, the board shown at once on return), so dropping
+ * them on a tab switch served a scores map without them, and Live now's rows lost their ESPN game: no score, a final
+ * back to LIVE, the count jumping, until their feeds answered again after the return. Their feeds poll at the pace they
+ * had on Live now (Results' Today reuses those answers, #67); nothing is tracked once the section stops.
  */
-internal fun sectionTrackedCards(state: SportsLiveUiState, laterToday: List<SportsLiveItem>): List<SportsLiveItem> =
-    when (state.selectedTab) {
+internal fun sectionTrackedCards(state: SportsLiveUiState, laterToday: List<SportsLiveItem>): List<SportsLiveItem> {
+    val listed = state.tabs[SportsLiveTab.LIVE_NOW].orEmpty()
+    return when (state.selectedTab) {
         SportsLiveTab.LIVE_NOW -> {
-            val listed = state.tabs[SportsLiveTab.LIVE_NOW].orEmpty()
             val moreLive = if (state.moreLiveOpen) {
                 val keys = listed.mapTo(HashSet()) { it.streamKey }
                 state.visibleItems.filter { it.streamKey !in keys }
@@ -173,6 +179,15 @@ internal fun sectionTrackedCards(state: SportsLiveUiState, laterToday: List<Spor
                 .filter { it.streamKey !in listedKeys }
             listed + moreLive + laterToday + streams
         }
-        SportsLiveTab.UPCOMING -> state.visibleItems
-        else -> emptyList()
+        else -> {
+            val core = listed + laterToday
+            val shown = if (state.selectedTab == SportsLiveTab.UPCOMING) state.visibleItems else emptyList()
+            if (core.isEmpty()) {
+                shown
+            } else {
+                val keys = core.mapTo(HashSet()) { it.streamKey }
+                core + shown.filter { it.streamKey !in keys }
+            }
+        }
     }
+}
