@@ -54,6 +54,9 @@ from a Replays card, or from a spoiler-safe Game page (Catch up), is itself spoi
 | Back | any | returns; focus comes back to the row that opened a page |
 
 # Rules
+- **ESPN-first list** (live.29 step 7c, #524; classic unchanged): a Next game with a card the truth pass judges on that
+  ESPN game is red ("● Live") only while the pass serves it in play too (`GameStatus.redWithTruth`, the Game page's rule);
+  a card the lists read Probably live or Checking shows its date and time, no red. Other next games read the team feed.
 - Loaded when the page is on screen through `TeamPageRepository` (cached 10 minutes, finals also on disk); never polls.
 - **Scores** (`TeamPageSpoilers`, see [Scores modes](/sports-live/scores-modes.md)): Show: everything. Hide until I reveal:
   record and standing show; a last result shows once its row has stayed focused for 1 s, and only after a key press in

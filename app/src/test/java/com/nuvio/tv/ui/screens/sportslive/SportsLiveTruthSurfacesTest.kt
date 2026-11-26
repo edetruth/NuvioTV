@@ -79,6 +79,18 @@ class SportsLiveTruthSurfacesTest {
         assertFalse(SportsLiveGameUiState(event = final).showsLive)
     }
 
+    @Test
+    fun `Team screen - a next game is red only as the lists show it (the Game page's rule)`() {
+        // Classic or not judged: the team feed's own state.
+        assertTrue(GameStatus.redWithTruth(ScoreState.IN, null))
+        assertFalse(GameStatus.redWithTruth(ScoreState.PRE, null))
+        // ESPN-first: the card's truth status decides the red.
+        val probably = snapshot(truthGame(game, TruthStatus.Probably.Live()))
+        assertFalse(GameStatus.redWithTruth(ScoreState.IN, gamePageTruthStatus(game, inPlay, probably, now)))
+        val live = snapshot(truthGame(game, TruthStatus.Confirmed.Live, spine))
+        assertTrue(GameStatus.redWithTruth(ScoreState.IN, gamePageTruthStatus(game, inPlay, live, now)))
+    }
+
     // ---- Upcoming (7c) ----
 
     @Test
