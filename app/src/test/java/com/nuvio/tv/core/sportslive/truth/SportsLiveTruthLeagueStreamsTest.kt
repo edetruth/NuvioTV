@@ -22,8 +22,13 @@ class SportsLiveTruthLeagueStreamsTest {
     private fun item(name: String, sport: String?) =
         AlertFixtures.item(name = name, sport = sport, isLive = true, startMs = AlertFixtures.START)
 
-    private fun pass(vararg rows: com.nuvio.tv.domain.model.SportsLiveItem, served: Map<String, SpineStatus> = emptyMap()) =
-        SportsLiveTruth.compute(TruthInputs(profileId = 1, rows = rows.toList(), served = served), TruthMemory(), config, now).snapshot
+    private fun pass(
+        vararg rows: com.nuvio.tv.domain.model.SportsLiveItem,
+        served: Map<String, SpineStatus> = emptyMap(),
+        deadLinks: Map<String, Long> = emptyMap(),
+        memory: TruthMemory = TruthMemory(),
+        nowMs: Long = now
+    ) = SportsLiveTruth.compute(TruthInputs(profileId = 1, rows = rows.toList(), served = served, deadLinks = deadLinks), memory, config, nowMs).snapshot
 
     private val soccerKey = SportsLiveSportKind.filterKeyOf(SportsLiveSportKind.SOCCER)
 
@@ -52,16 +57,37 @@ class SportsLiveTruthLeagueStreamsTest {
     }
 
     @Test
-    fun `Q-G10 - live coverage goes with the channels, not the games nor Other streams`() {
+    fun `Q-G10 - live coverage goes with the channels, never Other streams, and is still judged`() {
         val redZone = item("NFL RedZone", "Football")
         val court = item("Wimbledon Court 1", "Tennis")
         val simulcast = item("Premier League Simulcast", "Soccer")
         val snapshot = pass(redZone, court, simulcast)
         listOf(redZone, court, simulcast).forEach { row ->
             assertTrue(row.displayNameForTest(), row.streamKey in snapshot.channels)
-            assertFalse(row.streamKey in snapshot.games)
             assertFalse(row.streamKey in snapshot.otherStreams)
+            // Kept among the games for its end turns and the link check (review #578 M1).
+            assertNotNull(snapshot.games[row.streamKey])
         }
+    }
+
+    @Test
+    fun `review M1 - live coverage whose links are dead is ended`() {
+        val redZone = item("NFL RedZone", "Football")
+        val snapshot = pass(redZone, deadLinks = mapOf(redZone.streamKey to now - 60_000L))
+        assertTrue(redZone.streamKey in snapshot.channels)
+        assertTrue(snapshot.games.getValue(redZone.streamKey).status is TruthStatus.Probably.Ended)
+    }
+
+    @Test
+    fun `review M1 - untimed live coverage ends at the untimed max, never lives forever`() {
+        val redZone = AlertFixtures.item(name = "NFL RedZone", sport = "Football", isLive = true, startMs = null)
+        val first = now - config.untimedMaxMs - 60_000L
+        val snapshot = pass(redZone, memory = TruthMemory(firstSeenUntimed = mapOf(redZone.streamKey to first)))
+        assertTrue(snapshot.games.getValue(redZone.streamKey).status is TruthStatus.Probably.Ended)
+        // Read later through at(): a live one turns ended by its clock turn too.
+        val fresh = pass(redZone)
+        val later = fresh.at(now + config.untimedMaxMs + 1_000L, config)
+        assertTrue(later.games.getValue(redZone.streamKey).status is TruthStatus.Probably.Ended)
     }
 
     @Test

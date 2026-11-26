@@ -8,6 +8,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.core.sportslive.scores.MySport
 import com.nuvio.tv.core.sportslive.scores.MySports
+import com.nuvio.tv.core.sportslive.truth.EndSignal
 import com.nuvio.tv.core.sportslive.truth.GameKey
 import com.nuvio.tv.core.sportslive.truth.SpineState
 import com.nuvio.tv.core.sportslive.truth.TruthGame
@@ -106,6 +107,20 @@ class SportsLiveLeagueStreamsTest {
         assertFalse(redZone.streamKey in rows.checking)
         assertEquals(ScoreboardGroup.CHANNELS, scoreboardGroupOf(GameStatus.Channel, redZone))
         assertEquals(leagueStreams, rows.leagueStreams)
+    }
+
+    @Test
+    fun `review M1 - live coverage its pass ends leaves Live now, Home and the panel`() {
+        val ended = TruthGame(
+            redZone.streamKey, GameKey.of(redZone), emptySet(), null, TruthStatus.Probably.Ended(EndSignal.DEAD_LINK, now - 1_000),
+            WhyCode.TEAMLESS_EVENT, null, false
+        )
+        val over = snapshot.copy(games = snapshot.games + (redZone.streamKey to ended))
+        val rows = SportsLiveTruthLiveNow.rows(listOf(redZone, probably), over, emptyMap(), now)
+        assertTrue(redZone.streamKey in rows.dropped)
+        assertNull(rows.statuses[redZone.streamKey])
+        assertFalse(redZone.streamKey in rows.ended)
+        assertTrue(redZone.streamKey in rows.coverage)
     }
 
     @Test

@@ -90,13 +90,15 @@ object SportsLiveTruth {
                 continue
             }
             // Q-G10 (#578): live coverage (RedZone, Court 1, a simulcast) is no game but is live: with the channels. Never
-            // a row ESPN serves (a title rule never overrules ESPN).
-            if (key !in inputs.served && isLiveCoverage(row, config.liveCoverageWords)) {
-                channels += key
-                continue
-            }
+            // a row ESPN serves (a title rule never overrules ESPN). It is still judged for its end (untimed max, cap, dead
+            // or no link: review #578 M1), so its game stays in [games] for the clock turns and the link check; Live now
+            // reads it as a channel until it ends, then drops it.
+            val coverage = key !in inputs.served && isLiveCoverage(row, config.liveCoverageWords)
             when (val verdict = judge(row, inputs, memory, config, nowMs, next)) {
-                is Verdict.Game -> games[key] = verdict.game
+                is Verdict.Game -> {
+                    games[key] = verdict.game
+                    if (coverage) channels += key
+                }
                 Verdict.Other -> {
                     others += key
                     // D6 (#578): a bare league stream ("ISL") by its sport chip, for Live now's "Other streams for your
@@ -425,20 +427,32 @@ object SportsLiveTruth {
     }
 
     internal fun coverageTitle(title: String, words: List<String>): Boolean {
-        val text = " " + NON_WORD.replace(title.lowercase(Locale.ROOT), " ").trim().replace(SPACES, " ") + " "
-        return words.any { raw ->
-            val word = NON_WORD.replace(raw.lowercase(Locale.ROOT), " ").trim().replace(SPACES, " ")
-            when {
-                word.isEmpty() -> false
-                raw.trimEnd().endsWith("#") -> numbered.getOrPut(word) { Regex(" " + Regex.escape(word) + """ \d+ """) }.containsMatchIn(text)
-                else -> " $word " in text
+        val text = " " + normalise(title) + " "
+        return coverageMatchers(words).any { match -> match(text) }
+    }
+
+    private fun normalise(text: String): String = NON_WORD.replace(text.lowercase(Locale.ROOT), " ").trim().replace(SPACES, " ")
+
+    /** [words] as matchers, built once per word list (review #578 L3): a whole word, or one followed by a number (" #"). */
+    private fun coverageMatchers(words: List<String>): List<(String) -> Boolean> {
+        lastMatchers?.let { (list, matchers) -> if (list === words) return matchers }
+        val matchers = words.mapNotNull { raw ->
+            val word = normalise(raw).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            if (raw.trimEnd().endsWith("#")) {
+                val regex = Regex(" " + Regex.escape(word) + """ \d+ """)
+                ({ text: String -> regex.containsMatchIn(text) })
+            } else {
+                ({ text: String -> " $word " in text })
             }
         }
+        lastMatchers = words to matchers
+        return matchers
     }
 
     private val NON_WORD = Regex("""[^\p{L}\p{N}-]+""")
     private val SPACES = Regex(" +")
-    private val numbered = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    @Volatile
+    private var lastMatchers: Pair<List<String>, List<(String) -> Boolean>>? = null
 
     /**
      * An unattached card's boards for the truth pass (review F6): answered only when every league it routes to answered;

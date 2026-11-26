@@ -184,7 +184,8 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
   featured groups; a word only as a whole word, "Court" and "Table" only with a number or "Centre") is no game but is
   live: the truth pass puts it with the channels, and Live now lists it in the CHANNELS lane as a channel row (no LIVE,
   no "Probably live", no score). Never counted, never on Home's Live now row, not in the player's panel (as Other
-  streams), no alerts. The Channels tab is unchanged.
+  streams), no alerts. The Channels tab is unchanged. It still ends as other rows do (review #578 M1): the pass judges it
+  (untimed max, sport cap, dead or no link; its links are checked), and once it reads Probably ended it leaves Live now.
 
 States × events (lane = where the row is shown; status = what it reads):
 

@@ -45,7 +45,7 @@ internal data class SportsLiveTruthRows(
     val endedSince: Map<String, Long> = emptyMap(),
     /**
      * Live coverage the pass puts with the channels (RedZone, Court 1: step 6b, Q-G10): a Channel status, Live now's
-     * CHANNELS lane; never counted, never on Home's row nor in the panel.
+     * CHANNELS lane, until its pass ends it (then in [dropped]); never counted, never on Home's row nor in the panel.
      */
     val coverage: Set<String> = emptySet(),
     /** The pass's bare league streams by sport chip key (D6): Live now's "Other streams for your sports" line. */
@@ -94,8 +94,9 @@ internal object SportsLiveTruthLiveNow {
                 continue
             }
             if (key in snapshot.channels) {
-                statuses[key] = GameStatus.Channel
                 coverage += key
+                // Live coverage ends as other rows do (review #578 M1): once its pass says it is over, it leaves Live now.
+                if (snapshot.games[key]?.status is TruthStatus.Probably.Ended) dropped += key else statuses[key] = GameStatus.Channel
                 continue
             }
             val game = snapshot.games[key]
