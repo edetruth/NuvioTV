@@ -80,8 +80,9 @@ internal fun homeTruthWork(
     val judged = allItems + rowItems.filter { it.streamKey !in keys }
     val rows = SportsLiveTruthLiveNow.rows(judged, snapshot, scores, nowMs, endedSince)
     val estimates = rows.ended.filterValues { it.signal == EndedSignal.ESTIMATE }.keys
-    val leaves = rows.confirmedOver + rows.dropped + rows.otherStreams
-    val over = rows.ended.keys + rows.notPlaying + rows.dropped + rows.otherStreams
+    // Live coverage (step 6b, Q-G10) is no game: never on Home's row nor in its count, as Other streams.
+    val leaves = rows.confirmedOver + rows.dropped + rows.otherStreams + rows.coverage
+    val over = rows.ended.keys + rows.notPlaying + rows.dropped + rows.otherStreams + rows.coverage
     val truth = HomeLiveTruth(awaiting = rows.checking, probablyEnded = estimates, deadline = snapshot.nextChangeAtMs)
     val work = HomeLiveWork(truth, ended = leaves, over = over, seen = judged.mapTo(HashSet()) { it.streamKey })
     return HomeTruthWork(

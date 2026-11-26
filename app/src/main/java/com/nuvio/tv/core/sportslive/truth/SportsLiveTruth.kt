@@ -81,6 +81,7 @@ object SportsLiveTruth {
         val games = LinkedHashMap<String, TruthGame>()
         val others = LinkedHashSet<String>()
         val channels = LinkedHashSet<String>()
+        val leagueStreams = LinkedHashMap<String, MutableSet<String>>()
         val next = Memory(memory)
         for (row in inputs.rows) {
             val key = row.streamKey
@@ -88,9 +89,22 @@ object SportsLiveTruth {
                 channels += key
                 continue
             }
+            // Q-G10 (#578): live coverage (RedZone, Court 1, a simulcast) is no game but is live: with the channels. Never
+            // a row ESPN serves (a title rule never overrules ESPN).
+            if (key !in inputs.served && isLiveCoverage(row, config.liveCoverageWords)) {
+                channels += key
+                continue
+            }
             when (val verdict = judge(row, inputs, memory, config, nowMs, next)) {
                 is Verdict.Game -> games[key] = verdict.game
-                Verdict.Other -> others += key
+                Verdict.Other -> {
+                    others += key
+                    // D6 (#578): a bare league stream ("ISL") by its sport chip, for Live now's "Other streams for your
+                    // sports" line; one of no known sport is in no line.
+                    if (SportsLiveOtherEvents.isOtherEvent(row)) {
+                        SportsLiveSportKind.filterKeyOf(row)?.let { sport -> leagueStreams.getOrPut(sport) { LinkedHashSet() } += key }
+                    }
+                }
                 Verdict.Skip -> Unit
             }
         }
@@ -102,6 +116,7 @@ object SportsLiveTruth {
             games = games,
             otherStreams = others,
             channels = channels,
+            leagueStreams = leagueStreams,
             nextChangeAtMs = TruthMemory.nextWake(nowMs, games.values.flatMap { game -> game.turns.map { it.atMs } })
         )
         // An empty pass (cold open, warming) says nothing about which rows left: the memory stands (review F8).
@@ -397,6 +412,33 @@ object SportsLiveTruth {
         val sources = (listOf(row) + row.alternates).filter { !it.isChannel }
         return sources.isNotEmpty() && sources.all { it.streamKey in inputs.notGames || SportsLiveOtherStreams.isNotGameTitle(it) }
     }
+
+    /**
+     * Live coverage rather than one game (plan §2.4, Q-G10): a teamless listing whose title holds one of [words] as whole
+     * words; a word ending in " #" needs a number there ("court #": "Court 1", never "Food Court"). Case and punctuation
+     * aside.
+     */
+    internal fun isLiveCoverage(row: SportsLiveItem, words: List<String>): Boolean {
+        if (row.isChannel || row.kind == SportsLiveKind.REPLAY || words.isEmpty()) return false
+        if (row.teams != null || row.alternates.any { it.teams != null }) return false
+        return coverageTitle(row.displayName, words)
+    }
+
+    internal fun coverageTitle(title: String, words: List<String>): Boolean {
+        val text = " " + NON_WORD.replace(title.lowercase(Locale.ROOT), " ").trim().replace(SPACES, " ") + " "
+        return words.any { raw ->
+            val word = NON_WORD.replace(raw.lowercase(Locale.ROOT), " ").trim().replace(SPACES, " ")
+            when {
+                word.isEmpty() -> false
+                raw.trimEnd().endsWith("#") -> numbered.getOrPut(word) { Regex(" " + Regex.escape(word) + """ \d+ """) }.containsMatchIn(text)
+                else -> " $word " in text
+            }
+        }
+    }
+
+    private val NON_WORD = Regex("""[^\p{L}\p{N}-]+""")
+    private val SPACES = Regex(" +")
+    private val numbered = java.util.concurrent.ConcurrentHashMap<String, Regex>()
 
     /**
      * An unattached card's boards for the truth pass (review F6): answered only when every league it routes to answered;

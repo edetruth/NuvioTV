@@ -66,7 +66,14 @@ internal data class SportsLiveListModel(
     /** A followed team's short name whose game is among [newRows]: the line names it first. */
     val newRowsTeam: String? = null,
     /** live.29 step 6: probably-live rows ESPN confirmed in their place: the same line says so; 0: none. */
-    val confirmedRows: Int = 0
+    val confirmedRows: Int = 0,
+    /**
+     * live.29 step 6b (D6, #578): the "Other streams for your sports" line's number, under the last LIVE / PROBABLY LIVE
+     * row ([SportsLiveLeagueStreams.anchor]); 0: no line.
+     */
+    val leagueStreams: Int = 0,
+    /** That line's sport (a picked chip's label, "Soccer"); null: "your sports". */
+    val leagueStreamsSport: String? = null
 )
 
 /**
@@ -120,6 +127,10 @@ internal class SportsLiveListActions {
     /** OK on the "N new" line (live.25 M): the waiting games join the list. Its requester: Up from the first row lands there. */
     var onShowNewRows: () -> Unit = {}
     val newRowsRequester = FocusRequester()
+
+    /** OK on the "Other streams for your sports" line (D6): More live's view on those streams. Its requester: Up from the first row. */
+    var onOpenLeagueStreams: () -> Unit = {}
+    val leagueStreamsRequester = FocusRequester()
 }
 
 /**
@@ -207,10 +218,32 @@ internal fun SportsLiveBoardList(
                     )
                 }
             }
+            // D6 (#578): the "Other streams for your sports" line rides on a row, as the headings do, so list indices stay
+            // the rows' own: under the last LIVE / PROBABLY LIVE row, else above the first row.
+            val leagueAnchor = if (model.leagueStreams > 0 && !model.moreLiveOpen && !model.channelsTab) {
+                SportsLiveLeagueStreams.anchor(items.map { rowOf[it.listKey]?.group })
+            } else {
+                null
+            }
+            val leagueLineFirst = leagueAnchor?.let { !it.below && it.index == 0 } == true
             itemsIndexed(items, key = { _, item -> item.listKey }, contentType = { _, _ -> ROW_CONTENT }) { index, item ->
                 val boardRow = rowOf[item.listKey] ?: return@itemsIndexed
+                val leagueLine: @Composable () -> Unit = {
+                    SportsLiveChannelEntryLine(
+                        text = model.leagueStreamsSport?.let { stringResource(R.string.sports_live_league_streams_sport, it, model.leagueStreams) }
+                            ?: stringResource(R.string.sports_live_league_streams_mine, model.leagueStreams),
+                        onClick = { actions.onOpenLeagueStreams() },
+                        modifier = Modifier
+                            .focusRequester(actions.leagueStreamsRequester)
+                            .focusProperties {
+                                right = stageFocusRequester
+                                if (leagueLineFirst) up = if (addSportLabel != null) actions.addSportRequester else aboveRows
+                            }
+                    )
+                }
                 // The group's heading rides on its first row, so list indices stay the rows' own.
                 Column {
+                    if (leagueAnchor != null && !leagueAnchor.below && index == leagueAnchor.index) leagueLine()
                     if (model.moreLiveOpen) {
                         // More live: one heading per sport, with its count.
                         val section = boardRow.section
@@ -244,7 +277,13 @@ internal fun SportsLiveBoardList(
                             .focusRequester(actions.requesterOf(item))
                             .focusProperties {
                                 right = stageFocusRequester
-                                if (index == 0) up = if (addSportLabel != null) actions.addSportRequester else aboveRows
+                                if (index == 0) {
+                                    up = when {
+                                        leagueLineFirst -> actions.leagueStreamsRequester
+                                        addSportLabel != null -> actions.addSportRequester
+                                        else -> aboveRows
+                                    }
+                                }
                             }
                             .onPreviewKeyEvent { event ->
                                 // Channels phase 2: ◂ ▸ on a browse row jump to the previous or next letter.
@@ -261,6 +300,7 @@ internal fun SportsLiveBoardList(
                                 true
                             }
                     )
+                    if (leagueAnchor != null && leagueAnchor.below && index == leagueAnchor.index) leagueLine()
                 }
             }
             // Channels phase 2: the entry rows under the tab's sections open the browse view.
