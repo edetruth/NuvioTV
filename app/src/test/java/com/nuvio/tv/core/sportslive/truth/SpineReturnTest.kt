@@ -194,7 +194,8 @@ class SpineReturnTest {
         assertEquals(ScoreState.IN, returned.statuses[otherKey]?.state)
         assertFalse(otherKey in returned.resuming)
         assertEquals(back + config.returnGraceMs, returned.nextChangeAtMs)
-        val stillOn = step(emptyMap(), returned, otherEnds - 1, anyPlaying = false)
+        // 2 s before (a wake is never armed under 1 s ahead, TruthMemory.MIN_WAKE_MS).
+        val stillOn = step(emptyMap(), returned, otherEnds - 2_000L, anyPlaying = false)
         assertEquals(ScoreState.IN, stillOn.statuses[otherKey]?.state)
         assertEquals(otherEnds, stillOn.nextChangeAtMs)
         val over = step(emptyMap(), stillOn, otherEnds, anyPlaying = false)
