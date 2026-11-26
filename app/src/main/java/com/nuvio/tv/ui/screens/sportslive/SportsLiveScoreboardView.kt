@@ -303,11 +303,21 @@ private fun GameCells(row: ScoreboardRow, reminded: Boolean, hasReplay: Boolean,
                 NameText(item.displayName, bold = false, compact = compact, maxLines = 2)
             }
         }
+        // #598: a probably-live or checking row has no score: its words take the empty scores column too ("Probably live").
+        val wide = scoreboardStatusTakesScores(row.status, scores, reminded, tennis = row.tennis != null)
         // A tennis match (#160): its set columns in place of the stacked scores.
-        row.tennis?.let { TennisSetsCell(it, live, compact) } ?: ScoresCell(scores, reminded, compact)
-        StatusCell(row, hasReplay, ready = ready, watching = watching)
+        if (!wide) row.tennis?.let { TennisSetsCell(it, live, compact) } ?: ScoresCell(scores, reminded, compact)
+        StatusCell(row, hasReplay, ready = ready, watching = watching, width = if (wide) WIDE_STATUS else Size.ColumnStatus)
     }
 }
+
+/**
+ * #598 (TV, 1.0x text: "Probably li…"): a row the truth pass shows by its start time ([GameStatus.ProbablyLive],
+ * [GameStatus.Checking]) never has a score, a bell or set columns, so its status words take the scores column as well
+ * ([WIDE_STATUS]): "Probably live" over "Started 11:30 PM" in full, the names column unchanged. Every other row as before.
+ */
+internal fun scoreboardStatusTakesScores(status: GameStatus, scores: ScoreboardScores, reminded: Boolean, tennis: Boolean): Boolean =
+    (status is GameStatus.ProbablyLive || status is GameStatus.Checking) && scores == ScoreboardScores.None && !reminded && !tennis
 
 /**
  * The sport [row]'s text alone tells ([SportsLiveSportKind.plainTagOf]), kept per item and directory revision: a row
@@ -401,7 +411,9 @@ private fun SingleLineCells(row: ScoreboardRow, hasReplay: Boolean, ready: Boole
             modifier = Modifier.weight(1f)
         )
         // One line (#134): a live event with no clock says "● LIVE" at the tag's size, not the clock's.
-        StatusCell(row, hasReplay, singleLine = true, ready = ready, watching = watching)
+        // #598: a probably-live or checking event's words in full ("Probably live"), from the title's room.
+        val wide = scoreboardStatusTakesScores(row.status, ScoreboardScores.None, reminded = false, tennis = false)
+        StatusCell(row, hasReplay, singleLine = true, ready = ready, watching = watching, width = if (wide) WIDE_STATUS else Size.ColumnStatus)
     }
 }
 
@@ -699,7 +711,14 @@ private fun ScoresCell(scores: ScoreboardScores, reminded: Boolean, compact: Boo
 
 /** The status column (75 dp): the red dot and clock over the period, or the kickoff over its countdown; then the badge. */
 @Composable
-private fun StatusCell(row: ScoreboardRow, hasReplay: Boolean, singleLine: Boolean = false, ready: Boolean = false, watching: Boolean = false) {
+private fun StatusCell(
+    row: ScoreboardRow,
+    hasReplay: Boolean,
+    singleLine: Boolean = false,
+    ready: Boolean = false,
+    watching: Boolean = false,
+    width: Dp = Size.ColumnStatus
+) {
     val strings = rememberGameStatusStrings()
     val kickoff = row.art?.let { kickoffText(it) }
     val raw = scoreboardStatusLines(row, strings, kickoff)
@@ -721,7 +740,7 @@ private fun StatusCell(row: ScoreboardRow, hasReplay: Boolean, singleLine: Boole
     // The phrase on the first line; the start line under it is then silent (it is in the phrase). The badge reads as before.
     val spokenModifier = if (spoken != null) Modifier.clearAndSetSemantics { contentDescription = spoken } else Modifier
     val silentModifier = if (spoken != null) Modifier.clearAndSetSemantics { } else Modifier
-    Column(modifier = Modifier.width(Size.ColumnStatus), verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)) {
+    Column(modifier = Modifier.width(width), verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)) {
         lines.primary?.let { primary ->
             Row(modifier = spokenModifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (lines.live) Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Colors.LiveRed))
@@ -954,6 +973,9 @@ private val TENNIS_SET_GAP = 3.dp
 private val SINGLE_LINE_ROW_HEIGHT = 40.dp
 private val CHANNEL_LOGO_HEIGHT = 27.dp
 private val COLUMN_GAP = 6.dp
+
+/** #598: the status column with the scores column's room (and the gap between them) for a row that has no score. */
+private val WIDE_STATUS = Size.ColumnScores + COLUMN_GAP + Size.ColumnStatus
 private val BAR_WIDTH = 2.dp
 
 /** The status column's first line: the clock or the kickoff, 28 px semibold, tabular. */

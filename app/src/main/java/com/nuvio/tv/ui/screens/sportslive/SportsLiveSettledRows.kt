@@ -32,7 +32,8 @@ internal object SportsLiveSettledRows {
      * ([inPlace]); [previous]'s rows [built] no longer has go; [built]'s rows [previous] did not show join the end of
      * their group's last run (after the last row of an earlier group when their group has none). Nothing shown yet, an
      * emptied list, or nothing of [previous] left: [built] as it is. [inPlay]: the games ESPN had in play on a board shown
-     * before ([rememberInPlay], #510); [focusedId]: the focused card's id, which never moves.
+     * before ([rememberInPlay], #510); [focusedId]: the focused card's id, which never moves, except an ESPN final never seen
+     * in play shown under PROBABLY LIVE (#596: it goes to Just ended at once, focus with it).
      */
     fun settle(
         previous: List<ScoreboardRow>,
@@ -50,7 +51,9 @@ internal object SportsLiveSettledRows {
             val fresh = builtByKey[key] ?: continue
             // #484: a final the shown row never had in play goes to its own group (below, as a new row would).
             // #510: never one ESPN had in play on an earlier board (a gap in its answer since), nor the focused row.
-            if (fresh.item.id != focusedId && finalNotSeenInPlay(old, fresh, inPlay)) continue
+            // #596: under PROBABLY LIVE the focused row too: a final there was never live by ESPN (spec states table).
+            val keptForFocus = fresh.item.id == focusedId && old.group != ScoreboardGroup.PROBABLY_LIVE
+            if (!keptForFocus && finalNotSeenInPlay(old, fresh, inPlay)) continue
             if (placedKeys.add(key)) placed += inPlace(old, fresh)
         }
         if (placed.isEmpty()) return built

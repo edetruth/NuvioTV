@@ -121,12 +121,23 @@ data class SportsLiveUiState(
      * ([SportsLiveTruthLiveNow]); null under the classic list. The board, the stage and the counts read them.
      */
     val truthStatuses: Map<String, GameStatus>? = null,
+    /**
+     * #562: the scores [truthStatuses] were built from (this build's one coalesced map), by card key; null under the
+     * classic list. Under the ESPN-first list the rows, the stage and the chips read these, never a fresher copy, so a
+     * row's status, its lane, the count and its score always come from the same answer.
+     */
+    val truthScores: Map<String, ScoreSnapshot>? = null,
     /** live.29 step 6: why each of [truthStatuses] reads so (the stage's why line). */
     val truthWhy: Map<String, WhyCode> = emptyMap(),
     /** live.29 step 6: Live now games the truth pass calls Probably live: listed, never counted live (§1.7). */
     val probablyLive: Set<String> = emptySet(),
     /** live.29 step 6 (review #528 M3): the rows the Live count counts under the ESPN-first list (ESPN in play, a delay in play). */
-    val truthCounted: Set<String> = emptySet()
+    val truthCounted: Set<String> = emptySet(),
+    /**
+     * live.29 step 6b (D6, #578): the bare league streams of the viewer's sports (or of the picked sport chip) that Live
+     * now's "Other streams for your sports · N" line opens in More live ([SportsLiveLeagueStreams.forLine]); empty: no line.
+     */
+    val leagueStreams: List<SportsLiveItem> = emptyList()
 ) {
     /** [item]'s truth status on Live now (the ESPN-first list), else null: the classic rules decide. */
     fun truthStatusOf(item: SportsLiveItem): GameStatus? =

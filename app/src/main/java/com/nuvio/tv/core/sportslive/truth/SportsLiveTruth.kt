@@ -55,7 +55,20 @@ data class TruthInputs(
      * Card keys back from the player waiting on their first answer ([SpineReturn], plan §1.5, G8): while their boards have
      * not answered, Checking in place (never "silent past the hold"), at most [SportsLiveTruthConfig.checkingMaxMs].
      */
-    val resuming: Set<String> = emptySet()
+    val resuming: Set<String> = emptySet(),
+    /**
+     * #596: card keys the repository has given no answer of their own yet (no status, no attach, not confirmed unmatched):
+     * a row just demanded (a section open) whose league reads answered (today's board) while its own board (yesterday's,
+     * for a late game) has not. Its league answering is no answer for it: Checking while an answer can still come
+     * ([inFlight], at most [SportsLiveTruth.UNANSWERED_MAX_MS]; else [SportsLiveTruthConfig.checkingMaxMs], the moment
+     * the repository takes to see a row just demanded), then Probably live with the "scores unavailable" reason.
+     */
+    val unanswered: Set<String> = emptySet(),
+    /**
+     * #596 fix-check F1: the [unanswered] rows whose own boards are being asked now (within the budget, none failing or
+     * paused, polled): their answer can still come ([com.nuvio.tv.core.sportslive.scores.LiveScoresRepository.awaiting]).
+     */
+    val inFlight: Set<String> = emptySet()
 )
 
 /**
@@ -81,6 +94,7 @@ object SportsLiveTruth {
         val games = LinkedHashMap<String, TruthGame>()
         val others = LinkedHashSet<String>()
         val channels = LinkedHashSet<String>()
+        val leagueStreams = LinkedHashMap<String, MutableSet<String>>()
         val next = Memory(memory)
         for (row in inputs.rows) {
             val key = row.streamKey
@@ -88,9 +102,24 @@ object SportsLiveTruth {
                 channels += key
                 continue
             }
-            when (val verdict = judge(row, inputs, memory, config, nowMs, next)) {
-                is Verdict.Game -> games[key] = verdict.game
-                Verdict.Other -> others += key
+            // Q-G10 (#578): live coverage (RedZone, Court 1, a simulcast) is no game but is live: with the channels. Never
+            // a row ESPN serves (a title rule never overrules ESPN). It is still judged for its end (untimed max, cap, dead
+            // or no link: review #578 M1), so its game stays in [games] for the clock turns and the link check; Live now
+            // reads it as a channel until it ends, then drops it.
+            val coverage = key !in inputs.served && isLiveCoverage(row, config.liveCoverageWords)
+            when (val verdict = judge(row, inputs, memory, config, nowMs, next, coverage)) {
+                is Verdict.Game -> {
+                    games[key] = verdict.game
+                    if (coverage) channels += key
+                }
+                Verdict.Other -> {
+                    others += key
+                    // D6 (#578): a bare league stream ("ISL") by its sport chip, for Live now's "Other streams for your
+                    // sports" line; one of no known sport is in no line.
+                    if (SportsLiveOtherEvents.isOtherEvent(row)) {
+                        SportsLiveSportKind.filterKeyOf(row)?.let { sport -> leagueStreams.getOrPut(sport) { LinkedHashSet() } += key }
+                    }
+                }
                 Verdict.Skip -> Unit
             }
         }
@@ -102,6 +131,7 @@ object SportsLiveTruth {
             games = games,
             otherStreams = others,
             channels = channels,
+            leagueStreams = leagueStreams,
             nextChangeAtMs = TruthMemory.nextWake(nowMs, games.values.flatMap { game -> game.turns.map { it.atMs } })
         )
         // An empty pass (cold open, warming) says nothing about which rows left: the memory stands (review F8).
@@ -184,7 +214,9 @@ object SportsLiveTruth {
         memory: TruthMemory,
         config: SportsLiveTruthConfig,
         nowMs: Long,
-        next: Memory
+        next: Memory,
+        /** Live coverage (Q-G10): the Channels lane wins over "not a game" (fix-check #578 L2). */
+        coverage: Boolean = false
     ): Verdict {
         if (row.kind == SportsLiveKind.REPLAY) return Verdict.Skip
         val key = row.streamKey
@@ -251,7 +283,7 @@ object SportsLiveTruth {
             val status = confirmed(served, next.wasIn)
             val stands = !down || status == TruthStatus.Confirmed.Final || (status is TruthStatus.Confirmed.Off && !status.mayResume)
             if (status != null && stands) return game(status, WhyCode.ATTACHED, start, start != null)
-        } else if (isNotGame(row, inputs)) {
+        } else if (!coverage && isNotGame(row, inputs)) {
             return Verdict.Other
         }
 
@@ -271,6 +303,8 @@ object SportsLiveTruth {
         val covered = !teamless && (leagues.isNotEmpty() || served != null || attachment != null || holdExpired || resuming)
         // The repository keeps its no-match set across a switch to Off (review F11): not read under Off.
         val unmatched = !off && key in inputs.unmatched
+        // #596: its league answered, but ESPN gave no answer of its own for this row yet (below).
+        val unanswered = served == null && condition == SpineFeedCondition.ANSWERED && key in inputs.unanswered
         val why = when {
             // Before coverage: a piggyback or tennis game (no league of its own) too (review F10).
             holdExpired -> WhyCode.HOLD_EXPIRED
@@ -279,19 +313,28 @@ object SportsLiveTruth {
             down -> WhyCode.SPINE_DOWN
             unmatched -> WhyCode.COVERED_NO_MATCH
             condition != SpineFeedCondition.ANSWERED -> WhyCode.SPINE_DOWN
+            // #596: ESPN gave no answer of its own for it (yet): we could not check, not "no match".
+            unanswered -> WhyCode.SPINE_DOWN
             else -> WhyCode.COVERED_NO_MATCH
         }
         // A covered league that has not answered yet: Checking for a moment, counted from when the row first needed an
         // answer (a row not started yet starts nothing, review F9). Never under Off: no wait applies there.
         val checkingUntil = (memory.trackedSince[key] ?: nowMs) + config.checkingMaxMs
-        val waiting = covered && served == null && !down && !holdExpired && !unmatched && !off &&
-            (condition == SpineFeedCondition.WAITING || resuming) && nowMs < checkingUntil
+        // #596: its league answered, but not for this row yet (a row just demanded, its own day's board still loading):
+        // Checking while its answer can still come (review M2: a final must not read Probably live because its own
+        // answer was slow), at most UNANSWERED_MAX_MS; with no board of its own being asked (over the budget, failing,
+        // paused, never tracked: fix-check F1) only the usual moment. Then Probably live, "scores unavailable". Its league
+        // failing, ESPN down and its clock ends (cap, untimed max) and a dead link end it as before.
+        val answerBy = (memory.trackedSince[key] ?: nowMs) + if (key in inputs.inFlight) UNANSWERED_MAX_MS else config.checkingMaxMs
+        val untilAnswer = covered && unanswered && !down && !holdExpired && !unmatched && !off && nowMs < answerBy
+        val waiting = untilAnswer || (covered && served == null && !down && !holdExpired && !unmatched && !off &&
+            (condition == SpineFeedCondition.WAITING || resuming) && nowMs < checkingUntil)
         // Kept only while the row goes on waiting: once its feed answers (or under Off) the wait is over, so a later wait
         // (back from the player, Off to Show) gets its own Checking moment (review D3).
         fun track() {
             // Never for a game silent past the hold: no wait applies to it, and a wait started then (the player still on)
             // would already be spent when it comes back resuming (#532 fix-check r3).
-            if (covered && served == null && !off && !holdExpired && condition != SpineFeedCondition.ANSWERED) {
+            if (covered && served == null && !off && !holdExpired && (condition != SpineFeedCondition.ANSWERED || unanswered)) {
                 next.trackedSince[key] = memory.trackedSince[key] ?: nowMs
             }
         }
@@ -328,7 +371,7 @@ object SportsLiveTruth {
                 WhyCode.TEAMLESS_EVENT, WhyCode.SPINE_DOWN, WhyCode.HOLD_EXPIRED -> why
                 else -> if (zoneSuspect) WhyCode.ZONE_SUSPECT else WhyCode.NO_START
             }
-            val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming)
+            val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming, untilAnswer, answerBy)
             return game(status, untimedWhy, null, startKnown = false, turns = withFinal(turns, finalTurn))
         }
 
@@ -353,7 +396,7 @@ object SportsLiveTruth {
             return game(TruthStatus.Probably.NotStarted(start), why, start, true, withFinal(emptyList(), finalTurn))
         }
         track()
-        val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming)
+        val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming, untilAnswer, answerBy)
         return game(status, why, start, true, withFinal(turns, finalTurn))
     }
 
@@ -369,7 +412,9 @@ object SportsLiveTruth {
         nowMs: Long,
         waiting: Boolean,
         checkingUntil: Long,
-        resuming: Boolean = false
+        resuming: Boolean = false,
+        untilAnswer: Boolean = false,
+        answerBy: Long = checkingUntil
     ): Pair<TruthStatus, List<TruthTurn>> {
         val key = row.streamKey
         // Back from the player (#532 review F3): ESPN saw it in play, so it waits on ESPN's answer first, even past its
@@ -383,6 +428,12 @@ object SportsLiveTruth {
         if (key in inputs.noLinks) return TruthStatus.Probably.Ended(EndSignal.NO_LINK) to emptyList()
         ends.firstOrNull { nowMs >= it.first }?.let { return it.second to emptyList() }
         val endTurns = ends.take(1).map { TruthTurn(it.first, it.second) }
+        // #596: no answer of its own yet: Checking until one comes, at most until [answerBy], then Probably live (or its
+        // clock end, if that comes first).
+        if (untilAnswer) {
+            val turns = if (endTurns.firstOrNull()?.let { it.atMs <= answerBy } == true) endTurns else listOf(TruthTurn(answerBy, context)) + endTurns
+            return TruthStatus.Checking(answerBy) to turns
+        }
         if (waiting && (endTurns.isEmpty() || checkingUntil < endTurns.first().atMs)) {
             return TruthStatus.Checking(checkingUntil) to listOf(TruthTurn(checkingUntil, context)) + endTurns
         }
@@ -416,6 +467,45 @@ object SportsLiveTruth {
         val sources = (listOf(row) + row.alternates).filter { !it.isChannel }
         return sources.isNotEmpty() && sources.all { it.streamKey in inputs.notGames || SportsLiveOtherStreams.isNotGameTitle(it) }
     }
+
+    /**
+     * Live coverage rather than one game (plan §2.4, Q-G10): a teamless listing whose title holds one of [words] as whole
+     * words; a word ending in " #" needs a number there ("court #": "Court 1", never "Food Court"). Case and punctuation
+     * aside.
+     */
+    internal fun isLiveCoverage(row: SportsLiveItem, words: List<String>): Boolean {
+        if (row.isChannel || row.kind == SportsLiveKind.REPLAY || words.isEmpty()) return false
+        if (row.teams != null || row.alternates.any { it.teams != null }) return false
+        return coverageTitle(row.displayName, words)
+    }
+
+    internal fun coverageTitle(title: String, words: List<String>): Boolean {
+        val text = " " + normalise(title) + " "
+        return coverageMatchers(words).any { match -> match(text) }
+    }
+
+    private fun normalise(text: String): String = NON_WORD.replace(text.lowercase(Locale.ROOT), " ").trim().replace(SPACES, " ")
+
+    /** [words] as matchers, built once per word list (review #578 L3): a whole word, or one followed by a number (" #"). */
+    private fun coverageMatchers(words: List<String>): List<(String) -> Boolean> {
+        lastMatchers?.let { (list, matchers) -> if (list === words) return matchers }
+        val matchers = words.mapNotNull { raw ->
+            val word = normalise(raw).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            if (raw.trimEnd().endsWith("#")) {
+                val regex = Regex(" " + Regex.escape(word) + """ \d+ """)
+                ({ text: String -> regex.containsMatchIn(text) })
+            } else {
+                ({ text: String -> " $word " in text })
+            }
+        }
+        lastMatchers = words to matchers
+        return matchers
+    }
+
+    private val NON_WORD = Regex("""[^\p{L}\p{N}-]+""")
+    private val SPACES = Regex(" +")
+    @Volatile
+    private var lastMatchers: Pair<List<String>, List<(String) -> Boolean>>? = null
 
     /**
      * An unattached card's boards for the truth pass (review F6): answered only when every league it routes to answered;
@@ -457,4 +547,10 @@ object SportsLiveTruth {
 
     /** An end time kept for a row that left the pass: the longest linger anywhere (an estimate's, 6 h). */
     private const val ENDED_KEEP_MS = SportsLiveEndedGames.ESTIMATE_LINGER_MS
+
+    /**
+     * #596 (fix-check F1): the safety cap on a row's wait for its own answer while its board is being asked: past it, Probably
+     * live with "scores unavailable" (a probably with a reason beats a frozen "Checking"; #505's Checking p95 is measured).
+     */
+    const val UNANSWERED_MAX_MS = 60_000L
 }

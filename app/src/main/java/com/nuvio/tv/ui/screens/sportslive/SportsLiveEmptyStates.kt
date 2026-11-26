@@ -25,6 +25,15 @@ internal enum class SportsLiveEmptyKind {
     NO_REPLAYS
 }
 
+/**
+ * Whether the list area still waits for its board ([boardItems]: the shown board's rows, null when none is built for the tab
+ * and filter yet). #597: on Live now, a board built while the list was held back (the first cold open's loading rows, J1)
+ * that is still shown while the listed rows' board is built waits too: loading rows, never "Nothing live right now" over
+ * a list the state already has ([visibleItems]).
+ */
+internal fun sportsLiveBoardPending(tab: SportsLiveTab, boardItems: List<SportsLiveItem>?, visibleItems: List<SportsLiveItem>): Boolean =
+    boardItems == null || (tab == SportsLiveTab.LIVE_NOW && boardItems.isEmpty() && visibleItems.isNotEmpty())
+
 /** An empty tab's card: its [kind], and on Live Now the [next] game listed on Upcoming (null when none is). */
 internal data class SportsLiveEmptyState(val kind: SportsLiveEmptyKind, val next: SportsLiveItem? = null)
 

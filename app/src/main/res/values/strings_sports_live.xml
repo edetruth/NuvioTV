@@ -463,6 +463,12 @@
     <string name="sports_live_why_unavailable">Live scores temporarily unavailable</string>
     <string name="sports_live_why_teamless">Event status isn\'t tracked live yet</string>
     <string name="sports_live_why_listed">Listed live by its source</string>
+    <!-- live.29 step 6b (#578): More…'s why line on a Probably live / Probably ended row; %1$s is one of the why texts above. -->
+    <string name="sports_live_why_probably">Why “probably”? %1$s</string>
+    <!-- live.29 step 6b (D6, #578): Live now's line for the bare league streams of the viewer's sports. -->
+    <string name="sports_live_league_streams_mine">Other streams for your sports · %1$d ›</string>
+    <!-- The same line under a picked sport chip; %1$s is the sport ("Soccer"). -->
+    <string name="sports_live_league_streams_sport">Other streams for %1$s · %2$d ›</string>
     <!-- The list's top line when probably-live games were confirmed in place (graduation, plan G5 / Fable D4): "Up, then OK" until the line itself has focus. -->
     <plurals name="sports_live_confirmed_line">
         <item quantity="one">%1$d game confirmed · Up, then OK</item>

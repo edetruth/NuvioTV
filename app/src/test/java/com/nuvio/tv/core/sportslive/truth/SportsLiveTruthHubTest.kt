@@ -550,6 +550,26 @@ class SportsLiveTruthHubTest {
     }
 
     @Test
+    fun `issue 579 - rows a build took under profile 1 never become profile 2's demand after the switch`() = runTest {
+        provider.respond = pacersOnly { ScoreState.IN }
+        val rig = rig("2026-11-15T19:00:00Z")
+        screen(rig.repo)
+        val seam = SportsLiveTruthHub.Seam(rig.hub, DemandScope.LIVE_NOW)
+        val builtUnder = seam.profile()
+        assertEquals(1, builtUnder)
+        // The switch lands while that build runs; profile 2's own build hands its rows first.
+        profile.value = 2
+        runCurrent()
+        seam.invoke(listOf(lakersCard), seam.profile())
+        runCurrent()
+        // Profile 1's build finishes now.
+        seam.invoke(listOf(pacersCard), builtUnder)
+        runCurrent()
+        assertEquals(setOf(lakersCard.streamKey), rig.hub.current().games.keys)
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
     fun `step 6 - Live now draws the active profile's snapshot only while that profile runs the ESPN-first list`() = runTest {
         provider.respond = pacersOnly { ScoreState.IN }
         val choices = mapOf<Int?, MutableStateFlow<LiveNowLogic>>(
@@ -635,6 +655,30 @@ class SportsLiveTruthHubTest {
         assertEquals(listOf(t0 + config.untimedMaxMs), after.turns.map { it.atMs })
         // Another profile has its own (none yet).
         assertFalse(2 in stored)
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `596 - a late game whose own board fails waits a moment, then reads scores unavailable, then its final`() = runTest {
+        // Eastern 00:10: today's NBA board answers (nothing on it), yesterday's (where the late game is) fails.
+        var yesterday: () -> ScoreboardResult = { ScoreboardResult(emptyList(), failed = true) }
+        provider.respond = { feed -> if (feed == nba15) yesterday() else ScoreboardResult(emptyList()) }
+        val rig = rig("2026-11-16T05:10:00Z")
+        screen(rig.repo)
+        val late = item("Indiana Pacers at Philadelphia 76ers", "Basketball", null)
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(late))
+        runCurrent()
+        // No answer of its own: never judged by today's board alone.
+        assertTrue(rig.status(late) is TruthStatus.Checking)
+        // Its own board is not being asked successfully: no endless Checking, the usual moment then "scores unavailable".
+        advanceTimeBy(config.checkingMaxMs); runCurrent()
+        val waited = rig.hub.current().games.getValue(late.streamKey)
+        assertEquals(TruthStatus.Probably.Live(), waited.status)
+        assertEquals(WhyCode.SPINE_DOWN, waited.why)
+        // Its board answers with the final: ESPN's word.
+        yesterday = { ScoreboardResult(listOf(game(ScoreState.POST))) }
+        advanceTimeBy(10 * MIN); runCurrent()
+        assertEquals(TruthStatus.Confirmed.Final, rig.status(late))
         assertTrue(errors.isEmpty())
     }
 

@@ -290,10 +290,39 @@ class SportsLiveTruthHub internal constructor(
         lastStatuses = emptyMap()
         returnState = SpineReturn.State()
         pushedVersion = -1L
+        checkingSince = emptyMap()
         lastUntimed = null
         wasOff = false
         wakeAt.value = null
         snapshotState.value = TruthSnapshot.warming(now(), pid)
+    }
+
+    /** #596 / #505 gate: when each row now Checking started it (row key -> ms), for the debug timing line. */
+    private var checkingSince: Map<String, Long> = emptyMap()
+
+    /**
+     * #505's "Checking p95 <= 4 s": for each row that leaves Checking in this pass, how long it waited and what it became
+     * ("2300:answered"), for the pass's debug timing line (no key or title: no addon detail). A row that left the list is
+     * forgotten silently.
+     */
+    private fun checkingEnds(snapshot: TruthSnapshot, nowMs: Long): List<String> {
+        val ends = ArrayList<String>()
+        val next = HashMap<String, Long>()
+        for ((key, game) in snapshot.games) {
+            val since = checkingSince[key]
+            if (game.status is TruthStatus.Checking) {
+                next[key] = since ?: nowMs
+            } else if (since != null) {
+                val became = when (val status = game.status) {
+                    is TruthStatus.Confirmed -> "answered"
+                    is TruthStatus.Probably.Live -> if (game.why == WhyCode.SPINE_DOWN) "unavailable" else "probably"
+                    else -> status.javaClass.simpleName
+                }
+                ends += "${nowMs - since}:$became"
+            }
+        }
+        checkingSince = next
+        return ends
     }
 
     private class Served(
@@ -339,7 +368,8 @@ class SportsLiveTruthHub internal constructor(
                 }
             }
             // A trigger only: the pass reads the values itself, tag first (fix-check r3).
-            val served = combine(scores.spineStatus, scores.attachments, scores.unmatched, scores.spineProfile) { statuses, attachments, unmatched, owner ->
+            // #596: the cards whose own boards are being asked (an answer can still come) are a trigger too.
+            val served = combine(scores.spineStatus, scores.attachments, scores.unmatched, scores.spineProfile, scores.awaiting) { statuses, attachments, unmatched, owner, _ ->
                 Served(statuses, attachments, unmatched, owner)
             }
             // Only what the pass reads: a player's distance behind live is no trigger (review F10).
@@ -448,6 +478,11 @@ class SportsLiveTruthHub internal constructor(
             row.streamKey !in seenInPlay &&
                 (SportsLiveEndedGames.timedStart(row) == null || endedGames.linkCheckEnd(row, null, nowMs) != null)
         }.mapTo(HashSet()) { it.streamKey }
+        // #596: rows the repository has not answered for yet (just demanded, their own board loading): waiting, never
+        // judged by their league alone.
+        val unanswered = if (scoresOff) emptySet() else rows.mapNotNullTo(HashSet()) { row ->
+            row.streamKey.takeIf { it !in back.statuses && it !in attachments && it !in unmatched }
+        }
         val inputs = TruthInputs(
             profileId = pid,
             rows = rows,
@@ -466,7 +501,16 @@ class SportsLiveTruthHub internal constructor(
             recentLinks = rows.filter(links::hasRecentLinks).mapTo(HashSet()) { it.streamKey },
             notGames = rows.flatMap { listOf(it) + it.alternates }.filter { !it.isChannel && noEspnGames.holds(it, nowMs) }
                 .mapTo(HashSet()) { it.streamKey },
-            resuming = back.resuming
+            resuming = back.resuming,
+            // #596: rows the repository has not answered for yet (just demanded): waiting, never judged by their league alone.
+            unanswered = unanswered,
+            // #596 fix-check F1: of those, the ones whose own boards are being asked now, by a screen on show: an answer can
+            // still come. Nobody polls (the player over every screen) or a hidden screen's row: none.
+            inFlight = if (!own || !latest.polling) emptySet() else {
+                val awaiting = scores.awaiting.value
+                val shownKeys = demand.shownRows.mapTo(HashSet()) { it.streamKey }
+                unanswered.filterTo(HashSet()) { it in awaiting && it in shownKeys }
+            }
         )
         // A key that starts its wait now waits for its whole Checking time (no older wait of it counts).
         val startsWaiting = back.state.resuming.filterValues { it == nowMs }.keys
@@ -474,6 +518,7 @@ class SportsLiveTruthHub internal constructor(
         val result = SportsLiveTruth.compute(inputs, passMemory, cfg, nowMs)
         currentCoroutineContext().ensureActive()
         memory = result.memory
+        val leftChecking = checkingEnds(result.snapshot, nowMs)
         if (profile.value == pid) publish(result.snapshot, nowMs, cfg)
         // The untimed rows' first sightings, kept for the next start (F11).
         if (result.memory.firstSeenUntimed != lastUntimed) {
@@ -508,7 +553,8 @@ class SportsLiveTruthHub internal constructor(
             "sportsOpen stage=truth ms=${(System.nanoTime() - startedAt) / 1_000_000} rows=${rows.size} served=${back.statuses.size} " +
                 "games=${games.size} live=${games.count { it.status == TruthStatus.Confirmed.Live }} " +
                 "checking=${games.count { it.status is TruthStatus.Checking }} probably=${games.count { it.status is TruthStatus.Probably }} " +
-                "other=${result.snapshot.otherStreams.size} spine=$spineState wakeInS=${next?.let { (it - nowMs) / 1_000 }}"
+                "unanswered=${inputs.unanswered.size} other=${result.snapshot.otherStreams.size} spine=$spineState wakeInS=${next?.let { (it - nowMs) / 1_000 }}" +
+                (if (leftChecking.isEmpty()) "" else " checkingEnds=${leftChecking.joinToString(",")}")
         }
     }
 
@@ -536,6 +582,19 @@ class SportsLiveTruthHub internal constructor(
         override fun invoke(rows: List<SportsLiveItem>) {
             if (rows.isNotEmpty()) profileId = hub.profile.value
             hub.demand(scope, rows, profileId)
+        }
+
+        /** The active profile now: a build reads it as it takes its inputs and hands it back with its rows (#579). */
+        fun profile(): Int? = hub.profile.value
+
+        /**
+         * [rows] as [forProfile]'s demand (#579): a build that took its inputs before a profile switch and finishes after
+         * it never becomes the new profile's demand (the hub keeps only the active profile's). Empty rows as [invoke].
+         */
+        fun invoke(rows: List<SportsLiveItem>, forProfile: Int?) {
+            if (rows.isEmpty()) return invoke(rows)
+            if (forProfile == hub.profile.value) profileId = forProfile
+            hub.demand(scope, rows, forProfile)
         }
 
         /** The hub runs the ESPN-first list now: it checks the links, not the screen (#532 review F14). */
