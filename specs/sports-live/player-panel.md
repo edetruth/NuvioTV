@@ -18,6 +18,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLivePlayKeys.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveHoldOk.kt
   - resource: issue:#252
+  - resource: issue:#583
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLivePanelTruth.kt
   - resource: issue:#524
 ---
@@ -27,7 +28,10 @@ Switch to another live game, or see what else is on, with the game still playing
 
 # Where it appears
 The full player, when the game was started from Sports & Live (a zap session exists; not during a watch party, not on a
-replay for the OK shortcut). Style is a setting: **Guide table** (default, `TABLE_SMOOTH`: video scales to a corner;
+replay for the OK shortcut). Starting a live game from the section, Home's row, dual screen or a Watch elsewhere gives it
+a new session over its list, with the game first when the list lacks it and no second copy of the same game from another
+source (`SportsLiveZapSession.forPlay`, #583). CH±, a panel pick and the mini player keep or move the session they have.
+Before #583 a list without the game started no session, and that player stayed plain for good. Style is a setting: **Guide table** (default, `TABLE_SMOOTH`: video scales to a corner;
 `TABLE_JUMP` resizes at once) or **side panel** (`PANEL`, slides in from the left).
 
 # What it shows

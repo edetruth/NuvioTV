@@ -42,6 +42,15 @@ class SportsLiveZapSessionTest {
     }
 
     @Test
+    fun `a game played under another source than the list's copy sits in the session once (583 review L2)`() {
+        val listed = item("g1", addonId = "one").copy(alternates = listOf(item("g2", addonId = "two")))
+        val played = item("g2", addonId = "two")
+        val session = SportsLiveZapSession.forPlay(listOf(item("a"), listed), played, SportsLiveTab.LIVE_NOW, null, false)
+        assertEquals(listOf("g2", "a"), session.items.map { it.id })
+        assertEquals("g2", session.current.id)
+    }
+
+    @Test
     fun `the session already on the game, from Live now or Home, is kept`() {
         val home = session(listOf(item("a"), item("b")), index = 1).copy(returnToHomeOnBack = true)
         SportsLiveZapSessions.start(home)

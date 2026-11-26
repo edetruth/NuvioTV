@@ -1482,7 +1482,7 @@ class SportsLiveViewModel internal constructor(
     /**
      * Before [item] is played: the player may zap through this tab, the filter's games first. On Live
      * now the session has every game of the tab, whatever the filter, so the player's panel opens on
-     * All (#68); other tabs keep the list shown. With no session to start, any earlier one ends. A replay starts
+     * All (#68); other tabs keep the list shown. A game the list lacks still gets its session (#583). A replay starts
      * none, by whatever path it is played (the Stream screen too: G4, never a frozen lineup over replays' raw titles).
      */
     fun startZapSession(item: SportsLiveItem) {
@@ -1513,15 +1513,15 @@ class SportsLiveViewModel internal constructor(
         }
         // live.25 (#225): started from Live now's list, the panel, the guide and CH± follow it as shown (calm order kept).
         val seed = if (allSports == null && !playedFromMoreLive && state.selectedTab == SportsLiveTab.LIVE_NOW) items.map { it.streamKey } else null
-        val session = SportsLiveZapSession.of(
+        val session = SportsLiveZapSession.forPlay(
             items = items,
-            itemKey = item.streamKey,
+            item = item,
             tab = tab,
             // The All sports and More live views walk their own games (TV F4): the panel's list does not replace them.
             filter = if (allSports != null || playedFromMoreLive) SportsLiveUiState.ALL_SPORTS_FILTER else state.selectedFilter.takeIf { tab == state.selectedTab },
             returnToHomeOnBack = false
-        )?.copy(seed = seed)
-        if (session != null) SportsLiveZapSessions.start(session) else SportsLiveZapSessions.clear()
+        ).copy(seed = seed)
+        SportsLiveZapSessions.start(session)
     }
 
     fun refresh(force: Boolean = true) {
