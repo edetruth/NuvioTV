@@ -31,7 +31,9 @@ corner, or as a small chip, and Picture-in-picture when the device has it.
   nothing overlaps. It keeps the last slot for 500 ms through a tab switch, and for as long as the new tab still builds its list or loads
   (no time limit, #557; the 500 ms start again when that wait ends), then the corner. A wait that starts after the hold
   ended (already in the corner of a tab with no stage) leaves it in the corner. With no stage slot known yet (the first Back
-  from the full player of a session) it shows nothing until the stage is laid out (`SportsLiveMiniDock.Waiting`), sound on;
+  from the full player of a session) it shows nothing until the stage is laid out (`SportsLiveMiniDock.Waiting`), sound on,
+  for 5 s at most (`WAIT_HIDDEN_MAX_MS`), then the corner with the Now playing card, so a hung load never leaves the game
+  audible with no player and no Stop;
   the section's loading skeleton counts as a wait too.
 - **Corner** (`SportsLiveMiniDock.Corner`): 24 % of the window width, 48 dp from the right and 27 dp from the bottom edge
   (`SportsLiveMiniGeometry`). A section tab with no stage also shows the **Now playing** card with Expand and Stop.

@@ -153,6 +153,13 @@ object SportsLiveMiniDocking {
     const val HOLD_MS = 500L
 
     /**
+     * The longest it waits hidden ([SportsLiveMiniDock.Waiting]) for a first stage (fix-check LOW): its sound plays on
+     * meanwhile, so a load that hangs must not leave the game audible with no player and no Stop; after this it shows in
+     * the corner (with the Now playing card) until a stage is laid out.
+     */
+    const val WAIT_HIDDEN_MAX_MS = 5_000L
+
+    /**
      * Outside Sports Live ([inside] false) the corner. Inside it, the stage's [slot]; while none is laid out,
      * [lastSlot] for [HOLD_MS] after it went ([lostAtMs]), or for as long as the tab shown is still building its list
      * or loading ([awaiting]), so a tab switch never flashes the corner (TV 2026-11-21: Results → Replays / Live Now
@@ -170,7 +177,10 @@ object SportsLiveMiniDocking {
     ): SportsLiveMiniDock {
         if (!inside) return SportsLiveMiniDock.Corner
         if (slot != null) return SportsLiveMiniDock.Docked(slot)
-        if (holding(lostAtMs, nowMs, awaiting)) return lastSlot?.let { SportsLiveMiniDock.Docked(it, held = true) } ?: SportsLiveMiniDock.Waiting
+        if (holding(lostAtMs, nowMs, awaiting)) {
+            if (lastSlot != null) return SportsLiveMiniDock.Docked(lastSlot, held = true)
+            if (lostAtMs != null && nowMs - lostAtMs < WAIT_HIDDEN_MAX_MS) return SportsLiveMiniDock.Waiting
+        }
         return SportsLiveMiniDock.Corner
     }
 
@@ -179,11 +189,16 @@ object SportsLiveMiniDocking {
         lostAtMs != null && (awaiting || nowMs - lostAtMs < HOLD_MS)
 
     /**
-     * How long until the hold of a slot lost at [lostAtMs] ends, from [nowMs]; 0 when it has, or while [awaiting]: no
-     * timer runs then, only the end of the wait changes the dock.
+     * How long until the hold of a slot lost at [lostAtMs] ends, from [nowMs]; 0 when it has, or while [awaiting] with a
+     * [slotKnown] (no timer runs then, only the end of the wait changes the dock); waiting hidden with no slot known, until
+     * [WAIT_HIDDEN_MAX_MS].
      */
-    fun holdLeftMs(lostAtMs: Long?, nowMs: Long, awaiting: Boolean = false): Long =
-        if (lostAtMs == null || awaiting) 0L else (HOLD_MS - (nowMs - lostAtMs)).coerceAtLeast(0L)
+    fun holdLeftMs(lostAtMs: Long?, nowMs: Long, awaiting: Boolean = false, slotKnown: Boolean = true): Long = when {
+        lostAtMs == null -> 0L
+        // Waiting hidden for a first stage ends after WAIT_HIDDEN_MAX_MS even while the tab still waits.
+        awaiting -> if (slotKnown) 0L else (WAIT_HIDDEN_MAX_MS - (nowMs - lostAtMs)).coerceAtLeast(0L)
+        else -> (HOLD_MS - (nowMs - lostAtMs)).coerceAtLeast(0L)
+    }
 }
 
 /**
@@ -199,8 +214,9 @@ fun rememberSportsLiveMiniDock(): SportsLiveMiniDock {
     val awaiting by SportsLiveMiniPlacement.awaitingStage.collectAsState()
     val lostAt = SportsLiveMiniPlacement.slotLostAtMs.takeIf { stageSlot == null }
     var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(lostAt, awaiting) {
-        val left = SportsLiveMiniDocking.holdLeftMs(lostAt, SportsLiveMiniPlacement.monotonicMs(), awaiting)
+    val slotKnown = SportsLiveMiniPlacement.lastSlot != null
+    LaunchedEffect(lostAt, awaiting, slotKnown) {
+        val left = SportsLiveMiniDocking.holdLeftMs(lostAt, SportsLiveMiniPlacement.monotonicMs(), awaiting, slotKnown)
         if (left > 0) {
             delay(left)
             tick++

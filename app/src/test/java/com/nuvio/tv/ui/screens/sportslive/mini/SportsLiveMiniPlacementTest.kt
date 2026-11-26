@@ -94,7 +94,7 @@ class SportsLiveMiniPlacementTest {
     }
 
     @Test
-    fun `the first Back of a session waits hidden until the stage is laid out, never the corner`() {
+    fun `the first Back of a session waits hidden until the stage is laid out, for a few seconds at most`() {
         // Review F1: no stage was ever laid out with the mini player playing (no last slot); Back from the full player
         // entered the section while Live now still built its board, and the mini player showed in the corner.
         val section = Any()
@@ -104,8 +104,14 @@ class SportsLiveMiniPlacementTest {
         fun dockAt(nowMs: Long) = SportsLiveMiniDocking.decide(true, SportsLiveMiniPlacement.slot.value, null,
             SportsLiveMiniPlacement.slotLostAtMs, nowMs, SportsLiveMiniPlacement.awaitingStage.value)
         assertEquals(SportsLiveMiniDock.Waiting, dockAt(1_050))
-        // However long the board takes.
-        assertEquals(SportsLiveMiniDock.Waiting, dockAt(9_000))
+        assertEquals(SportsLiveMiniDock.Waiting, dockAt(1_000 + SportsLiveMiniDocking.WAIT_HIDDEN_MAX_MS - 1))
+        // Fix-check LOW: its sound plays on while hidden, so a load that hangs shows it (corner, with Stop) after the limit.
+        assertEquals(SportsLiveMiniDock.Corner, dockAt(1_000 + SportsLiveMiniDocking.WAIT_HIDDEN_MAX_MS))
+        assertEquals(SportsLiveMiniDock.Corner, dockAt(9_000))
+        // The timer for that: what is left of the hidden wait; none with a slot known (docked, visible).
+        assertEquals(SportsLiveMiniDocking.WAIT_HIDDEN_MAX_MS - 100, SportsLiveMiniDocking.holdLeftMs(1_000, 1_100, awaiting = true, slotKnown = false))
+        assertEquals(0L, SportsLiveMiniDocking.holdLeftMs(1_000, 9_000, awaiting = true, slotKnown = false))
+        assertEquals(0L, SportsLiveMiniDocking.holdLeftMs(1_000, 1_100, awaiting = true, slotKnown = true))
         // The stage laid out: docked over it.
         SportsLiveMiniPlacement.claim(stage, SportsLiveMiniSpot.STAGE, liveNowSlot, nowMs = 9_100)
         SportsLiveMiniPlacement.setAwaitingStage(false, nowMs = 9_100)
