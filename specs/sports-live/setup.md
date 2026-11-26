@@ -65,7 +65,7 @@ A fixed footer on every step: **Skip setup** (text button, left; not on the last
   picked stays theirs and its Next saves it (a later change than the account's, so it wins).
 - **Where it returns** (`sportsLiveSetupExitTarget`): opened by the section: Skip or Done returns to it (it opens on Live
   now). Run from Settings: Skip returns to Settings; Go to Live now opens the section.
-- A double press on Next is ignored while a step saves.
+- A double press on Next is ignored while a step saves. Next is also ignored until the saved settings were first read (a slow box), so the default drafts are never saved (#572).
 - Works with the D-pad alone; nothing needs a hold or a special key.
 
 # Related specs

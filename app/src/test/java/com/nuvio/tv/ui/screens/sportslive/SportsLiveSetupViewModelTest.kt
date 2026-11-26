@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.nuvio.tv.MainDispatcherRule
@@ -21,7 +22,11 @@ import com.nuvio.tv.ui.screens.settings.SportsLiveSettingsItem
 import com.nuvio.tv.ui.screens.settings.sportsLiveSettingsItems
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -347,6 +352,43 @@ class SportsLiveSetupViewModelTest {
         vm.next(); advanceUntilIdle()
         assertEquals(ScoresChoice(ScoresMode.OFF), prefs.scoresChoice.first())
         assertEquals(30, prefs.scoreSettings.first().delaySeconds)
+    }
+
+    /** A store whose first read waits for [ready] (a slow box); writes go through at once. */
+    private class SlowStore : DataStore<Preferences> {
+        val inner = TestPreferencesStore()
+        val ready = CompletableDeferred<Unit>()
+        override val data: Flow<Preferences> = flow {
+            ready.await()
+            emitAll(inner.data)
+        }
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = inner.updateData(transform)
+    }
+
+    @Test
+    fun `Next is ignored until the saved settings were first read, so defaults are never saved (572)`() = runTest {
+        val slow = SlowStore()
+        val slowPrefs = SportsLivePreferencesDataStore(
+            mockk<ProfileDataStoreFactory> { every { get(1, SportsLivePreferencesDataStore.FEATURE) } returns slow },
+            profiles
+        )
+        val vm = SportsLiveSetupViewModel(slowPrefs)
+        advanceUntilIdle()
+
+        // Presses before the first read do nothing: no step change, nothing written.
+        repeat(5) { vm.next(); advanceUntilIdle() }
+        assertEquals(SetupStep.WELCOME, vm.uiState.value.step)
+        assertNull(vm.uiState.value.exit)
+        assertTrue(slow.inner.value.asMap().isEmpty())
+
+        // Once read, Next works, and an untouched Sports step still writes nothing.
+        slow.ready.complete(Unit)
+        advanceUntilIdle()
+        vm.next(); advanceUntilIdle()
+        assertEquals(SetupStep.SPORTS, vm.uiState.value.step)
+        vm.next(); advanceUntilIdle()
+        assertEquals(SetupStep.TEAMS, vm.uiState.value.step)
+        assertTrue(slow.inner.value.asMap().isEmpty())
     }
 
     @Test

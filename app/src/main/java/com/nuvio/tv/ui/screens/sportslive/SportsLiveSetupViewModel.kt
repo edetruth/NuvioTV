@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -165,9 +164,12 @@ class SportsLiveSetupViewModel @Inject constructor(
     /** Step 4: the score delay picked. */
     fun selectDelay(seconds: Int) = draft.update { it.copy(delaySeconds = ScoreDelayChoices.coerce(seconds)) }
 
-    /** Next: saves this step, then shows the next one; on Done, leaves for Live Now. */
+    /**
+     * Next: saves this step, then shows the next one; on Done, leaves for Live Now. Ignored until the saved settings
+     * were first read (a slow box), as the drafts would still be the defaults (#572).
+     */
     fun next() {
-        if (saving || draft.value.exit != null) return
+        if (saving || draft.value.exit != null || saved == null) return
         saving = true
         viewModelScope.launch {
             try {
@@ -195,7 +197,7 @@ class SportsLiveSetupViewModel @Inject constructor(
 
     /** Saves the step's fields the user changed; an unchanged one is not written, so never stamped newer (#572). */
     private suspend fun save(current: SetupDraft) {
-        val stored = saved ?: savedSettings().first()
+        val stored = saved ?: return
         when (current.step) {
             SetupStep.SPORTS -> if (current.sports != stored.sports) prefs.updateMySports { current.sports }
             SetupStep.SCORES -> {
