@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
@@ -100,21 +102,36 @@ internal fun rememberGameSituationStrings(): GameSituationStrings {
 @Composable
 internal fun SportsLiveScoreboardHeader(group: ScoreboardGroup, count: Int, modifier: Modifier = Modifier) {
     val text = when (group) {
-        ScoreboardGroup.LIVE -> stringResource(R.string.sports_live_group_live, count)
+        // live.29 §1.7: never "LIVE · 0" (a LIVE lane whose rows all lost their confirmation, ESPN-first only).
+        ScoreboardGroup.LIVE -> if (count > 0) stringResource(R.string.sports_live_group_live, count) else stringResource(R.string.sports_live_group_live_none)
+        // Review #528 M4: never "PROBABLY LIVE · 0" (every row in the lane confirmed or turned in place).
+        ScoreboardGroup.PROBABLY_LIVE -> if (count > 0) stringResource(R.string.sports_live_group_probably_live, count) else stringResource(R.string.sports_live_group_probably_live_none)
         ScoreboardGroup.STARTING_SOON -> stringResource(R.string.sports_live_group_starting_soon)
         ScoreboardGroup.LATER -> stringResource(R.string.sports_live_group_later)
         ScoreboardGroup.CHANNELS -> stringResource(R.string.sports_live_group_channels, count)
         ScoreboardGroup.JUST_ENDED -> stringResource(R.string.sports_live_group_just_ended)
         ScoreboardGroup.NOT_PLAYING -> stringResource(R.string.sports_live_group_not_playing)
     }
-    Text(
-        text = text,
-        style = SportsLiveTokens.style(SportsLiveTokens.Type.SectionHeader),
-        // Red only for live itself (the dot, the clock line, the progress bar; live.24 audit B2): headers are all one grey.
-        color = Colors.TextPrimary.copy(alpha = 0.6f),
-        maxLines = 1,
-        modifier = modifier.padding(top = 8.dp, bottom = 4.dp)
-    )
+    // live.29 step 6 (plan G3): PROBABLY LIVE carries its muted note on the same line, "Shown by start time".
+    val note = if (group == ScoreboardGroup.PROBABLY_LIVE) stringResource(R.string.sports_live_group_probably_live_note) else null
+    Row(modifier = modifier.padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
+        Text(
+            text = text,
+            style = SportsLiveTokens.style(SportsLiveTokens.Type.SectionHeader),
+            // Red only for live itself (the dot, the clock line, the progress bar; live.24 audit B2): headers are all one grey.
+            color = Colors.TextPrimary.copy(alpha = 0.6f),
+            maxLines = 1
+        )
+        if (note != null) {
+            Text(
+                text = "  $note",
+                style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
+                color = Colors.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 /** A list section's heading (P4: a Channels region): "US · 3", in the group heading's style. */
@@ -136,7 +153,8 @@ internal fun SportsLiveSectionHeader(label: String, count: Int, modifier: Modifi
 internal fun scoreboardRowHeight(group: ScoreboardGroup, twoSided: Boolean = true): Dp = when {
     group == ScoreboardGroup.CHANNELS -> Size.RowChannel
     !twoSided -> SINGLE_LINE_ROW_HEIGHT
-    group == ScoreboardGroup.LIVE -> Size.RowLive
+    // live.29 step 6: a probably-live row is as tall as a live one, so one ESPN confirms in place has room for its score.
+    group == ScoreboardGroup.LIVE || group == ScoreboardGroup.PROBABLY_LIVE -> Size.RowLive
     group.over -> Size.RowJustEnded
     else -> Size.RowSoon
 }
@@ -695,14 +713,22 @@ private fun StatusCell(row: ScoreboardRow, hasReplay: Boolean, singleLine: Boole
     }
     // A one-line live event with no clock: the red dot and LIVE (#134).
     val liveMark = singleLine && lines.live && lines.secondary == null && lines.primary == strings.live
+    // live.29 step 6: TalkBack reads a probably-live status as one phrase that says why (brief §5.1).
+    val spoken = (row.status as? GameStatus.ProbablyLive)?.let { probably ->
+        probably.startMs?.let { stringResource(R.string.sports_live_probably_live_spoken, agendaTimeText(it)) }
+            ?: stringResource(R.string.sports_live_probably_live_spoken_no_start)
+    }
+    // The phrase on the first line; the start line under it is then silent (it is in the phrase). The badge reads as before.
+    val spokenModifier = if (spoken != null) Modifier.clearAndSetSemantics { contentDescription = spoken } else Modifier
+    val silentModifier = if (spoken != null) Modifier.clearAndSetSemantics { } else Modifier
     Column(modifier = Modifier.width(Size.ColumnStatus), verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)) {
         lines.primary?.let { primary ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = spokenModifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (lines.live) Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Colors.LiveRed))
                 Text(
                     text = primary,
                     style = if (liveMark) SportsLiveTokens.style(SportsLiveTokens.Type.Pill) else SportsLiveTokens.style(STATUS_STYLE),
-                    color = Colors.TextPrimary,
+                    color = if (lines.muted) Colors.TextSecondary else Colors.TextPrimary,
                     maxLines = if (lines.secondary == null && !lines.live) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -729,7 +755,8 @@ private fun StatusCell(row: ScoreboardRow, hasReplay: Boolean, singleLine: Boole
                     // "No score yet" is quieter than the clock it stands in for.
                     color = if (lines.listed) Colors.TextSecondary else Colors.TextPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = silentModifier
                 )
             }
         }

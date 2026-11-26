@@ -103,7 +103,7 @@ event (Team page rows, Standings rows).
   again until its clock end.
 - Polling under Off: schedule reads every 15 min (`SCHEDULE_CHECK_MS`); a game started per its addon but not yet
   confirmed is asked again every 2 min (`SportsLiveOffStatus.CHECK_MS`), about 10-60 requests an hour.
-- **live.29 truth pass (built, not on screen yet)**: `SportsLiveTruth` (step 4) reads only SERVED statuses (after the
+- **live.29 truth pass (drawn on Live now under ESPN-first since step 6, #528)**: `SportsLiveTruth` (step 4) reads only SERVED statuses (after the
   score delay and the watched game's hold), so a status never runs ahead of the picture or the chip. Red LIVE only from a
   served IN (or a final the delay still holds back for a watched game); nothing else, and no clock turn, makes a row red.
   Under Off a remembered final is never shown and there is no "Checking" wait. A remembered final never ends a game ESPN
@@ -112,7 +112,7 @@ event (Team page rows, Standings rows).
   Show / Hide / Off x watched, `SportsLiveTruthSpoilerTest`): the status line carries no score outside Show, no result
   under Off, and a game graduating to red in place shows the red dot only. Surfaces move onto it in steps 6-8 behind the
   "Live Now: classic list" switch (default classic).
-- **live.29 truth hub (step 5, not drawn yet)**: `SportsLiveTruthHub` runs the pass per profile, only under the ESPN-first
+- **live.29 truth hub (step 5; Live now draws it under ESPN-first since step 6)**: `SportsLiveTruthHub` runs the pass per profile, only under the ESPN-first
   list (idle under classic: no extra request). It chains the #490 hold (`SpineHold`), the return from the player
   (`SpineReturn`) and the pass over one memory, and wakes at the earliest of their next changes. A profile switch drops
   the old profile's memory and demand, reads that profile's own list choice, ignores whatever the score repository still

@@ -250,7 +250,7 @@ internal sealed interface SportsLiveSettingsItem {
  * The main page's rows, top to bottom (#134 V2): sections by use, Scores first. Setup shows only with
  * [setupAvailable] (first-run, phase 7); the PiP system row only with [pipSystemAvailable]; More's rows
  * only while [moreExpanded]; Catalogs only when there are [catalogCount] > 0; "Live Now: classic list" only with
- * [classicListAvailable] (live.29: debug builds until step 6 puts Live Now on the truth pass).
+ * [classicListAvailable] (live.29: every build since step 6 put Live Now on the truth pass, #528).
  */
 internal fun sportsLiveSettingsItems(
     moreExpanded: Boolean,

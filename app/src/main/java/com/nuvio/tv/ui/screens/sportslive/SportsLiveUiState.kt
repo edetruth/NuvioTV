@@ -5,6 +5,8 @@ import com.nuvio.tv.core.sportslive.scores.MySport
 import com.nuvio.tv.core.sportslive.EndedGame
 import com.nuvio.tv.core.sportslive.EndedSignal
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
+import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.truth.WhyCode
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.WhyTag
@@ -113,8 +115,23 @@ data class SportsLiveUiState(
      * Bumped by each Live now build laid out afresh ("N new", a follow, My sports, a fresh open): a settled board settles
      * only on a board of the same epoch, so a thaw is never undone by a later build (gemini review #7).
      */
-    val liveNowEpoch: Int = 0
+    val liveNowEpoch: Int = 0,
+    /**
+     * live.29 step 6 (#528): Live now's statuses from the truth pass while the ESPN-first list runs, by card key
+     * ([SportsLiveTruthLiveNow]); null under the classic list. The board, the stage and the counts read them.
+     */
+    val truthStatuses: Map<String, GameStatus>? = null,
+    /** live.29 step 6: why each of [truthStatuses] reads so (the stage's why line). */
+    val truthWhy: Map<String, WhyCode> = emptyMap(),
+    /** live.29 step 6: Live now games the truth pass calls Probably live: listed, never counted live (§1.7). */
+    val probablyLive: Set<String> = emptySet(),
+    /** live.29 step 6 (review #528 M3): the rows the Live count counts under the ESPN-first list (ESPN in play, a delay in play). */
+    val truthCounted: Set<String> = emptySet()
 ) {
+    /** [item]'s truth status on Live now (the ESPN-first list), else null: the classic rules decide. */
+    fun truthStatusOf(item: SportsLiveItem): GameStatus? =
+        if (selectedTab == SportsLiveTab.LIVE_NOW) truthStatuses?.get(item.streamKey) else null
+
     /** Each More live game's group key, by card key. */
     val moreLiveGroupOf: Map<String, String> by lazy {
         (moreLiveViewGroups ?: moreLive).flatMap { group -> group.items.map { it.streamKey to group.key } }.toMap()
@@ -151,7 +168,11 @@ data class SportsLiveUiState(
      * #470: one rule for every Live now count (the tab, Results' line, the chips, the LIVE header): a game counts live
      * unless it is in the Just ended strip, postponed or cancelled, or still waiting for ESPN's answer (it reads its start).
      */
-    private fun SportsLiveItem.counted(): Boolean = streamKey !in justEnded && streamKey !in postponed && streamKey !in awaitingScore
+    // live.29 §1.7 (review #528 M3): under the ESPN-first list the "Live" count counts confirmed games only, by a positive
+    // list (never one not started, waiting or probably live); classic as before.
+    private fun SportsLiveItem.counted(): Boolean =
+        if (truthStatuses != null) streamKey in truthCounted
+        else streamKey !in justEnded && streamKey !in postponed && streamKey !in awaitingScore
 
     companion object {
         /** The "★ My teams" filter: followed teams' games only. Not a sport or group name. */

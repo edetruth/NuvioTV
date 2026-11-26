@@ -40,6 +40,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -545,6 +546,32 @@ class SportsLiveTruthHubTest {
         first(emptyList())
         runCurrent()
         assertEquals(setOf(lakersCard.streamKey), rig.hub.current().games.keys)
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `step 6 - Live now draws the active profile's snapshot only while that profile runs the ESPN-first list`() = runTest {
+        provider.respond = pacersOnly { ScoreState.IN }
+        val choices = mapOf<Int?, MutableStateFlow<LiveNowLogic>>(
+            1 to MutableStateFlow(LiveNowLogic.ESPN_FIRST),
+            2 to MutableStateFlow(LiveNowLogic.CLASSIC)
+        )
+        val rig = rig("2026-11-15T19:00:00Z", logicFor = { pid -> choices.getValue(pid) })
+        screen(rig.repo)
+        val drawn = MutableStateFlow<TruthSnapshot?>(TruthSnapshot.warming(0L, null))
+        backgroundScope.launch { rig.hub.liveNowTruth.collect { drawn.value = it } }
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(pacersCard))
+        runCurrent()
+        assertEquals(1, drawn.value?.profileId)
+        assertEquals(TruthStatus.Confirmed.Live, drawn.value?.games?.get(pacersCard.streamKey)?.status)
+        // Profile 2 keeps the classic list: Live now draws no snapshot at all, never profile 1's.
+        profile.value = 2
+        runCurrent()
+        assertNull(drawn.value)
+        // It turns ESPN-first on: its own snapshot (WARMING until its pass), never the other profile's.
+        choices.getValue(2).value = LiveNowLogic.ESPN_FIRST
+        runCurrent()
+        assertEquals(2, drawn.value?.profileId)
         assertTrue(errors.isEmpty())
     }
 

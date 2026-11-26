@@ -24,6 +24,8 @@ sources:
   - resource: issue:#487
   - resource: issue:#454
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruthHub.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveTruthLiveNow.kt
+  - resource: issue:#528
 ---
 
 # Purpose
@@ -99,16 +101,73 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
 - Rows settle: the visible list keeps its order while it is stable, new live rows are announced rather than inserted
   under the focus (`SportsLiveSettledRows`).
 - Hold OK works on a basic D-pad; no feature depends on Play/Pause, Info or colour keys.
-- **live.29 truth hub (built, not drawn yet)**: every row the Live now tab lists is handed to `SportsLiveTruthHub` as
-  its LIVE_NOW demand. Under the classic list (the default; Settings > More > "Live Now: classic list") the hub only keeps
-  it: nothing is polled, judged or checked. Under ESPN-first the hub polls those rows' leagues and builds the truth
-  snapshot, which no surface draws until step 6; while the tab is hidden (the player over it) its rows stay judged but
-  are not polled nor link-checked, and the hub (not this list) checks the links; this list is unchanged either way ([Scores modes](/sports-live/scores-modes.md)).
+- **live.29 truth hub**: every row the Live now tab lists is handed to `SportsLiveTruthHub` as its LIVE_NOW demand.
+  Under the classic list (the default; Settings > More > "Live Now: classic list", shown in every build since step 6)
+  the hub only keeps it: nothing is polled, judged or checked, and this list is as above. Under ESPN-first the hub polls
+  those rows' leagues, builds the truth snapshot and checks the links; while the tab is hidden (the player over it) its
+  rows stay judged but are not polled nor link-checked ([Scores modes](/sports-live/scores-modes.md)). Live now draws
+  that snapshot as below.
 - **Tab switch** (#551): focus on a tab selects it at once (underline), and the content area shows loading rows until
   that tab's list is built (seconds on a TV that also plays a game); Results starts loading its day then, and the
   previous tab's filter, day and Updated line leave with it. OK or Down on a tab whose list is not built yet stays on
   the tab (never the previous tab's list, never the docked mini player); once built, OK on Results enters Results.
   The docked mini player keeps its slot until the new tab's stage is drawn (Results: until it has loaded).
+
+# ESPN-first list (live.29 step 6, #528; classic stays the default)
+`SportsLiveTruthLiveNow` turns the snapshot (read at the build's clock, the active profile's only) into each row's
+`GameStatus`; one branch in `SportsLiveViewModel.buildState` uses it in place of the classic producers (ended split,
+overdue and link ends, the score wait, the VM's own link checks). The board, stage, chips and counts read it.
+- **Red only from ESPN**: the red dot, clock, score, progress bar and the word LIVE only for `Confirmed.Live`. Every
+  other row has no score and no dot (a stale ESPN snapshot of a probably-live row is not drawn).
+- **Lanes** (`ScoreboardGroup`), in order: LIVE (Confirmed.Live, and a delay after play started) · PROBABLY LIVE
+  (Probably live, Checking, and a row the pass has not judged yet) · STARTING SOON (Confirmed.Pre, Probably not
+  started, a pre-game delay) · CHANNELS · JUST ENDED (Confirmed.Final, Probably ended) · NOT PLAYING (postponed,
+  cancelled). Rows the pass calls not a game (closed world) join Other streams under More live. Order inside a lane:
+  the shared lineup order.
+- **PROBABLY LIVE header**: "PROBABLY LIVE · n" with the muted note "Shown by start time" on the same line; n counts its
+  rows that read Probably live or Checking. Row: "Probably live" (grey, no dot) over "Started 2:00 PM", or "No start
+  time"; Checking: "Started 2:00 PM" / "Checking score…". Rows are as tall as LIVE rows, so a graduated row has room.
+- **Zero confirmed (§1.7)**: no LIVE header when no row is in the LIVE lane; a LIVE lane whose rows all lost their
+  confirmation reads "LIVE" with no number (the classic list too, which could read "LIVE · 0" before), and PROBABLY
+  LIVE with nothing left to count reads "PROBABLY LIVE"; the "Live" count (Results' "N games live now", the tab's count) counts
+  Confirmed.Live (and a delay after play started) only, by a positive list: never a game not started, waiting, probably
+  live or over, so it never says "0 live" because of probably rows (they still fill the sport chips, which filter
+  what is listed).
+- **Why line** (stage, under the status, muted, by `WhyCode`): uncovered league "No live score feed for this league";
+  covered no match "Couldn't match a live score · shown by start time"; hold expired or ESPN down "Live scores
+  temporarily unavailable"; teamless event "Event status isn't tracked live yet"; no start / zone suspect "Listed live
+  by its source". A covered league never reads "No live score feed for this league".
+- **Just ended linger** (as classic): an ESPN final leaves Live now 30 min after it was first seen final, a Probably
+  ended row 6 h after its turn; the end time stays the same from build to build.
+- **TalkBack**: a probably row's status reads "Probably live, started 2:00 PM by its listing, no live score" (no start:
+  "Probably live, no start time listed, no live score").
+- **First cold open**: while no key has been pressed since the section opened, Live now keeps its loading rows until no
+  row is Checking, at most 3 s from its first ESPN-first build, so it paints once in the right lanes. Once per section
+  visit of the view model; never on the way back from the player.
+- **Graduation in place**: once the list is settled ([settled screens](#rules)), a row keeps the lane it was shown in
+  and takes its new status there. A probably row ESPN confirms turns red where it is; the line at the top of the list
+  then reads "1 game confirmed · Up, then OK" ("… — OK to show" while the line has focus; with waiting games "2 new · 1
+  confirmed …"); OK on it (or any fresh order) moves it into LIVE.
+
+States × events (lane = where the row is shown; status = what it reads):
+
+| Row now | Event | Reads | Lane |
+|---|---|---|---|
+| any, list not settled yet (first second, a fresh order) | any status | its status | its status's lane |
+| PROBABLY LIVE | ESPN serves it in play | red clock / score, bar | stays; "N confirmed" line; LIVE at the next fresh order |
+| PROBABLY LIVE | Checking runs out with no answer | Probably live | stays |
+| PROBABLY LIVE | clock turn to Probably ended (cap, untimed max, no or dead link) | Probably ended | stays; JUST ENDED at the next fresh order |
+| PROBABLY LIVE | ESPN final, never seen in play | its final | JUST ENDED at once (#484) |
+| PROBABLY LIVE | ESPN scheduled / start ahead | its start | stays; STARTING SOON at the next fresh order |
+| LIVE | hold expired or ESPN down | Probably live, no dot, no score; not counted under LIVE | stays; PROBABLY LIVE at the next fresh order |
+| LIVE | ESPN final (seen in play) | its final word (ended in place) | stays; JUST ENDED at the next fresh order |
+| LIVE | delayed / suspended | ESPN's word | stays |
+| LIVE / PROBABLY LIVE | postponed or cancelled | Postponed / Cancelled | NOT PLAYING at the next fresh order |
+| any | browsing (focus in the list) | its status | frozen order; an ESPN final leaves at once (O, live.25) |
+| any | profile switch | Checking until the new profile's pass (never red, never the old profile's status) | stays while settled, else PROBABLY LIVE |
+| any | classic list turned on or off | the other list | laid out afresh |
+| PROBABLY LIVE (confirmed in place) | OK on the "N confirmed" line, Refresh's "N new", a follow or My sports change, leaving and coming back | red | LIVE |
+| new row in a load | — | its status | behind "N new" while browsed, else its lane |
 
 # Decisions
 - The Your teams strip card shows "Watching" for the game in the mini player, the same label as the list row (2026-11-25, #551 #555)
@@ -129,4 +188,5 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
 
 # Known gaps
 * Unverified (needs a TV): the stage pane's buttons per state.
+* ESPN-first list (#528): not yet checked on the emulator or TV (1.3x text, TalkBack, a graduated red row under PROBABLY LIVE). Not built yet: the D6 compact line for bare league streams, the Channels lane for live-coverage streams (Q-G10), the More... "Why probably?" line; the Your teams strip and Home still read the classic rules (step 7a).
 * The other tabs are specified in their own files: [Upcoming](/sports-live/upcoming.md), [Channels](/sports-live/channels.md), [Replays](/sports-live/replays.md), [Results](/sports-live/results.md).
