@@ -58,8 +58,10 @@ data class SportsLiveTruthConfig(
         val DEFAULT_SERIES = listOf(
             "f1", "motogp", "nascar-cup", "nascar-xfinity", "indycar", "ufc", "pfl", "pga", "lpga", "liv"
         )
+        /** Whole words; " #" at the end needs a number there ([SportsLiveTruth.isLiveCoverage]). */
         val DEFAULT_LIVE_COVERAGE_WORDS = listOf(
-            "redzone", "red zone", "simulcast", "multiplex", "whip-around", "whiparound", "court", "centre court", "table"
+            "redzone", "red zone", "simulcast", "multiplex", "whip-around", "whiparound", "court #", "centre court",
+            "center court", "table #", "featured groups", "featured group"
         )
 
         val DEFAULT = SportsLiveTruthConfig()

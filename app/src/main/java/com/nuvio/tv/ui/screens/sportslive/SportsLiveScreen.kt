@@ -781,7 +781,7 @@ private fun SportsLiveContent(
     }
     // More live's view (user 2026-11-21) is its own list: it opens at its top, and Back returns to Live now's.
     val moreLiveShown = shownBoard?.moreLive == true
-    val boardPending = shownBoard == null
+    val boardPending = sportsLiveBoardPending(uiState.selectedTab, shownBoard?.items, uiState.visibleItems)
     // A tab switch whose list is still being built keeps the mini player docked (no corner flash over the tabs).
     // Results draws no board of its own here, so it never waits for one.
     // #551 (review F5): also while the chosen tab's state is built, and while Results itself still loads.
@@ -887,11 +887,15 @@ private fun SportsLiveContent(
     }
     val selectedCardFocusRequester = selected?.let(::cardFocusRequester)
     // Brings the card [key] (at [index] in [items]) on screen.
-    suspend fun scrollToCard(@Suppress("UNUSED_PARAMETER") key: String, index: Int, onlyIfHidden: Boolean = true) {
+    suspend fun scrollToCard(key: String, index: Int, onlyIfHidden: Boolean = true) {
         if (index < 0) return
         // The Agenda's list position counts its day headers too.
         val listIndex = agenda?.listIndexOf(index) ?: index
-        if (!onlyIfHidden || listState.layoutInfo.visibleItemsInfo.none { it.index == listIndex }) listState.scrollToItem(listIndex)
+        // #596 review L1: the scoreboard's rows sit after up to two entries ("N new / N confirmed", the add-sport card), so
+        // whether the card is on screen is read by its key there; scrolling to its row index then lands it at most two
+        // entries lower, still on screen.
+        val visible = listState.layoutInfo.visibleItemsInfo.any { if (agenda == null) it.key == key else it.index == listIndex }
+        if (!onlyIfHidden || !visible) listState.scrollToItem(listIndex)
     }
     // Where a move into the list lands: the focused card while on screen, else the first card on
     // screen. Read from the layout, so Down never aims at a card scrolled away (which traps focus).
@@ -1232,6 +1236,21 @@ private fun SportsLiveContent(
     // More live's view takes focus once drawn (its first row, or [moreLiveFocusGroup]'s first game).
     var moreLiveFocusPending by remember { mutableStateOf(false) }
     var moreLiveFocusGroup by remember { mutableStateOf<String?>(null) }
+    // D6 (#578): the "Other streams for your sports" line lands on the first of its streams in More live's view.
+    var moreLiveFocusKey by remember { mutableStateOf<String?>(null) }
+    // D6 (settled screens): while the settled list is browsed the line neither comes nor goes; its number changes in place.
+    var leagueLineHeld by remember { mutableStateOf(0) }
+    var leagueLineEpoch by remember { mutableStateOf(uiState.liveNowEpoch) }
+    val leagueLineCount = SportsLiveLeagueStreams.held(
+        shown = leagueLineHeld,
+        now = uiState.leagueStreams.size,
+        frozen = listHasFocus && uiState.liveNowSettled && uiState.liveNowEpoch == leagueLineEpoch
+    )
+    SideEffect {
+        leagueLineHeld = leagueLineCount
+        leagueLineEpoch = uiState.liveNowEpoch
+    }
+    val leagueLineSport = uiState.selectedFilter?.let { filterLabels[it] ?: it }
     // The view that focus waits for (gemini review #5): on a slow box the old list's board stays a while.
     var moreLiveFocusOpen by remember { mutableStateOf(false) }
     var moreLiveFocusAll by remember { mutableStateOf(false) }
@@ -1423,10 +1442,15 @@ private fun SportsLiveContent(
             followedCardKey = item.listKey
             followedCardIndex = items.indexOf(item).coerceAtLeast(0)
         }
+        // live.29 step 6b (#578): "Why “probably”?" on a Probably live / Probably ended row of the ESPN-first list.
+        val whyProbably = uiState.truthStatuses?.takeIf { uiState.selectedTab == SportsLiveTab.LIVE_NOW }?.let { statuses ->
+            sportsLiveWhyProbablyText(boardRowOf[item.listKey]?.status ?: statuses[item.streamKey], uiState.truthWhy[item.streamKey])
+        }?.let { stringResource(R.string.sports_live_why_probably, stringResource(it)) }
         SportsLiveCardMenu(
             title = heading.title,
             status = heading.status,
             statusLive = heading.live,
+            note = whyProbably,
             sides = targets.map { it.label to it.isFollowed(followedTeams) },
             onWatchWith = if (watchWith) {
                 {
@@ -1622,10 +1646,13 @@ private fun SportsLiveContent(
         repeat(2) { withFrameNanos { } }
         // live.26 (#223): a sport picked in My sports ▾ lands on its first game in More live's view, once that view shows
         // (this runs again as its board comes).
-        if (moreLiveFocusGroup != null && !moreLiveShown) return@LaunchedEffect
+        if ((moreLiveFocusGroup != null || moreLiveFocusKey != null) && !moreLiveShown) return@LaunchedEffect
         val group = moreLiveFocusGroup
         moreLiveFocusGroup = null
-        val first = sportsLiveMoreLiveFocusTarget(items, uiState.moreLiveGroupOf, group)
+        val streamKey = moreLiveFocusKey
+        moreLiveFocusKey = null
+        val first = streamKey?.let { key -> items.firstOrNull { it.streamKey == key } }
+            ?: sportsLiveMoreLiveFocusTarget(items, uiState.moreLiveGroupOf, group)
         // All sports picked again while its view is scrolled down: its first row is brought back on screen too (gemini
         // final review #8); scrollToCard leaves a row already on screen alone.
         if (first != null) {
@@ -1832,6 +1859,11 @@ private fun SportsLiveContent(
     }
     listActions.onDeclineSport = onDeclineSport
     listActions.onOpenMoreLive = {
+        focusMoreLiveView(open = true)
+        onOpenMoreLive()
+    }
+    listActions.onOpenLeagueStreams = {
+        moreLiveFocusKey = uiState.leagueStreams.firstOrNull()?.streamKey
         focusMoreLiveView(open = true)
         onOpenMoreLive()
     }
@@ -2420,7 +2452,8 @@ private fun SportsLiveContent(
                     // What the list shows, once per board, tab and filter (#115).
                     val listModel = remember(
                         shownBoard, channelsTab, channelBrowse, uiState.selectedFilter, uiState.hiddenByMySports, otherRegionLabel, channelLetters,
-                        uiState.moreLive, moreLiveShown, addSportName, uiState.newLiveRows, uiState.newLiveFollowedTeam
+                        uiState.moreLive, moreLiveShown, addSportName, uiState.newLiveRows, uiState.newLiveFollowedTeam,
+                        leagueLineCount, leagueLineSport
                     ) {
                         val liveNowList = uiState.selectedTab == SportsLiveTab.LIVE_NOW && !moreLiveShown
                         val rows = shownBoard?.rows.orEmpty()
@@ -2444,7 +2477,10 @@ private fun SportsLiveContent(
                             newRows = if (liveNowList) uiState.newLiveRows else 0,
                             newRowsTeam = uiState.newLiveFollowedTeam,
                             // live.29 step 6: probably-live rows ESPN confirmed in their place (graduation), until a fresh order.
-                            confirmedRows = if (liveNowList) SportsLiveTruthLiveNow.confirmedInPlace(shownBoard?.rows) else 0
+                            confirmedRows = if (liveNowList) SportsLiveTruthLiveNow.confirmedInPlace(shownBoard?.rows) else 0,
+                            // live.29 step 6b (D6, #578): "Other streams for your sports · N ›" under the on-now lanes.
+                            leagueStreams = if (liveNowList) leagueLineCount else 0,
+                            leagueStreamsSport = leagueLineSport
                         )
                     }
                     // The rows' marks (#143): equal from one D-pad move to the next while the list holds focus.

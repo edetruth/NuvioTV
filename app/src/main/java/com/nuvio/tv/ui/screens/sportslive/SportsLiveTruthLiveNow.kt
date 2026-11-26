@@ -42,7 +42,14 @@ internal data class SportsLiveTruthRows(
     /** Ended rows past their linger ([EndedGame.dropsAtMs], as classic): gone from Live now (review #528 M1). */
     val dropped: Set<String> = emptySet(),
     /** When each ended row was first seen ended, by card key: hand it to the next build ([SportsLiveTruthLiveNow.rows]). */
-    val endedSince: Map<String, Long> = emptyMap()
+    val endedSince: Map<String, Long> = emptyMap(),
+    /**
+     * Live coverage the pass puts with the channels (RedZone, Court 1: step 6b, Q-G10): a Channel status, Live now's
+     * CHANNELS lane, until its pass ends it (then in [dropped]); never counted, never on Home's row nor in the panel.
+     */
+    val coverage: Set<String> = emptySet(),
+    /** The pass's bare league streams by sport chip key (D6): Live now's "Other streams for your sports" line. */
+    val leagueStreams: Map<String, Set<String>> = emptyMap()
 )
 
 internal object SportsLiveTruthLiveNow {
@@ -79,11 +86,18 @@ internal object SportsLiveTruthLiveNow {
         val counted = HashSet<String>()
         val dropped = HashSet<String>()
         val since = HashMap<String, Long>()
+        val coverage = HashSet<String>()
         for (item in items) {
             val key = item.streamKey
             if (item.isChannel) continue
             if (key in snapshot.otherStreams) {
                 others += key
+                continue
+            }
+            if (key in snapshot.channels) {
+                coverage += key
+                // Live coverage ends as other rows do (review #578 M1): once its pass says it is over, it leaves Live now.
+                if (snapshot.games[key]?.status is TruthStatus.Probably.Ended) dropped += key else statuses[key] = GameStatus.Channel
                 continue
             }
             val game = snapshot.games[key]
@@ -135,7 +149,7 @@ internal object SportsLiveTruthLiveNow {
                 is GameStatus.StartingSoon, is GameStatus.Upcoming, GameStatus.Channel -> Unit
             }
         }
-        return SportsLiveTruthRows(statuses, why, ended, over, notPlaying, checking, probably, live, others, counted, dropped, since)
+        return SportsLiveTruthRows(statuses, why, ended, over, notPlaying, checking, probably, live, others, counted, dropped, since, coverage, snapshot.leagueStreams)
     }
 
     /**
@@ -175,6 +189,15 @@ internal fun sportsLiveTruthOver(status: GameStatus?): Boolean = when (status) {
     is GameStatus.Final, is GameStatus.JustEnded -> true
     is GameStatus.Postponed -> !status.mayResume
     else -> false
+}
+
+/**
+ * More…'s "Why “probably”?" line (step 6b, brief #487 §5.1): the stage's why text ([sportsLiveWhyText]) for a row whose
+ * [status] reads Probably live or Probably ended; null for any other row (red, final, Checking, a channel, no status).
+ */
+internal fun sportsLiveWhyProbablyText(status: GameStatus?, why: WhyCode?): Int? {
+    val probably = status is GameStatus.ProbablyLive || (status is GameStatus.JustEnded && status.estimate)
+    return if (probably && why != null) sportsLiveWhyText(why) else null
 }
 
 /**
