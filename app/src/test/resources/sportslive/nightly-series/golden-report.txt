@@ -10,7 +10,7 @@ closed-world drops (Other streams): 0 rows
 attaches: teamless (A5) and cross-sport (A6) not measured here, the replay matches a row on its own feeds only
 flaps: 1 rows, 2 re-ups (after hold expiry 1, after ESPN down 1, other 0); red to grey while ESPN up: 1 (at this resolution)
 graduation: 1 rows went from probably live to confirmed live (never confirmed before), avg 15 min, max 15 min
-hindsight (probably live really upcoming or over): 4 rows shown probably live, judged 2 (an ESPN game known): upcoming 0, over 0, right 2; wrong 0 of 2 (0%); not judgeable 2
+hindsight (probably live really upcoming or over): 4 rows shown probably live, judged 2 (an ESPN game known): upcoming 0, over 0, postponed 0, right 2; wrong 0 of 2 (0%); not judgeable 2
 why codes:
   ATTACHED 6
   UNCOVERED 4

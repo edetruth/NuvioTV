@@ -43,7 +43,8 @@ import java.time.ZoneId
  * row <key> [live=0|1] [clock=0|1] [start=<ms>|-] [timed=0|1] [sport=<word>] [kind=EVENTS|CHANNELS|REPLAY] [addon=<id>] title=<rest of line>
  * ```
  * A value's spaces are written `%20` (a comma in a genre `%2C`). Keys (meta and row) are unique within a step (a
- * converter writes a hash, never an addon's id). A `catalog` line comes before its metas, once per step.
+ * converter writes a hash, never an addon's id). A `catalog` line comes before its metas; catalog ids are unique within a
+ * step (a repeated id fails the parse; a converter makes ids from addon and catalog, hashed).
  */
 internal object NightlySeriesFormat {
 

@@ -190,12 +190,13 @@ internal object NightlySeries {
     }
 
     /** One probably-live step judged by ESPN (#505: "Probably live rows really upcoming or over"). */
-    enum class Hindsight { UPCOMING, OVER, RIGHT }
+    enum class Hindsight { UPCOMING, OVER, POSTPONED, RIGHT }
 
     /**
      * Judges a probably-live step at [stepMs] by the row's ESPN game: as the step's own boards list it ([now]: scheduled
      * with its start ahead is upcoming, final is over), else by its next listing ([later]: a start after the step means
-     * it was upcoming; when a later final ended is not known, so that is never "over"). Null: no ESPN answer, not
+     * it was upcoming; when a later final ended is not known, so that is never "over"). Postponed or cancelled (OFF that
+     * will not resume), at the step or later, was never on: wrong too, counted apart. Null: no ESPN answer, not
      * judgeable (an uncovered or teamless row, a game never matched).
      */
     fun judge(stepMs: Long, now: NightlySeriesFormat.Event?, later: NightlySeriesFormat.Event?): Hindsight? {
@@ -203,11 +204,16 @@ internal object NightlySeries {
             return when {
                 now.state == ScoreState.PRE && now.startMs != null && now.startMs > stepMs -> Hindsight.UPCOMING
                 now.state == ScoreState.POST -> Hindsight.OVER
+                now.state == ScoreState.OFF && !now.mayResume -> Hindsight.POSTPONED
                 else -> Hindsight.RIGHT
             }
         }
         later ?: return null
-        return if (later.startMs != null && later.startMs > stepMs) Hindsight.UPCOMING else Hindsight.RIGHT
+        return when {
+            later.state == ScoreState.OFF && !later.mayResume -> Hindsight.POSTPONED
+            later.startMs != null && later.startMs > stepMs -> Hindsight.UPCOMING
+            else -> Hindsight.RIGHT
+        }
     }
 
     /** #376: each local day's headline step, the latest at or before 20:00 and not before 19:00 (indexes into [times]). */
@@ -400,6 +406,7 @@ internal object NightlySeries {
         var shownProbably = 0
         var upcoming = 0
         var over = 0
+        var postponed = 0
         var right = 0
         var unjudged = 0
         for (seq in seqs.values) {
@@ -415,14 +422,16 @@ internal object NightlySeries {
             when {
                 Hindsight.UPCOMING in verdicts -> upcoming++
                 Hindsight.OVER in verdicts -> over++
+                Hindsight.POSTPONED in verdicts -> postponed++
                 verdicts.all { it == null } -> unjudged++
                 else -> right++
             }
         }
-        val judged = upcoming + over + right
+        val wrong = upcoming + over + postponed
+        val judged = wrong + right
         out.append("hindsight (probably live really upcoming or over): $shownProbably rows shown probably live, judged $judged ")
-        out.append("(an ESPN game known): upcoming $upcoming, over $over, right $right; wrong ${upcoming + over} of $judged ")
-        out.append("(${if (judged == 0) 0 else (upcoming + over) * 100 / judged}%); not judgeable $unjudged\n")
+        out.append("(an ESPN game known): upcoming $upcoming, over $over, postponed $postponed, right $right; ")
+        out.append("wrong $wrong of $judged (${if (judged == 0) 0 else wrong * 100 / judged}%); not judgeable $unjudged\n")
 
         val why = EnumMap<WhyCode, Int>(WhyCode::class.java)
         for (labels in run.labels) for (label in labels.values) label.why?.let { why.bump(it) }

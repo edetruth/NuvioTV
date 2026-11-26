@@ -145,8 +145,8 @@ class NightlySeriesTest {
 
     @Test
     fun `hindsight judges each probably-live step by ESPN's answer, not by a later end`() {
-        fun event(state: ScoreState, startMs: Long?) =
-            NightlySeriesFormat.Event("e1", EspnLeagueMap.NBA, state, startMs, isFinal = state == ScoreState.POST, mayResume = false, home = "a", away = "b")
+        fun event(state: ScoreState, startMs: Long?, resume: Boolean = false) =
+            NightlySeriesFormat.Event("e1", EspnLeagueMap.NBA, state, startMs, isFinal = state == ScoreState.POST, mayResume = resume, home = "a", away = "b")
         // As the step's own boards list it.
         assertEquals(Hindsight.UPCOMING, NightlySeries.judge(t0, event(ScoreState.PRE, t0 + 30 * min), null))
         assertEquals(Hindsight.RIGHT, NightlySeries.judge(t0, event(ScoreState.PRE, t0 - min), null))
@@ -155,6 +155,10 @@ class NightlySeriesTest {
         // By its next listing: a start after the step was upcoming; a game that ends later was not over when shown.
         assertEquals(Hindsight.UPCOMING, NightlySeries.judge(t0, null, event(ScoreState.IN, t0 + 15 * min)))
         assertEquals(Hindsight.RIGHT, NightlySeries.judge(t0, null, event(ScoreState.POST, t0 - 30 * min)))
+        // Postponed or cancelled was never on (wrong); a delay that may resume is not judged wrong.
+        assertEquals(Hindsight.POSTPONED, NightlySeries.judge(t0, event(ScoreState.OFF, t0 - 30 * min), null))
+        assertEquals(Hindsight.POSTPONED, NightlySeries.judge(t0, null, event(ScoreState.OFF, t0 - 30 * min)))
+        assertEquals(Hindsight.RIGHT, NightlySeries.judge(t0, event(ScoreState.OFF, t0 - 30 * min, resume = true), null))
         assertNull(NightlySeries.judge(t0, null, null))
     }
 
