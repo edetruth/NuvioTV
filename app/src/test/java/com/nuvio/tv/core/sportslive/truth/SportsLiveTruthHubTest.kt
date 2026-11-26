@@ -550,6 +550,26 @@ class SportsLiveTruthHubTest {
     }
 
     @Test
+    fun `issue 579 - rows a build took under profile 1 never become profile 2's demand after the switch`() = runTest {
+        provider.respond = pacersOnly { ScoreState.IN }
+        val rig = rig("2026-11-15T19:00:00Z")
+        screen(rig.repo)
+        val seam = SportsLiveTruthHub.Seam(rig.hub, DemandScope.LIVE_NOW)
+        val builtUnder = seam.profile()
+        assertEquals(1, builtUnder)
+        // The switch lands while that build runs; profile 2's own build hands its rows first.
+        profile.value = 2
+        runCurrent()
+        seam.invoke(listOf(lakersCard), seam.profile())
+        runCurrent()
+        // Profile 1's build finishes now.
+        seam.invoke(listOf(pacersCard), builtUnder)
+        runCurrent()
+        assertEquals(setOf(lakersCard.streamKey), rig.hub.current().games.keys)
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
     fun `step 6 - Live now draws the active profile's snapshot only while that profile runs the ESPN-first list`() = runTest {
         provider.respond = pacersOnly { ScoreState.IN }
         val choices = mapOf<Int?, MutableStateFlow<LiveNowLogic>>(

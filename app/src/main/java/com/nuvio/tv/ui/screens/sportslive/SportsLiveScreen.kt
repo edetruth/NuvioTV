@@ -178,7 +178,8 @@ fun SportsLiveScreen(
     val allScores by scoresViewModel.scores.collectAsStateWithLifecycle()
     // live.29 step 6 (#528): under the ESPN-first list a Live now row the truth pass does not confirm shows no score of a
     // stale snapshot anywhere (row, stage, chips): no score without a feed's answer.
-    val scores = remember(allScores, uiState.truthStatuses) { sportsLiveTruthScores(allScores, uiState.truthStatuses) }
+    // #562: the state build's own scores (statuses and scores from one answer), so the stage matches its row.
+    val scores = remember(allScores, uiState.truthScores, uiState.truthStatuses) { sportsLiveTruthScores(uiState.truthScores ?: allScores, uiState.truthStatuses) }
     val scoresMode by scoresViewModel.mode.collectAsStateWithLifecycle()
     val revealed by scoresViewModel.revealed.collectAsStateWithLifecycle()
     // Spoiler protection (#151): the scores come stamped with it; a kept Just ended final is stamped here.

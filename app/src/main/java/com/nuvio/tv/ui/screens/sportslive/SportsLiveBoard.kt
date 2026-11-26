@@ -120,7 +120,9 @@ internal fun sportsLiveBoardInputsOf(
         tab = tab,
         filter = filter,
         items = items,
-        scores = scores,
+        // #562: under the ESPN-first list the rows read the very scores the state's statuses were built from, never the
+        // screen's fresher copy (a row's status, lane and score from one answer).
+        scores = state.truthScores?.let { scores.copy(scores = sportsLiveTruthScores(it, state.truthStatuses)) } ?: scores,
         ended = if (live) state.justEnded else emptyMap(),
         noStreams = if (live) state.noStreams else emptySet(),
         unmatched = if (live) unmatched else emptySet(),

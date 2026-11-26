@@ -28,6 +28,9 @@ sources:
   - resource: issue:#528
   - resource: issue:#581
   - resource: issue:#534
+  - resource: issue:#562
+  - resource: issue:#579
+  - resource: issue:#563
   - resource: repo:app/src/test/java/com/nuvio/tv/core/sportslive/nightly/NightlySeries.kt
 ---
 
@@ -118,11 +121,19 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   Tabs focus only passes through cost nothing (#558): no list is built for a tab already left (one being built when
   focus moved on is dropped, never shown), no board is built for any tab but the chosen one, and a tab's catalogs
   refresh (and a stale Upcoming is sorted again) on opening only once it has stayed chosen 1.5 s.
+  Debug builds log `NuvioTiming sportsBack stage=board ms=N fromPlayer=B rows=R` from coming back to the section to
+  Live now's first board after it (#563, the onn's Back-from-player timing).
 
 # ESPN-first list (live.29 step 6, #528; classic stays the default)
 `SportsLiveTruthLiveNow` turns the snapshot (read at the build's clock, the active profile's only) into each row's
 `GameStatus`; one branch in `SportsLiveViewModel.buildState` uses it in place of the classic producers (ended split,
 overdue and link ends, the score wait, the VM's own link checks). The board, stage, chips and counts read it.
+- **One answer per build** (#562): a build keeps the score map its statuses came from (`SportsLiveUiState.truthScores`,
+  the 3 s coalesced copy); the rows, the stage and the chips draw those scores, never the screen's fresher copy, so a
+  row's status, lane, the LIVE count and its score always agree. Scores on screen can lag the feed by up to that
+  coalescing (about 3 s) plus one build. Classic keeps the screen's own copy (1 s coalesced).
+- **The build's profile** (#579): a build hands its rows to the hub as the demand of the profile it took its inputs
+  under (`SportsLiveTruthHub.Seam.profile`), so one finishing after a profile switch never feeds the new profile.
 - **Red only from ESPN**: the red dot, clock, score, progress bar and the word LIVE only for `Confirmed.Live`. Every
   other row has no score and no dot (a stale ESPN snapshot of a probably-live row is not drawn).
 - **Lanes** (`ScoreboardGroup`), in order: LIVE (Confirmed.Live, and a delay after play started) · PROBABLY LIVE
