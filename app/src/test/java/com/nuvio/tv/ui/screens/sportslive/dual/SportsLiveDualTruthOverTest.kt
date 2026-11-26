@@ -14,10 +14,12 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveZapSessions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -73,6 +75,34 @@ class SportsLiveDualTruthOverTest {
         runCurrent()
         viewModel.openPairPicker(Side.LEFT)
         assertEquals(listOf(c, d), viewModel.pairPicker.value)
+    }
+
+    @Test
+    fun `review 581 M1 - dual screen demands every game its zap and Up next may pick, shown only while it is on`() = runTest(mainDispatcherRule.dispatcher) {
+        val demands = mutableListOf<List<SportsLiveItem>>()
+        val shown = mutableListOf<Boolean>()
+        val f = dualItem("f")
+        val live = MutableStateFlow(listOf(a, f))
+        val viewModel = SportsLiveDualViewModel(
+            resolve = { item -> dualStream(item.id) },
+            endedKeys = { emptySet() },
+            session = SportsLiveDualSession(a, b, listOf(a, b, c, d, e), null, SportsLiveTab.LIVE_NOW),
+            liveGames = live,
+            truthDemand = { demands += it },
+            truthVisible = { shown += it }
+        )
+        runCurrent()
+        // The ranked live games, then the games played here (b is not ranked: it is played on the right).
+        assertEquals(listOf(a, f, b), demands.last())
+        // A game that starts later joins the demand; a channel never does.
+        val g = dualItem("g")
+        live.value = listOf(a, f, g, dualItem("ch").copy(isChannel = true))
+        runCurrent()
+        assertEquals(listOf(a, f, g, b), demands.last())
+        viewModel.onScreenStopped()
+        viewModel.onPlayersCreated()
+        assertEquals(listOf(false, true), shown)
+        assertTrue(demands.all { rows -> rows.none { it.isChannel } })
     }
 
     @Test

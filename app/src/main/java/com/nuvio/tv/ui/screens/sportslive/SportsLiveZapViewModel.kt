@@ -75,6 +75,7 @@ import com.nuvio.tv.core.sportslive.scores.DemandScope
 import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
 import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthHub
 import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthOver
+import com.nuvio.tv.core.sportslive.truth.SpineState
 import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.TeamLogoBook
@@ -591,7 +592,9 @@ class SportsLiveZapViewModel internal constructor(
             val fromTruth = truthSnapshot?.let { built ->
                 // Review L1: another profile's snapshot (a switch not rebuilt yet) is never this player's: wait (Checking).
                 val snapshot = if (built.profileId == profileId) built else TruthSnapshot.warming(nowMs, profileId)
-                panelTruthBuilt = snapshot
+                // Review #581 L2: a warming snapshot (another profile's not rebuilt yet, a cold open) says nothing is over;
+                // the pickers keep the classic rules until a pass has answered.
+                panelTruthBuilt = snapshot.takeUnless { it.spineState == SpineState.WARMING && it.games.isEmpty() }
                 val read = truthAt(snapshot, nowMs)
                 if (read.profileId != panelEndedProfile) {
                     panelEndedProfile = read.profileId

@@ -10,7 +10,8 @@ import java.time.LocalDate
  */
 
 /** The surfaces that demand rows (plan §1.3). Every surface demands every card it renders; no background rotation (G15). */
-enum class DemandScope { LIVE_NOW, HOME, PANEL, DUAL, ALERTS }
+/** DUAL: the second-game picker while open; DUAL_PANES: dual screen's ▲ ▼ lineup while it is on (#581 review M1). */
+enum class DemandScope { LIVE_NOW, HOME, PANEL, DUAL, DUAL_PANES, ALERTS }
 
 /**
  * The rows each [DemandScope] renders; the hub hands their union to [LiveScoresRepository.demandSpine]. Demand changes

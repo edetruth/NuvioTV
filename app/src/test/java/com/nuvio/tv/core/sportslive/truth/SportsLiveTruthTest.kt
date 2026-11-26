@@ -1030,6 +1030,8 @@ class SportsLiveTruthTest {
     fun `live 29 581 - a served final first seen by the pass takes the remembered final's time, never a later one`() {
         val remembered = attached(nba, served(ScoreState.POST, final = true)) { copy(rememberedFinals = mapOf(nba.streamKey to busy - 10 * MIN)) }
         assertEquals(busy - 10 * MIN, gameOf(pass(remembered, busy), nba).endedAtMs)
+        // Review #581 L1: counted for this profile after its delay, as an unserved remembered final.
+        assertEquals(busy - 9 * MIN, gameOf(pass(remembered.copy(delayMs = MIN), busy), nba).endedAtMs)
         // A remembered time ahead of the clock is no first sighting: now.
         val ahead = attached(nba, served(ScoreState.POST, final = true)) { copy(rememberedFinals = mapOf(nba.streamKey to busy + MIN)) }
         assertEquals(busy, gameOf(pass(ahead, busy), nba).endedAtMs)

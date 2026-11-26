@@ -235,7 +235,8 @@ object SportsLiveTruth {
         // a remembered final: its release (now or at its turn).
         fun endedAt(status: TruthStatus): Long? = when {
             served != null && status == TruthStatus.Confirmed.Final ->
-                (memory.endedSince[key] ?: inputs.rememberedFinals[key]?.takeIf { it <= nowMs } ?: nowMs).also { next.endedSince[key] = it }
+                (memory.endedSince[key] ?: inputs.rememberedFinals[key]?.plus(inputs.delayMs)?.takeIf { it <= nowMs } ?: nowMs)
+                    .also { next.endedSince[key] = it }
             status is TruthStatus.Probably.Ended && status.atMs == null -> (memory.endedSince[key] ?: nowMs).also { next.endedSince[key] = it }
             status is TruthStatus.Probably.Ended -> status.atMs
             else -> finalShownAt

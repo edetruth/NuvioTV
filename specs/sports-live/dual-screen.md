@@ -93,6 +93,9 @@ Back and Hold OK have their own rules here (the generic Hold OK sheet is never o
   over (live.29 #581; table in [Player cards](/sports-live/player-cards.md), "Up next under the ESPN-first list"): the
   probe's no-stream verdict and Live now's classic rules are not read there. The picker's rows linger a final from the
   pass's one end time, as Live now does.
+  Those games (the ranked live games and every game played in dual screen) are the truth hub's `DUAL_PANES` demand while
+  dual screen is on (polled; judged only while it is stopped; cleared when it closes), so a game that ends during dual
+  screen is known over even when no other screen demands it (#581 review M1).
 
 # Related specs
 * [Alerts](/sports-live/alerts.md)
