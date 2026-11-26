@@ -120,7 +120,10 @@ internal fun sportsLiveBoardInputsOf(
         tab = tab,
         filter = filter,
         items = items,
-        scores = scores,
+        // #562: under the ESPN-first list the rows read the very scores the state's statuses were built from, never the
+        // screen's fresher copy (a row's status, lane and score from one answer).
+        // Review M1: stamped with the protection now (a Watch later applies at once, not at the next build).
+        scores = state.truthScores?.let { scores.copy(scores = sportsLiveTruthScores(sportsLiveProtectedNow(it, scores.protection), state.truthStatuses)) } ?: scores,
         ended = if (live) state.justEnded else emptyMap(),
         noStreams = if (live) state.noStreams else emptySet(),
         unmatched = if (live) unmatched else emptySet(),
@@ -144,6 +147,16 @@ internal fun sportsLiveBoardInputsOf(
 }
 
 private const val SPORTS_LIVE_BOARD_MINUTE_MS = 60_000L
+
+/**
+ * #562 review M1: a state build's [scores] (stamped with the protection of its own inputs) as protected by [protection] now
+ * as well: a game saved for later (or any protection added) hides its score at once, never at the next build. Only adds
+ * protection: a reveal shows at the next build (the safe way), and a protection not read yet never unstamps a hidden score.
+ */
+internal fun sportsLiveProtectedNow(scores: Map<String, ScoreSnapshot>, protection: SpoilerProtection): Map<String, ScoreSnapshot> {
+    if (scores.values.none { !it.spoilerProtected && protection.protects(it) }) return scores
+    return scores.mapValues { (_, event) -> if (!event.spoilerProtected && protection.protects(event)) event.copy(spoilerProtected = true) else event }
+}
 
 /**
  * What the list draws for one tab and filter (#71): the items in the order shown, the Scoreboard's rows
