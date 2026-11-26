@@ -141,7 +141,12 @@ sealed interface SportsLiveAlert {
          * ESPN-first (#533): when the game started ([SportsLiveAlertTruthRules.startedAt]); the card says "Just started"
          * only within the kickoff window of it ([SportsLiveAlertTruthRules.header]). Null: undated (the classic list).
          */
-        val startedAtMs: Long? = null
+        val startedAtMs: Long? = null,
+        /**
+         * ESPN-first (#533 M3, user 2026-11-25): a Probably live game whose links can't be checked (none is HLS): asked
+         * once at once, no red, saying its links can't be checked; never held, never the "no stream yet" note.
+         */
+        val linksUnchecked: Boolean = false
     ) : SportsLiveAlert
 
     /**

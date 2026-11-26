@@ -850,6 +850,7 @@
     <string name="sports_live_checking_mark">…</string>
     <string name="sports_live_checking_description">Checking for a stream</string>
     <string name="sports_live_kickoff_stream_ready_short">Stream ready</string>
+    <string name="sports_live_kickoff_links_unchecked">Its streams can\'t be checked before you play</string>
     <string name="sports_live_kickoff_waiting_stream">Waiting for a working stream…</string>
     <plurals name="sports_live_my_games_tonight">
         <item quantity="one">%1$d game tonight</item>

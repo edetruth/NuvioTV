@@ -72,7 +72,10 @@ enum class KickoffHeader {
     LIVE,
 
     /** "Stream ready", no red: a Probably live game, asked only once a stream was verified. */
-    STREAM_READY
+    STREAM_READY,
+
+    /** "Probably live", no red, and a line that its links can't be checked (#533 M3): no HLS link to verify. */
+    LINKS_UNCHECKED
 }
 
 /** The truth pass's statuses as the alerts read them (live.29 step 8, #533); pure. */
@@ -122,6 +125,7 @@ object SportsLiveAlertTruthRules {
 
     /** The first line of [alert]'s kickoff card at [nowMs]. */
     fun header(alert: SportsLiveAlert.Kickoff, nowMs: Long): KickoffHeader = when {
+        alert.probable && alert.linksUnchecked -> KickoffHeader.LINKS_UNCHECKED
         alert.probable -> KickoffHeader.STREAM_READY
         alert.startedAtMs != null && !kickingOff(alert.startedAtMs, nowMs) -> KickoffHeader.LIVE
         else -> KickoffHeader.JUST_STARTED

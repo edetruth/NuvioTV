@@ -343,6 +343,15 @@ class SportsLiveAlertTruthTest {
     }
 
     @Test
+    fun `a Probably card whose links can't be checked says so, no red and no Stream ready (#533 M3)`() {
+        val unchecked = SportsLiveAlert.Kickoff(card, null, probable = true, startedAtMs = START, linksUnchecked = true)
+        assertEquals(KickoffHeader.LINKS_UNCHECKED, SportsLiveAlertTruthRules.header(unchecked, START + MINUTE))
+        assertEquals(KickoffHeader.LINKS_UNCHECKED, SportsLiveAlertTruthRules.header(unchecked, START + 40 * MINUTE))
+        // A confirmed card never carries the mark's header.
+        assertEquals(KickoffHeader.JUST_STARTED, SportsLiveAlertTruthRules.header(unchecked.copy(probable = false), START + MINUTE))
+    }
+
+    @Test
     fun `a classic kickoff card is undated and says Just started`() {
         assertEquals(KickoffHeader.JUST_STARTED, SportsLiveAlertTruthRules.header(SportsLiveAlert.Kickoff(card, null), START + 90 * MINUTE))
     }

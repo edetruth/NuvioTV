@@ -121,7 +121,7 @@ ESPN game, or a game attached mid-way, are asked once):
 | not judged yet, Checking | wait | wait |
 | Confirmed Pre, pre-game delay | wait; notes the time it was seen Pre | wait |
 | Confirmed Live | the card, "LIVE · Just started", only if it started at most 20 min ago: the Pre → Live change seen (Pre seen within the last 5 min), else ESPN's start. Otherwise nothing, also when a Probably game graduates mid-match (#498) | re-ask / deferred offer as above |
-| Probably live, timed start passed at most 20 min ago | held until a stream is verified (probe or "▶ Ready"), never unchecked; the card says "Stream ready", no red LIVE; nothing verified within 20 min: the quiet no-stream note | re-ask / deferred offer as above |
+| Probably live, timed start passed at most 20 min ago | held until a stream is verified (probe or "▶ Ready"); the card says "Stream ready", no red LIVE; nothing verified within 20 min: the quiet no-stream note. Links that can't be checked (no HLS): after that one search the card shows at once, once: "Probably live", no red, "Its streams can't be checked before you play" | re-ask / deferred offer as above |
 | Probably live with no start, Probably not started, delayed in play | wait | wait |
 | Final, postponed / cancelled, Probably ended, or playing | done | done |
 
@@ -138,6 +138,7 @@ ESPN game, or a game attached mid-way, are asked once):
 - Reminders ("Remind me") are unchanged: offered only before a timed start.
 
 # Decisions
+- ESPN-first: a Probably live game whose links can't be checked gets its kickoff card once, at once, no red, saying its streams can't be checked; no 20-min wait, no repeated searches, no "no stream yet" note (2026-11-25, #533)
 - Close finish only for profiles that follow a team or picked My sports; none under Hide (2026-11-25, #564 #566)
 - Shared budget of 6 score / close-finish cards an hour, 2 min apart; kickoff and full-time cards are exempt (2026-11-25, #564 #565)
 - One kickoff card size, the compact one, everywhere (2026-11-25, #564 #567)

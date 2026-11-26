@@ -770,7 +770,8 @@ private fun KickoffToast(
         verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!noStreamYet && header != KickoffHeader.STREAM_READY) {
+            val probable = header == KickoffHeader.STREAM_READY || header == KickoffHeader.LINKS_UNCHECKED
+            if (!noStreamYet && !probable) {
                 // #95: the rows' grammar, a red dot and "LIVE" in the light red, never a red fill under small text.
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     SportsLiveLiveDot()
@@ -784,6 +785,7 @@ private fun KickoffToast(
             val headerText = when {
                 noStreamYet -> R.string.sports_live_alert_no_stream_yet
                 header == KickoffHeader.STREAM_READY -> R.string.sports_live_kickoff_stream_ready_short
+                header == KickoffHeader.LINKS_UNCHECKED -> R.string.sports_live_probably_live
                 header == KickoffHeader.JUST_STARTED -> R.string.sports_live_alert_just_started
                 else -> null
             }
@@ -793,7 +795,7 @@ private fun KickoffToast(
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = when {
                         noStreamYet -> ArtColors.Secondary
-                        header == KickoffHeader.STREAM_READY -> ArtColors.Text
+                        probable -> ArtColors.Text
                         else -> ArtColors.LiveText
                     }
                 )
@@ -835,9 +837,15 @@ private fun KickoffToast(
             )
         }
         if (!noStreamYet && !passive && header != KickoffHeader.STREAM_READY) {
-            // live.20 1b wording, kept: a verified link held, or not yet.
+            // live.20 1b wording, kept: a verified link held, or not yet; #533 M3: or none can be checked.
             Text(
-                text = stringResource(if (streamReady) R.string.sports_live_kickoff_stream_ready_short else R.string.sports_live_kickoff_waiting_stream),
+                text = stringResource(
+                    when {
+                        header == KickoffHeader.LINKS_UNCHECKED -> R.string.sports_live_kickoff_links_unchecked
+                        streamReady -> R.string.sports_live_kickoff_stream_ready_short
+                        else -> R.string.sports_live_kickoff_waiting_stream
+                    }
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (streamReady) ArtColors.Text else ArtColors.Muted,
                 maxLines = 1,
