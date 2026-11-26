@@ -19,6 +19,9 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/EspnFeedHealth.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveResultsViewModel.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveTeamViewModel.kt
+  - resource: issue:#550
+  - resource: issue:#244
+  - resource: issue:#459
 ---
 
 # Purpose
@@ -117,6 +120,12 @@ event (Team page rows, Standings rows).
   under Off).
 - "Listed live" (addon lists it, ESPN cannot place it) is never shown under Off. Live now without an ESPN answer: a game in a
   feed-covered league reads its start time, not LIVE, for up to 10 s ([SportsLiveScoreWait]); under Off no wait applies.
+
+# Decisions
+- My teams' games stay protected 48 h after their start; Watch later 7 days after saving (2026-11-25, #550)
+- AET / pens / OT / SO tags are masked together with the score (Final 1:0 AET shows Final -) (2026-11-24, #244)
+- Hidden final: if a score card for that game already showed, the final shows the score too; otherwise "result hidden" (2026-11-23, notes:tasks/BATCH.md)
+- live.28 shipped with Search and Library unmasked; the fix is the data-layer gate in live.29 (2026-11-24, #459 #117)
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)

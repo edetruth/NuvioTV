@@ -14,6 +14,8 @@ verified_against: <git sha of the code checked>
 owners: none
 sources:
   - resource: repo:app/src/main/java/...   # code paths; one per file the spec depends on
+  - resource: issue:#123                   # evidence: an issue holding a decision or result
+  - resource: notes:docs/design/<file>.md  # private notes: file NAME only, never contents, URLs, addon names or hosts
 ---
 -->
 
@@ -45,6 +47,11 @@ Status, spoiler, scores modes, timing. Reference the rule docs; do not restate t
 
 # Hard invariants
 The rules that must not regress (spoiler safety, make-before-break stream switches, key ownership between overlays).
+
+# Decisions
+One line per decision: what was decided, date, issue number(s). Builders read this before changing the feature and never
+reverse a line without a new user decision; whoever records a decision updates this section and `sources` in the same change.
+* Close finish only for profiles that chose sports; none under Hide (2026-11-25, #564 #566)
 
 # Related specs
 * [Name](/area/name.md)
