@@ -135,6 +135,22 @@ class SportsLiveTeamViewModelTest {
     }
 
     @Test
+    fun `a focus dwell on a held row reveals nothing when the delay ends (#361)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val held = page.recent.first()
+        val inPlay = MutableStateFlow(setOf(held.eventId))
+        val vm = viewModel(inPlay = inPlay)
+        vm.setVisible(true)
+        runCurrent()
+        vm.onRecentFocus(held.eventId)
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue(vm.recentRevealed.value.isEmpty())
+        inPlay.value = emptySet()
+        runCurrent()
+        assertFalse(vm.uiState.value.showsResult(held, vm.recentRevealed.value))
+    }
+
+    @Test
     fun `it loads only while on screen, once per open`() = runTest(mainDispatcherRule.dispatcher) {
         val vm = viewModel()
         runCurrent()

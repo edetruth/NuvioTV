@@ -3602,7 +3602,8 @@ private fun PlayerControlsProgressBarHost(
         onUpKey = onUpKey,
         onFocused = onFocused,
         onClick = onClick,
-        bufferedPosition = playbackTimeline.bufferedPosition
+        bufferedPosition = playbackTimeline.bufferedPosition,
+        hideLength = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(viewModel.controller.contentId)
     )
 }
 
@@ -3762,15 +3763,18 @@ private fun ProgressBar(
     /** Position (ms) up to which content is buffered. Pass 0 to skip the overlay. */
     bufferedPosition: Long = 0L,
     /** Each chapter after the first gets a mark where it starts. */
-    chapters: List<PlayerChapter> = emptyList()
+    chapters: List<PlayerChapter> = emptyList(),
+    /** #364: a replay with a hidden result: no fill and no buffered mark. */
+    hideLength: Boolean = false
 ) {
     val accentBrush = NuvioTheme.palette.accentBrush()
     val seekBarLabel = stringResource(R.string.cd_seek_bar)
-    val progress = if (duration > 0) {
+    // #364: a hidden replay's bar has no proportional fill (the fill would show the length).
+    val progress = if (duration > 0 && !hideLength) {
         (currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    val bufferedProgress = if (duration > 0 && bufferedPosition > currentPosition) {
+    val bufferedProgress = if (duration > 0 && !hideLength && bufferedPosition > currentPosition) {
         (bufferedPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
@@ -3968,7 +3972,8 @@ private fun SeekOverlay(
                 onSeekPreview = {},
                 onSeekCommit = {},
                 bufferedPosition = bufferedPosition,
-                chapters = chapters
+                chapters = chapters,
+                hideLength = hideLength
             )
 
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))

@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -167,7 +168,7 @@ class SportsLiveTeamViewModel internal constructor(
         now = System::currentTimeMillis,
         matchContext = Dispatchers.Default,
         protection = prefs.spoilerProtection,
-        inPlay = liveScores.scores.map { served -> served.values.filter { it.state == ScoreState.IN }.mapTo(HashSet()) { it.eventId } }
+        inPlay = liveScores.scores.map { served -> served.values.filter { it.state == ScoreState.IN }.mapTo(HashSet()) { it.eventId } }.distinctUntilChanged()
     )
 
     private data class Page(
@@ -273,7 +274,7 @@ class SportsLiveTeamViewModel internal constructor(
         val now = page.value
         val event = eventId?.let { id -> now.data?.recent?.firstOrNull { it.eventId == id } }
         val reveals = event != null && TeamPageSpoilers.visibility(
-            now.mode, now.revealed, spoilerProtected = uiState.value.protection.protects(event), spoilerSafe = request?.spoilerSafe == true
+            now.mode, now.revealed, spoilerProtected = uiState.value.protection.protects(event) || event.eventId in uiState.value.inPlay, spoilerSafe = request?.spoilerSafe == true
         ).revealsOnFocus
         recentReveal.onFocus(event?.eventId?.takeIf { reveals })
     }
