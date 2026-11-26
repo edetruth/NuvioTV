@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -81,12 +81,31 @@ private data class SetupDraft(
     val scores: ScoresChoice = ScoresChoice(),
     val delaySeconds: Int = 0,
     val exit: SetupExit? = null
-)
+) {
+    /**
+     * This draft once the saved settings went from [before] to [now] (#572): a field the user has not changed
+     * (still as [before]) follows [now], so settings a sync brings while setup is open show in its steps; a
+     * field the user picked stays theirs. [before] null: the first read, every field starts from it.
+     */
+    fun follow(before: SetupSaved?, now: SetupSaved): SetupDraft = copy(
+        sports = if (before == null || sports == before.sports) now.sports else sports,
+        scores = if (before == null || scores == before.scores) now.scores else scores,
+        delaySeconds = if (before == null || delaySeconds == before.delaySeconds) now.delaySeconds else delaySeconds
+    )
+}
+
+/** What setup's steps edit, as saved. */
+private data class SetupSaved(val sports: MySports, val scores: ScoresChoice, val delaySeconds: Int)
 
 /**
  * First-run setup (#134 phase 7): five skippable steps. Each Next saves its step (My sports on step 2, the
  * score settings on step 4; teams are followed in place on step 3), so leaving halfway keeps what was picked.
  * Skip saves nothing more, so what was not reached keeps today's defaults.
+ *
+ * Next saves only what the user changed from the saved settings (#572): on a new TV setup can open before the
+ * account's settings arrive, and an untouched step saved then would be stamped as the newest change, so the
+ * sync would copy plain defaults (Scores: Show) over the account's choices on every TV. Untouched drafts also
+ * follow the saved settings while setup is open, so settings the sync brings show in the steps.
  */
 @HiltViewModel
 class SportsLiveSetupViewModel @Inject constructor(
@@ -95,6 +114,9 @@ class SportsLiveSetupViewModel @Inject constructor(
 
     private val draft = MutableStateFlow(SetupDraft())
     private var saving = false
+
+    /** The settings as last read; null until the first read. */
+    private var saved: SetupSaved? = null
 
     val uiState: StateFlow<SportsLiveSetupUiState> = combine(draft, prefs.followedTeams, prefs.alertSettings) { d, followed, alerts ->
         SportsLiveSetupUiState(
@@ -109,13 +131,19 @@ class SportsLiveSetupViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SportsLiveSetupUiState())
 
     init {
-        // The drafts start from what is saved, so a re-run from Settings shows the current choices.
+        // The drafts start from what is saved, so a re-run from Settings shows the current choices, and keep
+        // following it where the user changed nothing (a sync arriving while setup is open, #572).
         viewModelScope.launch {
-            val sports = prefs.mySports.first()
-            val scores = prefs.scoreSettings.first()
-            val choice = prefs.scoresChoice.first()
-            draft.update { it.copy(sports = sports, scores = choice, delaySeconds = scores.delaySeconds) }
+            savedSettings().distinctUntilChanged().collect { now ->
+                val before = saved
+                saved = now
+                draft.update { it.follow(before, now) }
+            }
         }
+    }
+
+    private fun savedSettings() = combine(prefs.mySports, prefs.scoresChoice, prefs.scoreSettings) { sports, choice, scores ->
+        SetupSaved(sports, choice, scores.delaySeconds)
     }
 
     /** Step 2: a sport on or off (the last sport stays on). */
@@ -136,9 +164,12 @@ class SportsLiveSetupViewModel @Inject constructor(
     /** Step 4: the score delay picked. */
     fun selectDelay(seconds: Int) = draft.update { it.copy(delaySeconds = ScoreDelayChoices.coerce(seconds)) }
 
-    /** Next: saves this step, then shows the next one; on Done, leaves for Live Now. */
+    /**
+     * Next: saves this step, then shows the next one; on Done, leaves for Live Now. Ignored until the saved settings
+     * were first read (a slow box), as the drafts would still be the defaults (#572).
+     */
     fun next() {
-        if (saving || draft.value.exit != null) return
+        if (saving || draft.value.exit != null || saved == null) return
         saving = true
         viewModelScope.launch {
             try {
@@ -164,12 +195,14 @@ class SportsLiveSetupViewModel @Inject constructor(
         draft.update { if (it.exit == null) it.copy(exit = SetupExit.SKIPPED) else it }
     }
 
+    /** Saves the step's fields the user changed; an unchanged one is not written, so never stamped newer (#572). */
     private suspend fun save(current: SetupDraft) {
+        val stored = saved ?: return
         when (current.step) {
-            SetupStep.SPORTS -> prefs.updateMySports { current.sports }
+            SetupStep.SPORTS -> if (current.sports != stored.sports) prefs.updateMySports { current.sports }
             SetupStep.SCORES -> {
-                prefs.updateScoresChoice { current.scores }
-                prefs.setScoreDelaySeconds(current.delaySeconds)
+                if (current.scores != stored.scores) prefs.updateScoresChoice { current.scores }
+                if (current.delaySeconds != stored.delaySeconds) prefs.setScoreDelaySeconds(current.delaySeconds)
             }
             SetupStep.WELCOME, SetupStep.TEAMS, SetupStep.DONE -> Unit
         }

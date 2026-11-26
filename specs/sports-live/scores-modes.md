@@ -18,6 +18,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SpineReturn.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/settings/SportsLiveSettingsSections.kt
   - resource: repo:app/src/main/res/values/strings_sports_live.xml
+  - resource: issue:#572
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/EspnFeedHealth.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveResultsViewModel.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveTeamViewModel.kt
@@ -133,6 +134,8 @@ event (Team page rows, Standings rows).
   Live now, Home and the panel skip the 10 s wait for that card (an answer is not coming). After 10 minutes of every feed
   failing while the section or panel is in use, a one-time outage toast shows per app session (`ScoresOutageNotice`; never
   under Off).
+- First-run setup writes Scores and Score delay only when the user picks a different card or delay (#572), so setup on a new
+  TV never turns the account's Hide / Only my teams / Never show into Show ([Setup](/sports-live/setup.md)).
 - "Listed live" (addon lists it, ESPN cannot place it) is never shown under Off. Live now without an ESPN answer: a game in a
   feed-covered league reads its start time, not LIVE, for up to 10 s ([SportsLiveScoreWait]); under Off no wait applies.
 

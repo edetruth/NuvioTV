@@ -12,6 +12,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/data/local/SportsLivePreferencesDataStore.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/navigation/SportsLiveNavGraph.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveTeamSearchScreen.kt
+  - resource: issue:#572
 ---
 
 # Purpose
@@ -41,7 +42,7 @@ A fixed footer on every step: **Skip setup** (text button, left; not on the last
 # Actions
 | Key | State | Does |
 |---|---|---|
-| OK / Next | steps 1-5 | saves this step (below) and shows the next; on Done leaves for Live now |
+| OK / Next | steps 1-5 | saves what the user changed on this step (below) and shows the next; on Done leaves for Live now |
 | Back | step 2-5 | goes a step back, keeping its picks |
 | Back | Welcome | the same as Skip |
 | OK | Skip setup | leaves, saving nothing more; what earlier Nexts saved stays |
@@ -54,10 +55,17 @@ A fixed footer on every step: **Skip setup** (text button, left; not on the last
   done the first time, so it is offered once.
 - **Each Next saves its step**: step 2 saves My sports; step 4 saves the Scores choice and the delay; step 3 follows teams in
   place as they are picked. Leaving halfway keeps what was saved; steps not reached keep today's defaults.
-- Drafts start from what is saved, so a re-run from Settings shows the current choices.
+- **Next saves only what the user changed** (#572): each field is written only when it differs from the saved setting, so an
+  untouched step writes nothing and stamps nothing for the account sync. Picking a card and going back to the saved one is no
+  change. Why: on a new TV or after a reinstall setup can open before the account's settings arrive (`sports_live_setup_done`
+  is not synced); saving untouched defaults then would be stamped as the newest change and the sync would copy them to every
+  TV, turning an account's Hide into Show (a spoiler).
+- Drafts start from what is saved, so a re-run from Settings shows the current choices, and **follow the saved settings while
+  setup is open** where the user changed nothing: settings the sync brings mid-setup show in the steps. A field the user
+  picked stays theirs and its Next saves it (a later change than the account's, so it wins).
 - **Where it returns** (`sportsLiveSetupExitTarget`): opened by the section: Skip or Done returns to it (it opens on Live
   now). Run from Settings: Skip returns to Settings; Go to Live now opens the section.
-- A double press on Next is ignored while a step saves.
+- A double press on Next is ignored while a step saves. Next is also ignored until the saved settings were first read (a slow box), so the default drafts are never saved (#572).
 - Works with the D-pad alone; nothing needs a hold or a special key.
 
 # Related specs
@@ -66,5 +74,6 @@ A fixed footer on every step: **Skip setup** (text button, left; not on the last
 * [Live Now](/sports-live/live-now.md)
 
 # Known gaps
-* Not yet read from code: the left-right order of the Scores step's cards and pills, the exact wording of the step 2 and 4 subtitles, and
-  how setup behaves when the account sync brings My sports in after the profile was marked done.
+* Not yet read from code: the left-right order of the Scores step's cards and pills, and the exact wording of the step 2 and 4 subtitles.
+* On a new TV setup can still show before the first account pull (the claim reads only this TV's store); since #572 it no
+  longer overwrites the account, but a profile set up elsewhere may see setup once more. Not gated on the pull.
