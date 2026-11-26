@@ -507,4 +507,44 @@ class SportsLiveResultsTest {
         // No start known: still hidden, nothing shows early.
         assertEquals(ResultHiddenReason.YOUR_TEAM, resultHiddenReason(event.copy(startMs = null), true, ScoresMode.SHOW, emptySet(), later))
     }
+
+    // #553: Results shares the Team page's key handler (teamListKeyDown), so the same two gaps stay closed.
+
+    @Test
+    fun `553 F1 - OK on a row mid-dwell stops its reveal, so it never lands during the exit fade`() = runTest {
+        val reveal = ResultSpoilerReveal(backgroundScope)
+        val guard = ResultsRevealGuard()
+        val focus: (String?) -> Unit = reveal::onFocus
+        // Down arms the guard, the next row takes focus and starts its dwell.
+        teamListKeyDown(guard, "a", android.view.KeyEvent.KEYCODE_DPAD_DOWN, focus)
+        focus(guard.focusTarget("b"))
+        advanceTimeBy(ResultSpoilerReveal.REVEAL_AFTER_MS / 2); runCurrent()
+        // OK going down stops the pending reveal; the open (stopReveal) leaves the guard disarmed.
+        teamListKeyDown(guard, "b", android.view.KeyEvent.KEYCODE_DPAD_CENTER, focus)
+        advanceTimeBy(10 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertTrue(reveal.revealed.value.isEmpty())
+        guard.onLeave(); focus(null)
+        assertNull(guard.focusTarget("b"))
+    }
+
+    @Test
+    fun `553 F3 - a lone row focused on entry reveals after a D-pad press on it, never after OK`() = runTest {
+        val reveal = ResultSpoilerReveal(backgroundScope)
+        val guard = ResultsRevealGuard()
+        val focus: (String?) -> Unit = reveal::onFocus
+        // Focused by itself on entry: nothing starts.
+        focus(guard.focusTarget("only"))
+        advanceTimeBy(5 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertTrue(reveal.revealed.value.isEmpty())
+        // OK neither arms the guard nor starts the dwell.
+        teamListKeyDown(guard, "only", android.view.KeyEvent.KEYCODE_DPAD_CENTER, focus)
+        advanceTimeBy(5 * ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
+        assertTrue(reveal.revealed.value.isEmpty())
+        // Down with nowhere to go starts the dwell of the focused row.
+        teamListKeyDown(guard, "only", android.view.KeyEvent.KEYCODE_DPAD_DOWN, focus)
+        advanceTimeBy(ResultSpoilerReveal.REVEAL_AFTER_MS - 1); runCurrent()
+        assertTrue(reveal.revealed.value.isEmpty())
+        advanceTimeBy(1); runCurrent()
+        assertEquals(setOf("only"), reveal.revealed.value)
+    }
 }

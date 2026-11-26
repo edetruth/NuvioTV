@@ -57,8 +57,8 @@ so arriving on a row gives nothing away):
 |---|---|---|---|
 | Home | never ("Score hidden") | n/a | n/a |
 | Live now, Your teams strip, player panel, dual screen | 1 s of focus (`ResultSpoilerReveal`) | no | no: stays revealed while the screen's view model lives |
-| Results | 1 s of focus (`ResultsRevealGuard`) | yes | no: stays while the view is open; a fresh open clears it |
-| Player card | at once on focus (`showsGame(focused && keyPressed)`) | yes | yes, when focus leaves the row |
+| Results | 1 s of focus (`ResultsRevealGuard`) | yes | no: stays while the view is open; a fresh open clears it. Same key handling as the Team page (`teamListKeyDown`, #553): only a D-pad press arms the guard and starts the focused row's dwell (a lone row can reveal), OK or opening a row stops a pending dwell so it never lands during the exit fade |
+| Player card (last games) | 1 s of focus (Results' `ResultSpoilerReveal` + `ResultsRevealGuard`, #549), so focus passing a row shows nothing | yes (D-pad only, as the Team page) | no: stays while the card's view model lives; a pending reveal stops when focus leaves the list. Never for a protected game or under spoiler-safe |
 | Team page (Last 5) | 1 s of focus (Results' `ResultSpoilerReveal` + `ResultsRevealGuard`, #538) | yes | no: stays while the page's view model lives; a pending reveal stops when focus leaves the list, a next game takes focus, OK opens a page or the page goes off screen. Only a D-pad press arms the guard, and each one starts the focused row's dwell (a lone or edge row can still reveal); any other key (OK, Back, volume, media) stops a pending dwell, so OK held late never reveals. Dwells count only while the row reveals on focus (not under Show, Off, spoiler-safe or a protected game); a setting or Reveal change stops a pending one |
 | Game page | never by focus: Reveal / the opening row's reveal | n/a | n/a |
 
@@ -153,6 +153,8 @@ event (Team page rows, Standings rows).
 - AET / pens / OT / SO tags are masked together with the score (Final 1:0 AET shows Final -) (2026-11-24, #244)
 - Hidden final: if a score card for that game already showed, the final shows the score too; otherwise "result hidden" (2026-11-23, notes:tasks/BATCH.md)
 - One covered-leagues helper decides coverage everywhere; vetoed rows are uncovered, not waiting (2026-11-26, #536)
+- Player card last games reveal by dwell, not at once on focus: Down through the rows no longer flashes each score (2026-11-26, #549)
+- Results mid-dwell OK and a lone row use the Team page's key handler (2026-11-26, #553)
 - live.28 shipped with Search and Library unmasked; the fix is the data-layer gate in live.29 (2026-11-24, #459 #117)
 
 # Related specs

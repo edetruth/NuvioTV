@@ -63,7 +63,9 @@ Results tab redirects to Live now (`SportsLiveScreen`).
   **YOUR_TEAM** (a followed team played and "Hide my teams' results" is on, until revealed or watched), **SETTING**
   (Scores Off, or Hide until I reveal and not yet revealed). See [Scores modes](/sports-live/scores-modes.md).
 - Under Hide until I reveal a row reveals after it stays focused, only after a key press inside the list: entering the
-  list, coming back from a replay or the Game page, or a jump never starts a reveal (`ResultsRevealGuard`). Protected
+  list, coming back from a replay or the Game page, or a jump never starts a reveal (`ResultsRevealGuard`). A D-pad press
+  inside the list starts the focused row's dwell even when focus cannot move (a lone row); OK or opening a row stops a
+  pending dwell (#553, `teamListKeyDown`). Protected
   (saved / your team) rows are never revealed by focus.
 - A hidden result counts as today's for 36 h from its start (not the calendar), so late West Coast games stay protected.
 - A row that is protected, has a strict replay and is a team game reads only "Watch replay" and OK plays it: for Watch

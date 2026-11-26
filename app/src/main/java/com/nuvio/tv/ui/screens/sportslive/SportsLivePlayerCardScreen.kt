@@ -33,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
@@ -91,10 +90,13 @@ fun SportsLivePlayerCardScreen(
     val revealFocus = remember { FocusRequester() }
     val firstGameFocus = remember { FocusRequester() }
     val card = state.card
-    // The first game takes focus as the card opens. Under Hide until focused a focused row shows its result only
-    // once a key has been pressed on the card, so arriving on it gives nothing away.
+    // The first game takes focus as the card opens. Under Hide until focused a row shows its result after 1 s of focus
+    // following a D-pad press in the list, so arriving on it, or passing through it, gives nothing away (#549).
     val hasGames = card != null && card.lastGames.isNotEmpty() && !state.showsReveal
-    var keyPressed by remember { mutableStateOf(false) }
+    val gamesRevealed by viewModel.gamesRevealed.collectAsStateWithLifecycle()
+    val revealGuard = remember { ResultsRevealGuard() }
+    // The game row holding focus, if any: a D-pad press that arms the guard starts its dwell (as Results, #553 F3).
+    var focusedGame by remember { mutableStateOf<String?>(null) }
     // OK on a protected last game: a menu with Reveal result (#550), the Results row's More… entry.
     var menuGame by remember { mutableStateOf<PlayerGame?>(null) }
     // Each game row's focus, so closing the menu puts focus back on its row, never on another row that would show its
@@ -144,7 +146,6 @@ fun SportsLivePlayerCardScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Colors.Background)
-            .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) keyPressed = true; false }
             .padding(start = PAGE_SIDE, end = PAGE_SIDE, top = PAGE_TOP)
     ) {
         PlayerHeader(card = card, fallbackName = target.name, fallbackTeam = target.team)
@@ -162,7 +163,23 @@ fun SportsLivePlayerCardScreen(
             else -> Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
                 // Left: the last 5 games, where focus lives.
                 LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxHeight().dpadRepeatThrottle(),
+                    // The guard's key handler sits before dpadRepeatThrottle, which takes every held repeat (as Results).
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                        .onFocusChanged { focus ->
+                            if (!focus.hasFocus) {
+                                revealGuard.onLeave()
+                                focusedGame = null
+                                viewModel.onGameFocus(null)
+                            }
+                        }
+                        .onPreviewKeyEvent { event ->
+                            val native = event.nativeKeyEvent
+                            if (native.action == android.view.KeyEvent.ACTION_DOWN) {
+                                teamListKeyDown(revealGuard, focusedGame, native.keyCode) { viewModel.onGameFocus(it) }
+                            }
+                            false
+                        }
+                        .dpadRepeatThrottle(),
                     verticalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.RowGap),
                     // Room for the focused row's lift and ring at both ends of the scroll.
                     contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 24.dp)
@@ -184,11 +201,16 @@ fun SportsLivePlayerCardScreen(
                             val protectedGame = state.offersRevealResult(game)
                             GameRow(
                                 game = game,
-                                showsGame = { focused -> state.showsGame(game, focused && keyPressed) },
+                                showsGame = { state.showsGame(game, game.eventId in gamesRevealed) },
                                 modifier = Modifier.focusRequester(
                                     if (index == 0) firstGameFocus.also { rowFocus[game.eventId] = it }
                                     else rowFocus.getOrPut(game.eventId) { FocusRequester() }
-                                ),
+                                ).onFocusChanged {
+                                    if (it.isFocused) {
+                                        focusedGame = game.eventId
+                                        viewModel.onGameFocus(revealGuard.focusTarget(game.eventId))
+                                    }
+                                },
                                 hiddenNote = if (!protectedGame) null else stringResource(
                                     if (state.savedForLater(game)) R.string.sports_live_player_hidden_saved
                                     else R.string.sports_live_player_hidden_your_team

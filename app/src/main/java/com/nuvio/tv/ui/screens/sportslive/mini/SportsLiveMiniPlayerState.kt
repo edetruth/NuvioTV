@@ -86,6 +86,7 @@ private const val SPORTS_LIVE_ROOT_ROUTE = "sports_live"
 fun sportsLiveMiniChipOn(route: String?): Boolean =
     route != null && route != SPORTS_LIVE_ROOT_ROUTE && !route.startsWith(PLAYER_ROUTE_PREFIX)
 private const val PLAYER_ROUTE_PREFIX = "player/"
+private const val DUAL_ROUTE = "sports_live_dual"
 
 /**
  * Whether the mini player shows nothing at all at [route] (#552): a player is on top. Opening one stops the mini player
@@ -96,7 +97,7 @@ private const val PLAYER_ROUTE_PREFIX = "player/"
  * the leaving player stays on screen; the mini player showed in the corner over it. It now first shows docked in a stage.
  */
 fun sportsLiveMiniHiddenOn(route: String?, sectionShown: Boolean = true): Boolean =
-    route?.startsWith(PLAYER_ROUTE_PREFIX) == true || (route == SPORTS_LIVE_ROOT_ROUTE && !sectionShown)
+    route?.startsWith(PLAYER_ROUTE_PREFIX) == true || route == DUAL_ROUTE || (route == SPORTS_LIVE_ROOT_ROUTE && !sectionShown)
 
 /**
  * Keys that stop the mini player from any screen, whatever has focus: MEDIA_STOP, and Back held (a long press). A
@@ -343,4 +344,15 @@ internal fun sportsLiveMiniStream(
         addonName = addonName.orEmpty(),
         addonLogo = null
     )
+}
+
+/** How the host draws the mini player, first match wins: PiP > hidden > chip > docked > corner (#554). */
+enum class SportsLiveMiniMode { PIP, HIDDEN, CHIP, DOCKED, CORNER }
+
+fun sportsLiveMiniMode(inPip: Boolean, hidden: Boolean, chip: Boolean, waiting: Boolean, docked: Boolean): SportsLiveMiniMode = when {
+    inPip -> SportsLiveMiniMode.PIP
+    hidden || (!chip && waiting) -> SportsLiveMiniMode.HIDDEN
+    chip -> SportsLiveMiniMode.CHIP
+    docked -> SportsLiveMiniMode.DOCKED
+    else -> SportsLiveMiniMode.CORNER
 }

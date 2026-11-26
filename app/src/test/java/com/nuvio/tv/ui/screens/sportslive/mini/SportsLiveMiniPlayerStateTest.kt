@@ -250,6 +250,26 @@ class SportsLiveMiniPlayerStateTest {
     }
 
     @Test
+    fun `Dual Screen hides the mini player too, its chip never shows over the enter transition`() {
+        // #554: the Playing chip (live audio, focusable) showed over Dual Screen during its enter transition.
+        assertTrue(sportsLiveMiniHiddenOn(com.nuvio.tv.ui.navigation.Screen.SportsLiveDual.route))
+        assertTrue(sportsLiveMiniHiddenOn(com.nuvio.tv.ui.navigation.Screen.SportsLiveDual.route, sectionShown = false))
+    }
+
+    @Test
+    fun `the host places the mini player by precedence PiP then hidden then chip then docked then corner`() {
+        fun p(inPip: Boolean = false, hidden: Boolean = false, chip: Boolean = false, waiting: Boolean = false, docked: Boolean = false) =
+            sportsLiveMiniMode(inPip, hidden, chip, waiting, docked)
+        // Every flag on: PiP wins, then each lower one as the higher ones drop.
+        assertEquals(SportsLiveMiniMode.PIP, p(true, true, true, true, true))
+        assertEquals(SportsLiveMiniMode.HIDDEN, p(hidden = true, chip = true, waiting = true, docked = true))
+        assertEquals(SportsLiveMiniMode.CHIP, p(chip = true, waiting = true, docked = true))
+        assertEquals(SportsLiveMiniMode.HIDDEN, p(waiting = true, docked = true))
+        assertEquals(SportsLiveMiniMode.DOCKED, p(docked = true))
+        assertEquals(SportsLiveMiniMode.CORNER, p())
+    }
+
+    @Test
     fun `back on Sports and Live's route the mini player stays hidden until the section has drawn`() {
         // #556: Back from the full player puts the section's route on top at once, but the section draws seconds later
         // on a slow box; the mini player showed in the corner (box and caption) over the leaving player meanwhile.

@@ -299,6 +299,15 @@ internal fun SportsLiveResultsView(
     }
     // #86 / §4.3: Hide until focused reveals only after a key press inside the list.
     val revealGuard = remember { ResultsRevealGuard() }
+    // The row holding focus that may reveal on focus, if any: a D-pad press that arms the guard starts its dwell (#553 F3),
+    // and OK, or opening it, stops it (#553 F1); the same code as the Team page ([teamListKeyDown], #538).
+    var focusedRevealRow by remember { mutableStateOf<String?>(null) }
+    // Whatever opens a row (OK, a replay) stops a reveal pending on it, so it never lands during the exit fade.
+    fun stopReveal() {
+        revealGuard.onLeave()
+        focusedRevealRow = null
+        onRowFocus(null)
+    }
     // Hold OK on a row, or More…: Game page, Team pages and Follow / Following for each side (away first, as listed).
     var menuRowKey by remember { mutableStateOf<String?>(null) }
     // Golf rows whose top five OK has listed.
@@ -488,14 +497,13 @@ internal fun SportsLiveResultsView(
                                     .onFocusChanged { focus ->
                                         listHasFocus = focus.hasFocus
                                         if (focus.hasFocus) focusedListKey = listKey else if (currentListKey == listKey) focusedListKey = null
-                                        if (!focus.hasFocus) {
-                                            revealGuard.onLeave()
-                                            onRowFocus(null)
-                                        }
+                                        if (!focus.hasFocus) stopReveal()
                                     }
                                     // A key pressed in the list arms the reveal (before focus moves on).
                                     .onPreviewKeyEvent { event ->
-                                        if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) revealGuard.onKey()
+                                        if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
+                                            teamListKeyDown(revealGuard, focusedRevealRow, event.nativeKeyEvent.keyCode, onRowFocus)
+                                        }
                                         false
                                     }
                                     .focusRestorer(entryFocusRequester ?: itemFocusRequester(firstFocusableKey))
@@ -541,6 +549,7 @@ internal fun SportsLiveResultsView(
                                             },
                                             onFocus = {
                                                 focusedKey = item.key
+                                                focusedRevealRow = null
                                                 onRowFocus(null)
                                             },
                                             modifier = focusModifier
@@ -556,6 +565,7 @@ internal fun SportsLiveResultsView(
                                                 showScore = state.showsScore(item.row),
                                                 expanded = item.key in expandedGolf,
                                                 onClick = {
+                                                    stopReveal()
                                                     when (resultsIndividualOk(individual, state.replays[item.key])) {
                                                         ResultsIndividualOk.TOGGLE_GOLF ->
                                                             expandedGolf = toggleGolf(expandedGolf, item.key, showScore = state.showsScore(item.row))
@@ -566,6 +576,7 @@ internal fun SportsLiveResultsView(
                                                 },
                                                 onFocus = {
                                                     rowFocused(item.key)
+                                                    focusedRevealRow = item.key
                                                     onRowFocus(revealGuard.focusTarget(item.key))
                                                 },
                                                 modifier = focusModifier
@@ -577,6 +588,7 @@ internal fun SportsLiveResultsView(
                                             watchReplay = watchesReplay,
                                             selected = stageHasFocus && item.key == stageItem?.key,
                                             onClick = {
+                                                stopReveal()
                                                 // live.26 (#223): "▶ Watch replay" says what OK does; the replay plays spoiler-safe.
                                                 val replay = state.replays[item.key]
                                                 if (watchesReplay && replay != null) onWatchReplay(item.row, replay) else onOpen(item.row)
@@ -585,6 +597,7 @@ internal fun SportsLiveResultsView(
                                             menuOpen = menuRowKey == item.key,
                                             onFocus = {
                                                 rowFocused(item.key)
+                                                focusedRevealRow = item.key
                                                 onRowFocus(revealGuard.focusTarget(item.key))
                                             },
                                             modifier = focusModifier
@@ -598,6 +611,7 @@ internal fun SportsLiveResultsView(
                                             },
                                             onFocus = {
                                                 focusedKey = item.key
+                                                focusedRevealRow = null
                                                 onRowFocus(null)
                                             },
                                             modifier = focusModifier
