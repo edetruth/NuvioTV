@@ -259,21 +259,30 @@ internal fun SportsLiveUiState.watchWithSession(
         scores = scores,
         finishedKeys = finishedKeys(scores),
         savedForLater = savedForLater,
-        mode = mode
+        mode = mode,
+        truthOver = truthStatuses != null
     )
 }
 
 /**
  * Every source key of the Live now games known to be over: the Just ended strip, and ESPN finals still
  * in their postgame grace ([scores]: the delayed snapshots by card key). Dual screen never offers them.
+ * live.29 #581: under the ESPN-first list ([SportsLiveUiState.truthStatuses]) only what the truth pass calls over
+ * ([sportsLiveTruthOver]): ESPN's own reading is not asked again.
  */
-internal fun SportsLiveUiState.finishedKeys(scores: Map<String, ScoreSnapshot>): Set<String> =
-    tabs[SportsLiveTab.LIVE_NOW].orEmpty()
+internal fun SportsLiveUiState.finishedKeys(scores: Map<String, ScoreSnapshot>): Set<String> {
+    val statuses = truthStatuses
+    return tabs[SportsLiveTab.LIVE_NOW].orEmpty()
         .filter {
-            it.streamKey in justEnded || SportsLiveEndedGames.isEspnFinal(it, scores[it.streamKey]) ||
-                SportsLiveEndedGames.isPostponed(it, scores[it.streamKey])
+            if (statuses != null) {
+                it.streamKey in justEnded || sportsLiveTruthOver(statuses[it.streamKey])
+            } else {
+                it.streamKey in justEnded || SportsLiveEndedGames.isEspnFinal(it, scores[it.streamKey]) ||
+                    SportsLiveEndedGames.isPostponed(it, scores[it.streamKey])
+            }
         }
         .flatMapTo(HashSet()) { item -> (listOf(item) + item.alternates).map { it.streamKey } }
+}
 
 /**
  * [new] draws exactly as [old] (#143): at most the focused card's id ([SportsLiveUiState.selectedItemId]) differs, which

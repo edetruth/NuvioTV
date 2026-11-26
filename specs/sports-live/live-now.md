@@ -26,6 +26,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruthHub.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveTruthLiveNow.kt
   - resource: issue:#528
+  - resource: issue:#581
   - resource: issue:#534
   - resource: repo:app/src/test/java/com/nuvio/tv/core/sportslive/nightly/NightlySeries.kt
 ---
@@ -143,7 +144,10 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
   temporarily unavailable"; teamless event "Event status isn't tracked live yet"; no start / zone suspect "Listed live
   by its source". A covered league never reads "No live score feed for this league".
 - **Just ended linger** (as classic): an ESPN final leaves Live now 30 min after it was first seen final, a Probably
-  ended row 6 h after its turn; the end time stays the same from build to build.
+  ended row 6 h after its turn; the end time stays the same from build to build. Since #581 it is the truth pass's one
+  end time (`TruthGame.endedAtMs`), so Home, the panel and the dual picker drop a game together with Live now.
+- **Watch with another game** (#581): Second game and the picker pass over only the games the truth pass calls over
+  (Just ended, Probably ended, Not playing), never a delay that may resume; see [Player cards](/sports-live/player-cards.md).
 - **TalkBack**: a probably row's status reads "Probably live, started 2:00 PM by its listing, no live score" (no start:
   "Probably live, no start time listed, no live score").
 - **First cold open**: while no key has been pressed since the section opened, Live now keeps its loading rows until no

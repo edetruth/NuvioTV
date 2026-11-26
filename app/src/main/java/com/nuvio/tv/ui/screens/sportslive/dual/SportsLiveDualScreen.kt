@@ -220,7 +220,10 @@ fun SportsLiveDualScreen(
                     )
                     viewModel.onPlayersCreated()
                 }
-                Lifecycle.Event.ON_STOP -> releasePlayers()
+                Lifecycle.Event.ON_STOP -> {
+                    releasePlayers()
+                    viewModel.onScreenStopped()
+                }
                 else -> Unit
             }
         }

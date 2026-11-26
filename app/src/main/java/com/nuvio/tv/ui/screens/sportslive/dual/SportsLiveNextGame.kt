@@ -43,9 +43,11 @@ internal object SportsLiveNextGame {
         savedForLater: (SportsLiveItem) -> Boolean = { false },
         mineReady: (SportsLiveItem) -> Boolean = { false },
         /** The Scores setting: big games are picked for how close they are under Show only (sorting model, live.24). */
-        mode: ScoresMode? = ScoresMode.SHOW
+        mode: ScoresMode? = ScoresMode.SHOW,
+        /** live.29 #581: [finishedKeys] are the truth pass's over games (ESPN-first list): ESPN's reading is not asked again. */
+        truthOver: Boolean = false
     ): SportsLiveItem? {
-        val left = SportsLiveSecondGame.candidates(ended, lineup, scores, finishedKeys)
+        val left = SportsLiveSecondGame.candidates(ended, lineup, scores, finishedKeys, truthOver)
             .filter { item -> item.id !in tried && item.alternates.none { it.id in tried } && item.id !in noStream }
             .filterNot(savedForLater)
         if (left.isEmpty()) return null

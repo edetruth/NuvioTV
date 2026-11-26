@@ -400,6 +400,34 @@ class SportsLiveTruthLiveNowTest {
         assertEquals(setOf(cricket.streamKey), shown.keys)
     }
 
+    // ---- live.29 #581 (review #524a L3) ----
+
+    @Test
+    fun `live 29 581 - every surface ends a game at the pass's one time, the dual picker too, and drops it alike`() {
+        val finalEvent = spine.copy(state = ScoreState.POST)
+        val final = AlertFixtures.final(101, 99)
+        // The pass first saw the final 20 min ago; the estimate with no time of its own (no link) 10 min ago.
+        val truth = snapshot(
+            truthGame(game, TruthStatus.Confirmed.Final, WhyCode.ATTACHED, finalEvent).copy(endedAtMs = now - 20 * MINUTE),
+            truthGame(cricket, TruthStatus.Probably.Ended(EndSignal.NO_LINK)).copy(endedAtMs = now - 10 * MINUTE)
+        )
+        fun pass(at: Long, since: Map<String, Long>) =
+            SportsLiveTruthLiveNow.rows(listOf(game, cricket), truth, mapOf(game.streamKey to final), at, since)
+        // Live now, which saw them first just now, and the dual picker, which keeps no end times of its own.
+        val liveNow = pass(now, mapOf(game.streamKey to now, cricket.streamKey to now))
+        val picker = pass(now, emptyMap())
+        for (rows in listOf(liveNow, picker)) {
+            assertEquals(now - 20 * MINUTE, rows.ended.getValue(game.streamKey).endedAtMs)
+            assertEquals(now - 10 * MINUTE, rows.ended.getValue(cricket.streamKey).endedAtMs)
+        }
+        // The picker builds again a minute on: the same statuses, never a fresh end each build.
+        assertEquals(picker.statuses, pass(now + MINUTE, emptyMap()).statuses)
+        // 30 min after the pass's time the final is gone everywhere.
+        assertTrue(game.streamKey in pass(now + 10 * MINUTE, emptyMap()).dropped)
+        assertTrue(game.streamKey in pass(now + 10 * MINUTE, liveNow.endedSince).dropped)
+        assertFalse(game.streamKey in pass(now + 10 * MINUTE - 1, emptyMap()).dropped)
+    }
+
     private companion object {
         const val MINUTE = 60_000L
         const val HOUR = 60 * MINUTE

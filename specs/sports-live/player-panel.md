@@ -21,6 +21,7 @@ sources:
   - resource: issue:#583
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLivePanelTruth.kt
   - resource: issue:#524
+  - resource: issue:#581
 ---
 
 # Purpose
@@ -102,8 +103,13 @@ ended split, extra end rules and score wait. Classic is unchanged.
 | any | profile switch | Checking until the new profile's pass | — |
 | any | classic list turned on or off | the other list's statuses | fresh at the next build |
 
-- Not moved yet (follow-up): Next live game and the dual pick from the panel still use the classic end rules; the player's
-  game end (recovery vs end card) and the ready keeper are unchanged.
+- **Now playing outside the lists** (live.29 #581, review #524a L4): a game playing that no card of the panel's lists
+  plays (started from Upcoming, the Game page or Your teams) is judged beside them (its PANEL demand and Live now's one
+  producer, `panelTruthItems`), so Now playing reads the truth pass and shows no stale score; a merged card's other
+  source reads its card's status.
+- **Next live game and the dual pick** (live.29 #581): pass over only what the truth pass calls over (see
+  [Player cards](/sports-live/player-cards.md), "Up next under the ESPN-first list"). The player's game end (G4a) and the
+  ready keeper read the truth pass since #524.
 
 # Decisions
 - The stream picker shows a source's name only to tell otherwise-identical links apart (Principle 9) (2026-11-23, #252)

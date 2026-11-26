@@ -155,6 +155,8 @@ object SportsLiveTruth {
         val untimed = HashMap(previous.firstSeenUntimed)
         /** Event ids served in play by this pass: kept when [wasIn] is capped. */
         val inPlayNow = HashSet<String>()
+        /** Rows this pass saw over with no time of their own ([TruthMemory.endedSince]). */
+        val endedSince = HashMap<String, Long>()
 
         fun build(previous: TruthMemory, listed: Set<String>, config: SportsLiveTruthConfig, nowMs: Long): TruthMemory {
             // An untimed row that left the list keeps its first sighting for two of its maxes (review F8): a row that comes
@@ -164,9 +166,14 @@ object SportsLiveTruth {
                 .take(MAX_UNTIMED).associate { it.key to it.value }
             // Bounded on a TV process that lives for days (review F11): the games still in play or followed are kept.
             if (wasIn.size > MAX_REMEMBERED) wasIn.retainAll(attachedTo.values.toHashSet() + inPlayNow)
+            // live.29 #581: a game over that left this pass's rows (another surface's demand) keeps its end time while it
+            // could still linger anywhere, so it never gets a fresh one when it comes back.
+            for ((key, at) in previous.endedSince) {
+                if (key !in listed && key !in endedSince && nowMs - at <= ENDED_KEEP_MS && endedSince.size < MAX_REMEMBERED) endedSince[key] = at
+            }
             return previous.copy(
                 wasIn = wasIn, trackedSince = trackedSince, firstSeenUntimed = HashMap(kept), attachedTo = attachedTo,
-                lastAttachment = lastAttachment
+                lastAttachment = lastAttachment, endedSince = endedSince
             )
         }
     }
@@ -220,8 +227,22 @@ object SportsLiveTruth {
         } else {
             null
         }
+        // A remembered final (device-wide), only when nothing is served (a served game, held or in play, is ESPN's to end:
+        // review F1), counted for this profile only after its delay; never under Off (C-start). Step 2 below.
+        val finalShownAt = inputs.rememberedFinals[key]?.takeIf { !off && served == null }?.plus(inputs.delayMs)
+        // live.29 #581 (review #524a L3): the one end time of a game over ([TruthGame.endedAtMs]), kept by the pass so every
+        // surface lingers it alike. A served final: first seen (or remembered); an end with no time of its own: first seen;
+        // a remembered final: its release (now or at its turn).
+        fun endedAt(status: TruthStatus): Long? = when {
+            served != null && status == TruthStatus.Confirmed.Final ->
+                (memory.endedSince[key] ?: inputs.rememberedFinals[key]?.plus(inputs.delayMs)?.takeIf { it <= nowMs } ?: nowMs)
+                    .also { next.endedSince[key] = it }
+            status is TruthStatus.Probably.Ended && status.atMs == null -> (memory.endedSince[key] ?: nowMs).also { next.endedSince[key] = it }
+            status is TruthStatus.Probably.Ended -> status.atMs
+            else -> finalShownAt
+        }
         fun game(status: TruthStatus, why: WhyCode, startMs: Long?, startKnown: Boolean, turns: List<TruthTurn> = emptyList()) =
-            Verdict.Game(TruthGame(key, gameKey, GameKey.legacyKeys(row), event, status, why, startMs, startKnown, turns))
+            Verdict.Game(TruthGame(key, gameKey, GameKey.legacyKeys(row), event, status, why, startMs, startKnown, turns, endedAt(status)))
 
         // 1. ESPN's served state (a title rule never overrules ESPN). Under DOWN only what can no longer change stands, a
         //    final, a postponement or a cancellation (review F4); in play, scheduled and a delay that may resume are shown
@@ -234,9 +255,7 @@ object SportsLiveTruth {
             return Verdict.Other
         }
 
-        // 2. A remembered final (device-wide), only when nothing is served (a served game, held or in play, is ESPN's to
-        //    end: review F1), counted for this profile only after its delay; never under Off (C-start).
-        val finalShownAt = inputs.rememberedFinals[key]?.takeIf { !off && served == null }?.plus(inputs.delayMs)
+        // 2. A remembered final, released for this profile.
         if (finalShownAt != null && nowMs >= finalShownAt) {
             return game(TruthStatus.Confirmed.Final, WhyCode.ATTACHED, start, start != null)
         }
@@ -435,4 +454,7 @@ object SportsLiveTruth {
     private const val ZONE_MAX_MS = 14 * 60 * 60_000L
 
     private const val MAX_REMEMBERED = 2_000
+
+    /** An end time kept for a row that left the pass: the longest linger anywhere (an estimate's, 6 h). */
+    private const val ENDED_KEEP_MS = SportsLiveEndedGames.ESTIMATE_LINGER_MS
 }

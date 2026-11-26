@@ -17,6 +17,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/dual/SportsLiveDualPickerDialog.kt
   - resource: issue:#583
   - resource: issue:#524
+  - resource: issue:#581
 ---
 
 # Purpose
@@ -87,8 +88,14 @@ Back and Hold OK have their own rules here (the generic Hold OK sheet is never o
 - **ESPN-first list** (live.29 step 7b, #524; classic stays the default): the picker's rows read the truth pass through
   Live now's one producer (`dualPickerBoards` with the snapshot): a game reads the same status as on Live now, Home and the
   panel, red only when ESPN serves it in play, no score of a probably live or waiting game. The picker's games are the
-  truth hub's `DUAL` demand while it is open (cleared when it closes). The panes, Second game and Up next still use the
-  classic rules (follow-up).
+  truth hub's `DUAL` demand while it is open (cleared when it closes). Second game (Watch with another game from Live
+  now or the panel), "Pick another to watch", a pane's Up next and the panes' ▲ ▼ pass over only what the truth pass calls
+  over (live.29 #581; table in [Player cards](/sports-live/player-cards.md), "Up next under the ESPN-first list"): the
+  probe's no-stream verdict and Live now's classic rules are not read there. The picker's rows linger a final from the
+  pass's one end time, as Live now does.
+  Those games (the ranked live games and every game played in dual screen) are the truth hub's `DUAL_PANES` demand while
+  dual screen is on (polled; judged only while it is stopped; cleared when it closes), so a game that ends during dual
+  screen is known over even when no other screen demands it (#581 review M1).
 
 # Related specs
 * [Alerts](/sports-live/alerts.md)

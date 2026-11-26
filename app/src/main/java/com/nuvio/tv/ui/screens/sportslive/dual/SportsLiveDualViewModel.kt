@@ -10,6 +10,10 @@ import com.nuvio.tv.core.sportslive.alerts.RemindersState
 import com.nuvio.tv.core.sportslive.SportsLiveGameEndAction
 import com.nuvio.tv.core.sportslive.SportsLiveGameWatch
 import com.nuvio.tv.core.sportslive.SportsLiveTriedGames
+import com.nuvio.tv.core.sportslive.scores.DemandScope
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthHub
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthOver
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
@@ -288,7 +292,15 @@ class SportsLiveDualViewModel internal constructor(
      * Called once per entry: true when the keys hint shows this time (the profile's first [DUAL_KEYS_HINT_OPENS]
      * entries, [shouldShowDualKeysHint]), which is then counted.
      */
-    private val claimKeysHint: suspend () -> Boolean = { true }
+    private val claimKeysHint: suspend () -> Boolean = { true },
+    /**
+     * live.29 #581 (review M1): the games ▲ ▼ and a pane's Up next pick from are the truth hub's DUAL_PANES demand, so they
+     * are judged and polled while dual screen is on (nothing else may demand them: the panel's demand goes with the full
+     * player, Home's is hidden). Empty: none. Tests pass none.
+     */
+    private val truthDemand: (List<SportsLiveItem>) -> Unit = {},
+    /** live.29 #581: dual screen is on (players created) or stopped; a stopped screen's games are judged, not polled. */
+    private val truthVisible: (Boolean) -> Unit = {}
 ) : ViewModel() {
 
     @Inject
@@ -297,7 +309,9 @@ class SportsLiveDualViewModel internal constructor(
         repo: SportsLiveRepository,
         directDebridResolver: DirectDebridResolver,
         preferences: SportsLivePreferencesDataStore,
-        liveScores: LiveScoresRepository
+        liveScores: LiveScoresRepository,
+        // live.29 #581: the truth hub (its DUAL_PANES demand); null in tests.
+        truthHub: SportsLiveTruthHub? = null
     ) : this(
         // A pane plays a plain url only: no Stream screen preparation (server, YouTube, debrid) or torrent.
         resolve = { item ->
@@ -327,7 +341,9 @@ class SportsLiveDualViewModel internal constructor(
         // live.25 (#225): the one shared order, with the inputs Live now and the player's panel use ([SportsLiveLineup]).
         liveGames = dualPickerGames(repo.liveNow(limit = Int.MAX_VALUE, forHomeRow = false), preferences.mySports, liveScores.scores, liveScores.mode, PICKER_LIMIT),
         channelPicks = preferences.channelPicks,
-        claimKeysHint = { preferences.claimDualKeysHint(::shouldShowDualKeysHint) }
+        claimKeysHint = { preferences.claimDualKeysHint(::shouldShowDualKeysHint) },
+        truthDemand = truthHub?.let { SportsLiveTruthHub.Seam(it, DemandScope.DUAL_PANES) } ?: { _: List<SportsLiveItem> -> },
+        truthVisible = { shown -> truthHub?.setVisible(DemandScope.DUAL_PANES, shown) }
     )
 
     private val items: List<SportsLiveItem> = session?.items.orEmpty()
@@ -443,7 +459,12 @@ class SportsLiveDualViewModel internal constructor(
         viewModelScope.launch { endActions.collect { endAction = it } }
         viewModelScope.launch { reminders.collect { remindersNow = it } }
         viewModelScope.launch { scoresModes.collect { scoresMode = it } }
-        viewModelScope.launch { liveGames.collect { liveGamesNow = it } }
+        viewModelScope.launch {
+            liveGames.collect {
+                liveGamesNow = it
+                demandPanes()
+            }
+        }
         session?.let { s -> s.leftStream?.let { handOffs[s.left.streamKey] = it } }
         session?.let {
             viewModelScope.launch {
@@ -503,8 +524,8 @@ class SportsLiveDualViewModel internal constructor(
     private fun pairCandidates(): List<SportsLiveItem>? {
         val state = _state.value ?: return null
         val pool = rankedPool()
-        val over = finishedKeys + overKeys(pool, scoresMode == ScoresMode.OFF)
-        return dualPickerCandidates(pool, state.left.item.sourceKeys() + state.right.item.sourceKeys(), over, endedKeys())
+        val over = finishedKeys + overIn(pool)
+        return dualPickerCandidates(pool, state.left.item.sourceKeys() + state.right.item.sourceKeys(), over, endedNow())
     }
 
     /**
@@ -596,7 +617,23 @@ class SportsLiveDualViewModel internal constructor(
         readiness.of(item) == SportsLiveReadyMark.READY || workingLinks.goodStream(item.id) != null
 
     /** Card keys of the games over now (F2): the probe's ended games, those known over when dual opened, and Live now's. */
-    private fun overNow(): Set<String> = endedKeys() + finishedKeys + overKeys(items, scoresMode == ScoresMode.OFF)
+    private fun overNow(): Set<String> = endedNow() + finishedKeys + overIn(items)
+
+    /** live.29 #581: the truth snapshot read now under the ESPN-first list ([SportsLiveGameWatch.truthNow]); null under classic. */
+    private fun truthNow(): TruthSnapshot? = gameWatch?.truthNow?.invoke()
+
+    /**
+     * The games of [list] over now, with every source: under the ESPN-first list only what the truth pass calls over
+     * ([SportsLiveTruthOver], live.29 #581); classic: Live now's rules ([overKeys]).
+     */
+    private fun overIn(list: List<SportsLiveItem>): Set<String> =
+        truthNow()?.let { SportsLiveTruthOver.sourceKeys(list, it) } ?: overKeys(list, scoresMode == ScoresMode.OFF)
+
+    /**
+     * The probe's no-stream verdicts as games over: classic only. Under the ESPN-first list the truth pass already reads them
+     * as Probably ended where it may (never for a game ESPN saw in play), live.29 #581.
+     */
+    private fun endedNow(): Set<String> = if (truthNow() != null) emptySet() else endedKeys()
 
     /**
      * "Close this side" on the highlighted pane once its recovery gave up (#138): the other pane's game
@@ -1005,6 +1042,7 @@ class SportsLiveDualViewModel internal constructor(
      * playing start again, so their first-frame timeout applies again.
      */
     fun onPlayersCreated() {
+        truthVisible(true)
         val state = _state.value ?: return
         for (side in Side.entries) {
             val pane = state.pane(side)
@@ -1035,8 +1073,8 @@ class SportsLiveDualViewModel internal constructor(
     private fun zapTarget(current: SportsLiveItem, other: SportsLiveItem, forward: Boolean): SportsLiveItem? {
         val items = zapLineup()
         if (items.isEmpty()) return null
-        val over = finishedKeys + overKeys(items, scoresMode == ScoresMode.OFF)
-        val ended = endedKeys()
+        val over = finishedKeys + overIn(items)
+        val ended = endedNow()
         val failed = triedGames.ids()
         val noStream = sportsLiveNoStreamIds(items, readiness, workingLinks)
         val start = items.indexOfFirst { it.streamKey == current.streamKey }
@@ -1065,7 +1103,7 @@ class SportsLiveDualViewModel internal constructor(
     /** [delayMs]: wait this long before the lookup (a retry). */
     private fun load(side: Side, item: SportsLiveItem, delayMs: Long = 0L) {
         jobs.remove(side)?.cancel()
-        played.putIfAbsent(item.streamKey, item)
+        if (played.putIfAbsent(item.streamKey, item) == null) demandPanes()
         gameWatch?.watch(item)
         dispatch(DualAction.ZapRequested(side, item))
         jobs[side] = viewModelScope.launch {
@@ -1113,8 +1151,27 @@ class SportsLiveDualViewModel internal constructor(
         workingLinks.played(item.id, clock.stream.getStreamUrl(), clock.playedMs)
     }
 
+    /** live.29 #581: the screen stopped (ON_STOP: Home, another screen): its games stay judged, no longer polled. */
+    fun onScreenStopped() {
+        truthVisible(false)
+    }
+
+    /**
+     * live.29 #581 (review M1): every game ▲ ▼ and Up next may pick ([rankedPool] and the games played here, as
+     * [zapLineup] takes them; channels are never judged) is the truth hub's DUAL_PANES demand. Nothing after [onCleared].
+     */
+    private fun demandPanes() {
+        if (panesCleared) return
+        truthDemand((rankedPool() + played.values).distinctBy { it.streamKey }.filterNot { it.isChannel })
+    }
+
+    @Volatile
+    private var panesCleared = false
+
     // Time in the background is not counted: the players report a stop when released (ON_STOP).
     override fun onCleared() {
+        panesCleared = true
+        truthDemand(emptyList())
         _state.value?.let { state -> Side.entries.forEach { settle(state.pane(it).item) } }
         Side.entries.forEach { WatchingNow.shared.stop(dualWatchOwner(it)) }
         super.onCleared()
