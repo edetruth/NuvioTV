@@ -178,11 +178,15 @@ fun SportsLiveScreen(
     val allScores by scoresViewModel.scores.collectAsStateWithLifecycle()
     // live.29 step 6 (#528): under the ESPN-first list a Live now row the truth pass does not confirm shows no score of a
     // stale snapshot anywhere (row, stage, chips): no score without a feed's answer.
-    val scores = remember(allScores, uiState.truthStatuses) { sportsLiveTruthScores(allScores, uiState.truthStatuses) }
-    val scoresMode by scoresViewModel.mode.collectAsStateWithLifecycle()
-    val revealed by scoresViewModel.revealed.collectAsStateWithLifecycle()
     // Spoiler protection (#151): the scores come stamped with it; a kept Just ended final is stamped here.
     val protection by scoresViewModel.protection.collectAsStateWithLifecycle()
+    // #562: the state build's own scores (statuses and scores from one answer), so the stage matches its row; protected
+    // by the protection now (review M1).
+    val scores = remember(allScores, uiState.truthScores, uiState.truthStatuses, protection) {
+        sportsLiveTruthScores(uiState.truthScores?.let { sportsLiveProtectedNow(it, protection) } ?: allScores, uiState.truthStatuses)
+    }
+    val scoresMode by scoresViewModel.mode.collectAsStateWithLifecycle()
+    val revealed by scoresViewModel.revealed.collectAsStateWithLifecycle()
     val scoredTab = uiState.selectedTab == SportsLiveTab.LIVE_NOW || uiState.selectedTab == SportsLiveTab.UPCOMING
     // Your teams (#155): followed teams' games on Upcoming, for the strip's "later today" (a few rows at most).
     val upcomingFollowed = remember(uiState.tabs) { uiState.tabs[SportsLiveTab.UPCOMING].orEmpty().filter { it.followed } }
