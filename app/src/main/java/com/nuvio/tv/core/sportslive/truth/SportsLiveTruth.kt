@@ -59,8 +59,8 @@ data class TruthInputs(
     /**
      * #596: card keys the repository has given no answer of their own yet (no status, no attach, not confirmed unmatched):
      * a row just demanded (a section open) whose league reads answered (today's board) while its own board (yesterday's,
-     * for a late game) has not. Its league answering is no answer for it: Checking, as a league not answered yet, at most
-     * [SportsLiveTruthConfig.checkingMaxMs]; never "Probably live" for a game ESPN is about to call final.
+     * for a late game) has not. Its league answering is no answer for it: Checking until ESPN answers for it (no time
+     * limit, review M2), or its league fails, or a clock end passes; never "Probably live" for a game ESPN may call final.
      */
     val unanswered: Set<String> = emptySet()
 )
@@ -272,10 +272,13 @@ object SportsLiveTruth {
         // A covered league that has not answered yet: Checking for a moment, counted from when the row first needed an
         // answer (a row not started yet starts nothing, review F9). Never under Off: no wait applies there.
         val checkingUntil = (memory.trackedSince[key] ?: nowMs) + config.checkingMaxMs
-        // #596: its league answered, but not for this row yet (a row just demanded): waiting too.
+        // #596: its league answered, but not for this row yet (a row just demanded): Checking until ESPN answers for it,
+        // with no time limit (review M2: a final must never read Probably live because its own answer was slow). The
+        // league failing or ESPN down ends it as before; so do its clock ends (cap, untimed max) and a dead link.
         val unanswered = served == null && condition == SpineFeedCondition.ANSWERED && key in inputs.unanswered
-        val waiting = covered && served == null && !down && !holdExpired && !unmatched && !off &&
-            (condition == SpineFeedCondition.WAITING || resuming || unanswered) && nowMs < checkingUntil
+        val untilAnswer = covered && unanswered && !down && !holdExpired && !unmatched && !off
+        val waiting = untilAnswer || (covered && served == null && !down && !holdExpired && !unmatched && !off &&
+            (condition == SpineFeedCondition.WAITING || resuming) && nowMs < checkingUntil)
         // Kept only while the row goes on waiting: once its feed answers (or under Off) the wait is over, so a later wait
         // (back from the player, Off to Show) gets its own Checking moment (review D3).
         fun track() {
@@ -318,7 +321,7 @@ object SportsLiveTruth {
                 WhyCode.TEAMLESS_EVENT, WhyCode.SPINE_DOWN, WhyCode.HOLD_EXPIRED -> why
                 else -> if (zoneSuspect) WhyCode.ZONE_SUSPECT else WhyCode.NO_START
             }
-            val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming)
+            val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming, untilAnswer)
             return game(status, untimedWhy, null, startKnown = false, turns = withFinal(turns, finalTurn))
         }
 
@@ -343,7 +346,7 @@ object SportsLiveTruth {
             return game(TruthStatus.Probably.NotStarted(start), why, start, true, withFinal(emptyList(), finalTurn))
         }
         track()
-        val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming)
+        val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming, untilAnswer)
         return game(status, why, start, true, withFinal(turns, finalTurn))
     }
 
@@ -359,7 +362,8 @@ object SportsLiveTruth {
         nowMs: Long,
         waiting: Boolean,
         checkingUntil: Long,
-        resuming: Boolean = false
+        resuming: Boolean = false,
+        untilAnswer: Boolean = false
     ): Pair<TruthStatus, List<TruthTurn>> {
         val key = row.streamKey
         // Back from the player (#532 review F3): ESPN saw it in play, so it waits on ESPN's answer first, even past its
@@ -373,6 +377,8 @@ object SportsLiveTruth {
         if (key in inputs.noLinks) return TruthStatus.Probably.Ended(EndSignal.NO_LINK) to emptyList()
         ends.firstOrNull { nowMs >= it.first }?.let { return it.second to emptyList() }
         val endTurns = ends.take(1).map { TruthTurn(it.first, it.second) }
+        // #596: no answer of its own yet: Checking until one comes (never a turn to Probably live), then its clock ends.
+        if (untilAnswer) return TruthStatus.Checking(checkingUntil) to endTurns
         if (waiting && (endTurns.isEmpty() || checkingUntil < endTurns.first().atMs)) {
             return TruthStatus.Checking(checkingUntil) to listOf(TruthTurn(checkingUntil, context)) + endTurns
         }

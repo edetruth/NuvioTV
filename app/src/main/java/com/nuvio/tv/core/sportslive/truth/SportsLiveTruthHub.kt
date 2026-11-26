@@ -512,7 +512,7 @@ class SportsLiveTruthHub internal constructor(
             "sportsOpen stage=truth ms=${(System.nanoTime() - startedAt) / 1_000_000} rows=${rows.size} served=${back.statuses.size} " +
                 "games=${games.size} live=${games.count { it.status == TruthStatus.Confirmed.Live }} " +
                 "checking=${games.count { it.status is TruthStatus.Checking }} probably=${games.count { it.status is TruthStatus.Probably }} " +
-                "other=${result.snapshot.otherStreams.size} spine=$spineState wakeInS=${next?.let { (it - nowMs) / 1_000 }}"
+                "unanswered=${inputs.unanswered.size} other=${result.snapshot.otherStreams.size} spine=$spineState wakeInS=${next?.let { (it - nowMs) / 1_000 }}"
         }
     }
 

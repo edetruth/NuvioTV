@@ -157,7 +157,8 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
   visit of the view model; never on the way back from the player. A covered row reads Checking while ESPN has given no
   answer of its own for it (no status, no match, not confirmed unmatched), even when its league already answered (today's
   board, while the late game sits on yesterday's): a section open never shows a game ESPN is about to call final as
-  Probably live (#596); at most the 10 s wait, then Probably live.
+  Probably live (#596). No time limit (review M2): it reads Checking until ESPN answers for it, its league fails or ESPN
+  is down (then by start time, as above), or a clock end passes.
 - **Graduation in place**: once the list is settled ([settled screens](#rules)), a row keeps the lane it was shown in
   and takes its new status there. A probably row ESPN confirms turns red where it is; the line at the top of the list
   then reads "1 game confirmed · Up, then OK" ("… — OK to show" while the line has focus; with waiting games "2 new · 1
@@ -175,7 +176,7 @@ States × events (lane = where the row is shown; status = what it reads):
 | PROBABLY LIVE | ESPN serves it in play | red clock / score, bar | stays; "N confirmed" line; LIVE at the next fresh order |
 | PROBABLY LIVE | Checking runs out with no answer | Probably live | stays |
 | PROBABLY LIVE | clock turn to Probably ended (cap, untimed max, no or dead link) | Probably ended | stays; JUST ENDED at the next fresh order |
-| PROBABLY LIVE | ESPN final, never seen in play | its final | JUST ENDED at once (#484), the focused row too (#596) |
+| PROBABLY LIVE | ESPN final, never seen in play | its final | JUST ENDED at once (#484), the focused row too (#596): focus follows it, scrolled into view (the #60 rule) |
 | PROBABLY LIVE | ESPN scheduled / start ahead | its start | stays; STARTING SOON at the next fresh order |
 | LIVE | hold expired or ESPN down | Probably live, no dot, no score; not counted under LIVE | stays; PROBABLY LIVE at the next fresh order |
 | LIVE | ESPN final (seen in play) | its final word (ended in place) | stays; JUST ENDED at the next fresh order |
