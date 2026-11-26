@@ -157,8 +157,11 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
   visit of the view model; never on the way back from the player. A covered row reads Checking while ESPN has given no
   answer of its own for it (no status, no match, not confirmed unmatched), even when its league already answered (today's
   board, while the late game sits on yesterday's): a section open never shows a game ESPN is about to call final as
-  Probably live (#596). No time limit (review M2): it reads Checking until ESPN answers for it, its league fails or ESPN
-  is down (then by start time, as above), or a clock end passes.
+  Probably live (#596). It waits while its own board is being asked (at most 60 s); with no board of its own being asked
+  (over the feed budget, failing or paused, never tracked) only the usual 10 s. Then Probably live with "Live scores
+  temporarily unavailable" (a rare late final may then read Probably live until ESPN answers; accepted 2026-11-26).
+  Its league failing, ESPN down or a clock end end the wait as before. Debug builds log each row's time on Checking
+  (`checkingEnds=` on the `sportsOpen stage=truth` line) for the #505 gate.
 - **Graduation in place**: once the list is settled ([settled screens](#rules)), a row keeps the lane it was shown in
   and takes its new status there. A probably row ESPN confirms turns red where it is; the line at the top of the list
   then reads "1 game confirmed · Up, then OK" ("… — OK to show" while the line has focus; with waiting games "2 new · 1

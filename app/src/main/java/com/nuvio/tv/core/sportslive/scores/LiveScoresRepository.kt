@@ -215,6 +215,15 @@ class LiveScoresRepository internal constructor(
      */
     val unmatched: StateFlow<Set<String>> = unmatchedOutput.asStateFlow()
 
+    private val awaitingOutput = MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * live.29 #596 (fix-check F1): card keys with no match yet whose own feeds are all being asked this round (within the
+     * budget, none failing or paused): an answer for them can still come. A card outside it and without a match or an
+     * [unmatched] verdict gets no answer now (over the budget, its board failing or paused, or not tracked at all).
+     */
+    val awaiting: StateFlow<Set<String>> = awaitingOutput.asStateFlow()
+
     private val attachmentsOutput = MutableStateFlow<Map<String, SpineAttachment>>(emptyMap())
 
     /**
@@ -1064,6 +1073,8 @@ class LiveScoresRepository internal constructor(
         val deferred = ArrayList<Deferral>()
         // Cards asked on only some of their feeds this round, over the budget (live.23 review M4): never confirmed unmatched.
         val partial = HashSet<String>()
+        // #596: unmatched cards whose own feeds are all asked this round, none failing or paused ([awaiting]).
+        val awaiting = HashSet<String>()
         // live.29 spine (D4): followed and in-play leagues' ESPN days claim slots before any card's feeds. Nothing under the
         // classic Live Now (no demand).
         val spinePlan = spineLeagues.value.takeIf { it.isNotEmpty() }?.let { spinePlanLocked(it, nowMs) }
@@ -1118,6 +1129,8 @@ class LiveScoresRepository internal constructor(
                 ) {
                     markUnmatched(card.key)
                     noteNoGame(entry, cardFeeds, nowMs)
+                } else if (card.key !in partial && cardFeeds.none { feed -> feeds[feed]?.let { it.failures > 0 || it.paused } == true }) {
+                    awaiting += card.key
                 }
                 return
             }
@@ -1309,6 +1322,7 @@ class LiveScoresRepository internal constructor(
         keptShown = if (kept.isEmpty()) emptyMap() else keptLocked(matched, nowMs)
         matchedStates.value = matched.values.associate { it.eventId to it.state }
         unmatchedOutput.value = unmatchedKeys.toSet()
+        awaitingOutput.value = awaiting
         if (logos.revision.value != learnedBefore) saveLogos()
         prefetchLogos(matched.values)
 

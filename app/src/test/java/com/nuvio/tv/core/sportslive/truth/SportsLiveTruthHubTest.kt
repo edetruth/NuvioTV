@@ -638,6 +638,30 @@ class SportsLiveTruthHubTest {
         assertTrue(errors.isEmpty())
     }
 
+    @Test
+    fun `596 - a late game whose own board fails waits a moment, then reads scores unavailable, then its final`() = runTest {
+        // Eastern 00:10: today's NBA board answers (nothing on it), yesterday's (where the late game is) fails.
+        var yesterday: () -> ScoreboardResult = { ScoreboardResult(emptyList(), failed = true) }
+        provider.respond = { feed -> if (feed == nba15) yesterday() else ScoreboardResult(emptyList()) }
+        val rig = rig("2026-11-16T05:10:00Z")
+        screen(rig.repo)
+        val late = item("Indiana Pacers at Philadelphia 76ers", "Basketball", null)
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(late))
+        runCurrent()
+        // No answer of its own: never judged by today's board alone.
+        assertTrue(rig.status(late) is TruthStatus.Checking)
+        // Its own board is not being asked successfully: no endless Checking, the usual moment then "scores unavailable".
+        advanceTimeBy(config.checkingMaxMs); runCurrent()
+        val waited = rig.hub.current().games.getValue(late.streamKey)
+        assertEquals(TruthStatus.Probably.Live(), waited.status)
+        assertEquals(WhyCode.SPINE_DOWN, waited.why)
+        // Its board answers with the final: ESPN's word.
+        yesterday = { ScoreboardResult(listOf(game(ScoreState.POST))) }
+        advanceTimeBy(10 * MIN); runCurrent()
+        assertEquals(TruthStatus.Confirmed.Final, rig.status(late))
+        assertTrue(errors.isEmpty())
+    }
+
     private companion object {
         const val MIN = 60_000L
         const val HOUR = 60 * MIN
