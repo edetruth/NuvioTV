@@ -67,6 +67,8 @@ data class EspnScheduleCompetitionDto(
     val timeValid: Boolean? = null,
     /** On the competition here, not on the event as on the scoreboard. */
     val status: EspnStatusDto? = null,
+    /** True for a tournament or bowl game: ESPN still lists a "home" side, but nobody travels (#560). */
+    val neutralSite: Boolean? = null,
     val competitors: List<EspnScheduleCompetitorDto>? = null
 )
 
