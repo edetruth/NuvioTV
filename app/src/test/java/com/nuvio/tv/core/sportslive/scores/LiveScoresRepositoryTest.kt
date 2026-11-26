@@ -9,6 +9,10 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
+import com.nuvio.tv.ui.screens.sportslive.LiveScoresTracker
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveUiState
+import com.nuvio.tv.ui.screens.sportslive.sectionTrackedCards
+import com.nuvio.tv.domain.model.SportsLiveTab
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -3232,5 +3236,87 @@ class LiveScoresRepositoryTest {
         runCurrent()
         advanceTimeBy(30 * 60_000L); runCurrent()
         assertEquals(1, provider.calls.count { it == nba15 })
+    }
+
+    // --- #559: Live now's games stay tracked on every section tab, so no map served without them reaches its list ---
+
+    private val lakersUpcoming = item("Los Angeles Lakers at Phoenix Suns", "Basketball", "2026-11-16T03:00:00Z").copy(isLive = false)
+
+    private val liveNowState = SportsLiveUiState(
+        selectedTab = SportsLiveTab.LIVE_NOW,
+        tabs = mapOf(SportsLiveTab.LIVE_NOW to listOf(pacersCard), SportsLiveTab.UPCOMING to listOf(lakersUpcoming)),
+        visibleItems = listOf(pacersCard)
+    )
+
+    /**
+     * The section over the real repository, with Live now's game [state] (TV QA l29b): Live now, then Upcoming for a minute,
+     * Results for a minute, and back on Live now. [track] gives the cards tracked for a state. Every scores map served
+     * after Live now's first.
+     */
+    private fun TestScope.servedThroughTabs(
+        state: ScoreState,
+        track: (SportsLiveUiState) -> List<SportsLiveItem>
+    ): List<Map<String, ScoreSnapshot>> {
+        provider.respond = { ScoreboardResult(listOf(game(state, 101, 72, "Q4 1:00".takeIf { state == ScoreState.IN }))) }
+        val repo = repository("2026-11-15T20:00:00Z")
+        val served = mutableListOf<Map<String, ScoreSnapshot>>()
+        backgroundScope.launch { repo.scores.collect { served += it } }
+        val tracker = LiveScoresTracker(SECTION, repo)
+        tracker.onStart()
+        tracker.update(track(liveNowState), enabled = true)
+        runCurrent()
+        assertEquals(101, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        served.clear()
+        tracker.update(track(liveNowState.copy(selectedTab = SportsLiveTab.UPCOMING, visibleItems = listOf(lakersUpcoming))), enabled = true)
+        runCurrent()
+        advanceTimeBy(60_000L); runCurrent()
+        tracker.update(track(liveNowState.copy(selectedTab = SportsLiveTab.RESULTS, visibleItems = emptyList())), enabled = true)
+        runCurrent()
+        advanceTimeBy(60_000L); runCurrent()
+        tracker.update(track(liveNowState), enabled = true)
+        runCurrent()
+        assertEquals(101, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        return served.toList()
+    }
+
+    /** What the section tracked before #559: the built tab's cards only (Upcoming's on Upcoming, nothing on Results). */
+    private fun builtTabOnly(state: SportsLiveUiState): List<SportsLiveItem> = when (state.selectedTab) {
+        SportsLiveTab.LIVE_NOW -> state.tabs[SportsLiveTab.LIVE_NOW].orEmpty()
+        SportsLiveTab.UPCOMING -> state.visibleItems
+        else -> emptyList()
+    }
+
+    @Test
+    fun `tracking only the tab shown served the scores without Live now's game while away, the flip's cause`() = runTest {
+        assertTrue(servedThroughTabs(ScoreState.IN, ::builtTabOnly).any { pacersCard.streamKey !in it })
+    }
+
+    @Test
+    fun `Live now's game in play keeps its score through Upcoming and Results and on the return after a minute`() = runTest {
+        val served = servedThroughTabs(ScoreState.IN) { sectionTrackedCards(it, emptyList()) }
+        assertTrue(served.all { pacersCard.streamKey in it })
+    }
+
+    @Test
+    fun `Live now's final keeps its result through other tabs, never served without it to read LIVE again`() = runTest {
+        val served = servedThroughTabs(ScoreState.POST) { sectionTrackedCards(it, emptyList()) }
+        assertTrue(served.all { it[pacersCard.streamKey]?.state == ScoreState.POST })
+    }
+
+    @Test
+    fun `Live now's games stop being tracked once the section stops`() = runTest {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        val tracker = LiveScoresTracker(SECTION, repo)
+        tracker.onStart()
+        tracker.update(sectionTrackedCards(liveNowState.copy(selectedTab = SportsLiveTab.RESULTS), emptyList()), enabled = true)
+        runCurrent()
+        val asked = provider.calls.size
+        assertTrue(pacersCard.streamKey in repo.scores.value)
+        tracker.onStop()
+        runCurrent()
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.size)
     }
 }
