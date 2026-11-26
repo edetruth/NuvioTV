@@ -55,7 +55,14 @@ data class TruthInputs(
      * Card keys back from the player waiting on their first answer ([SpineReturn], plan §1.5, G8): while their boards have
      * not answered, Checking in place (never "silent past the hold"), at most [SportsLiveTruthConfig.checkingMaxMs].
      */
-    val resuming: Set<String> = emptySet()
+    val resuming: Set<String> = emptySet(),
+    /**
+     * #596: card keys the repository has given no answer of their own yet (no status, no attach, not confirmed unmatched):
+     * a row just demanded (a section open) whose league reads answered (today's board) while its own board (yesterday's,
+     * for a late game) has not. Its league answering is no answer for it: Checking, as a league not answered yet, at most
+     * [SportsLiveTruthConfig.checkingMaxMs]; never "Probably live" for a game ESPN is about to call final.
+     */
+    val unanswered: Set<String> = emptySet()
 )
 
 /**
@@ -265,14 +272,16 @@ object SportsLiveTruth {
         // A covered league that has not answered yet: Checking for a moment, counted from when the row first needed an
         // answer (a row not started yet starts nothing, review F9). Never under Off: no wait applies there.
         val checkingUntil = (memory.trackedSince[key] ?: nowMs) + config.checkingMaxMs
+        // #596: its league answered, but not for this row yet (a row just demanded): waiting too.
+        val unanswered = served == null && condition == SpineFeedCondition.ANSWERED && key in inputs.unanswered
         val waiting = covered && served == null && !down && !holdExpired && !unmatched && !off &&
-            (condition == SpineFeedCondition.WAITING || resuming) && nowMs < checkingUntil
+            (condition == SpineFeedCondition.WAITING || resuming || unanswered) && nowMs < checkingUntil
         // Kept only while the row goes on waiting: once its feed answers (or under Off) the wait is over, so a later wait
         // (back from the player, Off to Show) gets its own Checking moment (review D3).
         fun track() {
             // Never for a game silent past the hold: no wait applies to it, and a wait started then (the player still on)
             // would already be spent when it comes back resuming (#532 fix-check r3).
-            if (covered && served == null && !off && !holdExpired && condition != SpineFeedCondition.ANSWERED) {
+            if (covered && served == null && !off && !holdExpired && (condition != SpineFeedCondition.ANSWERED || unanswered)) {
                 next.trackedSince[key] = memory.trackedSince[key] ?: nowMs
             }
         }

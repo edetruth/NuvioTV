@@ -466,7 +466,11 @@ class SportsLiveTruthHub internal constructor(
             recentLinks = rows.filter(links::hasRecentLinks).mapTo(HashSet()) { it.streamKey },
             notGames = rows.flatMap { listOf(it) + it.alternates }.filter { !it.isChannel && noEspnGames.holds(it, nowMs) }
                 .mapTo(HashSet()) { it.streamKey },
-            resuming = back.resuming
+            resuming = back.resuming,
+            // #596: rows the repository has not answered for yet (just demanded): waiting, never judged by their league alone.
+            unanswered = if (scoresOff) emptySet() else rows.mapNotNullTo(HashSet()) { row ->
+                row.streamKey.takeIf { it !in back.statuses && it !in attachments && it !in unmatched }
+            }
         )
         // A key that starts its wait now waits for its whole Checking time (no older wait of it counts).
         val startsWaiting = back.state.resuming.filterValues { it == nowMs }.keys

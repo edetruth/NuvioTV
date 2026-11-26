@@ -780,7 +780,7 @@ private fun SportsLiveContent(
     }
     // More live's view (user 2026-11-21) is its own list: it opens at its top, and Back returns to Live now's.
     val moreLiveShown = shownBoard?.moreLive == true
-    val boardPending = shownBoard == null
+    val boardPending = sportsLiveBoardPending(uiState.selectedTab, shownBoard?.items, uiState.visibleItems)
     // A tab switch whose list is still being built keeps the mini player docked (no corner flash over the tabs).
     // Results draws no board of its own here, so it never waits for one.
     // #551 (review F5): also while the chosen tab's state is built, and while Results itself still loads.
