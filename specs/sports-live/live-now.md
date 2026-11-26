@@ -151,6 +151,10 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
   and takes its new status there. A probably row ESPN confirms turns red where it is; the line at the top of the list
   then reads "1 game confirmed · Up, then OK" ("… — OK to show" while the line has focus; with waiting games "2 new · 1
   confirmed …"); OK on it (or any fresh order) moves it into LIVE.
+- **Your teams strip** (step 7a, #524): a followed game in the LIVE or PROBABLY LIVE lane is listed; a probably live one
+  reads "Probably live" (grey, no score), a waiting one its start; the heading's "N live" counts only games ESPN serves in
+  play (and a delay after play started), Live now's own count. A card in the PROBABLY LIVE lane turns red only once ESPN
+  serves it in play. Classic builds no PROBABLY LIVE lane, so its strip is unchanged.
 
 States × events (lane = where the row is shown; status = what it reads):
 
@@ -191,5 +195,5 @@ States × events (lane = where the row is shown; status = what it reads):
 
 # Known gaps
 * Unverified (needs a TV): the stage pane's buttons per state.
-* ESPN-first list (#528): not yet checked on the emulator or TV (1.3x text, TalkBack, a graduated red row under PROBABLY LIVE). Not built yet: the D6 compact line for bare league streams, the Channels lane for live-coverage streams (Q-G10), the More... "Why probably?" line; the Your teams strip and Home still read the classic rules (step 7a).
+* ESPN-first list (#528): not yet checked on the emulator or TV (1.3x text, TalkBack, a graduated red row under PROBABLY LIVE). Not built yet: the D6 compact line for bare league streams, the Channels lane for live-coverage streams (Q-G10), the More... "Why probably?" line; Home and the Your teams strip read the truth pass since step 7a (#524, see [Home Live now row](/sports-live/home-live-row.md)).
 * The other tabs are specified in their own files: [Upcoming](/sports-live/upcoming.md), [Channels](/sports-live/channels.md), [Replays](/sports-live/replays.md), [Results](/sports-live/results.md).

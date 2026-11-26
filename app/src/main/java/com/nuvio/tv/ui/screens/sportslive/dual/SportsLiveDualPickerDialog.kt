@@ -27,13 +27,17 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveChannelPicks
 import com.nuvio.tv.core.sportslive.debug.ShownGamesLog
+import com.nuvio.tv.core.sportslive.scores.DemandScope
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardGroup
@@ -41,6 +45,7 @@ import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveCompute
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveSectionHeader
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveTruthViewModel
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens.Colors
 import kotlinx.coroutines.delay
@@ -198,19 +203,37 @@ internal fun rememberDualPickerBoards(
 ): Map<String, ScoreboardRow> {
     val clockMs = dualPickerClockMs(nowMs)
     val shown = remember(candidates, channelPicks) { dualPickerShownItems(candidates, channelPicks) }
-    val built = remember(shown) {
-        mutableStateOf(DualPickerBoardsKey(scores, mode, revealed, clockMs) to dualPickerBoards(shown, scores, mode, revealed, clockMs))
+    // live.29 step 7b (#524): under the ESPN-first list the rows read the truth pass; the picker's games are its DUAL demand
+    // while it shows (cleared as it closes). Null under the classic list: as before.
+    val truthViewModel: SportsLiveTruthViewModel = hiltViewModel()
+    val truthSnapshot by truthViewModel.truth.collectAsStateWithLifecycle()
+    val seam = remember(truthViewModel) { truthViewModel.seam(DemandScope.DUAL) }
+    DisposableEffect(shown, seam) {
+        seam(shown.filterNot { it.isChannel })
+        onDispose { seam(emptyList()) }
     }
-    val key = DualPickerBoardsKey(scores, mode, revealed, clockMs)
+    val readTruth: () -> TruthSnapshot? = { truthSnapshot?.let { truthViewModel.at(it, System.currentTimeMillis()) } }
+    val built = remember(shown) {
+        mutableStateOf(DualPickerBoardsKey(scores, mode, revealed, clockMs, truthSnapshot) to dualPickerBoards(shown, scores, mode, revealed, clockMs, readTruth()))
+    }
+    val key = DualPickerBoardsKey(scores, mode, revealed, clockMs, truthSnapshot)
     LaunchedEffect(shown, key) {
         if (built.value.first == key) return@LaunchedEffect
-        val boards = withContext(SportsLiveCompute.dispatcher) { dualPickerBoards(shown, scores, mode, revealed, clockMs) }
+        val truth = readTruth()
+        val boards = withContext(SportsLiveCompute.dispatcher) { dualPickerBoards(shown, scores, mode, revealed, clockMs, truth) }
         built.value = key to boards
     }
     return built.value.second
 }
 
-private data class DualPickerBoardsKey(val scores: Map<String, ScoreSnapshot>, val mode: ScoresMode?, val revealed: Set<String>, val clockMs: Long)
+private data class DualPickerBoardsKey(
+    val scores: Map<String, ScoreSnapshot>,
+    val mode: ScoresMode?,
+    val revealed: Set<String>,
+    val clockMs: Long,
+    /** live.29 step 7b: the truth snapshot as built (null: classic); a new one builds the rows again. */
+    val truth: TruthSnapshot? = null
+)
 
 /** A row whose game is over (it ended while the picker was open): kept in place, and OK on it starts nothing. */
 internal fun dualPickerRowEnded(board: ScoreboardRow): Boolean =

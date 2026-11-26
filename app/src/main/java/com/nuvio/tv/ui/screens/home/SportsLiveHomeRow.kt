@@ -164,8 +164,17 @@ object SportsLiveHomeRow {
         /** L5: a game ESPN has postponed or cancelled reads ESPN's word ("Canceled"), else this ("Postponed"), never Live now. */
         postponedWord: String? = null,
         /** #515: ESPN's word in ours ([ScoreChipStrings.offWord]); null: as ESPN gives it. */
-        chipStrings: ScoreChipStrings? = null
+        chipStrings: ScoreChipStrings? = null,
+        /** live.29 step 7a (ESPN-first list only): games ESPN has not confirmed: [probablyLiveWord], never "Live now". */
+        probablyLive: Set<String> = emptySet(),
+        probablyLiveWord: String? = null,
+        /**
+         * Review M1 (ESPN-first list only): the card's truth words by card key ([homeTruthWords]) for a game not started,
+         * postponed or over: the hero says what its card says. Null under the classic list.
+         */
+        truthWords: ((String) -> String?)? = null
     ): Map<String, String> = items.mapNotNull { item ->
+        truthWords?.invoke(item.streamKey)?.let { return@mapNotNull item.streamKey to it }
         val snapshot = scores[item.streamKey]
         // G12: suspended or delayed too (ESPN's OFF state), as its card's footer says: the hero never reads "Live now" then.
         if (postponedWord != null && !item.isChannel && ScoreChips.matchedEvent(item, snapshot)?.state == ScoreState.OFF) {
@@ -174,6 +183,7 @@ object SportsLiveHomeRow {
             return@mapNotNull item.streamKey to text
         }
         if (probablyEndedWord != null && item.streamKey in probablyEnded) return@mapNotNull item.streamKey to probablyEndedWord
+        if (probablyLiveWord != null && item.streamKey in probablyLive) return@mapNotNull item.streamKey to probablyLiveWord
         val pre = ScoreChips.matchedEvent(item, snapshot)?.state == ScoreState.PRE
         val waiting = !pre && item.streamKey in awaiting
         if (!pre && !waiting) return@mapNotNull null

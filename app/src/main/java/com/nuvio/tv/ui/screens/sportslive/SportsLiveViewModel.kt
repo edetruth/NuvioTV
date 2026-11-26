@@ -2029,8 +2029,11 @@ class SportsLiveViewModel internal constructor(
             } else if (tab == SportsLiveTab.UPCOMING) {
                 // Report #25: a started game leaves at every build (each clock tick too), not only at the next sorting.
                 val scores = inputs.scores
-                val liveNowEvents = bucketed.tabs[SportsLiveTab.LIVE_NOW].orEmpty()
-                    .mapNotNullTo(HashSet()) { ScoreChips.matchedEvent(it, scores[it.streamKey])?.eventId }
+                // live.29 step 7c (#524): under the ESPN-first list, the games Live now shows in play are the truth pass's
+                // ([upcomingTruthLiveEvents]), the one status; classic as before.
+                val liveNowEvents = truth?.let { upcomingTruthLiveEvents(truthAt(it, now)) }
+                    ?: bucketed.tabs[SportsLiveTab.LIVE_NOW].orEmpty()
+                        .mapNotNullTo(HashSet()) { ScoreChips.matchedEvent(it, scores[it.streamKey])?.eventId }
                 val focusedId = selection.itemId.takeIf { selection.tab == SportsLiveTab.UPCOMING }
                 sportsLiveUpcomingShown(shownUpcoming, allItems, scores, now, focusedId, liveNowEvents).let {
                     shownUpcoming = it.items

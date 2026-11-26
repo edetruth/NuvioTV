@@ -362,7 +362,12 @@ internal class SportsLiveMiniPlayback(
                     val nextUrl = next?.getStreamUrl()
                     if (player !== current) return@launch
                     if (next == null || nextUrl == null) {
-                        onError(sessionId)
+                        // live.29 G4a (#524): no link left is the ladder used up: near the game's end, its end.
+                        if (SportsLiveGameWatch.shared.failureIsEnd(game.id, game, ladderExhausted = true) != null) {
+                            onGameEnded(sessionId, game)
+                        } else {
+                            onError(sessionId)
+                        }
                         return@launch
                     }
                     stream = next
@@ -374,7 +379,10 @@ internal class SportsLiveMiniPlayback(
                     onStreamReplaced(sessionId, next)
                 }
             }
-            SportsLiveRecoveryLadder.Step.CHOICES -> onError(sessionId)
+            // live.29 G4a (#524): under the ESPN-first list a failure near the game's end is its end only once the ladder is
+            // used up (classic decided above, at the first failure).
+            SportsLiveRecoveryLadder.Step.CHOICES ->
+                if (SportsLiveGameWatch.shared.failureIsEnd(game.id, game, ladderExhausted = true) != null) onGameEnded(sessionId, game) else onError(sessionId)
         }
     }
 

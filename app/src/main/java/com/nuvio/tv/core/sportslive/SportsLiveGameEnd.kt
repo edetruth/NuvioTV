@@ -5,6 +5,8 @@ import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
+import com.nuvio.tv.core.sportslive.truth.TruthStatus
 import com.nuvio.tv.domain.model.SportsLiveItem
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,12 +77,26 @@ object SportsLiveGameEnd {
      * Whether [item]'s stream stopping or failing at [nowMs] is the game ending: [ended], or, with no
      * strict ESPN match in play or before the start, within [NEAR_END_MS] of its [expectedEndMs] or later.
      * Null: a real failure, the ladder runs.
+     *
+     * live.29 step 7b (G4a, plan §1.6) under the ESPN-first list ([espnFirst]): only ESPN's final ends the game (a
+     * Just ended verdict of [EndedSignal.FINAL]); an estimate (Probably ended, a dead link) never stops recovery. Near
+     * the expected end a failure is the end only once the player's own ladder is used up ([ladderExhausted]), so a
+     * dead primary with a playing alternate that stalls still runs the ladder. Classic is unchanged.
      */
-    fun failureIsEnd(item: SportsLiveItem, snapshot: ScoreSnapshot?, verdict: EndedGame?, nowMs: Long): GameEndReason? {
+    fun failureIsEnd(
+        item: SportsLiveItem,
+        snapshot: ScoreSnapshot?,
+        verdict: EndedGame?,
+        nowMs: Long,
+        espnFirst: Boolean = false,
+        ladderExhausted: Boolean = false
+    ): GameEndReason? {
         if (item.isChannel) return null
-        ended(item, snapshot, verdict)?.let { return it }
+        val shown = if (espnFirst && verdict?.signal != EndedSignal.FINAL) null else verdict
+        ended(item, snapshot, shown)?.let { return it }
         val state = ScoreChips.matchedEvent(item, snapshot)?.state
         if (state == ScoreState.IN || state == ScoreState.PRE) return null
+        if (espnFirst && !ladderExhausted) return null
         val end = expectedEndMs(item) ?: return null
         return if (nowMs >= end - NEAR_END_MS) GameEndReason.STREAM_ENDED else null
     }
@@ -208,6 +224,13 @@ class SportsLiveGameWatch(
     @Volatile
     private var debugWaitNextStart = false
 
+    /**
+     * live.29 step 7b (G4a): the active profile's truth snapshot, read now, while it runs the ESPN-first list; null under
+     * the classic list (the default: every rule here as before). Set by the truth hub.
+     */
+    @Volatile
+    var truthNow: () -> TruthSnapshot? = { null }
+
     private val _ends = MutableSharedFlow<Pair<String, GameEndReason>>(extraBufferCapacity = 8)
 
     /** A player's stream stopped because its game ended: (game id, why). The full player's end card listens. */
@@ -261,13 +284,19 @@ class SportsLiveGameWatch(
      * Whether a stream of [gameId] (or of [item], for a player that has the card) stopping now is its game
      * ending ([SportsLiveGameEnd.failureIsEnd]). Null for a game never watched, or a real failure.
      */
-    fun failureIsEnd(gameId: String?, item: SportsLiveItem? = null): GameEndReason? {
+    fun failureIsEnd(gameId: String?, item: SportsLiveItem? = null, ladderExhausted: Boolean = false): GameEndReason? {
         if (debugEndAll && com.nuvio.tv.BuildConfig.IS_DEBUG_BUILD) return GameEndReason.STREAM_ENDED
         val card = item ?: item(gameId) ?: return null
         val snapshot = snapshot(card.id)
         val now = nowMs()
+        // live.29 G4a: under the ESPN-first list a game the truth pass has in play (a held final too, G1) is never over.
+        val truth = truthNow()
+        // The re-ask once a player's ladder is used up is the ESPN-first rule only: classic decided at the first failure
+        // and is left exactly as it was (review #524b L3).
+        if (truth == null && ladderExhausted) return null
+        if (truth != null && truth.games[card.streamKey]?.status == TruthStatus.Confirmed.Live) return null
         val verdict = ended.verdict(card, snapshot, now, canEstimate = snapshot == null)
-        return SportsLiveGameEnd.failureIsEnd(card, snapshot, verdict, now)
+        return SportsLiveGameEnd.failureIsEnd(card, snapshot, verdict, now, espnFirst = truth != null, ladderExhausted = ladderExhausted)
     }
 
     /** Whether opening [gameId] now, with its links not live yet, waits for them (#162, [SportsLiveKickoffWait]). */

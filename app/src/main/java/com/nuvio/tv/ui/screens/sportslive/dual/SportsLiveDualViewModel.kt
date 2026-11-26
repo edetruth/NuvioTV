@@ -648,6 +648,12 @@ class SportsLiveDualViewModel internal constructor(
             }
             SportsLiveRecoveryLadder.Step.NEXT_LINK -> switchLink(side, item)
             SportsLiveRecoveryLadder.Step.CHOICES -> {
+                // live.29 G4a: under the ESPN-first list a failure near the game's end ends the pane only once its ladder
+                // is used up (classic decided above, at the first failure).
+                gameWatch?.failureIsEnd(item.id, item, ladderExhausted = true)?.let { reason ->
+                    endPane(side, item, reason)
+                    return
+                }
                 jobs.remove(side)?.cancel()
                 dispatch(DualAction.Exhausted(item))
             }
@@ -786,7 +792,15 @@ class SportsLiveDualViewModel internal constructor(
         jobs[side] = viewModelScope.launch {
             val next = recoveryLookup(item, tried[item.streamKey].orEmpty().toSet())
             if (next == null) {
-                dispatch(DualAction.Exhausted(item))
+                // live.29 G4a (review #524b M1): no link left is the ladder used up: near the game's end, its end card.
+                val side = _state.value?.sideOf(item)
+                val reason = gameWatch?.failureIsEnd(item.id, item, ladderExhausted = true)
+                if (side != null && reason != null) {
+                    jobs.remove(side)
+                    endPane(side, item, reason)
+                } else {
+                    dispatch(DualAction.Exhausted(item))
+                }
                 return@launch
             }
             dispatch(DualAction.Switched(item, next))

@@ -7,6 +7,12 @@ import com.nuvio.tv.core.sportslive.alerts.AlertFixtures.item
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures.live
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures.pre
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.truth.GameKey
+import com.nuvio.tv.core.sportslive.truth.SpineState
+import com.nuvio.tv.core.sportslive.truth.TruthGame
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
+import com.nuvio.tv.core.sportslive.truth.TruthStatus
+import com.nuvio.tv.core.sportslive.truth.WhyCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -51,6 +57,57 @@ class SportsLiveGameEndTest {
         assertNull(SportsLiveGameEnd.failureIsEnd(game, pre(), null, expectedEnd + 30 * MINUTE))
         // Even a stale Just ended verdict does not outrank ESPN showing it in play.
         assertNull(SportsLiveGameEnd.failureIsEnd(game, live(1, 0), EndedGame(EndedSignal.ESTIMATE, START), expectedEnd))
+    }
+
+    // ---- live.29 step 7b (#524, G4a): under the ESPN-first list only ESPN's final ends the game ----
+
+    @Test
+    fun `G4a - under the ESPN-first list an estimate never ends the game, ESPN's final does`() {
+        val estimate = EndedGame(EndedSignal.ESTIMATE, expectedEnd)
+        assertNull(SportsLiveGameEnd.failureIsEnd(game, null, estimate, expectedEnd + 30 * MINUTE, espnFirst = true))
+        assertEquals(GameEndReason.FINAL, SportsLiveGameEnd.failureIsEnd(game, final(99, 101), null, START + 30 * MINUTE, espnFirst = true))
+        // A remembered ESPN final (no snapshot now) still ends it.
+        val remembered = EndedGame(EndedSignal.FINAL, expectedEnd, final(99, 101))
+        assertEquals(GameEndReason.JUST_ENDED, SportsLiveGameEnd.failureIsEnd(game, null, remembered, expectedEnd, espnFirst = true))
+        // Classic unchanged: the estimate ends it.
+        assertEquals(GameEndReason.JUST_ENDED, SportsLiveGameEnd.failureIsEnd(game, null, estimate, expectedEnd + 30 * MINUTE))
+    }
+
+    @Test
+    fun `G4a - near the expected end a failure is the end only once the player's own ladder is used up`() {
+        val nearEnd = expectedEnd - SportsLiveGameEnd.NEAR_END_MS
+        // The playing alternate stalls near the end (its primary's link dead): the ladder runs.
+        assertNull(SportsLiveGameEnd.failureIsEnd(game, null, EndedGame(EndedSignal.ESTIMATE, nearEnd), nearEnd, espnFirst = true))
+        assertNull(SportsLiveGameEnd.failureIsEnd(game, null, null, expectedEnd + 15 * MINUTE, espnFirst = true))
+        // Used up: the end card.
+        assertEquals(GameEndReason.STREAM_ENDED, SportsLiveGameEnd.failureIsEnd(game, null, null, nearEnd, espnFirst = true, ladderExhausted = true))
+        // Used up mid-game: still a failure (the choices).
+        assertNull(SportsLiveGameEnd.failureIsEnd(game, null, null, START + 60 * MINUTE, espnFirst = true, ladderExhausted = true))
+        // ESPN in play: never over, ladder or not.
+        assertNull(SportsLiveGameEnd.failureIsEnd(game, live(100, 100, "OT 1:00"), null, expectedEnd + 30 * MINUTE, espnFirst = true, ladderExhausted = true))
+    }
+
+    @Test
+    fun `G4a - the watch reads the truth - a game served in play (a held final too) is never over, an estimate stalls into the ladder`() {
+        val now = expectedEnd + 30 * MINUTE
+        val ended = SportsLiveEndedGames()
+        val watch = SportsLiveGameWatch(ended, nowMs = { now })
+        watch.watch(game)
+        fun truth(status: TruthStatus) = TruthSnapshot(
+            now, 1, SpineState.UP,
+            mapOf(game.streamKey to TruthGame(game.streamKey, GameKey.of(game), emptySet(), null, status, WhyCode.UNCOVERED, game.startMs, true))
+        )
+        // Classic: past the length with no ESPN game, the stream stopping is the end; the re-ask once the ladder is used up
+        // is ESPN-first only (review #524b L3): classic decided at the first failure.
+        assertTrue(watch.failureIsEnd(game.id) != null)
+        assertNull(watch.failureIsEnd(game.id, ladderExhausted = true))
+        // ESPN-first, the truth pass calls it Probably ended: the ladder runs; used up, the end card.
+        watch.truthNow = { truth(TruthStatus.Probably.Ended(com.nuvio.tv.core.sportslive.truth.EndSignal.OVERDUE, now)) }
+        assertNull(watch.failureIsEnd(game.id))
+        assertEquals(GameEndReason.STREAM_ENDED, watch.failureIsEnd(game.id, ladderExhausted = true))
+        // Served in play (a held final included): never over, even with the ladder used up.
+        watch.truthNow = { truth(TruthStatus.Confirmed.Live) }
+        assertNull(watch.failureIsEnd(game.id, ladderExhausted = true))
     }
 
     @Test

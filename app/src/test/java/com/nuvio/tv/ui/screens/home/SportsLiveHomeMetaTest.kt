@@ -75,6 +75,19 @@ class SportsLiveHomeMetaTest {
     }
 
     @Test
+    fun `live 29 step 7a - a game ESPN has not confirmed reads Probably live, grey, never Live with No score yet`() {
+        assertEquals(
+            DrawnCardFooter(lead = "Probably live"),
+            SportsLiveHomeMeta.cardFooter(null, ScoresMode.SHOW, strings, "Live", noScoreYet = "No score yet", probablyLive = "Probably live")
+        )
+        // Under Hide too: no "Score hidden" beside it, it has no score to hide.
+        assertEquals(DrawnCardFooter(lead = "Probably live"), SportsLiveHomeMeta.cardFooter(null, ScoresMode.HIDE_UNTIL_FOCUSED, strings, "Live", probablyLive = "Probably live"))
+        // Waiting wins (its start), and ESPN's postponement wins over both.
+        assertEquals(DrawnCardFooter(lead = "7:00 PM"), SportsLiveHomeMeta.cardFooter(null, ScoresMode.SHOW, strings, "Live", awaiting = "7:00 PM", probablyLive = "Probably live"))
+        assertEquals(DrawnCardFooter(lead = "Postponed"), SportsLiveHomeMeta.cardFooter(null, ScoresMode.SHOW, strings, "Live", offStatus = "Postponed", probablyLive = "Probably live"))
+    }
+
+    @Test
     fun `#468 - a postponed or cancelled game's card reads ESPN's word in every Scores mode, never Live`() {
         for (mode in listOf(ScoresMode.SHOW, ScoresMode.HIDE_UNTIL_FOCUSED, ScoresMode.OFF)) {
             val chip = if (mode == ScoresMode.HIDE_UNTIL_FOCUSED) ScoreChip.Hidden else null

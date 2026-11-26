@@ -71,6 +71,10 @@ always second.
 - Upcoming refreshes every 10 minutes while open (`SportsLiveRefreshPlan`); opening it with a stale sort sorts again at once.
 - Scores, where any apply, follow [Scores modes](/sports-live/scores-modes.md).
 - Games hidden with Hide from Live Now are filtered out of Live now and Upcoming only.
+- **ESPN-first list** (live.29 step 7c, #524; classic unchanged): a game leaves Upcoming once the truth pass serves its ESPN
+  game in play (`upcomingTruthLiveEvents`, the games Live now shows red), not on a probably live reading; the other rules
+  (own start passed, ESPN final, a late start's grace, a past date-only row) are as before. Rows beyond the truth pass's
+  window stay time-based: Upcoming demands nothing from it.
 - Every action works with the basic D-pad; the rewind, fast-forward and CH keys are shortcuts only.
 
 # Related specs
