@@ -479,6 +479,8 @@ private fun PlayerRuntimeController.recoverSportsHealth(problem: SportsLiveStrea
     val url = currentSportsStream()?.getStreamUrl() ?: currentStreamUrl
     val step = sportsRecoveryLadder.decide(gameKey, url, problem, started = hasRenderedFirstFrame)
     Log.i(PlayerRuntimeController.TAG, "Sports stream recovery: $problem -> $step")
+    // live.29 G4a: under the ESPN-first list a failure near the game's end is its end only once the ladder is used up.
+    if (step == SportsLiveRecoveryLadder.Step.CHOICES && trySportsGameEnded(ladderExhausted = true)) return
     val player = _exoPlayer
     if (step == SportsLiveRecoveryLadder.Step.RETRY_SAME && player != null) {
         SportsLiveSourceReliability.record(
@@ -679,10 +681,10 @@ internal fun PlayerRuntimeController.trySportsDeadLinkFailover(error: PlaybackEx
  * error shows; the player stops trying, keeps the last frame, and the zap overlay's end card takes over. False
  * when it is a real failure (the ladder runs) or not sports.
  */
-internal fun PlayerRuntimeController.trySportsGameEnded(): Boolean {
+internal fun PlayerRuntimeController.trySportsGameEnded(ladderExhausted: Boolean = false): Boolean {
     if (!SportsLiveExtraSources.isSportsPlayback(contentId)) return false
     val gameId = contentId ?: return false
-    val reason = SportsLiveGameWatch.shared.failureIsEnd(gameId) ?: return false
+    val reason = SportsLiveGameWatch.shared.failureIsEnd(gameId, ladderExhausted = ladderExhausted) ?: return false
     Log.i(PlayerRuntimeController.TAG, "Sports stream stopped at the game's end ($reason): no recovery")
     stopPendingSportsStart()
     cancelSportsStallWatchdog()

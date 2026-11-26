@@ -7,6 +7,8 @@ verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:23Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveGameEnd.kt
+  - resource: issue:#524
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveStartingCard.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveWaitingCard.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLivePlayerErrorCard.kt
@@ -67,6 +69,19 @@ end card, waiting, starting, pause screen; the others wait and return. Dual scre
   spoiler-protected one), top big game, then the lineup forward. Never a game over, with no working stream, tried and failed, saved for later, or a channel.
 - **Next live game** marks the game playing as tried; after exhaustion Try again clears the tried list. Tried games are in memory only.
 - A game stream that stops within 20 min of its expected end or later, with no ESPN in-play match, is the game ending: no recovery ladder, the end card shows.
+- **ESPN-first list** (live.29 step 7b, G4a, #524; classic as above): only ESPN's final ends a game (`SportsLiveGameEnd.failureIsEnd`
+  with `espnFirst`); a Probably ended estimate or a dead link never stops recovery, and a game the truth pass serves in
+  play (a final held by the score delay too) is never over. Near the expected end a failure is the end only once the
+  player's own ladder is used up (its CHOICES step: full player and dual panes), so a dead primary with a playing
+  alternate that stalls runs the ladder first. The mini player keeps the classic rule for now.
+
+| Stream fails | Truth / ESPN | Classic | ESPN-first |
+|---|---|---|---|
+| any time | ESPN final (score out) | end card | end card |
+| any time | served in play (or a held final) | ladder | ladder |
+| past the estimate | Probably ended, no ESPN final | end card | ladder; end card once the ladder is used up near the end |
+| near the expected end | no ESPN game | end card at once | ladder; end card once used up |
+| mid-game | no ESPN game | ladder | ladder (choices when used up) |
   An ESPN final claims the card once per game; the card is dropped if not shown within 60 s while the stream plays.
 - Dual screen pane end cards offer only Watch next; Back closes the card.
 

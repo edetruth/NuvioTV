@@ -4,6 +4,7 @@ import android.content.Context
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.sportslive.SportsLiveDebugTiming
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
+import com.nuvio.tv.core.sportslive.SportsLiveGameWatch
 import com.nuvio.tv.core.sportslive.SportsLiveNoEspnGames
 import com.nuvio.tv.core.sportslive.alerts.SportsLiveAlerts
 import com.nuvio.tv.core.sportslive.scores.DemandScope
@@ -34,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -44,6 +46,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -97,7 +100,9 @@ class SportsLiveTruthHub internal constructor(
     private val playerOpen: Flow<Boolean> = flowOf(false),
     private val untimedStore: TruthUntimedStore = TruthUntimedStore.NONE,
     /** Debug timing lines (onn measurement). */
-    private val timing: (() -> String) -> Unit = {}
+    private val timing: (() -> String) -> Unit = {},
+    /** live.29 step 7b (G4a): the players' game-end rule reads the ESPN-first truth from here; null (tests): none. */
+    gameWatch: SportsLiveGameWatch? = null
 ) {
     @Inject
     constructor(
@@ -123,7 +128,8 @@ class SportsLiveTruthHub internal constructor(
         watching = WatchingNow.shared,
         playerOpen = playerOpenOf(alerts),
         untimedStore = untimed,
-        timing = SportsLiveDebugTiming::log
+        timing = SportsLiveDebugTiming::log,
+        gameWatch = SportsLiveGameWatch.shared
     )
 
     @Volatile
@@ -152,6 +158,24 @@ class SportsLiveTruthHub internal constructor(
 
     /** [snapshot] read at [nowMs] with the hub's config ([TruthSnapshot.at]). */
     fun at(snapshot: TruthSnapshot, nowMs: Long): TruthSnapshot = snapshot.at(nowMs, config)
+
+    /**
+     * live.29 step 7 (#524): [liveNowTruth]'s latest value, for readers that are no flow (the players' game end, the
+     * ready keeper): null under the classic list. Collected from its first read on, in the hub's scope.
+     */
+    val liveNowTruthNow: StateFlow<TruthSnapshot?> by lazy { liveNowTruth.stateIn(hubScope, SharingStarted.Eagerly, null) }
+
+    /** [liveNowTruthNow] read now ([at]); null under the classic list. */
+    fun liveNowTruthAt(nowMs: Long = now()): TruthSnapshot? = liveNowTruthNow.value?.let { at(it, nowMs) }
+
+    init {
+        // live.29 G4a: the players' game end reads the ESPN-first truth, collected from the start so the first failure
+        // already knows the list (tests pass no watch: nothing collected).
+        gameWatch?.let { watch ->
+            liveNowTruthNow
+            watch.truthNow = { liveNowTruthAt() }
+        }
+    }
 
     /** The active profile's snapshot read at [nowMs] ([TruthSnapshot.at]); WARMING for a profile not rebuilt yet. */
     fun current(nowMs: Long = now()): TruthSnapshot {

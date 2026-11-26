@@ -648,6 +648,12 @@ class SportsLiveDualViewModel internal constructor(
             }
             SportsLiveRecoveryLadder.Step.NEXT_LINK -> switchLink(side, item)
             SportsLiveRecoveryLadder.Step.CHOICES -> {
+                // live.29 G4a: under the ESPN-first list a failure near the game's end ends the pane only once its ladder
+                // is used up (classic decided above, at the first failure).
+                gameWatch?.failureIsEnd(item.id, item, ladderExhausted = true)?.let { reason ->
+                    endPane(side, item, reason)
+                    return
+                }
                 jobs.remove(side)?.cancel()
                 dispatch(DualAction.Exhausted(item))
             }
