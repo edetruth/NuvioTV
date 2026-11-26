@@ -75,6 +75,12 @@ internal enum class SportsLiveSetting(
     DATA_SAVER(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_data_saver, R.string.sports_live_setting_data_saver_subtitle),
     /** "Real-time scores" (live.20 Q18, #85): opt-in, every score delay off, also while video plays. */
     REAL_TIME_SCORES(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_real_time_scores, R.string.sports_live_setting_real_time_scores_help),
+    /**
+     * "Live Now: classic list" (live.29 plan §3, #532): on (the default until step 11) keeps today's list; off runs the
+     * ESPN-first truth pass. A switch, per profile on this TV. Listed only where [sportsLiveSettingsItems] is told it is
+     * available (debug builds until Live Now reads the truth pass, step 6).
+     */
+    CLASSIC_LIVE_NOW(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_classic_list, R.string.sports_live_setting_classic_list_help),
     RESET_STREAM_MEMORY(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_reset_stream_memory, R.string.sports_live_setting_reset_stream_memory_subtitle),
     /** Titles hidden from Live Now (#134): a summary row opening its page, where OK shows one again. */
     HIDDEN(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_hidden, R.string.sports_live_setting_hidden_row_help),
@@ -100,7 +106,7 @@ internal enum class SportsLiveSetting(
             // The device's own picture-in-picture support is checked by the screen on top of this.
             MY_SPORTS, SCORES, OPEN_GAME, GAME_END, HIDE_UNPLAYABLE, PICTURE_IN_PICTURE, HOME_ROW, REMIND_MY_TEAMS, REMINDED_TEAMS,
             TIP_OFF, OK_ON_LIVE,
-            SCORES_STATUS, DATA_SAVER, REAL_TIME_SCORES, CATALOGS, GUIDE_TABLE -> section
+            SCORES_STATUS, DATA_SAVER, REAL_TIME_SCORES, CATALOGS, GUIDE_TABLE, CLASSIC_LIVE_NOW -> section
         }
     }
 
@@ -111,7 +117,7 @@ internal enum class SportsLiveSetting(
     private companion object {
         val SWITCHES = setOf(
             REMIND_MY_TEAMS, FULL_TIME_ALERTS, CLOSE_GAME_ALERTS, HIDE_UNPLAYABLE, PICTURE_IN_PICTURE, SHOW_SECTION, HOME_ROW,
-            CATCH_UP_ROW, HOVER_PREVIEW, DATA_SAVER, MY_TEAMS_SPOILERS, MY_TEAMS_RESULTS, REAL_TIME_SCORES
+            CATCH_UP_ROW, HOVER_PREVIEW, DATA_SAVER, MY_TEAMS_SPOILERS, MY_TEAMS_RESULTS, REAL_TIME_SCORES, CLASSIC_LIVE_NOW
         )
     }
 }
@@ -151,8 +157,14 @@ internal fun SportsLiveSetting.offReason(state: SportsLiveSettingsUiState, pipSu
 }
 
 /** The settings [cause] is switching off right now, in screen order: its help line names them (#89). */
-internal fun sportsLiveSwitchedOffBy(cause: SportsLiveSetting, state: SportsLiveSettingsUiState): List<SportsLiveSetting> =
-    SportsLiveSetting.entries.filter { it != cause && it.offReason(state)?.cause == cause }
+internal fun sportsLiveSwitchedOffBy(
+    cause: SportsLiveSetting,
+    state: SportsLiveSettingsUiState,
+    classicListAvailable: Boolean = true
+): List<SportsLiveSetting> =
+    SportsLiveSetting.entries.filter {
+        it != cause && it.offReason(state)?.cause == cause && (classicListAvailable || it != SportsLiveSetting.CLASSIC_LIVE_NOW)
+    }
 
 /** One row (or plain header) of a Sports & Live settings page; [key] keeps it stable in a lazy list. */
 internal sealed interface SportsLiveSettingsItem {
@@ -237,19 +249,22 @@ internal sealed interface SportsLiveSettingsItem {
 /**
  * The main page's rows, top to bottom (#134 V2): sections by use, Scores first. Setup shows only with
  * [setupAvailable] (first-run, phase 7); the PiP system row only with [pipSystemAvailable]; More's rows
- * only while [moreExpanded]; Catalogs only when there are [catalogCount] > 0.
+ * only while [moreExpanded]; Catalogs only when there are [catalogCount] > 0; "Live Now: classic list" only with
+ * [classicListAvailable] (live.29: every build since step 6 put Live Now on the truth pass, #528).
  */
 internal fun sportsLiveSettingsItems(
     moreExpanded: Boolean,
     setupAvailable: Boolean,
     pipSystemAvailable: Boolean,
-    catalogCount: Int
+    catalogCount: Int,
+    classicListAvailable: Boolean = true
 ): List<SportsLiveSettingsItem> = buildList {
     for ((section, settings) in sportsLiveSettingsLayout()) {
         val shown = settings.filter { setting ->
             when (setting) {
                 SportsLiveSetting.RUN_SETUP -> setupAvailable
                 SportsLiveSetting.CATALOGS -> catalogCount > 0
+                SportsLiveSetting.CLASSIC_LIVE_NOW -> classicListAvailable
                 else -> true
             }
         }
@@ -309,7 +324,9 @@ internal data class SportsLiveHelp(
 internal fun sportsLiveHelpFor(
     item: SportsLiveSettingsItem,
     state: SportsLiveSettingsUiState,
-    pipSupported: Boolean = true
+    pipSupported: Boolean = true,
+    /** "Live Now: classic list" is listed (#532 review F15): a row not listed is never named in a help line. */
+    classicListAvailable: Boolean = true
 ): SportsLiveHelp? = when (item) {
     is SportsLiveSettingsItem.Header, SportsLiveSettingsItem.NoTeams -> null
     SportsLiveSettingsItem.NoHidden -> SportsLiveHelp(R.string.sports_live_setting_hidden_empty)
@@ -320,7 +337,7 @@ internal fun sportsLiveHelpFor(
         SportsLiveHelp(
             text = item.setting.help,
             offReason = reason,
-            switchesOff = if (reason == null) sportsLiveSwitchedOffBy(item.setting, state) else emptyList()
+            switchesOff = if (reason == null) sportsLiveSwitchedOffBy(item.setting, state, classicListAvailable) else emptyList()
         )
     }
     SportsLiveSettingsItem.MoreToggle -> SportsLiveHelp(R.string.sports_live_section_more_subtitle)

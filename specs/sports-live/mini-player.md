@@ -18,6 +18,8 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAlertsHost.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScreen.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/navigation/SportsLiveNavGraph.kt
+  - resource: issue:#551
+  - resource: issue:#555
 ---
 
 # Purpose
@@ -73,6 +75,9 @@ corner, or as a small chip, and Picture-in-picture when the device has it.
   on API 26+ with the system feature, the Sports & Live setting on, and not an in-app launch. Otherwise Home is upstream behavior.
 - **Alerts:** the mini player's game counts as watched, so it raises no alert; alert cards wait and toasts hide during PiP.
   While it plays, the Live now hover preview is off. Report a problem opens the QR prompt only when no video plays.
+
+# Decisions
+- The Your teams strip card of the mini player's game reads "Watching"; other live cards stay "Live" (2026-11-25, #551 #555)
 
 # Related specs
 * [Player panel](/sports-live/player-panel.md)

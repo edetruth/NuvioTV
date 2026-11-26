@@ -35,6 +35,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoreWatch
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.core.sportslive.scores.SportKind
+import com.nuvio.tv.core.sportslive.truth.LiveNowLogic
 import com.nuvio.tv.core.sync.SportsLiveSettingsSync
 import com.nuvio.tv.domain.model.CatalogOption
 import com.nuvio.tv.domain.model.FollowedTeam
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -86,6 +88,8 @@ class SportsLivePreferencesDataStore @Inject constructor(
     private val dataSaverKey = booleanPreferencesKey("sports_live_data_saver")
     // live.21 B2: the in-player guide, side panel or the new bottom table (beta, two squeezes); this TV only, not synced.
     private val guideStyleKey = stringPreferencesKey("sports_live_guide_style")
+    // live.29 step 5 (#532): "Live Now: classic list" ([LiveNowLogic] name); per profile, this TV only, not synced.
+    private val liveNowLogicKey = stringPreferencesKey("sports_live_live_now_logic")
     private val pipEnabledKey = booleanPreferencesKey("sports_live_pip_enabled")
     private val hideUnplayableKey = booleanPreferencesKey("sports_live_hide_unplayable_links")
     private val overridesKey = stringPreferencesKey("sports_live_overrides")
@@ -183,6 +187,20 @@ class SportsLivePreferencesDataStore @Inject constructor(
 
     suspend fun setGuideStyle(value: com.nuvio.tv.core.sportslive.SportsLiveGuideStyle) {
         store().edit { it[guideStyleKey] = value.name }
+    }
+
+    /** "Live Now: classic list" (live.29 plan §3): the classic list by default ([LiveNowLogic.DEFAULT]) until step 11. */
+    val liveNowLogic: Flow<LiveNowLogic> = profileManager.activeProfileId.flatMapLatest { pid ->
+        factory.get(pid, FEATURE).data.map { LiveNowLogic.fromStored(it[liveNowLogicKey]) }
+    }
+
+    /** [profileId]'s "Live Now: classic list" choice (the truth hub reads the profile it runs for, #532 review F6). */
+    fun liveNowLogicOf(profileId: Int?): Flow<LiveNowLogic> =
+        if (profileId == null) flowOf(LiveNowLogic.DEFAULT)
+        else factory.get(profileId, FEATURE).data.map { LiveNowLogic.fromStored(it[liveNowLogicKey]) }
+
+    suspend fun setLiveNowLogic(value: LiveNowLogic) {
+        store().edit { it[liveNowLogicKey] = value.name }
     }
 
     /**

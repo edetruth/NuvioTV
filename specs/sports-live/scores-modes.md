@@ -14,11 +14,16 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/LiveScoresRepository.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/GameStatus.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruth.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruthHub.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SpineReturn.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/settings/SportsLiveSettingsSections.kt
   - resource: repo:app/src/main/res/values/strings_sports_live.xml
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/EspnFeedHealth.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveResultsViewModel.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveTeamViewModel.kt
+  - resource: issue:#550
+  - resource: issue:#244
+  - resource: issue:#459
 ---
 
 # Purpose
@@ -98,7 +103,7 @@ event (Team page rows, Standings rows).
   again until its clock end.
 - Polling under Off: schedule reads every 15 min (`SCHEDULE_CHECK_MS`); a game started per its addon but not yet
   confirmed is asked again every 2 min (`SportsLiveOffStatus.CHECK_MS`), about 10-60 requests an hour.
-- **live.29 truth pass (built, not on screen yet)**: `SportsLiveTruth` (step 4) reads only SERVED statuses (after the
+- **live.29 truth pass (drawn on Live now under ESPN-first since step 6, #528)**: `SportsLiveTruth` (step 4) reads only SERVED statuses (after the
   score delay and the watched game's hold), so a status never runs ahead of the picture or the chip. Red LIVE only from a
   served IN (or a final the delay still holds back for a watched game); nothing else, and no clock turn, makes a row red.
   Under Off a remembered final is never shown and there is no "Checking" wait. A remembered final never ends a game ESPN
@@ -107,6 +112,19 @@ event (Team page rows, Standings rows).
   Show / Hide / Off x watched, `SportsLiveTruthSpoilerTest`): the status line carries no score outside Show, no result
   under Off, and a game graduating to red in place shows the red dot only. Surfaces move onto it in steps 6-8 behind the
   "Live Now: classic list" switch (default classic).
+- **live.29 truth hub (step 5; Live now draws it under ESPN-first since step 6)**: `SportsLiveTruthHub` runs the pass per profile, only under the ESPN-first
+  list (idle under classic: no extra request). It chains the #490 hold (`SpineHold`), the return from the player
+  (`SpineReturn`) and the pass over one memory, and wakes at the earliest of their next changes. A profile switch drops
+  the old profile's memory and demand, reads that profile's own list choice, ignores whatever the score repository still
+  holds for the old profile, and never hands out its snapshot. Back from the player: only a game whose board nobody asked
+  while a player played is paused (a failing or over-budget board is the #490 hold's, a kept score never); the game
+  played keeps its last status until its first answer (at most 10 s after the return), other games stay live only while
+  their usual length runs, then read Checking (at most 4 s, even past their cap) until ESPN answers; only in-play
+  statuses are kept, so no result shows early. A no-stream lookup or a dead link ends a game only once it is untimed or
+  past its usual length, and never one ESPN saw in play. Under Off neither the hold nor the return runs, only a start or
+  a postponement/cancellation is read (never a final, even before the repository cleared Show's), and there is no ESPN
+  outage state. An untimed row's first sighting is kept per profile across restarts
+  (`sportslive/lists/<profile>.untimed`).
 - Show / Hide delay: Score delay choices 0, 15, 30, 60, 90 s; a profile that never set it gets 60 s (addon streams run
   about a minute behind ESPN); "Real-time scores" (opt-in) has no delay even while video plays.
 - Under Off: Score delay, full-time and close-game alerts, my-teams switches and the Catch up row are disabled with the
@@ -117,6 +135,12 @@ event (Team page rows, Standings rows).
   under Off).
 - "Listed live" (addon lists it, ESPN cannot place it) is never shown under Off. Live now without an ESPN answer: a game in a
   feed-covered league reads its start time, not LIVE, for up to 10 s ([SportsLiveScoreWait]); under Off no wait applies.
+
+# Decisions
+- My teams' games stay protected 48 h after their start; Watch later 7 days after saving (2026-11-25, #550)
+- AET / pens / OT / SO tags are masked together with the score (Final 1:0 AET shows Final -) (2026-11-24, #244)
+- Hidden final: if a score card for that game already showed, the final shows the score too; otherwise "result hidden" (2026-11-23, notes:tasks/BATCH.md)
+- live.28 shipped with Search and Library unmasked; the fix is the data-layer gate in live.29 (2026-11-24, #459 #117)
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)

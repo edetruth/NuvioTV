@@ -114,6 +114,7 @@ internal fun SportsLiveSettingsContent(
     val gameEndAction by viewModel.gameEndAction.collectAsStateWithLifecycle()
     val okOnLive by viewModel.okOnLive.collectAsStateWithLifecycle()
     val guideStyle by viewModel.guideStyle.collectAsStateWithLifecycle()
+    val classicLiveNow by viewModel.classicLiveNow.collectAsStateWithLifecycle()
     // Scores status (#70): worked out on a 30 s clock, so a feed no longer in use drops out.
     val feedHealth by viewModel.feedHealth.collectAsStateWithLifecycle()
     val clockMs by rememberSportsLiveClockMs()
@@ -247,6 +248,7 @@ internal fun SportsLiveSettingsContent(
                 SportsLiveSetting.MY_TEAMS_RESULTS -> state.hideMyTeamsResults
                 SportsLiveSetting.REAL_TIME_SCORES -> state.scores.realTime
                 SportsLiveSetting.HOVER_PREVIEW -> state.hoverPreview
+                SportsLiveSetting.CLASSIC_LIVE_NOW -> classicLiveNow
                 else -> state.dataSaver
             }
             // A row switched off by another setting reads Off; the help line says why.

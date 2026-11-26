@@ -17,6 +17,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLivePlayKeys.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveHoldOk.kt
+  - resource: issue:#252
 ---
 
 # Purpose
@@ -69,6 +70,9 @@ replay for the OK shortcut). Style is a setting: **Guide table** (default, `TABL
   (Report a problem and Cancel only, `SportsLiveHoldOkHost`), as in [Replays](/sports-live/replays.md).
 - Zap keys are inactive during a watch party.
 - Key priority when an alert card also shows: the card's OK and Back first, then the screens ([Alerts](/sports-live/alerts.md)); the guide closes itself after 20 s without a key, and an alert card waits while the guide is open.
+
+# Decisions
+- The stream picker shows a source's name only to tell otherwise-identical links apart (Principle 9) (2026-11-23, #252)
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)

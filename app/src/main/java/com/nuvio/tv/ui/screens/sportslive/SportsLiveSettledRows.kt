@@ -74,7 +74,10 @@ internal object SportsLiveSettledRows {
      * order. A game ESPN had in play on the shown board still ends in its place (amendment 1).
      */
     fun finalNotSeenInPlay(shown: ScoreboardRow, fresh: ScoreboardRow, inPlay: Set<String> = emptySet()): Boolean {
-        val over = fresh.status is GameStatus.Final || fresh.status is GameStatus.JustEnded
+        // live.29 step 6 (review #528 M2): a PROBABLY LIVE row (never seen in play by ESPN) whose clock turn makes it
+        // "Probably ended" stays in its place, reading so, until the next fresh order (spec states table); classic unchanged.
+        val estimateInLane = shown.group == ScoreboardGroup.PROBABLY_LIVE && (fresh.status as? GameStatus.JustEnded)?.estimate == true
+        val over = (fresh.status is GameStatus.Final || fresh.status is GameStatus.JustEnded) && !estimateInLane
         // G8: one already shown ended in its place (the focused row, kept there) stays there when focus moves on.
         val seenInPlay = (shown.status as? GameStatus.Live)?.event != null || shown.item.streamKey in inPlay || shown.endedInPlace
         return over && fresh.group != shown.group && !seenInPlay
@@ -139,8 +142,11 @@ private fun readsLive(status: GameStatus): Boolean =
 internal fun sportsLiveGroupCounts(rows: List<ScoreboardRow>): Map<ScoreboardGroup, Int> =
     // #373: a game still waiting for ESPN keeps its place under LIVE but is not counted there until it reads LIVE.
     // F7: under LIVE only rows that read LIVE count: not one settled there that ESPN has as scheduled or postponed.
+    // live.29 step 6: PROBABLY LIVE counts its rows that read Probably live or wait for ESPN; one ESPN confirmed in place is
+    // the "N confirmed" line's until the next fresh order (D5: counts follow the visible lanes).
     rows.filterNot {
-        it.endedInPlace || (it.group == ScoreboardGroup.LIVE && (it.awaitingScore || !readsLive(it.status)))
+        it.endedInPlace || (it.group == ScoreboardGroup.LIVE && (it.awaitingScore || !readsLive(it.status))) ||
+            (it.group == ScoreboardGroup.PROBABLY_LIVE && it.status !is GameStatus.ProbablyLive && it.status !is GameStatus.Checking)
     }.groupingBy { it.group }.eachCount()
 
 /**

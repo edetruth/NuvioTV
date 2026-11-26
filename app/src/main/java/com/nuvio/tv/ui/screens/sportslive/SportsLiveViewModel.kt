@@ -33,6 +33,9 @@ import com.nuvio.tv.core.sportslive.scores.FollowTarget
 import com.nuvio.tv.core.sportslive.scores.MySports
 import com.nuvio.tv.core.sportslive.scores.ExcitementHistory
 import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
+import com.nuvio.tv.core.sportslive.scores.DemandScope
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthHub
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.report.SportsLiveReportTrail
@@ -219,7 +222,19 @@ class SportsLiveViewModel internal constructor(
      */
     private val upcomingWindowDays: Int? = null,
     /** The zone Upcoming's days are counted in (the Agenda's). */
-    private val zone: ZoneId = ZoneId.systemDefault()
+    private val zone: ZoneId = ZoneId.systemDefault(),
+    /**
+     * live.29 step 5 (#532): Live now's rows, handed to the truth hub as its LIVE_NOW demand, shown or hidden with the
+     * screen (idle under the classic list); null (tests): none.
+     */
+    private val truthSeam: SportsLiveTruthHub.Seam? = null,
+    /**
+     * live.29 step 6 (#528): the truth snapshot Live now draws while the active profile runs the ESPN-first list; null
+     * under the classic list (the default), which keeps the classic producers.
+     */
+    truth: Flow<TruthSnapshot?> = flowOf(null),
+    /** Reads a truth snapshot at a clock, with the hub's config ([TruthSnapshot.at]). */
+    private val truthAt: (TruthSnapshot, Long) -> TruthSnapshot = { snapshot, nowMs -> snapshot.at(nowMs) }
 ) : ViewModel() {
 
     @Inject
@@ -234,7 +249,8 @@ class SportsLiveViewModel internal constructor(
         standingsRepository: StandingsRepository,
         listStore: SportsLiveListSnapshotStore,
         reporter: SportsLiveReporter,
-        profileManager: ProfileManager
+        profileManager: ProfileManager,
+        truthHub: SportsLiveTruthHub
     ) : this(
         repo = repo,
         // The zap's pick, which joins the stream search the ended-games probe started on settle; a
@@ -305,8 +321,18 @@ class SportsLiveViewModel internal constructor(
         rebucketGapMs = REBUCKET_GAP_MS,
         pinSettleMs = PIN_SETTLE_MS,
         isMyGame = { item -> SportsLiveGameReadiness.shared.mine.value.let { mine -> (listOf(item) + item.alternates).any { it.id in mine } } },
-        upcomingWindowDays = SportsLiveUpcomingWindow.NEAR_DAYS
+        upcomingWindowDays = SportsLiveUpcomingWindow.NEAR_DAYS,
+        truthSeam = SportsLiveTruthHub.Seam(truthHub, DemandScope.LIVE_NOW),
+        // A burst of passes rebuilds the lists once, as scores do (#143).
+        truth = truthHub.liveNowTruth.firstThenCoalesce(STATE_SCORES_SETTLE_MS, SCORES_CATCH_UP_MS),
+        truthAt = truthHub::at
     )
+
+    override fun onCleared() {
+        // The section is gone: Live now demands nothing from the truth hub any more.
+        truthSeam?.invoke(emptyList())
+        super.onCleared()
+    }
 
     private data class Selection(
         val tab: SportsLiveTab = SportsLiveTab.LIVE_NOW,
@@ -442,6 +468,24 @@ class SportsLiveViewModel internal constructor(
     // G8: the profile [liveNowInPlay] was learned under; another profile starts with none.
     @Volatile
     private var liveNowInPlayProfile: Any? = null
+
+    // live.29 step 6 (G5): a key was pressed since the section opened (this view model): the first cold open's settle ends.
+    @Volatile
+    private var keySinceOpen = false
+
+    // live.29 step 6 (G5): the first cold open's settle is over (it runs once per view model), and when it started.
+    @Volatile
+    private var truthSettleDone = false
+    @Volatile
+    private var truthSettleSinceMs: Long? = null
+
+    // live.29 step 6: the last Live now build read the truth pass (null: none built yet); a switch lays it out afresh.
+    private var liveNowTruthMode: Boolean? = null
+
+    // live.29 step 6 (review #528 M1): when each ended Live now row was first seen ended, for the profile it was seen
+    // under; read and written by the state build only.
+    private var truthEndedSince: Map<String, Long> = emptyMap()
+    private var truthEndedProfile: Int? = null
 
     // O (live.25): when the section stopped being watched (hidden, or ambient up); null while watched.
     private var unwatchedSinceMs: Long? = null
@@ -801,7 +845,9 @@ class SportsLiveViewModel internal constructor(
         val builtLiveNow: List<SportsLiveItem>?,
         /** How many of [builtLiveNow]'s first rows are live (the rest: the Just ended strip). */
         val builtLiveCount: Int,
-        val state: SportsLiveUiState
+        val state: SportsLiveUiState,
+        /** live.29 step 6: the truth snapshot it was built with (null: the classic list). */
+        val truth: TruthSnapshot? = null
     )
 
     // live.28: Live now's ESPN-covered games waiting for their feed's first answer (read on the state build only).
@@ -850,9 +896,9 @@ class SportsLiveViewModel internal constructor(
             pinned,
             repo.endedKeys,
             combine(selectionState, scoresMode, mySports) { selection, mode, sports -> Triple(selection, mode, sports) },
-            combine(endedInputs, linkChecker?.dead ?: flowOf(emptyMap())) { inputs, linkDead -> inputs to linkDead },
+            combine(endedInputs, linkChecker?.dead ?: flowOf(emptyMap()), truth) { inputs, linkDead, snapshot -> Triple(inputs, linkDead, snapshot) },
             merge(clock, waitWakes.drop(1).map { }).map { ++clockTicks }
-        ) { pinned, endedKeys, (selection, mode, sports), (inputs, linkDead), tick ->
+        ) { pinned, endedKeys, (selection, mode, sports), (inputs, linkDead, truthSnapshot), tick ->
             beforeStateBuild(selection.tab)
             // #558: a selection whose tab the user has already left (focus walking the tab row while a build runs) builds
             // nothing: the builds run one at a time, so each tab passed through queued a full build (1-4 s on the TV while
@@ -862,10 +908,11 @@ class SportsLiveViewModel internal constructor(
                 return@combineTransform
             }
             // A focus move alone (live.20): the last build with the new selection, unless it changes which rows Live now keeps.
-            val state = stateForFocus(pinned, endedKeys, selection, inputs, mode, linkDead, sports, tick)
+            val focusState = stateForFocus(pinned, endedKeys, selection, inputs, mode, linkDead, sports, tick, truthSnapshot)
+            val state = focusState
                 ?: run {
                     val startedAt = System.nanoTime()
-                    buildState(pinned, endedKeys, selection, inputs, mode, linkDead, sports).also {
+                    buildState(pinned, endedKeys, selection, inputs, mode, linkDead, sports, truthSnapshot).also {
                         // #143: what a tab switch, a scores update or a learned logo costs before any board is built.
                         SportsLiveDebugTiming.log { "sportsOpen stage=state ms=${(System.nanoTime() - startedAt) / 1_000_000} tab=${selection.tab.name}" }
                     }
@@ -877,9 +924,12 @@ class SportsLiveViewModel internal constructor(
                 SportsLiveDebugTiming.log { "sportsOpen stage=stateDropped tab=${selection.tab.name}" }
                 return@combineTransform
             }
-            stateBuilds++
-            ShownGamesLog.noteTab(state.selectedTab, state.visibleItems, boardScores.value.let { b -> b.scores.takeUnless { b.mode == null || b.mode == ScoresMode.OFF } }, state.justEnded.keys)
-            lastBuild = StateBuild(pinned, endedKeys, selection, inputs, mode, linkDead, sports, tick, lastBuiltLiveNow, lastBuiltLiveCount, state)
+            // Only a full build counts and becomes the last build; a focus move reuses it as is (live.20).
+            if (focusState == null) {
+                stateBuilds++
+                ShownGamesLog.noteTab(state.selectedTab, state.visibleItems, boardScores.value.let { b -> b.scores.takeUnless { b.mode == null || b.mode == ScoresMode.OFF } }, state.justEnded.keys)
+                lastBuild = StateBuild(pinned, endedKeys, selection, inputs, mode, linkDead, sports, tick, lastBuiltLiveNow, lastBuiltLiveCount, state, truthSnapshot)
+            }
             emit(state)
         }
             // A rebuild never runs on the main thread (#143).
@@ -1232,7 +1282,15 @@ class SportsLiveViewModel internal constructor(
     fun onPreviewFirstFrame(item: SportsLiveItem) = previewController.onFirstFrame(item)
 
     /** A key pressed on the section: a playing preview's idle stop waits again (live.20). */
-    fun onPreviewKey() = previewController.onKey()
+    fun onPreviewKey() {
+        // live.29 step 6 (G5): the user acts: Live now's first cold open no longer waits for the first covered answers (a
+        // build now shows the list, whatever else the key changes).
+        if (!keySinceOpen) {
+            keySinceOpen = true
+            if (!truthSettleDone && truthSettleSinceMs != null) waitWakes.update { it + 1 }
+        }
+        previewController.onKey()
+    }
 
     fun onPreviewError(item: SportsLiveItem) {
         // The previewed stream failed to play: drop its cached resolve so it is re-resolved next time.
@@ -1504,6 +1562,8 @@ class SportsLiveViewModel internal constructor(
             // Back on the section after a More live game: its card shows on Live now.
             selectionState.update { it.copy(addSportShown = it.addSport != null && it.tab == SportsLiveTab.LIVE_NOW) }
         }
+        // live.29 step 5 (#532 review F8): hidden, Live now's rows are judged but no longer polled for the truth hub.
+        truthSeam?.visible(visible)
         if (visible == screenVisible) return
         screenVisible = visible
         noteWatched(wasWatched)
@@ -1663,11 +1723,12 @@ class SportsLiveViewModel internal constructor(
         mode: ScoresMode?,
         linkDead: Map<String, SportsLiveLinkVerdicts.Dead>,
         mySports: MySports,
-        tick: Long
+        tick: Long,
+        truth: TruthSnapshot?
     ): SportsLiveUiState? {
         val last = lastBuild ?: return null
         if (last.pinned !== pinned || last.endedKeys !== endedKeys || last.inputs !== inputs || last.linkDead !== linkDead ||
-            last.tick != tick || last.mode != mode || last.mySports != mySports
+            last.tick != tick || last.mode != mode || last.mySports != mySports || last.truth !== truth
         ) {
             return null
         }
@@ -1753,7 +1814,9 @@ class SportsLiveViewModel internal constructor(
         /** Cards whose link check found them dead (#60 phase 2), with when. */
         linkDead: Map<String, SportsLiveLinkVerdicts.Dead> = emptyMap(),
         /** My sports (#146): scopes Live now, Upcoming and Replays. */
-        mySports: MySports = MySports.DEFAULT
+        mySports: MySports = MySports.DEFAULT,
+        /** live.29 step 6 (#528): the truth snapshot under the ESPN-first list; null under the classic list. */
+        truth: TruthSnapshot? = null
     ): SportsLiveUiState {
         lastMySports = mySports
         lastBuiltLiveNow = null
@@ -1775,6 +1838,9 @@ class SportsLiveViewModel internal constructor(
         var otherEvents = emptyList<SportsLiveItem>()
         var otherStreams = emptyList<SportsLiveItem>()
         var liveNowSettled = false
+        // live.29 step 6: Live now's rows read from the truth pass (the ESPN-first list); null under classic.
+        var truthRows: SportsLiveTruthRows? = null
+        var truthHolding = false
         // J1 (live.23): Live now shows its loading rows, not the saved list of an earlier visit, until this visit's load
         // (most addons answered) lands or HOLD_MS passed; then the whole list at once.
         // O (live.25, review M1): back after a long absence, the same way the list the absence left waits for the newer load,
@@ -1790,6 +1856,30 @@ class SportsLiveViewModel internal constructor(
             if (tab == SportsLiveTab.LIVE_NOW && holdLiveNow) {
                 emptyList<SportsLiveItem>()
             } else if (tab == SportsLiveTab.LIVE_NOW) {
+                // live.29 step 5: every row Live now lists is the truth hub's LIVE_NOW demand.
+                truthSeam?.invoke(allItems)
+                // live.29 step 6 (#528): under the ESPN-first list the rows' statuses come from the truth pass (read at this
+                // build's clock); classic keeps its own producers below.
+                val truthNow = truth?.let { truthAt(it, now) }
+                val fromTruth = truthNow?.let { snapshot ->
+                    if (snapshot.profileId != truthEndedProfile) {
+                        truthEndedProfile = snapshot.profileId
+                        truthEndedSince = emptyMap()
+                    }
+                    SportsLiveTruthLiveNow.rows(allItems, snapshot, inputs.scores, now, truthEndedSince).also { truthEndedSince = it.endedSince }
+                }
+                // First cold open (G5): while no key was pressed, the loading rows stay until the first covered answers land,
+                // at most SETTLE_MAX_MS; once per view model, never on the way back from the player.
+                if (fromTruth != null && !truthSettleDone && allItems.isNotEmpty()) {
+                    val since = truthSettleSinceMs ?: now.also { truthSettleSinceMs = it }
+                    if (SportsLiveTruthLiveNow.settleHolds(fromTruth.checking.size, keySinceOpen, since, now)) {
+                        truthHolding = true
+                        scheduleWaitWake(since + SportsLiveTruthLiveNow.SETTLE_MAX_MS)
+                        return@mapValues emptyList<SportsLiveItem>()
+                    }
+                    truthSettleDone = true
+                }
+                truthRows = fromTruth
                 // live.27: "A vs B" listings that are no game in progress (team channels, replays, passes) leave the list,
                 // its counts and the strip for Other streams at its end, whatever My sports holds (SportsLiveOtherStreams).
                 val (listedGames, streams) = SportsLiveOtherStreams.split(allItems, now)
@@ -1800,69 +1890,101 @@ class SportsLiveViewModel internal constructor(
                 otherEvents = SportsLiveHiddenTitles.filter(others, hiddenNow)
                 val scores = inputs.scores
                 noStreams = tabItems.filter { it.hasEnded(endedKeys) }.mapTo(HashSet()) { it.streamKey }
-                val split = endedGames.split(tabItems, scores, now, inputs.canEstimate)
-                finals = split.finals.keys
-                // #357: a game ESPN has postponed or cancelled (not one that may resume) is no live game to count.
-                postponed = SportsLiveEndedGames.postponedKeys(split.live, scores)
-                // Live far longer than its sport runs: moved to the strip, never hidden (a time estimate
-                // never hides a game), unless links were found lately or ESPN shows it in play.
-                // #275: one past its estimate whose every lookup found no stream has no link to check: "Probably ended" too.
-                // Shared with the player's panel (#354): SportsLiveEndedGames.moreEnds.
-                val more = endedGames.moreEnds(split.live, scores, now, noStreams, repo::hasRecentLinks)
-                val notOverdue = split.live.filter { it.streamKey !in more.moved }
-                val moreEnded = split.live.filter { it.streamKey in more.ended }
-                // #60 phase 2: a game past its estimated end that ESPN does not decide has its freshly resolved
-                // link looked at, while Live now is on screen; a dead link moves it to the strip as "Probably
-                // ended" (playable, never hidden). The verdict goes when fresh links come back (a later
-                // resolve) or a later check finds the link alive, and a game ESPN takes up again comes back.
-                // Checks go on under Scores Off: they make no ESPN request, only the stream host's.
-                val linkEnded = ArrayList<SportsLiveItem>()
-                val toCheck = ArrayList<LinkCheckRequest>()
-                val live = notOverdue.filter { item ->
-                    if (endedGames.linkCheckEnd(item, scores[item.streamKey], now) == null) return@filter true
-                    val request = linkCheckOf(item)
-                    val superseded = request != null && linkChecker?.clearIfSuperseded(request) == true
-                    if (item.streamKey in linkDead && !superseded) {
-                        linkEnded += item
-                        false
-                    } else {
-                        request?.let(toCheck::add)
-                        true
-                    }
-                }
-                // live.28 (user decision): an ESPN-covered game reads its start time, not LIVE, until its feed answers; at
-                // most SportsLiveScoreWait.MAX_WAIT_MS, then as before. The estimate gate is "answered or not covered".
-                // F2: only over the games the screen tracks for scores now (Live now shown: My sports' games, every game
-                // while More live / All sports is open), so a wait never runs out on a game no feed was asked for.
-                val tracked = when {
-                    selection.tab != SportsLiveTab.LIVE_NOW -> emptyList()
-                    mySports.isDefault || selection.moreLiveOpen -> live
-                    else -> SportsLiveMySportsScope.scope(live, mySports)
-                }
-                awaitingScore = scoreWait.awaiting(tracked, scores, inputs.canEstimate, now, inputs.espnDown)
-                scheduleWaitWake(scoreWait.deadline)
-                if (toCheck.isNotEmpty() && screenVisible && selection.tab == SportsLiveTab.LIVE_NOW) {
-                    linkChecker?.offer(toCheck, viewModelScope)
-                }
-                justEnded = split.ended + more.ended +
-                    linkEnded.associate { it.streamKey to SportsLiveEndedGames.linkDead(linkDead.getValue(it.streamKey).atMs) }
-                // The excitement badge (#43, V2): shown with the scores only, and it never re-orders the list.
-                if (mode == ScoresMode.SHOW) {
-                    whyTags = buildMap {
-                        live.forEach { item ->
-                            // A spoiler-protected game (#151) gets no "close game" badge either.
-                            val snapshot = scores[item.streamKey]?.takeUnless { it.spoilerProtected }
-                            excitementOf(item, snapshot, excitementHistory, now)?.tag?.let { put(item.streamKey, it) }
+                val ranked: List<SportsLiveItem>
+                val built: List<SportsLiveItem>
+                // The cards ESPN confirms over (O, live.25), by card key.
+                val overKeys: Set<String>
+                if (fromTruth != null) {
+                    // live.29 step 6: the truth pass decides every status; the hub checks the links. Rows it calls no game
+                    // (a covered league answered without them) join Other streams.
+                    val closedWorld = tabItems.filter { it.streamKey in fromTruth.otherStreams }
+                    if (closedWorld.isNotEmpty()) otherStreams = otherStreams + SportsLiveHiddenTitles.filter(closedWorld, hiddenNow)
+                    // Ended rows past their linger leave Live now, as classic (review #528 M1).
+                    val games = tabItems.filter { it.streamKey !in fromTruth.otherStreams && it.streamKey !in fromTruth.dropped }
+                    justEnded = fromTruth.ended
+                    postponed = fromTruth.notPlaying
+                    awaitingScore = fromTruth.checking
+                    scheduleWaitWake(null)
+                    // The excitement badge only on a game ESPN has in play (Scores shown).
+                    if (mode == ScoresMode.SHOW) {
+                        whyTags = buildMap {
+                            games.forEach { item ->
+                                if (item.streamKey !in fromTruth.confirmedLive) return@forEach
+                                val snapshot = scores[item.streamKey]?.takeUnless { it.spoilerProtected }
+                                excitementOf(item, snapshot, excitementHistory, now)?.tag?.let { put(item.streamKey, it) }
+                            }
                         }
                     }
+                    ranked = SportsLiveLineup.order(games.filter { it.streamKey !in fromTruth.ended }, mySports, scores, mode)
+                    built = ranked + games.filter { it.streamKey in fromTruth.ended }
+                    overKeys = fromTruth.confirmedOver
+                } else {
+                    val split = endedGames.split(tabItems, scores, now, inputs.canEstimate)
+                    finals = split.finals.keys
+                    // #357: a game ESPN has postponed or cancelled (not one that may resume) is no live game to count.
+                    postponed = SportsLiveEndedGames.postponedKeys(split.live, scores)
+                    // Live far longer than its sport runs: moved to the strip, never hidden (a time estimate
+                    // never hides a game), unless links were found lately or ESPN shows it in play.
+                    // #275: one past its estimate whose every lookup found no stream has no link to check: "Probably ended" too.
+                    // Shared with the player's panel (#354): SportsLiveEndedGames.moreEnds.
+                    val more = endedGames.moreEnds(split.live, scores, now, noStreams, repo::hasRecentLinks)
+                    val notOverdue = split.live.filter { it.streamKey !in more.moved }
+                    val moreEnded = split.live.filter { it.streamKey in more.ended }
+                    // #60 phase 2: a game past its estimated end that ESPN does not decide has its freshly resolved
+                    // link looked at, while Live now is on screen; a dead link moves it to the strip as "Probably
+                    // ended" (playable, never hidden). The verdict goes when fresh links come back (a later
+                    // resolve) or a later check finds the link alive, and a game ESPN takes up again comes back.
+                    // Checks go on under Scores Off: they make no ESPN request, only the stream host's.
+                    val linkEnded = ArrayList<SportsLiveItem>()
+                    val toCheck = ArrayList<LinkCheckRequest>()
+                    val live = notOverdue.filter { item ->
+                        if (endedGames.linkCheckEnd(item, scores[item.streamKey], now) == null) return@filter true
+                        val request = linkCheckOf(item)
+                        val superseded = request != null && linkChecker?.clearIfSuperseded(request) == true
+                        if (item.streamKey in linkDead && !superseded) {
+                            linkEnded += item
+                            false
+                        } else {
+                            request?.let(toCheck::add)
+                            true
+                        }
+                    }
+                    // live.28 (user decision): an ESPN-covered game reads its start time, not LIVE, until its feed answers; at
+                    // most SportsLiveScoreWait.MAX_WAIT_MS, then as before. The estimate gate is "answered or not covered".
+                    // F2: only over the games the screen tracks for scores now (Live now shown: My sports' games, every game
+                    // while More live / All sports is open), so a wait never runs out on a game no feed was asked for.
+                    val tracked = when {
+                        selection.tab != SportsLiveTab.LIVE_NOW -> emptyList()
+                        mySports.isDefault || selection.moreLiveOpen -> live
+                        else -> SportsLiveMySportsScope.scope(live, mySports)
+                    }
+                    awaitingScore = scoreWait.awaiting(tracked, scores, inputs.canEstimate, now, inputs.espnDown)
+                    scheduleWaitWake(scoreWait.deadline)
+                    // live.29 (#532 review F14): under the ESPN-first list the truth hub checks the links (one checker, shared verdicts).
+                    if (toCheck.isNotEmpty() && screenVisible && selection.tab == SportsLiveTab.LIVE_NOW && truthSeam?.hubChecksLinks != true) {
+                        linkChecker?.offer(toCheck, viewModelScope)
+                    }
+                    justEnded = split.ended + more.ended +
+                        linkEnded.associate { it.streamKey to SportsLiveEndedGames.linkDead(linkDead.getValue(it.streamKey).atMs) }
+                    // The excitement badge (#43, V2): shown with the scores only, and it never re-orders the list.
+                    if (mode == ScoresMode.SHOW) {
+                        whyTags = buildMap {
+                            live.forEach { item ->
+                                // A spoiler-protected game (#151) gets no "close game" badge either.
+                                val snapshot = scores[item.streamKey]?.takeUnless { it.spoilerProtected }
+                                excitementOf(item, snapshot, excitementHistory, now)?.tag?.let { put(item.streamKey, it) }
+                            }
+                        }
+                    }
+                    // The one shared order (live.25, #225): the panel, its table guide, CH± and the dual picker take the same
+                    // (SportsLiveLineup). Followed teams first, league priority, matched to a feed inside the tier, then start;
+                    // no key reads a score, so the excitement badge above never moves a row and Show and Hide list alike.
+                    // Here, before the calm step (J1), not on the board: a match landing later never moves a shown row; the
+                    // order is applied on the first build, a thaw ("N new") and a re-rank.
+                    ranked = SportsLiveLineup.order(live, mySports, scores, mode)
+                    built = ranked + split.justEnded + moreEnded + linkEnded
+                    overKeys = endedGames.confirmedEndedKeys(tabItems, scores, now)
                 }
-                // The one shared order (live.25, #225): the panel, its table guide, CH± and the dual picker take the same
-                // (SportsLiveLineup). Followed teams first, league priority, matched to a feed inside the tier, then start;
-                // no key reads a score, so the excitement badge above never moves a row and Show and Hide list alike.
-                // Here, before the calm step (J1), not on the board: a match landing later never moves a shown row; the
-                // order is applied on the first build, a thaw ("N new") and a re-rank.
-                val ranked = SportsLiveLineup.order(live, mySports, scores, mode)
-                val built = ranked + split.justEnded + moreEnded + linkEnded
                 lastBuiltLiveNow = built
                 lastBuiltLiveCount = ranked.size
                 // The focused card is never taken from under the user: kept in place until focus moves on. While Live now
@@ -1877,14 +1999,18 @@ class SportsLiveViewModel internal constructor(
                 val fresh = freshAfterAbsence
                 if (fresh && bucketed.fromLoad && bucketed.listAtMs != absentListAtMs) freshAfterAbsence = false
                 lastListAtMs = bucketed.listAtMs
-                val thawed = selection.thaw != thawApplied || reranked || fresh
+                // live.29 step 6: the classic list turned on or off is laid out afresh (its lanes differ).
+                val truthMode = fromTruth != null
+                val modeFlipped = liveNowTruthMode.let { it != null && it != truthMode }
+                liveNowTruthMode = truthMode
+                val thawed = selection.thaw != thawApplied || reranked || fresh || modeFlipped
                 thawApplied = selection.thaw
                 if (thawed) liveNowEpoch++
                 // live.26 settled screens: kept as shown (not thawed, shown this visit) and past its landing window.
                 liveNowSettled = !thawed && liveNowShown && SportsLiveSettledRows.settles(liveNowShownAtMs, now)
                 // O: the games ESPN confirms over leave at once, even focused (kept, a dropped one would read as live); and a
                 // fresh open after a long absence keeps no card of the list the absence left.
-                val overIds = endedGames.confirmedEndedKeys(tabItems, scores, now)
+                val overIds = overKeys
                     .let { keys -> tabItems.filter { it.streamKey in keys }.mapTo(HashSet()) { it.id } }
                 val keptId = focusedId?.takeUnless { fresh || it in overIds }
                 val kept = keptLiveNow(selection, built, ranked.size, keptId, thawed, overIds).also { heldBack = it.heldBack }.items.let { listed ->
@@ -2014,7 +2140,9 @@ class SportsLiveViewModel internal constructor(
             // #214: until the first load of this visit lands (or fails), an empty tab is loading, never "nothing here".
             firstLoadPending = (hasClaimed && !bucketed.fromLoad && selection.failures.isEmpty() &&
                 (selection.isRefreshing || selection.lastRefreshedMs == null)) || selection.tab in bucketed.sortingTabs ||
-                (freshHolding && selection.tab == SportsLiveTab.LIVE_NOW),
+                (freshHolding && selection.tab == SportsLiveTab.LIVE_NOW) ||
+                // live.29 step 6 (G5): the first cold open waits for the first covered answers behind its loading rows.
+                (truthHolding && selection.tab == SportsLiveTab.LIVE_NOW),
             hasClaimedCatalogs = hasClaimed,
             tabs = if (allSports) scopedTabs + (selection.tab to fullItems) else scopedTabs,
             selectedTab = selection.tab,
@@ -2052,7 +2180,11 @@ class SportsLiveViewModel internal constructor(
             },
             upcomingPendingDates = bucketed.upcomingPending,
             liveNowSettled = liveNowSettled,
-            liveNowEpoch = liveNowEpoch
+            liveNowEpoch = liveNowEpoch,
+            truthStatuses = truthRows?.statuses,
+            truthWhy = truthRows?.why.orEmpty(),
+            probablyLive = truthRows?.probably.orEmpty(),
+            truthCounted = truthRows?.countedLive.orEmpty()
         ).also { state ->
             if (!state.isLoading && hasClaimed && firstStateLogged.compareAndSet(false, true)) {
                 SportsLiveDebugTiming.log {

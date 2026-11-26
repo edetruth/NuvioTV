@@ -14,6 +14,8 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/ReplayLifetime.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/CatchUp.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/GameDay.kt
+  - resource: issue:#426
+  - resource: issue:#243
 ---
 
 # Purpose
@@ -56,6 +58,10 @@ replays with their own lifetime rule (below).
 - Saving a game for later hides its result for 7 days; "Reveal result" undoes it.
 - Replay link names must not leak the result while it is hidden (`sportsLiveHidesReplayLinks`, the same rule as Results).
 - A replay's player has no zap session, so Hold OK there opens the app-wide Hold OK sheet (Report a problem and Cancel only, `SportsLiveHoldOkHost`).
+
+# Decisions
+- Hide Add to Library on hidden replays only; other titles unchanged (2026-11-24, #426)
+- A replay's Details opens MASKED, not hidden (2026-11-24, #243)
 
 # Related specs
 * [Results](/sports-live/results.md)

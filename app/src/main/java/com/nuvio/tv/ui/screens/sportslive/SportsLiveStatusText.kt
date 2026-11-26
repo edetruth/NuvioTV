@@ -25,7 +25,14 @@ internal fun rememberGameStatusStrings(): GameStatusStrings {
     val checkingScore = stringResource(R.string.sports_live_checking_score)
     val startedAt = stringResource(R.string.sports_live_stage_started)
     val startsAt = stringResource(R.string.sports_live_waiting_starts)
-    return remember(liveClock, live, clockPeriod, timeCountdown, inHm, inH, inM, final, fullTime, probablyEnded, postponed, chip, listedLive, checkingScore, startedAt, startsAt) {
-        GameStatusStrings(liveClock, live, clockPeriod, timeCountdown, inHm, inH, inM, final, fullTime, probablyEnded, postponed, chip, listedLive, checkingScore, startedAt, startsAt)
+    // live.29 step 6 (#528): the ESPN-first list's unconfirmed rows.
+    val noStartTime = stringResource(R.string.sports_live_no_start_time)
+    val probablyLive = stringResource(R.string.sports_live_probably_live)
+    return remember(liveClock, live, clockPeriod, timeCountdown, inHm, inH, inM, final, fullTime, probablyEnded, postponed, chip, listedLive, checkingScore, startedAt, startsAt, noStartTime, probablyLive) {
+        GameStatusStrings(
+            liveClock, live, clockPeriod, timeCountdown, inHm, inH, inM, final, fullTime, probablyEnded, postponed, chip, listedLive, checkingScore, startedAt, startsAt,
+            noStartTime = noStartTime,
+            probablyLive = probablyLive
+        )
     }
 }

@@ -13,6 +13,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveChannelBrowse.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveChannelSections.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScreen.kt
+  - resource: issue:#285
 ---
 
 # Purpose
@@ -64,6 +65,9 @@ Sports & Live section, third tab. Live now also lists channels in its CHANNELS g
 - Channels reload on a manual refresh only (no timer).
 - The Resume chip appears here after Back from a paused channel, as on Live now.
 - Every action works with the D-pad.
+
+# Decisions
+- 24/7 channels get their own Channels group in All sports (2026-11-24, #285)
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)

@@ -1,0 +1,312 @@
+package com.nuvio.tv.ui.screens.sportslive
+
+import com.nuvio.tv.MainDispatcherRule
+import com.nuvio.tv.core.sportslive.EndedInputs
+import com.nuvio.tv.core.sportslive.EndedSignal
+import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
+import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
+import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.truth.EndSignal
+import com.nuvio.tv.core.sportslive.truth.GameKey
+import com.nuvio.tv.core.sportslive.truth.SpineEvent
+import com.nuvio.tv.core.sportslive.truth.SpineState
+import com.nuvio.tv.core.sportslive.truth.TruthGame
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
+import com.nuvio.tv.core.sportslive.truth.TruthStatus
+import com.nuvio.tv.core.sportslive.truth.WhyCode
+import com.nuvio.tv.domain.model.Addon
+import com.nuvio.tv.domain.model.CatalogDescriptor
+import com.nuvio.tv.domain.model.ClaimedCatalog
+import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.FollowedTeam
+import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.domain.model.SportsLiveItem
+import com.nuvio.tv.domain.model.SportsLiveKind
+import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.domain.repository.SportsLiveLoad
+import com.nuvio.tv.domain.repository.SportsLiveRepository
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.just
+import io.mockk.mockk
+import io.mockk.runs
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** live.29 step 6 (#528): Live now's view model under the ESPN-first list (spec live-now, "ESPN-first list"). */
+@OptIn(ExperimentalCoroutinesApi::class)
+class SportsLiveViewModelTruthTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val compute get() = mainDispatcherRule.dispatcher
+
+    private val latestFlow = MutableStateFlow<SportsLiveLoad?>(null)
+    private var nextLoad = load(emptyList())
+
+    private val repo = mockk<SportsLiveRepository> {
+        every { claimedCatalogs } returns MutableStateFlow(listOf(CLAIMED))
+        every { latest } returns latestFlow
+        every { endedKeys } returns MutableStateFlow(emptySet())
+        every { followedTeams } returns MutableStateFlow<List<FollowedTeam>>(emptyList())
+        every { reprobeIfStale(any()) } just runs
+        every { hasRecentLinks(any()) } returns false
+        every { clearEnded() } just runs
+        coEvery { load(any(), any(), any()) } coAnswers {
+            latestFlow.value = nextLoad
+            nextLoad
+        }
+    }
+
+    private val nba = item("nba", "Lakers @ Suns", "Basketball", NOW - HOUR)
+    private val cricket = item("cricket", "India vs Australia", "Cricket", NOW - HOUR)
+    private val over = item("over", "Bulls @ Knicks", "Basketball", NOW - 2 * HOUR)
+
+    private val inPlay: ScoreSnapshot = AlertFixtures.live(55, 48)
+    private val spine = SpineEvent(inPlay.eventId, EspnLeagueMap.NBA, ScoreState.IN, NOW - HOUR, "Los Angeles Lakers" to "Phoenix Suns", null)
+
+    private fun game(item: SportsLiveItem, status: TruthStatus, why: WhyCode = WhyCode.UNCOVERED, event: SpineEvent? = null) =
+        TruthGame(item.streamKey, GameKey.of(item), emptySet(), event, status, why, item.startMs, startKnown = true)
+
+    private fun snapshot(vararg games: TruthGame) = TruthSnapshot(NOW, 1, SpineState.UP, games.associateBy { it.primaryKey })
+
+    /** Every row answered: one red, one probably live, one probably over. */
+    private val answered = snapshot(
+        game(nba, TruthStatus.Confirmed.Live, WhyCode.ATTACHED, spine),
+        game(cricket, TruthStatus.Probably.Live(), WhyCode.UNCOVERED),
+        game(over, TruthStatus.Probably.Ended(EndSignal.SPORT_CAP, NOW - 10 * MINUTE))
+    )
+
+    private fun TestScope.newViewModel(truth: Flow<TruthSnapshot?>): SportsLiveViewModel {
+        val viewModel = SportsLiveViewModel(
+            repo,
+            endedInputs = flowOf(EndedInputs(mapOf(nba.streamKey to inPlay))),
+            endedGames = SportsLiveEndedGames(),
+            computeDispatcher = compute,
+            truth = truth
+        )
+        viewModel.nowMs = { NOW + testScheduler.currentTime }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        return viewModel
+    }
+
+    @Test
+    fun `under ESPN-first the statuses come from the truth pass - red, probably live, probably ended`() = runTest {
+        nextLoad = load(listOf(nba, cricket, over))
+        val viewModel = newViewModel(flowOf(answered))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        val statuses = state.truthStatuses!!
+        assertEquals(GameStatus.Live(inPlay), statuses[nba.streamKey])
+        assertEquals(GameStatus.ProbablyLive(NOW - HOUR), statuses[cricket.streamKey])
+        assertEquals(setOf(cricket.streamKey), state.probablyLive)
+        assertEquals(EndedSignal.ESTIMATE, state.justEnded.getValue(over.streamKey).signal)
+        // The Just ended strip comes last; the games on now first.
+        assertEquals("over", state.visibleItems.last().id)
+        assertEquals(setOf("nba", "cricket"), state.visibleItems.take(2).map { it.id }.toSet())
+        // §1.7: the Live count counts confirmed games only.
+        assertEquals(1, state.liveGameCount)
+        assertEquals(1, state.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals(WhyCode.UNCOVERED, state.truthWhy[cricket.streamKey])
+        assertFalse(state.firstLoadPending)
+    }
+
+    @Test
+    fun `zero confirmed - no live count at all, the probably rows still listed`() = runTest {
+        nextLoad = load(listOf(cricket))
+        val viewModel = newViewModel(flowOf(snapshot(game(cricket, TruthStatus.Probably.Live()))))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf("cricket"), state.visibleItems.map { it.id })
+        assertEquals(0, state.liveGameCount)
+    }
+
+    @Test
+    fun `the classic list keeps its own producers`() = runTest {
+        nextLoad = load(listOf(nba, cricket))
+        val viewModel = newViewModel(flowOf(null))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertNull(state.truthStatuses)
+        assertTrue(state.probablyLive.isEmpty())
+        assertEquals(setOf("nba", "cricket"), state.visibleItems.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `first cold open - the loading rows stay while rows wait for ESPN, then the list shows once`() = runTest {
+        nextLoad = load(listOf(nba, cricket))
+        // Nothing judged yet: every row waits (Checking).
+        val truth = MutableStateFlow<TruthSnapshot?>(TruthSnapshot.warming(NOW, 1))
+        val viewModel = newViewModel(truth)
+        advanceTimeBy(500)
+        runCurrent()
+
+        val holding = viewModel.uiState.value
+        assertTrue(holding.firstLoadPending)
+        assertTrue(holding.tabs[SportsLiveTab.LIVE_NOW].orEmpty().isEmpty())
+
+        truth.value = answered
+        runCurrent()
+
+        val shown = viewModel.uiState.value
+        assertFalse(shown.firstLoadPending)
+        assertEquals(setOf("nba", "cricket"), shown.visibleItems.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `first cold open waits at most three seconds`() = runTest {
+        nextLoad = load(listOf(nba))
+        val viewModel = newViewModel(flowOf(TruthSnapshot.warming(NOW, 1)))
+        advanceTimeBy(500)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.firstLoadPending)
+
+        advanceTimeBy(SportsLiveTruthLiveNow.SETTLE_MAX_MS)
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.firstLoadPending)
+        assertEquals(listOf("nba"), state.visibleItems.map { it.id })
+        // Still waiting for ESPN: shown by its start, never red, never counted.
+        assertEquals(GameStatus.Checking(NOW - HOUR), state.truthStatuses!![nba.streamKey])
+        assertEquals(0, state.liveGameCount)
+    }
+
+    @Test
+    fun `first cold open - a key press shows the list at once`() = runTest {
+        nextLoad = load(listOf(nba))
+        val viewModel = newViewModel(flowOf(TruthSnapshot.warming(NOW, 1)))
+        advanceTimeBy(500)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.firstLoadPending)
+
+        viewModel.onPreviewKey()
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.firstLoadPending)
+        assertEquals(listOf("nba"), viewModel.uiState.value.visibleItems.map { it.id })
+    }
+
+    @Test
+    fun `turning the classic list off lays Live now out afresh`() = runTest {
+        nextLoad = load(listOf(nba, cricket))
+        val truth = MutableStateFlow<TruthSnapshot?>(null)
+        val viewModel = newViewModel(truth)
+        advanceUntilIdle()
+        val before = viewModel.uiState.value.liveNowEpoch
+
+        truth.value = answered
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.liveNowEpoch > before)
+        assertEquals(setOf(cricket.streamKey), viewModel.uiState.value.probablyLive)
+    }
+
+    @Test
+    fun `review M1 - an ESPN final leaves Live now 30 minutes after it was first seen final`() = runTest {
+        nextLoad = load(listOf(nba, cricket))
+        val finalSnapshot = snapshot(
+            game(nba, TruthStatus.Confirmed.Final, WhyCode.ATTACHED, spine.copy(state = ScoreState.POST)),
+            game(cricket, TruthStatus.Probably.Live())
+        )
+        val truth = MutableStateFlow<TruthSnapshot?>(finalSnapshot)
+        val viewModel = newViewModel(truth)
+        advanceUntilIdle()
+        assertTrue(nba.streamKey in viewModel.uiState.value.justEnded)
+        assertTrue("nba" in viewModel.uiState.value.visibleItems.map { it.id })
+
+        advanceTimeBy(31 * MINUTE)
+        truth.value = finalSnapshot.copy(builtAtMs = NOW + 31 * MINUTE)
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertFalse(nba.streamKey in state.justEnded)
+        assertEquals(listOf("cricket"), state.visibleItems.map { it.id })
+    }
+
+    @Test
+    fun `review M3 - a game listed live early is not counted live`() = runTest {
+        val early = item("early", "Bulls @ Knicks", "Basketball", NOW - MINUTE)
+        nextLoad = load(listOf(nba, early))
+        val viewModel = newViewModel(
+            flowOf(
+                snapshot(
+                    game(nba, TruthStatus.Confirmed.Live, WhyCode.ATTACHED, spine),
+                    game(early, TruthStatus.Probably.NotStarted(NOW + 10 * MINUTE))
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.uiState.value.liveGameCount)
+        assertEquals(1, viewModel.uiState.value.countOf(SportsLiveTab.LIVE_NOW))
+    }
+
+    private fun load(items: List<SportsLiveItem>) =
+        SportsLiveLoad(items = items, failures = emptyList(), loadedAtMs = NOW, claimedKeys = setOf(CLAIMED.key))
+
+    private fun item(id: String, name: String, sport: String, startMs: Long?) = SportsLiveItem(
+        meta = MetaPreview(
+            id = id, type = ContentType.UNKNOWN, rawType = "tv", name = name, poster = null,
+            posterShape = PosterShape.LANDSCAPE, background = null, logo = null, description = null,
+            releaseInfo = null, imdbRating = null, genres = listOf(sport)
+        ),
+        addonId = CLAIMED.addon.id,
+        addonName = CLAIMED.addon.name,
+        addonBaseUrl = CLAIMED.addon.baseUrl,
+        catalogKey = CLAIMED.key,
+        catalogName = CLAIMED.catalog.name,
+        kind = SportsLiveKind.EVENTS,
+        isLive = true,
+        isChannel = false,
+        startMs = startMs,
+        sport = sport,
+        startHasTimeOfDay = startMs != null,
+        teams = SportsLiveTeams.parse(name)
+    )
+
+    private companion object {
+        const val NOW = 1_800_000_000_000L
+        const val MINUTE = 60_000L
+        const val HOUR = 60 * MINUTE
+
+        val CLAIMED: ClaimedCatalog = run {
+            val catalog = CatalogDescriptor(type = ContentType.fromString("tv"), rawType = "tv", id = "events", name = "Events")
+            val addon = Addon(
+                id = "sports.addon",
+                name = "Sports",
+                version = "1.0.0",
+                description = null,
+                logo = null,
+                baseUrl = "https://example.invalid",
+                catalogs = listOf(catalog),
+                types = listOf(catalog.type),
+                resources = emptyList()
+            )
+            ClaimedCatalog(addon, catalog, "sports.addon_tv_events", SportsLiveKind.EVENTS)
+        }
+    }
+}

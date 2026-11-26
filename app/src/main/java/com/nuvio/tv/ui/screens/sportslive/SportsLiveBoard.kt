@@ -21,6 +21,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.core.sportslive.scores.WhyTag
+import com.nuvio.tv.core.sportslive.truth.WhyCode
 import com.nuvio.tv.domain.model.FollowedTeam
 import com.nuvio.tv.core.sportslive.scores.GameDay
 import com.nuvio.tv.domain.model.SportsLiveItem
@@ -90,7 +91,11 @@ data class SportsLiveBoardInputs(
     /** Live now's list is settled (live.26, [SportsLiveSettledRows]): the board keeps the shown board's rows in place. */
     val settled: Boolean = false,
     /** Live now's layout epoch ([SportsLiveUiState.liveNowEpoch]): it settles only on a board of the same one. */
-    val settleEpoch: Int = 0
+    val settleEpoch: Int = 0,
+    /** live.29 step 6: Live now's statuses from the truth pass (the ESPN-first list), by card key; empty under classic. */
+    val truth: Map<String, GameStatus> = emptyMap(),
+    /** live.29 step 6: why each of them reads so ([SportsLiveTruthRows.why]); empty under classic. */
+    val why: Map<String, WhyCode> = emptyMap()
 )
 
 /**
@@ -132,7 +137,9 @@ internal fun sportsLiveBoardInputsOf(
         pendingDates = if (tab == SportsLiveTab.UPCOMING) state.upcomingPendingDates else emptyList(),
         channelLists = if (tab == SportsLiveTab.CHANNELS) channelLists else SportsLiveChannelLists.NONE,
         settled = live && state.liveNowSettled && !state.moreLiveOpen,
-        settleEpoch = if (live) state.liveNowEpoch else 0
+        settleEpoch = if (live) state.liveNowEpoch else 0,
+        truth = if (live) state.truthStatuses.orEmpty() else emptyMap(),
+        why = if (live) state.truthWhy else emptyMap()
     )
 }
 
@@ -221,10 +228,10 @@ data class SportsLiveBoard(
             val scores = inputs.scores
             // Live now (J2): its games come in importance order, kept inside each status group.
             val liveNow = tab == SportsLiveTab.LIVE_NOW
-            val rows = if (liveNow && inputs.moreLive.isNotEmpty()) {
+            val builtRows = if (liveNow && inputs.moreLive.isNotEmpty()) {
                 // #215: More live's games ESPN confirmed it does not have read "Listed live" too; its listings that are
                 // no game already show no LIVE unless ESPN has them in play (H), so this never touches them.
-                moreLiveRows(inputs.items, inputs.moreLive, inputs.otherEvents, scores, inputs.clockMs)
+                moreLiveRows(inputs.items, inputs.moreLive, inputs.otherEvents, scores, inputs.clockMs, inputs.truth)
                     .let { built -> withListedLive(built, scoresOn = scores.mode != null && scores.mode != ScoresMode.OFF, unmatched = inputs.unmatched) }
                     .let { built -> withAwaitingScore(built, inputs.awaiting) }
             } else if (isScoreboard(tab)) {
@@ -242,7 +249,8 @@ data class SportsLiveBoard(
                         inputs.followed.any { TeamFollows.followsCardSide(it, side, item, event) }
                     },
                     excitement = inputs.excitement,
-                    keepOrder = liveNow
+                    keepOrder = liveNow,
+                    truth = if (liveNow) inputs.truth else emptyMap()
                 ).map { row -> if (row.item.streamKey in inputs.noStreams) row.copy(noStreams = true) else row }
                     .let { built -> withListedLive(built, scoresOn = scores.mode != null && scores.mode != ScoresMode.OFF, unmatched = inputs.unmatched) }
                     .let { built -> withAwaitingScore(built, inputs.awaiting) }
@@ -256,6 +264,8 @@ data class SportsLiveBoard(
                     else -> null
                 }
             }
+            // live.29 step 6: each truth row carries why it reads so (the stage's why line).
+            val rows = if (inputs.why.isEmpty()) builtRows else builtRows?.map { row -> inputs.why[row.item.streamKey]?.let { row.copy(why = it) } ?: row }
             val agenda = when {
                 rows == null -> null
                 tab == SportsLiveTab.UPCOMING -> SportsLiveAgenda.of(rows, inputs.clockMs, zone, inputs.pendingDates)
@@ -291,7 +301,9 @@ internal fun moreLiveRows(
     groupOf: Map<String, String>,
     otherEvents: Set<String>,
     scores: SportsLiveBoardScores,
-    nowMs: Long
+    nowMs: Long,
+    /** live.29 step 6: the truth pass's statuses (the ESPN-first list); empty under classic. */
+    truth: Map<String, GameStatus> = emptyMap()
 ): List<ScoreboardRow> {
     val index = items.withIndex().associate { (i, item) -> item.streamKey to i }
     return scoreboardRows(
@@ -301,7 +313,8 @@ internal fun moreLiveRows(
         mode = scores.mode,
         revealed = scores.revealed,
         nowMs = nowMs,
-        keepOrder = true
+        keepOrder = true,
+        truth = truth
     ).sortedBy { index[it.item.streamKey] ?: Int.MAX_VALUE }.map { row ->
         val key = row.item.streamKey
         val status = row.status
