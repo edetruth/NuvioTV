@@ -61,7 +61,8 @@ class SportsLiveTeamViewModelTest {
 
     private fun TestScope.viewModel(
         request: SportsLiveTeamRequest? = SportsLiveTeamRequest(sixers),
-        protection: kotlinx.coroutines.flow.Flow<SpoilerProtection> = kotlinx.coroutines.flow.flowOf(SpoilerProtection())
+        protection: kotlinx.coroutines.flow.Flow<SpoilerProtection> = kotlinx.coroutines.flow.flowOf(SpoilerProtection()),
+        inPlay: kotlinx.coroutines.flow.Flow<Set<String>> = kotlinx.coroutines.flow.flowOf(emptySet())
     ) = SportsLiveTeamViewModel(
         request = request,
         loadTeam = { league: EspnLeague, id: String ->
@@ -74,7 +75,8 @@ class SportsLiveTeamViewModelTest {
         unfollow = { team -> followed.update { list -> list.filterNot { it == team } } },
         items = items,
         now = { TeamFixtures.NOW },
-        protection = protection
+        protection = protection,
+        inPlay = inPlay
     ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
 
     @Test
@@ -110,6 +112,42 @@ class SportsLiveTeamViewModelTest {
         assertTrue(vm.uiState.value.showsResults)
         // Reveal does not load again.
         assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun `a final the score delay still holds shows no result and no record line until the lists serve it (#361)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW)
+        val held = page.recent.first()
+        val inPlay = MutableStateFlow(setOf(held.eventId))
+        val vm = viewModel(inPlay = inPlay)
+        vm.setVisible(true)
+        runCurrent()
+        assertFalse(vm.uiState.value.showsResult(held, emptySet()))
+        assertTrue(vm.uiState.value.showsResult(page.recent.last(), emptySet()))
+        assertTrue(vm.uiState.value.hasProtectedResult)
+        assertFalse(vm.uiState.value.showsRecordLine)
+
+        // The delay passes: the lists serve the final, the row and the line show.
+        inPlay.value = emptySet()
+        runCurrent()
+        assertTrue(vm.uiState.value.showsResult(held, emptySet()))
+        assertTrue(vm.uiState.value.showsRecordLine)
+    }
+
+    @Test
+    fun `a focus dwell on a held row reveals nothing when the delay ends (#361)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val held = page.recent.first()
+        val inPlay = MutableStateFlow(setOf(held.eventId))
+        val vm = viewModel(inPlay = inPlay)
+        vm.setVisible(true)
+        runCurrent()
+        vm.onRecentFocus(held.eventId)
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue(vm.recentRevealed.value.isEmpty())
+        inPlay.value = emptySet()
+        runCurrent()
+        assertFalse(vm.uiState.value.showsResult(held, vm.recentRevealed.value))
     }
 
     @Test

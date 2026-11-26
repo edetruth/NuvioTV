@@ -76,6 +76,7 @@ from a Replays card, or from a spoiler-safe Game page (Catch up), is itself spoi
 - Which teams have a page (`TeamPages`): NBA, NFL, NHL, MLB, WNBA, college basketball (men's and women's) and college
   football, and the clubs of the English, Spanish, Italian, German, French and US top soccer leagues. Cups, internationals and
   individual sports have none.
+- A last result whose game the lists still serve as in play (the score delay holds its final back) shows no result and no record line until they serve the final, though ESPN's schedule already lists it final (`SportsLiveTeamUiState.inPlay`, #361). The Game page's summaries already waited out the delay (G9 tests), so its box score needed no change.
 - A game that stayed "scheduled" 6 h past its start is left out of Next games (ESPN never updated it).
 - Follow follows by ESPN's name, id and league, the same as on the Game page and Results.
 - **After process death** the page's team is gone: it goes straight back (`onBack`).

@@ -128,7 +128,7 @@ object SportsLiveItemBucketer {
         val trimmedName = rawMeta.name.trimStart()
         val status = listOf(LIVE_EMOJI, SOON_EMOJI, DONE_EMOJI).firstOrNull { trimmedName.startsWith(it) }
         val meta = if (status == null) rawMeta else rawMeta.copy(name = trimmedName.removePrefix(status).trimStart())
-        val start = SportsLiveTimeParser.parseStart(meta.releaseInfo, meta.released)
+        val start = SportsLiveTimeParser.parseStart(meta.releaseInfo, meta.released, nowMs) // #546: a request time is no start
         val startMs = start?.startMs
         // live.20 F16 / live.24 (#12): a channels catalog's entry titled as a game ("Memphis Tigers @ Navy Midshipmen")
         // with a time, a live signal or two known teams is that game, not a channel: Live now or Upcoming by its own
