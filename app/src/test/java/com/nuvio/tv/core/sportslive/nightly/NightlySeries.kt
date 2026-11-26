@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sportslive.nightly
 
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.scores.AttachKind
+import com.nuvio.tv.core.sportslive.scores.EspnDay
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
 import com.nuvio.tv.core.sportslive.scores.ScoreCard
 import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
@@ -116,12 +117,17 @@ internal object NightlySeries {
         }
     }
 
-    /** The step's merged cards the hub would judge: Live now's and Upcoming's (primaries; alternates ride along). */
+    /**
+     * The step's merged cards the hub would judge (plan section 5's bounded input): Live now's, and Upcoming's with a start
+     * before the end of ESPN's tomorrow (primaries; alternates ride along).
+     */
     private fun cardsOf(step: NightlySeriesFormat.Step): List<SportsLiveItem> {
-        val items = step.rows.map(NightlySeriesFormat::item)
+        val items = NightlySeriesFormat.items(step)
         val order = items.map { it.addonId }.distinct()
+        val windowEnd = EspnDay.startMs(EspnDay.of(step.atMs).plusDays(2))
         return SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.LIVE_NOW, step.atMs, order) +
             SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.UPCOMING, step.atMs, order)
+                .filter { it.startMs != null && it.startMs < windowEnd }
     }
 
     private fun feedsOf(step: NightlySeriesFormat.Step, cards: List<SportsLiveItem>): Map<EspnLeague, SpineFeedCondition> =
@@ -144,16 +150,31 @@ internal object NightlySeries {
         is TruthStatus.Probably.Ended -> Coarse.ENDED
     }
 
-    /** Times a row came back to confirmed live after a confirmed stretch (the flicker the hold is for). */
-    fun reUps(sequence: List<Coarse>): Int {
-        var rises = 0
-        var previous = false
-        for (c in sequence) {
-            val now = c == Coarse.LIVE
-            if (now && !previous) rises++
-            previous = now
+    /** Why a row went grey before it came back red: the hold ran out, ESPN was down, or anything else. */
+    enum class Flap { HOLD_EXPIRED, SPINE_DOWN, OTHER }
+
+    /**
+     * Each comeback to confirmed live after a confirmed stretch, by the why of the last label before it: the hold sweep
+     * reads [Flap.HOLD_EXPIRED] only (review L6).
+     */
+    fun flaps(sequence: List<Label>): List<Flap> {
+        val out = ArrayList<Flap>()
+        var seenLive = false
+        var previous: Label? = null
+        for (label in sequence) {
+            val live = coarse(label) == Coarse.LIVE
+            val before = previous
+            if (live && before != null && coarse(before) != Coarse.LIVE && seenLive) {
+                out += when (before.why) {
+                    WhyCode.HOLD_EXPIRED -> Flap.HOLD_EXPIRED
+                    WhyCode.SPINE_DOWN -> Flap.SPINE_DOWN
+                    else -> Flap.OTHER
+                }
+            }
+            if (live) seenLive = true
+            previous = label
         }
-        return (rises - 1).coerceAtLeast(0)
+        return out
     }
 
     /**
@@ -168,31 +189,25 @@ internal object NightlySeries {
         return sequence[firstLive].first - sequence[firstProbably].first
     }
 
-    /** What became of a row shown probably live (#505: "later found upcoming or over"). */
-    enum class Later { OVER, UPCOMING, CONFIRMED_LIVE, LEFT_OVER, LEFT_UPCOMING, LEFT_UNKNOWN, STILL_LISTED }
+    /** One probably-live step judged by ESPN (#505: "Probably live rows really upcoming or over"). */
+    enum class Hindsight { UPCOMING, OVER, RIGHT }
 
     /**
-     * After the row's last probably-live step: its first later answer (final or ended: over; ESPN scheduled or not
-     * started: upcoming; confirmed live); with none, a row gone from the listing ([leftListing]) by ESPN's later state of
-     * its last matched event ([laterState]); else still listed. Null when it was never probably live.
+     * Judges a probably-live step at [stepMs] by the row's ESPN game: as the step's own boards list it ([now]: scheduled
+     * with its start ahead is upcoming, final is over), else by its next listing ([later]: a start after the step means
+     * it was upcoming; when a later final ended is not known, so that is never "over"). Null: no ESPN answer, not
+     * judgeable (an uncovered or teamless row, a game never matched).
      */
-    fun hindsight(sequence: List<Coarse>, leftListing: Boolean, laterState: ScoreState?): Later? {
-        val last = sequence.indexOfLast { it == Coarse.PROBABLY_LIVE }
-        if (last < 0) return null
-        for (c in sequence.subList(last + 1, sequence.size)) {
-            when (c) {
-                Coarse.FINAL, Coarse.ENDED -> return Later.OVER
-                Coarse.PRE, Coarse.NOT_STARTED -> return Later.UPCOMING
-                Coarse.LIVE -> return Later.CONFIRMED_LIVE
-                else -> Unit
+    fun judge(stepMs: Long, now: NightlySeriesFormat.Event?, later: NightlySeriesFormat.Event?): Hindsight? {
+        if (now != null) {
+            return when {
+                now.state == ScoreState.PRE && now.startMs != null && now.startMs > stepMs -> Hindsight.UPCOMING
+                now.state == ScoreState.POST -> Hindsight.OVER
+                else -> Hindsight.RIGHT
             }
         }
-        if (!leftListing) return Later.STILL_LISTED
-        return when (laterState) {
-            ScoreState.POST -> Later.LEFT_OVER
-            ScoreState.PRE -> Later.LEFT_UPCOMING
-            else -> Later.LEFT_UNKNOWN
-        }
+        later ?: return null
+        return if (later.startMs != null && later.startMs > stepMs) Hindsight.UPCOMING else Hindsight.RIGHT
     }
 
     /** #376: each local day's headline step, the latest at or before 20:00 and not before 19:00 (indexes into [times]). */
@@ -237,10 +252,18 @@ internal object NightlySeries {
         return out
     }
 
-    /** Red to not red at a step where ESPN was not down (#505: 0 per hour per game), between a row's labelled steps. */
+    /**
+     * #505 "red to grey while ESPN up": confirmed live, then Checking, Probably anything or Other streams. A game ending
+     * (final), a postponement or ESPN's own schedule is an answer, not a demotion.
+     */
+    fun isDemotion(from: Coarse, to: Coarse): Boolean = from == Coarse.LIVE && to in GREY
+
+    private val GREY = setOf(Coarse.CHECKING, Coarse.PROBABLY_LIVE, Coarse.NOT_STARTED, Coarse.ENDED, Coarse.OTHER)
+
+    /** [isDemotion]s at a step where ESPN was not down (#505: 0 per hour per game), between a row's labelled steps. */
     private fun demotions(sequence: List<Pair<Int, Label>>, steps: List<NightlySeriesFormat.Step>): Int =
         sequence.zipWithNext().count { (a, b) ->
-            coarse(a.second) == Coarse.LIVE && coarse(b.second) != Coarse.LIVE && steps[b.first].spine != "DOWN"
+            isDemotion(coarse(a.second), coarse(b.second)) && steps[b.first].spine != "DOWN"
         }
 
     private fun names(keys: Collection<String>): String =
@@ -354,15 +377,17 @@ internal object NightlySeries {
         out.append("attaches: teamless (A5) and cross-sport (A6) not measured here, the replay matches a row on its own feeds only\n")
 
         var flapRows = 0
-        var reUpTotal = 0
         var demoted = 0
+        val causes = EnumMap<Flap, Int>(Flap::class.java)
         for (seq in seqs.values) {
-            val ups = reUps(seq.map { coarse(it.second) })
-            if (ups > 0) flapRows++
-            reUpTotal += ups
+            val comebacks = flaps(seq.map { it.second })
+            if (comebacks.isNotEmpty()) flapRows++
+            comebacks.forEach { causes.bump(it) }
             demoted += demotions(seq, steps)
         }
-        out.append("flaps: $flapRows rows, $reUpTotal re-ups; red to not red while ESPN up: $demoted (at this resolution)\n")
+        out.append("flaps: $flapRows rows, ${causes.values.sum()} re-ups (after hold expiry ${causes[Flap.HOLD_EXPIRED] ?: 0}, ")
+        out.append("after ESPN down ${causes[Flap.SPINE_DOWN] ?: 0}, other ${causes[Flap.OTHER] ?: 0}); ")
+        out.append("red to grey while ESPN up: $demoted (at this resolution)\n")
 
         val grads = seqs.values.mapNotNull { seq -> graduationMs(seq.map { steps[it.first].atMs to coarse(it.second) }) }
         val avg = if (grads.isEmpty()) 0L else grads.sum() / grads.size / MIN_MS
@@ -370,29 +395,34 @@ internal object NightlySeries {
         out.append("graduation: ${grads.size} rows went from probably live to confirmed live (never confirmed before), ")
         out.append("avg $avg min, max $max min\n")
 
-        // M1: later upcoming or over, the rows that left the listing by ESPN's later answer.
-        val lastListed = HashMap<String, Int>()
-        steps.forEachIndexed { i, step -> for (row in step.rows) lastListed[row.key] = i }
-        val later = EnumMap<Later, Int>(Later::class.java)
-        for ((key, seq) in seqs) {
-            val last = lastListed[key] ?: seq.last().first
-            val left = last < steps.lastIndex
+        // #505: probably-live rows really upcoming or over, judged at the step they were shown (review N2).
+        val eventsByStep = steps.map { step -> step.events.associateBy { it.id } }
+        var shownProbably = 0
+        var upcoming = 0
+        var over = 0
+        var right = 0
+        var unjudged = 0
+        for (seq in seqs.values) {
+            val probable = seq.filter { coarse(it.second) == Coarse.PROBABLY_LIVE }
+            if (probable.isEmpty()) continue
+            shownProbably++
             val eventId = seq.lastOrNull { it.second.eventId != null }?.second?.eventId
-            val laterState = if (left && eventId != null) {
-                steps.drop(last + 1).flatMap { it.events }.lastOrNull { it.id == eventId }?.state
-            } else {
-                null
+            val verdicts = probable.map { (i, _) ->
+                eventId?.let { id ->
+                    judge(steps[i].atMs, eventsByStep[i][id], (i + 1 until steps.size).firstNotNullOfOrNull { eventsByStep[it][id] })
+                }
             }
-            hindsight(seq.map { coarse(it.second) }, left, laterState)?.let { later.bump(it) }
+            when {
+                Hindsight.UPCOMING in verdicts -> upcoming++
+                Hindsight.OVER in verdicts -> over++
+                verdicts.all { it == null } -> unjudged++
+                else -> right++
+            }
         }
-        fun l(vararg k: Later) = k.sumOf { later[it] ?: 0 }
-        val ever = later.values.sum()
-        val wrong = l(Later.OVER, Later.UPCOMING, Later.LEFT_OVER, Later.LEFT_UPCOMING)
-        out.append("hindsight: $ever rows shown probably live; after their last probably live: over ${l(Later.OVER)}, ")
-        out.append("upcoming ${l(Later.UPCOMING)}, confirmed live ${l(Later.CONFIRMED_LIVE)}, ")
-        out.append("left the listing ${l(Later.LEFT_OVER, Later.LEFT_UPCOMING, Later.LEFT_UNKNOWN)} ")
-        out.append("(ESPN later: over ${l(Later.LEFT_OVER)}, upcoming ${l(Later.LEFT_UPCOMING)}, unknown ${l(Later.LEFT_UNKNOWN)}), ")
-        out.append("still listed ${l(Later.STILL_LISTED)}; later upcoming or over $wrong of $ever (${if (ever == 0) 0 else wrong * 100 / ever}%)\n")
+        val judged = upcoming + over + right
+        out.append("hindsight (probably live really upcoming or over): $shownProbably rows shown probably live, judged $judged ")
+        out.append("(an ESPN game known): upcoming $upcoming, over $over, right $right; wrong ${upcoming + over} of $judged ")
+        out.append("(${if (judged == 0) 0 else (upcoming + over) * 100 / judged}%); not judgeable $unjudged\n")
 
         val why = EnumMap<WhyCode, Int>(WhyCode::class.java)
         for (labels in run.labels) for (label in labels.values) label.why?.let { why.bump(it) }
@@ -407,9 +437,10 @@ internal object NightlySeries {
             val swept = TruthModel(config.copy(liveHoldMs = hold)).run(series)
             val sweptSeqs = sequences(swept)
             val confirmed = swept.labels.sumOf { labels -> labels.values.count { coarse(it) == Coarse.LIVE } }
-            val ups = sweptSeqs.values.sumOf { seq -> reUps(seq.map { coarse(it.second) }) }
+            val comebacks = sweptSeqs.values.flatMap { seq -> flaps(seq.map { it.second }) }
             val down = sweptSeqs.values.sumOf { seq -> demotions(seq, steps) }
-            out.append("  ${duration(hold)}: confirmed live $confirmed, re-ups $ups, red to not red while ESPN up $down\n")
+            out.append("  ${duration(hold)}: confirmed live $confirmed, re-ups ${comebacks.size} ")
+            out.append("(after hold expiry ${comebacks.count { it == Flap.HOLD_EXPIRED }}), red to grey while ESPN up $down\n")
         }
         return out.toString()
     }

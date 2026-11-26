@@ -1,7 +1,9 @@
 package com.nuvio.tv.core.sportslive.nightly
 
 import com.nuvio.tv.core.sportslive.nightly.NightlySeries.Coarse
-import com.nuvio.tv.core.sportslive.nightly.NightlySeries.Later
+import com.nuvio.tv.core.sportslive.nightly.NightlySeries.Flap
+import com.nuvio.tv.core.sportslive.nightly.NightlySeries.Hindsight
+import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.SpineFeedCondition
@@ -83,6 +85,26 @@ class NightlySeriesTest {
     }
 
     @Test
+    fun `raw metas go through the app's describe, so a title stating another day is not live on this branch`() {
+        // A catalog named Live with no signal of its own: the name makes its rows live, except one whose title states
+        // another day (live.29 step 3). A pre-described row with live=1 would hide that rule from the parity run.
+        val text = "series zone=America/New_York\nstep $t0\ncatalog c1 name=Live Sports\n" +
+            "meta A catalog=c1 genres=NBA title=Pacers @ 76ers\n" +
+            "meta F catalog=c1 genres=NBA title=Heat @ Magic (2026-01-31 19:00:00)\n"
+        val series = NightlySeriesFormat.parse(text)
+        val labels = NightlyClassic.labels(series.steps.single(), ScoreMatcher({ zone }))
+        assertEquals(NightlyClassic.LIVE, labels["A"])
+        assertTrue(labels["F"] != NightlyClassic.LIVE)
+        assertFalse(NightlyClassic.rows(series).contains("pre-described"))
+    }
+
+    @Test
+    fun `pre-described rows are counted in the classic rows notes`() {
+        val text = "series zone=America/New_York\nstep $t0\n$nba\n"
+        assertTrue(NightlyClassic.rows(NightlySeriesFormat.parse(text)).contains("# note: 1 of 1 row-steps pre-described"))
+    }
+
+    @Test
     fun `a poll-rate series keeps a silent game red for the hold, applied once upstream, then probably live`() {
         val silent = "feed hockey/nhl FAILING\n$nhl\n"
         val text = "series zone=America/New_York\n" +
@@ -122,20 +144,40 @@ class NightlySeriesTest {
     // ---- M1: hindsight ----
 
     @Test
-    fun `hindsight counts later upcoming and over, and rows that left the listing by ESPN's later answer`() {
-        val p = Coarse.PROBABLY_LIVE
-        assertEquals(Later.OVER, NightlySeries.hindsight(listOf(p, Coarse.FINAL), false, null))
-        assertEquals(Later.OVER, NightlySeries.hindsight(listOf(p, Coarse.ENDED), false, null))
-        assertEquals(Later.UPCOMING, NightlySeries.hindsight(listOf(p, Coarse.PRE), false, null))
-        assertEquals(Later.UPCOMING, NightlySeries.hindsight(listOf(p, Coarse.CHECKING, Coarse.NOT_STARTED), false, null))
-        assertEquals(Later.CONFIRMED_LIVE, NightlySeries.hindsight(listOf(p, Coarse.LIVE, Coarse.FINAL), false, null))
-        // The last probably-live step counts: an earlier answer is not "later".
-        assertEquals(Later.STILL_LISTED, NightlySeries.hindsight(listOf(p, Coarse.FINAL, p), false, null))
-        assertEquals(Later.LEFT_OVER, NightlySeries.hindsight(listOf(p), true, ScoreState.POST))
-        assertEquals(Later.LEFT_UPCOMING, NightlySeries.hindsight(listOf(p), true, ScoreState.PRE))
-        assertEquals(Later.LEFT_UNKNOWN, NightlySeries.hindsight(listOf(p), true, null))
-        assertEquals(Later.LEFT_UNKNOWN, NightlySeries.hindsight(listOf(p), true, ScoreState.IN))
-        assertNull(NightlySeries.hindsight(listOf(Coarse.LIVE, Coarse.FINAL), true, ScoreState.POST))
+    fun `hindsight judges each probably-live step by ESPN's answer, not by a later end`() {
+        fun event(state: ScoreState, startMs: Long?) =
+            NightlySeriesFormat.Event("e1", EspnLeagueMap.NBA, state, startMs, isFinal = state == ScoreState.POST, mayResume = false, home = "a", away = "b")
+        // As the step's own boards list it.
+        assertEquals(Hindsight.UPCOMING, NightlySeries.judge(t0, event(ScoreState.PRE, t0 + 30 * min), null))
+        assertEquals(Hindsight.RIGHT, NightlySeries.judge(t0, event(ScoreState.PRE, t0 - min), null))
+        assertEquals(Hindsight.OVER, NightlySeries.judge(t0, event(ScoreState.POST, t0 - 3 * 60 * min), null))
+        assertEquals(Hindsight.RIGHT, NightlySeries.judge(t0, event(ScoreState.IN, t0 - 30 * min), null))
+        // By its next listing: a start after the step was upcoming; a game that ends later was not over when shown.
+        assertEquals(Hindsight.UPCOMING, NightlySeries.judge(t0, null, event(ScoreState.IN, t0 + 15 * min)))
+        assertEquals(Hindsight.RIGHT, NightlySeries.judge(t0, null, event(ScoreState.POST, t0 - 30 * min)))
+        assertNull(NightlySeries.judge(t0, null, null))
+    }
+
+    // ---- N3 and L6: demotions and flaps ----
+
+    @Test
+    fun `a game ending is no red to grey demotion, a fall to probably live is`() {
+        assertFalse(NightlySeries.isDemotion(Coarse.LIVE, Coarse.FINAL))
+        assertFalse(NightlySeries.isDemotion(Coarse.LIVE, Coarse.OFF))
+        assertFalse(NightlySeries.isDemotion(Coarse.LIVE, Coarse.PRE))
+        assertFalse(NightlySeries.isDemotion(Coarse.PROBABLY_LIVE, Coarse.CHECKING))
+        assertTrue(NightlySeries.isDemotion(Coarse.LIVE, Coarse.PROBABLY_LIVE))
+        assertTrue(NightlySeries.isDemotion(Coarse.LIVE, Coarse.CHECKING))
+        assertTrue(NightlySeries.isDemotion(Coarse.LIVE, Coarse.OTHER))
+    }
+
+    @Test
+    fun `a final under ESPN up is not counted in the report's red to grey line`() {
+        val text = "series zone=America/New_York\n" +
+            "step $t0\nevent e1 basketball/nba IN $start home=76ers away=Pacers\n$nba\n" +
+            "step ${t0 + 15 * min}\nevent e1 basketball/nba POST $start final=1 home=76ers away=Pacers\n$nba\n"
+        val report = NightlySeries.report(NightlySeriesFormat.parse(text))
+        assertTrue(report.contains("red to grey while ESPN up: 0 (at this resolution)"))
     }
 
     // ---- M3: resolution ----
@@ -171,12 +213,17 @@ class NightlySeriesTest {
     }
 
     @Test
-    fun `reUps counts only comebacks after the first confirmed stretch`() {
-        fun seq(vararg live: Boolean) = live.map { if (it) Coarse.LIVE else Coarse.PROBABLY_LIVE }
-        assertEquals(0, NightlySeries.reUps(seq(false, true, true, false)))
-        assertEquals(1, NightlySeries.reUps(seq(true, false, true)))
-        assertEquals(2, NightlySeries.reUps(seq(true, false, true, false, true)))
-        assertEquals(0, NightlySeries.reUps(emptyList()))
+    fun `flaps count comebacks after the first confirmed stretch, by the grey step's why`() {
+        val live = NightlySeries.Label(TruthStatus.Confirmed.Live, WhyCode.ATTACHED)
+        fun grey(why: WhyCode) = NightlySeries.Label(TruthStatus.Probably.Live(), why)
+        assertEquals(emptyList<Flap>(), NightlySeries.flaps(listOf(grey(WhyCode.COVERED_NO_MATCH), live, live)))
+        assertEquals(
+            listOf(Flap.HOLD_EXPIRED, Flap.SPINE_DOWN, Flap.OTHER),
+            NightlySeries.flaps(
+                listOf(live, grey(WhyCode.HOLD_EXPIRED), live, grey(WhyCode.SPINE_DOWN), live, grey(WhyCode.UNCOVERED), live)
+            )
+        )
+        assertEquals(emptyList<Flap>(), NightlySeries.flaps(emptyList()))
     }
 
     // ---- The format ----
@@ -216,6 +263,26 @@ class NightlySeriesTest {
     }
 
     @Test
+    fun `parse reads raw catalogs and metas`() {
+        val step = NightlySeriesFormat.parse(
+            "series zone=UTC\nstep 0\ncatalog c1 addon=x kind=CHANNELS type=tv name=Live Sports\n" +
+                "meta K catalog=c1 info=Today%2019:00 released=2026-11-23T00:00:00Z genres=NBA,Big%2CWest desc=Live%20on%20air title=A vs B\n"
+        ).steps.single()
+        val catalog = step.catalogs.single()
+        assertEquals("Live Sports", catalog.name)
+        assertEquals("x", catalog.addon)
+        assertEquals("tv", catalog.type)
+        assertEquals(SportsLiveKind.CHANNELS, catalog.kind)
+        val meta = step.metas.single()
+        assertEquals("A vs B", meta.title)
+        assertEquals("Today 19:00", meta.releaseInfo)
+        assertEquals("2026-11-23T00:00:00Z", meta.released)
+        assertEquals(listOf("NBA", "Big,West"), meta.genres)
+        assertEquals("Live on air", meta.description)
+        assertEquals(listOf("K"), NightlySeriesFormat.items(step).map { it.meta.id })
+    }
+
+    @Test
     fun `parse names the bad line and echoes nothing from it`() {
         fun failsAt(text: String, line: Int) {
             try {
@@ -234,5 +301,8 @@ class NightlySeriesTest {
         failsAt("${head}step 0\n", 3)
         failsAt("series zone=Nowhere/Never\n", 1)
         failsAt("${head}feed basketball FAILING\n", 3)
+        failsAt("${head}meta K catalog=c9 title=One\n", 3)
+        failsAt("${head}catalog c1 name=One\ncatalog c1 name=Two\n", 4)
+        failsAt("${head}catalog c1 name=One\nmeta A catalog=c1 title=X\nrow A title=Y\n", 5)
     }
 }

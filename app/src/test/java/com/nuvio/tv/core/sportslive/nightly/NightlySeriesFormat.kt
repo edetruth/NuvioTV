@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive.nightly
 
+import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
@@ -8,6 +9,9 @@ import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoreTeam
+import com.nuvio.tv.domain.model.Addon
+import com.nuvio.tv.domain.model.CatalogDescriptor
+import com.nuvio.tv.domain.model.ClaimedCatalog
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
@@ -17,9 +21,11 @@ import java.time.ZoneId
 
 /**
  * live.29 step 9 (#534): the captured inputs a nightly series replays, one [Step] per feed-lab pass (15 min) or per poll
- * (30 s, a finer replay): the addons' rows as listed, ESPN's boards (events), each league's feed condition and the spine's
- * state. Nothing derived is captured: the replay runs the app's own bucketer and [ScoreMatcher] on these at each step,
- * so the classic projection ([NightlyClassic]) and the truth pass ([NightlySeries]) both read real code.
+ * (30 s, a finer replay): the addons' raw listings (catalogs and their metas), ESPN's boards (events), each league's feed
+ * condition and the spine's state. Nothing derived is captured: at each step the replay runs the app's own describe
+ * ([SportsLiveItemBucketer.describeCatalog]: live marks, emoji, catalog fallback, time parse, stated dates), bucketer and
+ * [ScoreMatcher], so the classic projection ([NightlyClassic]) and the truth pass ([NightlySeries]) both read real code.
+ * `row` lines are a fallback for rows already described (no describe on either side): the outputs count and flag them.
  *
  * This file and [NightlyClassic] use only APIs that live.28 already had: the parity script
  * (tools/nightly/parity-classic.sh, private side) compiles them on the live.28 tag to replay the same series through
@@ -31,10 +37,13 @@ import java.time.ZoneId
  * series zone=America/New_York
  * step <atMs> [spine=UP|WARMING|DEGRADED|DOWN] [feeds=ANSWERED|WAITING|FAILING|PAUSED]
  * feed <sport/league> <ANSWERED|WAITING|FAILING|PAUSED>
+ * catalog <id> [addon=<id>] [kind=EVENTS|CHANNELS|REPLAY] [type=<api type>] name=<rest of line>
+ * meta <key> catalog=<id> [info=<releaseInfo>] [released=<ISO time>] [genres=<a,b>] [desc=<text>] title=<rest of line>
  * event <id> <sport/league> <PRE|IN|POST|OFF> <startMs|-> [final=0|1] [resume=0|1] home=<name> away=<name>
  * row <key> [live=0|1] [clock=0|1] [start=<ms>|-] [timed=0|1] [sport=<word>] [kind=EVENTS|CHANNELS|REPLAY] [addon=<id>] title=<rest of line>
  * ```
- * A name's spaces are written `%20`. Row keys are unique within a step (a converter writes a hash, never an addon's id).
+ * A value's spaces are written `%20` (a comma in a genre `%2C`). Keys (meta and row) are unique within a step (a
+ * converter writes a hash, never an addon's id). A `catalog` line comes before its metas, once per step.
  */
 internal object NightlySeriesFormat {
 
@@ -49,7 +58,22 @@ internal object NightlySeriesFormat {
         /** League path → `SpineFeedCondition` name. */
         val feeds: Map<String, String>,
         val events: List<Event>,
-        val rows: List<Row>
+        val rows: List<Row>,
+        val catalogs: List<Catalog> = emptyList(),
+        val metas: List<RawMeta> = emptyList()
+    )
+
+    class Catalog(val id: String, val addon: String, val kind: SportsLiveKind, val type: String, val name: String)
+
+    /** One raw meta as its addon lists it (the fields describe reads). */
+    class RawMeta(
+        val key: String,
+        val catalog: String,
+        val title: String,
+        val releaseInfo: String?,
+        val released: String?,
+        val genres: List<String>,
+        val description: String?
     )
 
     class Event(
@@ -90,10 +114,12 @@ internal object NightlySeriesFormat {
         var feeds = LinkedHashMap<String, String>()
         var events = ArrayList<Event>()
         var rows = ArrayList<Row>()
+        var catalogs = LinkedHashMap<String, Catalog>()
+        var metas = ArrayList<RawMeta>()
         val keys = HashSet<String>()
         fun close() {
             val step = current ?: return
-            steps += Step(step.atMs, step.spine, step.feedDefault, feeds, events, rows)
+            steps += Step(step.atMs, step.spine, step.feedDefault, feeds, events, rows, catalogs.values.toList(), metas)
         }
         text.lines().forEachIndexed { index, raw ->
             val line = raw.trim()
@@ -123,6 +149,8 @@ internal object NightlySeriesFormat {
                     feeds = LinkedHashMap()
                     events = ArrayList()
                     rows = ArrayList()
+                    catalogs = LinkedHashMap()
+                    metas = ArrayList()
                     keys.clear()
                 }
                 "feed" -> {
@@ -173,6 +201,35 @@ internal object NightlySeriesFormat {
                         timed = f["timed"]?.let { flag(it) { bad() } } ?: (start != null)
                     )
                 }
+                "catalog" -> {
+                    if (current == null || parts.size < 3) bad()
+                    val (head, name) = titled(line, " name=") { bad() }
+                    val id = head[1]
+                    if (id in catalogs) bad()
+                    val f = fields(head.drop(2)) { bad() }
+                    if (f.keys.any { it !in CATALOG_FIELDS }) bad()
+                    val kind = f["kind"]?.let { k -> SportsLiveKind.values().firstOrNull { it.name == k } ?: bad() }
+                        ?: SportsLiveKind.EVENTS
+                    catalogs[id] = Catalog(id, f["addon"] ?: "s", kind, f["type"] ?: "sport", name)
+                }
+                "meta" -> {
+                    if (current == null || parts.size < 3) bad()
+                    val (head, title) = titled(line, " title=") { bad() }
+                    val key = head[1]
+                    if (!keys.add(key)) bad()
+                    val f = fields(head.drop(2)) { bad() }
+                    if (f.keys.any { it !in META_FIELDS }) bad()
+                    val catalog = f["catalog"]?.takeIf { it in catalogs } ?: bad()
+                    metas += RawMeta(
+                        key = key,
+                        catalog = catalog,
+                        title = title,
+                        releaseInfo = f["info"]?.let(::decode),
+                        released = f["released"]?.let(::decode),
+                        genres = f["genres"]?.split(',')?.map(::decode).orEmpty(),
+                        description = f["desc"]?.let(::decode)
+                    )
+                }
                 else -> bad()
             }
         }
@@ -182,6 +239,43 @@ internal object NightlySeriesFormat {
 
     private val EVENT_FIELDS = setOf("final", "resume", "home", "away")
     private val ROW_FIELDS = setOf("live", "clock", "start", "timed", "sport", "kind", "addon")
+    private val CATALOG_FIELDS = setOf("addon", "kind", "type")
+    private val META_FIELDS = setOf("catalog", "info", "released", "genres", "desc")
+
+    /** [line] split at [marker]: the tokens before it (the head word and an id at least) and the rest, not empty. */
+    private fun titled(line: String, marker: String, bad: () -> Nothing): Pair<List<String>, String> {
+        val at = line.indexOf(marker)
+        if (at < 0) bad()
+        val rest = line.substring(at + marker.length).trim()
+        val head = line.substring(0, at).split(SPACE)
+        if (head.size < 2 || rest.isEmpty()) bad()
+        return head to rest
+    }
+
+    /**
+     * The step's items as the app holds them after a load: each raw catalog through the app's own describe (of the code
+     * version that runs this), then the pre-described `row` lines. Item ids are the series keys.
+     */
+    fun items(step: Step): List<SportsLiveItem> {
+        val described = step.catalogs.flatMap { catalog ->
+            val metas = step.metas.filter { it.catalog == catalog.id }.map(::metaOf)
+            if (metas.isEmpty()) return@flatMap emptyList<SportsLiveItem>()
+            val descriptor = CatalogDescriptor(type = ContentType.UNKNOWN, rawType = catalog.type, id = catalog.id, name = catalog.name)
+            val addon = Addon(
+                id = catalog.addon, name = catalog.addon, version = "0", description = null, logo = null,
+                baseUrl = "https://example.invalid", catalogs = listOf(descriptor), types = emptyList(), resources = emptyList()
+            )
+            val claimed = ClaimedCatalog(addon, descriptor, "${catalog.addon}|${catalog.type}|${catalog.id}", catalog.kind)
+            SportsLiveItemBucketer.describeCatalog(metas, claimed, step.atMs)
+        }
+        return described + step.rows.map(::item)
+    }
+
+    private fun metaOf(raw: RawMeta) = MetaPreview(
+        id = raw.key, type = ContentType.UNKNOWN, rawType = "sport", name = raw.title, poster = null,
+        posterShape = PosterShape.LANDSCAPE, background = null, logo = null, description = raw.description,
+        releaseInfo = raw.releaseInfo, imdbRating = null, genres = raw.genres, released = raw.released
+    )
 
     private fun fields(tokens: List<String>, bad: () -> Nothing): Map<String, String> {
         val out = LinkedHashMap<String, String>()

@@ -10,9 +10,9 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
 
 /**
- * live.29 step 9 (#534): the classic Live Now projection of a nightly series, from the app's own code: the bucketer
- * (reclock, the #485 merge rule, the live/upcoming split), [ScoreMatcher] on the step's ESPN boards, and the Other
- * streams split. One label per row per step ([rows]); the parity script runs this on the live.28 tag and on the branch
+ * live.29 step 9 (#534): the classic Live Now projection of a nightly series, from the app's own code: describe (raw
+ * metas, [NightlySeriesFormat.items]), the bucketer (reclock, the #485 merge rule, the live/upcoming split),
+ * [ScoreMatcher] on the step's ESPN boards, and the Other streams split. One label per row per step ([rows]); the parity script runs this on the live.28 tag and on the branch
  * over the same series and diffs the two outputs (plan §3: identical except a named list per step).
  *
  * Live.28-compatible on purpose (see [NightlySeriesFormat]). ESPN's part is the classic rule as the nightly states it
@@ -32,7 +32,7 @@ internal object NightlyClassic {
 
     /** The classic label of every row of [step], by row key. */
     fun labels(step: NightlySeriesFormat.Step, matcher: ScoreMatcher): Map<String, String> {
-        val items = step.rows.map(NightlySeriesFormat::item)
+        val items = NightlySeriesFormat.items(step)
         val order = items.map { it.addonId }.distinct()
         val live = SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.LIVE_NOW, step.atMs, order)
         val upcoming = SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.UPCOMING, step.atMs, order)
@@ -53,7 +53,7 @@ internal object NightlyClassic {
         for (card in upcoming) put(card, UPCOMING)
         for (card in others) put(card, OTHER)
         for (card in games) put(card, if (card.isChannel) CHANNEL else espn(events[card.streamKey], step.atMs))
-        return step.rows.associate { row -> row.key to (out["${row.addon}|${row.key}"] ?: NONE) }
+        return items.associate { item -> item.meta.id to (out[item.streamKey] ?: NONE) }
     }
 
     private fun espn(event: NightlySeriesFormat.Event?, nowMs: Long): String = when {
@@ -68,6 +68,11 @@ internal object NightlyClassic {
     fun rows(series: NightlySeriesFormat.Series): String {
         val matcher = ScoreMatcher({ series.zone })
         val out = StringBuilder("# classic rows: atMs, key, label\n")
+        val pre = series.steps.sumOf { it.rows.size }
+        val all = pre + series.steps.sumOf { it.metas.size }
+        // The parity diff prints these notes: what the comparison cannot see.
+        if (pre > 0) out.append("# note: $pre of $all row-steps pre-described, describe not replayed for them\n")
+        out.append("# note: the ESPN subtraction (Just ended, postponed, later start) is this harness's rule on both sides\n")
         for (step in series.steps) {
             for ((key, label) in labels(step, matcher).toSortedMap()) {
                 out.append(step.atMs).append('\t').append(key).append('\t').append(label).append('\n')
