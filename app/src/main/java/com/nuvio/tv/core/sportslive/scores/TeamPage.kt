@@ -38,8 +38,8 @@ data class TeamLeader(
 
 enum class TeamOutcome { WIN, LOSS, DRAW }
 
-/** A final from the team's side: its score first. */
-data class TeamResult(val outcome: TeamOutcome, val teamScore: Int, val opponentScore: Int)
+/** A final from the team's side: its score first. [note] is how it ended past regulation ("OT", "2OT", "SO", "F/13"). */
+data class TeamResult(val outcome: TeamOutcome, val teamScore: Int, val opponentScore: Int, val note: String? = null)
 
 data class TeamPageData(
     val header: TeamHeader,
@@ -199,6 +199,7 @@ object TeamPages {
             state = state,
             clockText = type?.shortDetail?.takeIf { it.isNotBlank() },
             isFinal = state != ScoreState.OFF && type?.completed == true,
+            neutralSite = competition.neutralSite == true,
             home = if (scored) home else home.copy(score = null),
             away = if (scored) away else away.copy(score = null)
         )
@@ -271,11 +272,25 @@ object TeamPages {
             own < other -> TeamOutcome.LOSS
             else -> TeamOutcome.DRAW
         }
-        return TeamResult(outcome, own, other)
+        return TeamResult(outcome, own, other, endNote(event.clockText))
+    }
+
+    private val END_NOTE = Regex("^(?:Final|F)/(\\d+|\\d*OT|SO)$", RegexOption.IGNORE_CASE)
+
+    /** "Final/OT" -> "OT", "F/13" -> "F/13" (extra innings), "Final" -> null; the Player card shows the same (#560). */
+    internal fun endNote(clockText: String?): String? {
+        val tail = END_NOTE.matchEntire(clockText?.trim().orEmpty())?.groupValues?.get(1)?.uppercase() ?: return null
+        return if (tail.all { it.isDigit() }) "F/$tail" else tail
     }
 
     /** True when team [teamId] is [event]'s home side. */
     fun isHome(event: ScoreSnapshot, teamId: String): Boolean = event.home.id == teamId
+
+    /**
+     * True when [teamId] travelled to [event]: its away side, and the game not at a neutral site. ESPN's own game log
+     * says "vs" there, so the Team page and the Player card agree (#560).
+     */
+    fun isAway(event: ScoreSnapshot, teamId: String): Boolean = !event.neutralSite && event.away.id == teamId
 
     /** The other side of [event] from team [teamId]. */
     fun opponentOf(event: ScoreSnapshot, teamId: String): ScoreTeam = if (isHome(event, teamId)) event.away else event.home

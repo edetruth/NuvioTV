@@ -293,4 +293,49 @@ class TeamPagesTest {
         assertTrue(TeamPageSpoilers.showsRecord(ScoresMode.OFF, true))
         assertTrue(TeamPageSpoilers.showsResults(ScoresMode.OFF, true))
     }
+
+    private fun scheduled(neutral: Boolean?, shortDetail: String): EspnScheduleEventDto {
+        fun side(homeAway: String, id: String, score: Int) = EspnScheduleCompetitorDto(
+            homeAway = homeAway, score = score,
+            team = EspnTeamInfoDto(id = id, abbreviation = "T$id", displayName = "Team $id")
+        )
+        return EspnScheduleEventDto(
+            id = "e1", date = "2026-11-25T15:00Z",
+            competitions = listOf(
+                EspnScheduleCompetitionDto(
+                    status = EspnStatusDto(type = EspnStatusTypeDto(state = "post", completed = true, shortDetail = shortDetail)),
+                    neutralSite = neutral,
+                    competitors = listOf(side("home", "1", 70), side("away", "2", 72))
+                )
+            )
+        )
+    }
+
+    @Test
+    fun `a neutral site game is vs for both sides and a true away game is at`() {
+        val league = EspnLeagueMap.COLLEGE_BASKETBALL
+        val neutral = TeamPages.snapshot(scheduled(true, "Final"), league)!!
+        assertTrue(neutral.neutralSite)
+        assertFalse(TeamPages.isAway(neutral, "2"))
+        assertFalse(TeamPages.isAway(neutral, "1"))
+
+        val away = TeamPages.snapshot(scheduled(false, "Final"), league)!!
+        assertTrue(TeamPages.isAway(away, "2"))
+        assertFalse(TeamPages.isAway(away, "1"))
+        // ESPN leaves the flag out of most games: not neutral.
+        assertFalse(TeamPages.snapshot(scheduled(null, "Final"), league)!!.neutralSite)
+    }
+
+    @Test
+    fun `a result carries how it ended past regulation as the Player card shows it`() {
+        val league = EspnLeagueMap.COLLEGE_BASKETBALL
+        assertEquals(TeamResult(TeamOutcome.WIN, 72, 70, "OT"), TeamPages.resultOf(TeamPages.snapshot(scheduled(false, "Final/OT"), league)!!, "2"))
+        assertNull(TeamPages.resultOf(TeamPages.snapshot(scheduled(false, "Final"), league)!!, "2")!!.note)
+        assertEquals("2OT", TeamPages.endNote("Final/2OT"))
+        assertEquals("SO", TeamPages.endNote("Final/SO"))
+        assertEquals("F/13", TeamPages.endNote("F/13"))
+        assertNull(TeamPages.endNote("FT"))
+        assertNull(TeamPages.endNote("Q3 4:12"))
+        assertNull(TeamPages.endNote(null))
+    }
 }

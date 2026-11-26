@@ -103,7 +103,9 @@ data class ScoreSnapshot(
      * Read back from the scores last shown before the app closed (live.23, [KeptScores]), drawn until the card's feed
      * answers: not news, so no alert treats it as a score seen before.
      */
-    val kept: Boolean = false
+    val kept: Boolean = false,
+    /** ESPN's `neutralSite` (a tournament or bowl): neither side is away, so a team's page says "vs", never "@" (#560). */
+    val neutralSite: Boolean = false
 ) {
     val homeAbbr: String? get() = home.abbreviation
     val awayAbbr: String? get() = away.abbreviation

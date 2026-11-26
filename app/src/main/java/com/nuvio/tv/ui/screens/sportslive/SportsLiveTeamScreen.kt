@@ -142,6 +142,8 @@ fun SportsLiveTeamScreen(
     val failureFocus = remember { FocusRequester() }
     val failed = state.status == GameLoadStatus.FAILED
     val failedNow by rememberUpdatedState(failed)
+    val offRevealNow by rememberUpdatedState(state.offReveal)
+    var headerHasFocus by remember { mutableStateOf(false) }
     // #461: whether anything on the page holds focus, and whether Try again did while the card showed.
     var pageHasFocus by remember { mutableStateOf(false) }
     var failureHadFocus by remember { mutableStateOf(false) }
@@ -153,7 +155,17 @@ fun SportsLiveTeamScreen(
             withFrameNanos { }
             if (runCatching { returnFocus.requestFocus() }.isSuccess) return@LaunchedEffect
         }
-        runCatching { (if (failedNow) failureFocus else headerFocus).requestFocus() }
+        runCatching { teamFirstFocusRequester(teamFirstFocus(failedNow, state.data != null, offRevealNow), failureFocus, bodyFocus, headerFocus).requestFocus() }
+    }
+    // The page opened before its games arrived (focus waited on the header): content takes it once they are here, unless
+    // the user moved on (#561). Only the first arrival.
+    var movedToBody by remember { mutableStateOf(false) }
+    LaunchedEffect(state.data != null) {
+        if (state.data == null || movedToBody) return@LaunchedEffect
+        movedToBody = true
+        if (!headerHasFocus || returnPending || offRevealNow) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { bodyFocus.requestFocus() }
     }
     // Try again worked: the card that held focus is gone, so the header takes it, as on a first load.
     var wasFailed by remember { mutableStateOf(false) }
@@ -210,6 +222,7 @@ fun SportsLiveTeamScreen(
     ) {
         TeamHeader(
             state = state,
+            modifier = Modifier.onFocusChanged { headerHasFocus = it.hasFocus },
             firstFocus = headerFocus,
             downFocus = if (data != null) bodyFocus else if (failed) failureFocus else null,
             onReveal = viewModel::reveal,
@@ -300,6 +313,7 @@ fun SportsLiveTeamScreen(
                                     teamId = team.teamId,
                                     showsResult = shown,
                                     hasReplay = event.eventId in state.replays,
+                                    pillRoom = data.recent.any { it.eventId in state.replays },
                                     modifier = modifier,
                                     onFocus = {
                                         focusedRecent = event.eventId
@@ -346,6 +360,30 @@ internal fun teamPlayerCardRequest(target: PlayerCardTarget, state: SportsLiveTe
     return SportsLivePlayerCardRequest(target, spoilerSafe = anyProtected || state.spoilerSafe, revealed = state.showsResults && !anyProtected)
 }
 
+/** Under Off, or a spoiler-safe page not yet revealed: Reveal is the header's PRIMARY action. */
+internal val SportsLiveTeamUiState.offReveal: Boolean get() = (mode == ScoresMode.OFF || spoilerSafe) && !revealed
+
+internal enum class TeamFirstFocus { FAILURE, REVEAL, BODY, HEADER }
+
+/**
+ * Where a Team page opens focus (#561). On content, as the Player card does and leading TV apps do: the first game row,
+ * so a reflex OK never follows the team (Follow changes Results, alerts and spoiler protection). Reveal keeps it under
+ * Off (the Player card's rule: it is what the page asks for); the failure card keeps it while shown. While the games
+ * load, the header holds focus and [BODY] takes it on arrival.
+ */
+internal fun teamFirstFocus(failed: Boolean, hasData: Boolean, offReveal: Boolean): TeamFirstFocus = when {
+    failed -> TeamFirstFocus.FAILURE
+    offReveal -> TeamFirstFocus.REVEAL
+    hasData -> TeamFirstFocus.BODY
+    else -> TeamFirstFocus.HEADER
+}
+
+private fun teamFirstFocusRequester(target: TeamFirstFocus, failure: FocusRequester, body: FocusRequester, header: FocusRequester) = when (target) {
+    TeamFirstFocus.FAILURE -> failure
+    TeamFirstFocus.BODY -> body
+    TeamFirstFocus.REVEAL, TeamFirstFocus.HEADER -> header
+}
+
 private fun teamGameKey(eventId: String) = "g|$eventId"
 private fun teamLeaderKey(category: String) = "l|$category"
 
@@ -368,6 +406,7 @@ internal fun upcomingAction(event: ScoreSnapshot, card: SportsLiveItem?, nowMs: 
 @Composable
 private fun TeamHeader(
     state: SportsLiveTeamUiState,
+    modifier: Modifier,
     firstFocus: FocusRequester,
     downFocus: FocusRequester?,
     onReveal: () -> Unit,
@@ -377,7 +416,7 @@ private fun TeamHeader(
     val header = state.data?.header
     val name = header?.name ?: team.name
     val separator = stringResource(R.string.sports_live_game_info_separator)
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         // The logo when the team has one, else nothing (#130): the name block moves left.
         rememberTeamLogo(header?.logo ?: team.team.logo, px = 280)?.let {
             TeamLogoSlot(it.painter, it.shown, TEAM_LOGO)
@@ -413,7 +452,7 @@ private fun TeamHeader(
         }
         Spacer(Modifier.width(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.ButtonGap), verticalAlignment = Alignment.CenterVertically) {
-            val offReveal = (state.mode == ScoresMode.OFF || state.spoilerSafe) && !state.revealed
+            val offReveal = state.offReveal
             val leaves = Modifier.focusProperties { down = downFocus ?: FocusRequester.Cancel }
             if (offReveal) {
                 SportsLiveButton(onClick = onReveal, role = SportsLiveButtonRole.PRIMARY, modifier = Modifier.focusRequester(firstFocus).then(leaves)) {
@@ -461,7 +500,7 @@ private fun OpponentName(event: ScoreSnapshot, teamId: String, modifier: Modifie
             rememberTeamLogo(opponent.logo, px = 64)?.let { TeamLogoSlot(it.painter, it.shown, ROW_LOGO) }
         }
         Text(
-            text = stringResource(if (TeamPages.isHome(event, teamId)) R.string.sports_live_team_vs else R.string.sports_live_team_at, name),
+            text = stringResource(if (TeamPages.isAway(event, teamId)) R.string.sports_live_team_at else R.string.sports_live_team_vs, name),
             style = SportsLiveTokens.style(SportsLiveTokens.Type.RowName).sportsLiveBold(),
             color = Colors.TextPrimary,
             maxLines = 1,
@@ -540,6 +579,7 @@ private fun RecentRow(
     teamId: String,
     showsResult: Boolean,
     hasReplay: Boolean,
+    pillRoom: Boolean,
     modifier: Modifier,
     /** The row took focus: it may start its reveal. */
     onFocus: () -> Unit,
@@ -570,7 +610,8 @@ private fun RecentRow(
                         TeamOutcome.DRAW -> R.string.sports_live_team_draw
                     }
                 )
-                stringResource(R.string.sports_live_team_result, letter, result.teamScore, result.opponentScore)
+                stringResource(R.string.sports_live_team_result, letter, result.teamScore, result.opponentScore) +
+                    result.note?.let { " $it" }.orEmpty()
             } else {
                 stringResource(R.string.sports_live_results_score_hidden)
             },
@@ -584,11 +625,15 @@ private fun RecentRow(
             },
             textAlign = TextAlign.End,
             maxLines = 1,
-            modifier = Modifier.width(RESULT_COLUMN)
+            softWrap = false,
+            modifier = Modifier.widthIn(min = RESULT_COLUMN)
         )
-        // The pill's room stays, so results line up whether or not a replay is listed.
-        Box(modifier = Modifier.width(PILL_COLUMN), contentAlignment = Alignment.CenterEnd) {
-            if (hasReplay) SportsLiveReplayPill()
+        // The pill's room is kept only while some row of the list has a replay, so results line up then; else the
+        // opponent's name takes it (#561: names were cut with the column empty).
+        if (pillRoom) {
+            Box(modifier = Modifier.width(PILL_COLUMN), contentAlignment = Alignment.CenterEnd) {
+                if (hasReplay) SportsLiveReplayPill()
+            }
         }
     }
 }
