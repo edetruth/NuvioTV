@@ -74,7 +74,10 @@ internal object SportsLiveSettledRows {
      * order. A game ESPN had in play on the shown board still ends in its place (amendment 1).
      */
     fun finalNotSeenInPlay(shown: ScoreboardRow, fresh: ScoreboardRow, inPlay: Set<String> = emptySet()): Boolean {
-        val over = fresh.status is GameStatus.Final || fresh.status is GameStatus.JustEnded
+        // live.29 step 6 (review #528 M2): a PROBABLY LIVE row (never seen in play by ESPN) whose clock turn makes it
+        // "Probably ended" stays in its place, reading so, until the next fresh order (spec states table); classic unchanged.
+        val estimateInLane = shown.group == ScoreboardGroup.PROBABLY_LIVE && (fresh.status as? GameStatus.JustEnded)?.estimate == true
+        val over = (fresh.status is GameStatus.Final || fresh.status is GameStatus.JustEnded) && !estimateInLane
         // G8: one already shown ended in its place (the focused row, kept there) stays there when focus moves on.
         val seenInPlay = (shown.status as? GameStatus.Live)?.event != null || shown.item.streamKey in inPlay || shown.endedInPlace
         return over && fresh.group != shown.group && !seenInPlay

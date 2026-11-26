@@ -6,6 +6,7 @@ import com.nuvio.tv.core.sportslive.EndedSignal
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
+import com.nuvio.tv.core.sportslive.truth.TruthStatus
 import com.nuvio.tv.core.sportslive.truth.WhyCode
 import com.nuvio.tv.domain.model.SportsLiveItem
 
@@ -32,7 +33,16 @@ internal data class SportsLiveTruthRows(
     /** Rows ESPN serves in play: the only red ones. */
     val confirmedLive: Set<String>,
     /** Listed rows the pass calls no game (a covered league answered without them): Other streams. */
-    val otherStreams: Set<String>
+    val otherStreams: Set<String>,
+    /**
+     * The rows the Live count counts (review #528 M3): in play by ESPN, or a delay after play started (it stays under
+     * LIVE). Never one not started, waiting, probably live or over.
+     */
+    val countedLive: Set<String> = emptySet(),
+    /** Ended rows past their linger ([EndedGame.dropsAtMs], as classic): gone from Live now (review #528 M1). */
+    val dropped: Set<String> = emptySet(),
+    /** When each ended row was first seen ended, by card key: hand it to the next build ([SportsLiveTruthLiveNow.rows]). */
+    val endedSince: Map<String, Long> = emptyMap()
 )
 
 internal object SportsLiveTruthLiveNow {
@@ -44,8 +54,18 @@ internal object SportsLiveTruthLiveNow {
      * [items] (Live now's listed rows) read from [snapshot] (already read at [nowMs], the active profile's). [scores] are
      * the served snapshots by card key: they lend a live clock or a final only to the very event a row is attached to
      * ([GameStatus.of]). A row the snapshot does not judge yet is Checking: never red before its pass.
+     *
+     * [endedSince] (the last build's [SportsLiveTruthRows.endedSince]) keeps each ended row's end time stable across builds
+     * (review #528 M1, L1): a Probably ended row ends at its turn's time, a final when it was first seen final. An ended row
+     * leaves Live now at [EndedGame.dropsAtMs] (30 min after a final, 6 h after an estimate), as classic.
      */
-    fun rows(items: List<SportsLiveItem>, snapshot: TruthSnapshot, scores: Map<String, ScoreSnapshot>, nowMs: Long): SportsLiveTruthRows {
+    fun rows(
+        items: List<SportsLiveItem>,
+        snapshot: TruthSnapshot,
+        scores: Map<String, ScoreSnapshot>,
+        nowMs: Long,
+        endedSince: Map<String, Long> = emptyMap()
+    ): SportsLiveTruthRows {
         val statuses = HashMap<String, GameStatus>(items.size * 2)
         val why = HashMap<String, WhyCode>()
         val ended = HashMap<String, EndedGame>()
@@ -55,6 +75,9 @@ internal object SportsLiveTruthLiveNow {
         val probably = HashSet<String>()
         val live = HashSet<String>()
         val others = HashSet<String>()
+        val counted = HashSet<String>()
+        val dropped = HashSet<String>()
+        val since = HashMap<String, Long>()
         for (item in items) {
             val key = item.streamKey
             if (item.isChannel) continue
@@ -69,25 +92,47 @@ internal object SportsLiveTruthLiveNow {
                 why[key] = game.why
                 GameStatus.of(game, nowMs, scores[key])
             }
-            statuses[key] = status
+            // An ended row's verdict with its stable end time; past its linger it leaves the list.
+            val verdict = when (status) {
+                is GameStatus.Final -> EndedGame(EndedSignal.FINAL, 0L, status.event, graced = false)
+                is GameStatus.JustEnded -> status.ended
+                else -> null
+            }?.let { raw ->
+                val estimateAt = (game?.status as? TruthStatus.Probably.Ended)?.atMs
+                val at = endedSince[key] ?: estimateAt ?: nowMs
+                since[key] = at
+                raw.copy(endedAtMs = at)
+            }
+            if (verdict != null && nowMs >= verdict.dropsAtMs) {
+                dropped += key
+                continue
+            }
+            // A JustEnded status carries the stable verdict too, so equal builds give equal statuses (L1).
+            statuses[key] = if (status is GameStatus.JustEnded && verdict != null) GameStatus.JustEnded(verdict) else status
             when (status) {
-                is GameStatus.Live -> live += key
+                is GameStatus.Live -> {
+                    live += key
+                    counted += key
+                }
                 is GameStatus.ProbablyLive -> probably += key
                 is GameStatus.Checking -> checking += key
-                // The final's time is the snapshot's (stable across builds), not the clock's.
                 is GameStatus.Final -> {
-                    ended[key] = EndedGame(EndedSignal.FINAL, snapshot.builtAtMs, status.event, graced = false)
+                    ended[key] = verdict!!
                     over += key
                 }
                 is GameStatus.JustEnded -> {
-                    ended[key] = status.ended
+                    ended[key] = verdict!!
                     if (!status.estimate) over += key
                 }
-                is GameStatus.Postponed -> if (!status.mayResume) notPlaying += key
+                is GameStatus.Postponed -> {
+                    if (!status.mayResume) notPlaying += key
+                    // A delay after play started stays under LIVE and is counted there, as the LIVE header does.
+                    if (status.mayResume && status.wasIn) counted += key
+                }
                 is GameStatus.StartingSoon, is GameStatus.Upcoming, GameStatus.Channel -> Unit
             }
         }
-        return SportsLiveTruthRows(statuses, why, ended, over, notPlaying, checking, probably, live, others)
+        return SportsLiveTruthRows(statuses, why, ended, over, notPlaying, checking, probably, live, others, counted, dropped, since)
     }
 
     /**
@@ -120,13 +165,21 @@ internal fun sportsLiveWhyText(why: WhyCode): Int? = when (why) {
 /**
  * [scores] as Live now may show them under the ESPN-first list ([statuses]: the truth pass's, null under classic): a row
  * the pass does not confirm (Probably live, Checking, Probably ended) has no snapshot, so no stale score of it is drawn on
- * the row, the stage or the chips (#487 decision C: no score without a feed's answer). The same map when nothing drops.
+ * the row, the stage or the chips (#487 decision C: no score without a feed's answer). A red or final row keeps only the
+ * snapshot of the very event its status names (review #528 L3). The same map when nothing drops.
  */
 internal fun sportsLiveTruthScores(scores: Map<String, ScoreSnapshot>, statuses: Map<String, GameStatus>?): Map<String, ScoreSnapshot> {
     if (statuses.isNullOrEmpty() || scores.isEmpty()) return scores
-    val unconfirmed = statuses.filterValues { status ->
-        status is GameStatus.ProbablyLive || status is GameStatus.Checking || (status is GameStatus.JustEnded && status.estimate)
-    }.keys
-    if (unconfirmed.none { it in scores }) return scores
-    return scores.filterKeys { it !in unconfirmed }
+    val hidden = scores.keys.filterTo(HashSet()) { key ->
+        val status = statuses[key] ?: return@filterTo false
+        when {
+            status is GameStatus.ProbablyLive || status is GameStatus.Checking -> true
+            status is GameStatus.JustEnded && status.estimate -> true
+            status is GameStatus.Live || status is GameStatus.Final || status is GameStatus.JustEnded ->
+                scores.getValue(key).eventId != truthEventId(status)
+            else -> false
+        }
+    }
+    if (hidden.isEmpty()) return scores
+    return scores.filterKeys { it !in hidden }
 }

@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -143,9 +144,11 @@ class SportsLiveTruthHub internal constructor(
      * ESPN-first list, null under the classic list. Declared after [truth], which it reads.
      */
     val liveNowTruth: Flow<TruthSnapshot?> = profile
-        .flatMapLatest { pid -> logicFor(pid) }
+        // Keyed on the profile with its own choice (review #528 L4): a switch emits nothing until the new profile's list
+        // is known, never the old choice's lanes for the new profile.
+        .flatMapLatest { pid -> logicFor(pid).map { pid to it } }
         .distinctUntilChanged()
-        .flatMapLatest { mode -> if (mode == LiveNowLogic.ESPN_FIRST) truth else flowOf(null) }
+        .flatMapLatest { (pid, mode) -> if (mode == LiveNowLogic.ESPN_FIRST) truth.filter { it.profileId == pid } else flowOf<TruthSnapshot?>(null) }
 
     /** [snapshot] read at [nowMs] with the hub's config ([TruthSnapshot.at]). */
     fun at(snapshot: TruthSnapshot, nowMs: Long): TruthSnapshot = snapshot.at(nowMs, config)

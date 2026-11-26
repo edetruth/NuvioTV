@@ -291,7 +291,7 @@ internal fun groupPanelRows(
 }
 
 /** The ESPN game id a truth status is about (a live clock, a final); null for every other status. */
-private fun truthEventId(status: GameStatus): String? = when (status) {
+internal fun truthEventId(status: GameStatus): String? = when (status) {
     is GameStatus.Live -> status.event?.eventId
     is GameStatus.Final -> status.event.eventId
     is GameStatus.JustEnded -> status.ended.event?.eventId

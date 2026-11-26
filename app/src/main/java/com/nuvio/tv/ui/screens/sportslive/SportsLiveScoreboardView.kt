@@ -104,7 +104,8 @@ internal fun SportsLiveScoreboardHeader(group: ScoreboardGroup, count: Int, modi
     val text = when (group) {
         // live.29 §1.7: never "LIVE · 0" (a LIVE lane whose rows all lost their confirmation, ESPN-first only).
         ScoreboardGroup.LIVE -> if (count > 0) stringResource(R.string.sports_live_group_live, count) else stringResource(R.string.sports_live_group_live_none)
-        ScoreboardGroup.PROBABLY_LIVE -> stringResource(R.string.sports_live_group_probably_live, count)
+        // Review #528 M4: never "PROBABLY LIVE · 0" (every row in the lane confirmed or turned in place).
+        ScoreboardGroup.PROBABLY_LIVE -> if (count > 0) stringResource(R.string.sports_live_group_probably_live, count) else stringResource(R.string.sports_live_group_probably_live_none)
         ScoreboardGroup.STARTING_SOON -> stringResource(R.string.sports_live_group_starting_soon)
         ScoreboardGroup.LATER -> stringResource(R.string.sports_live_group_later)
         ScoreboardGroup.CHANNELS -> stringResource(R.string.sports_live_group_channels, count)

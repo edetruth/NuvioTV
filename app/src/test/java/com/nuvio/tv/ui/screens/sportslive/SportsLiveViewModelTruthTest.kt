@@ -225,6 +225,46 @@ class SportsLiveViewModelTruthTest {
         assertEquals(setOf(cricket.streamKey), viewModel.uiState.value.probablyLive)
     }
 
+    @Test
+    fun `review M1 - an ESPN final leaves Live now 30 minutes after it was first seen final`() = runTest {
+        nextLoad = load(listOf(nba, cricket))
+        val finalSnapshot = snapshot(
+            game(nba, TruthStatus.Confirmed.Final, WhyCode.ATTACHED, spine.copy(state = ScoreState.POST)),
+            game(cricket, TruthStatus.Probably.Live())
+        )
+        val truth = MutableStateFlow<TruthSnapshot?>(finalSnapshot)
+        val viewModel = newViewModel(truth)
+        advanceUntilIdle()
+        assertTrue(nba.streamKey in viewModel.uiState.value.justEnded)
+        assertTrue("nba" in viewModel.uiState.value.visibleItems.map { it.id })
+
+        advanceTimeBy(31 * MINUTE)
+        truth.value = finalSnapshot.copy(builtAtMs = NOW + 31 * MINUTE)
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertFalse(nba.streamKey in state.justEnded)
+        assertEquals(listOf("cricket"), state.visibleItems.map { it.id })
+    }
+
+    @Test
+    fun `review M3 - a game listed live early is not counted live`() = runTest {
+        val early = item("early", "Bulls @ Knicks", "Basketball", NOW - MINUTE)
+        nextLoad = load(listOf(nba, early))
+        val viewModel = newViewModel(
+            flowOf(
+                snapshot(
+                    game(nba, TruthStatus.Confirmed.Live, WhyCode.ATTACHED, spine),
+                    game(early, TruthStatus.Probably.NotStarted(NOW + 10 * MINUTE))
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.uiState.value.liveGameCount)
+        assertEquals(1, viewModel.uiState.value.countOf(SportsLiveTab.LIVE_NOW))
+    }
+
     private fun load(items: List<SportsLiveItem>) =
         SportsLiveLoad(items = items, failures = emptyList(), loadedAtMs = NOW, claimedKeys = setOf(CLAIMED.key))
 

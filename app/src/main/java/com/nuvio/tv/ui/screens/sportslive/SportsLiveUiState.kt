@@ -124,7 +124,9 @@ data class SportsLiveUiState(
     /** live.29 step 6: why each of [truthStatuses] reads so (the stage's why line). */
     val truthWhy: Map<String, WhyCode> = emptyMap(),
     /** live.29 step 6: Live now games the truth pass calls Probably live: listed, never counted live (§1.7). */
-    val probablyLive: Set<String> = emptySet()
+    val probablyLive: Set<String> = emptySet(),
+    /** live.29 step 6 (review #528 M3): the rows the Live count counts under the ESPN-first list (ESPN in play, a delay in play). */
+    val truthCounted: Set<String> = emptySet()
 ) {
     /** [item]'s truth status on Live now (the ESPN-first list), else null: the classic rules decide. */
     fun truthStatusOf(item: SportsLiveItem): GameStatus? =
@@ -166,9 +168,11 @@ data class SportsLiveUiState(
      * #470: one rule for every Live now count (the tab, Results' line, the chips, the LIVE header): a game counts live
      * unless it is in the Just ended strip, postponed or cancelled, or still waiting for ESPN's answer (it reads its start).
      */
-    // live.29 §1.7: the "Live" count counts confirmed games only, never a probably-live one.
+    // live.29 §1.7 (review #528 M3): under the ESPN-first list the "Live" count counts confirmed games only, by a positive
+    // list (never one not started, waiting or probably live); classic as before.
     private fun SportsLiveItem.counted(): Boolean =
-        streamKey !in justEnded && streamKey !in postponed && streamKey !in awaitingScore && streamKey !in probablyLive
+        if (truthStatuses != null) streamKey in truthCounted
+        else streamKey !in justEnded && streamKey !in postponed && streamKey !in awaitingScore
 
     companion object {
         /** The "★ My teams" filter: followed teams' games only. Not a sport or group name. */

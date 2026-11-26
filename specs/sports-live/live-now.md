@@ -128,13 +128,17 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
   rows that read Probably live or Checking. Row: "Probably live" (grey, no dot) over "Started 2:00 PM", or "No start
   time"; Checking: "Started 2:00 PM" / "Checking score…". Rows are as tall as LIVE rows, so a graduated row has room.
 - **Zero confirmed (§1.7)**: no LIVE header when no row is in the LIVE lane; a LIVE lane whose rows all lost their
-  confirmation reads "LIVE" with no number; the "Live" count (Results' "N games live now", the tab's count) counts
-  Confirmed.Live only, so it never says "0 live" because of probably rows (they still fill the sport chips, which filter
+  confirmation reads "LIVE" with no number (the classic list too, which could read "LIVE · 0" before), and PROBABLY
+  LIVE with nothing left to count reads "PROBABLY LIVE"; the "Live" count (Results' "N games live now", the tab's count) counts
+  Confirmed.Live (and a delay after play started) only, by a positive list: never a game not started, waiting, probably
+  live or over, so it never says "0 live" because of probably rows (they still fill the sport chips, which filter
   what is listed).
 - **Why line** (stage, under the status, muted, by `WhyCode`): uncovered league "No live score feed for this league";
   covered no match "Couldn't match a live score · shown by start time"; hold expired or ESPN down "Live scores
   temporarily unavailable"; teamless event "Event status isn't tracked live yet"; no start / zone suspect "Listed live
   by its source". A covered league never reads "No live score feed for this league".
+- **Just ended linger** (as classic): an ESPN final leaves Live now 30 min after it was first seen final, a Probably
+  ended row 6 h after its turn; the end time stays the same from build to build.
 - **TalkBack**: a probably row's status reads "Probably live, started 2:00 PM by its listing, no live score" (no start:
   "Probably live, no start time listed, no live score").
 - **First cold open**: while no key has been pressed since the section opened, Live now keeps its loading rows until no

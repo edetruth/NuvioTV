@@ -476,6 +476,11 @@ class SportsLiveViewModel internal constructor(
     // live.29 step 6: the last Live now build read the truth pass (null: none built yet); a switch lays it out afresh.
     private var liveNowTruthMode: Boolean? = null
 
+    // live.29 step 6 (review #528 M1): when each ended Live now row was first seen ended, for the profile it was seen
+    // under; read and written by the state build only.
+    private var truthEndedSince: Map<String, Long> = emptyMap()
+    private var truthEndedProfile: Int? = null
+
     // O (live.25): when the section stopped being watched (hidden, or ambient up); null while watched.
     private var unwatchedSinceMs: Long? = null
 
@@ -1803,7 +1808,13 @@ class SportsLiveViewModel internal constructor(
                 // live.29 step 6 (#528): under the ESPN-first list the rows' statuses come from the truth pass (read at this
                 // build's clock); classic keeps its own producers below.
                 val truthNow = truth?.let { truthAt(it, now) }
-                val fromTruth = truthNow?.let { SportsLiveTruthLiveNow.rows(allItems, it, inputs.scores, now) }
+                val fromTruth = truthNow?.let { snapshot ->
+                    if (snapshot.profileId != truthEndedProfile) {
+                        truthEndedProfile = snapshot.profileId
+                        truthEndedSince = emptyMap()
+                    }
+                    SportsLiveTruthLiveNow.rows(allItems, snapshot, inputs.scores, now, truthEndedSince).also { truthEndedSince = it.endedSince }
+                }
                 // First cold open (G5): while no key was pressed, the loading rows stay until the first covered answers land,
                 // at most SETTLE_MAX_MS; once per view model, never on the way back from the player.
                 if (fromTruth != null && !truthSettleDone && allItems.isNotEmpty()) {
@@ -1835,7 +1846,8 @@ class SportsLiveViewModel internal constructor(
                     // (a covered league answered without them) join Other streams.
                     val closedWorld = tabItems.filter { it.streamKey in fromTruth.otherStreams }
                     if (closedWorld.isNotEmpty()) otherStreams = otherStreams + SportsLiveHiddenTitles.filter(closedWorld, hiddenNow)
-                    val games = if (closedWorld.isEmpty()) tabItems else tabItems.filter { it.streamKey !in fromTruth.otherStreams }
+                    // Ended rows past their linger leave Live now, as classic (review #528 M1).
+                    val games = tabItems.filter { it.streamKey !in fromTruth.otherStreams && it.streamKey !in fromTruth.dropped }
                     justEnded = fromTruth.ended
                     postponed = fromTruth.notPlaying
                     awaitingScore = fromTruth.checking
@@ -2118,7 +2130,8 @@ class SportsLiveViewModel internal constructor(
             liveNowEpoch = liveNowEpoch,
             truthStatuses = truthRows?.statuses,
             truthWhy = truthRows?.why.orEmpty(),
-            probablyLive = truthRows?.probably.orEmpty()
+            probablyLive = truthRows?.probably.orEmpty(),
+            truthCounted = truthRows?.countedLive.orEmpty()
         ).also { state ->
             if (!state.isLoading && hasClaimed && firstStateLogged.compareAndSet(false, true)) {
                 SportsLiveDebugTiming.log {

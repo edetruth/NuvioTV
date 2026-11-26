@@ -325,6 +325,81 @@ class SportsLiveTruthLiveNowTest {
         assertEquals(setOf(game.streamKey), nothingDropped.keys)
     }
 
+    // ---- review #528 ----
+
+    @Test
+    fun `review M1 - an ended row keeps its first end time and leaves Live now after its linger, as classic`() {
+        val finalEvent = spine.copy(state = ScoreState.POST)
+        val final = AlertFixtures.final(101, 99)
+        fun pass(at: Long, since: Map<String, Long>) = SportsLiveTruthLiveNow.rows(
+            listOf(game, cricket),
+            snapshot(
+                truthGame(game, TruthStatus.Confirmed.Final, WhyCode.ATTACHED, finalEvent),
+                truthGame(cricket, TruthStatus.Probably.Ended(EndSignal.SPORT_CAP, now - MINUTE))
+            ),
+            mapOf(game.streamKey to final),
+            at,
+            since
+        )
+        val first = pass(now, emptyMap())
+        assertEquals(now, first.ended.getValue(game.streamKey).endedAtMs)
+        assertEquals(now - MINUTE, first.ended.getValue(cricket.streamKey).endedAtMs)
+        // A later build keeps the same end times (stable statuses, L1).
+        val later = pass(now + 10 * MINUTE, first.endedSince)
+        assertEquals(now, later.ended.getValue(game.streamKey).endedAtMs)
+        assertEquals(first.statuses[cricket.streamKey], later.statuses[cricket.streamKey])
+        // 30 min after the final it is gone; the estimate stays 6 h.
+        val gone = pass(now + 30 * MINUTE, later.endedSince)
+        assertEquals(setOf(game.streamKey), gone.dropped)
+        assertNull(gone.statuses[game.streamKey])
+        assertTrue(cricket.streamKey in gone.ended)
+        assertTrue(cricket.streamKey in pass(now - MINUTE + 6 * HOUR, gone.endedSince).dropped)
+        assertFalse(cricket.streamKey in pass(now - 2 * MINUTE + 6 * HOUR, gone.endedSince).dropped)
+    }
+
+    @Test
+    fun `review M2 - a probably row that turns Probably ended stays in its lane on a settled list`() {
+        val shown = listOf(boardRow(cricket, GameStatus.ProbablyLive(start)), boardRow(game, GameStatus.ProbablyLive(start)))
+        val estimate = GameStatus.JustEnded(com.nuvio.tv.core.sportslive.EndedGame(EndedSignal.ESTIMATE, now))
+        val built = listOf(boardRow(game, GameStatus.ProbablyLive(start)), boardRow(cricket, estimate))
+        val settled = SportsLiveSettledRows.settle(shown, built)
+        assertEquals(listOf(cricket.streamKey, game.streamKey), settled.map { it.item.streamKey })
+        assertEquals(ScoreboardGroup.PROBABLY_LIVE, settled[0].group)
+        assertTrue(settled[0].endedInPlace)
+        // An ESPN final never seen in play still leaves at once (#484).
+        val final = GameStatus.Final(AlertFixtures.final(101, 99))
+        val finalBuilt = listOf(boardRow(game, GameStatus.ProbablyLive(start)), boardRow(cricket, final))
+        assertEquals(ScoreboardGroup.JUST_ENDED, SportsLiveSettledRows.settle(shown, finalBuilt).first { it.item == cricket }.group)
+    }
+
+    @Test
+    fun `review M3 - only games in play by ESPN, and a delay in play, are counted live`() {
+        val later = AlertFixtures.item(name = "Bulls @ Knicks", isLive = true, startMs = now + 10 * MINUTE)
+        val delayed = AlertFixtures.item(name = "Heat @ Magic", isLive = true, startMs = start)
+        val rows = SportsLiveTruthLiveNow.rows(
+            listOf(game, later, delayed, cricket),
+            snapshot(
+                truthGame(game, TruthStatus.Confirmed.Live, WhyCode.ATTACHED, spine),
+                truthGame(later, TruthStatus.Probably.NotStarted(now + 10 * MINUTE)),
+                truthGame(delayed, TruthStatus.Confirmed.Off("Rain Delay", mayResume = true, wasIn = true), WhyCode.ATTACHED, spine),
+                truthGame(cricket, TruthStatus.Probably.Live())
+            ),
+            emptyMap(),
+            now
+        )
+        assertEquals(setOf(game.streamKey, delayed.streamKey), rows.countedLive)
+    }
+
+    @Test
+    fun `review L3 - a red or final row keeps only the snapshot of its own event`() {
+        val other = inPlay.copy(eventId = "other")
+        val shown = sportsLiveTruthScores(
+            mapOf(game.streamKey to other, cricket.streamKey to inPlay),
+            mapOf(game.streamKey to GameStatus.Live(inPlay), cricket.streamKey to GameStatus.Live(inPlay))
+        )
+        assertEquals(setOf(cricket.streamKey), shown.keys)
+    }
+
     private companion object {
         const val MINUTE = 60_000L
         const val HOUR = 60 * MINUTE

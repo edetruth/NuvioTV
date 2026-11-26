@@ -449,6 +449,7 @@
     <string name="sports_live_group_starting_soon">STARTING SOON</string>
     <!-- live.29 step 6 (#528, #487 decision C): the ESPN-first list's lane of games no live score feed confirms, its muted note, a row's word and the LIVE header with nothing confirmed. -->
     <string name="sports_live_group_probably_live">PROBABLY LIVE · %1$d</string>
+    <string name="sports_live_group_probably_live_none">PROBABLY LIVE</string>
     <string name="sports_live_group_probably_live_note">Shown by start time</string>
     <string name="sports_live_probably_live">Probably live</string>
     <string name="sports_live_no_start_time">No start time</string>
