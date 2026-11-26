@@ -443,7 +443,7 @@ internal fun SportsLiveSettingsContent(
     }
 
     val focusedItem = items.firstOrNull { it.key == focusedKey }
-    val help = focusedItem?.let { sportsLiveHelpFor(it, state, pipSupported) }
+    val help = focusedItem?.let { sportsLiveHelpFor(it, state, pipSupported, classicListAvailable = BuildConfig.IS_DEBUG_BUILD) }
     val helpPrefix = (focusedItem as? Item.Catalog)?.let { item ->
         state.catalogs.firstOrNull { it.key == item.catalogKey }?.let { catalog ->
             listOfNotNull(catalogStatus(catalog, withReason = true), catalog.stats?.let { catalogStats(it, catalog.filterValue) })

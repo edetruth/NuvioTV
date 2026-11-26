@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -192,6 +193,11 @@ class SportsLivePreferencesDataStore @Inject constructor(
     val liveNowLogic: Flow<LiveNowLogic> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { LiveNowLogic.fromStored(it[liveNowLogicKey]) }
     }
+
+    /** [profileId]'s "Live Now: classic list" choice (the truth hub reads the profile it runs for, #532 review F6). */
+    fun liveNowLogicOf(profileId: Int?): Flow<LiveNowLogic> =
+        if (profileId == null) flowOf(LiveNowLogic.DEFAULT)
+        else factory.get(profileId, FEATURE).data.map { LiveNowLogic.fromStored(it[liveNowLogicKey]) }
 
     suspend fun setLiveNowLogic(value: LiveNowLogic) {
         store().edit { it[liveNowLogicKey] = value.name }

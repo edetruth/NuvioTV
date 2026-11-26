@@ -221,8 +221,11 @@ class SportsLiveViewModel internal constructor(
     private val upcomingWindowDays: Int? = null,
     /** The zone Upcoming's days are counted in (the Agenda's). */
     private val zone: ZoneId = ZoneId.systemDefault(),
-    /** live.29 step 5 (#532): Live now's rows, handed to the truth hub as its LIVE_NOW demand (idle under the classic list). */
-    private val truthDemand: (List<SportsLiveItem>) -> Unit = {}
+    /**
+     * live.29 step 5 (#532): Live now's rows, handed to the truth hub as its LIVE_NOW demand, shown or hidden with the
+     * screen (idle under the classic list); null (tests): none.
+     */
+    private val truthSeam: SportsLiveTruthHub.Seam? = null
 ) : ViewModel() {
 
     @Inject
@@ -310,12 +313,12 @@ class SportsLiveViewModel internal constructor(
         pinSettleMs = PIN_SETTLE_MS,
         isMyGame = { item -> SportsLiveGameReadiness.shared.mine.value.let { mine -> (listOf(item) + item.alternates).any { it.id in mine } } },
         upcomingWindowDays = SportsLiveUpcomingWindow.NEAR_DAYS,
-        truthDemand = { rows -> truthHub.demand(DemandScope.LIVE_NOW, rows) }
+        truthSeam = SportsLiveTruthHub.Seam(truthHub, DemandScope.LIVE_NOW)
     )
 
     override fun onCleared() {
         // The section is gone: Live now demands nothing from the truth hub any more.
-        truthDemand(emptyList())
+        truthSeam?.invoke(emptyList())
         super.onCleared()
     }
 
@@ -1470,6 +1473,8 @@ class SportsLiveViewModel internal constructor(
             // Back on the section after a More live game: its card shows on Live now.
             selectionState.update { it.copy(addSportShown = it.addSport != null && it.tab == SportsLiveTab.LIVE_NOW) }
         }
+        // live.29 step 5 (#532 review F8): hidden, Live now's rows are judged but no longer polled for the truth hub.
+        truthSeam?.visible(visible)
         if (visible == screenVisible) return
         screenVisible = visible
         noteWatched(wasWatched)
@@ -1754,7 +1759,7 @@ class SportsLiveViewModel internal constructor(
                 emptyList<SportsLiveItem>()
             } else if (tab == SportsLiveTab.LIVE_NOW) {
                 // live.29 step 5: every row Live now lists is the truth hub's LIVE_NOW demand (no effect on this list).
-                truthDemand(allItems)
+                truthSeam?.invoke(allItems)
                 // live.27: "A vs B" listings that are no game in progress (team channels, replays, passes) leave the list,
                 // its counts and the strip for Other streams at its end, whatever My sports holds (SportsLiveOtherStreams).
                 val (listedGames, streams) = SportsLiveOtherStreams.split(allItems, now)
@@ -1806,7 +1811,8 @@ class SportsLiveViewModel internal constructor(
                 }
                 awaitingScore = scoreWait.awaiting(tracked, scores, inputs.canEstimate, now, inputs.espnDown)
                 scheduleWaitWake(scoreWait.deadline)
-                if (toCheck.isNotEmpty() && screenVisible && selection.tab == SportsLiveTab.LIVE_NOW) {
+                // live.29 (#532 review F14): under the ESPN-first list the truth hub checks the links (one checker, shared verdicts).
+                if (toCheck.isNotEmpty() && screenVisible && selection.tab == SportsLiveTab.LIVE_NOW && truthSeam?.hubChecksLinks != true) {
                     linkChecker?.offer(toCheck, viewModelScope)
                 }
                 justEnded = split.ended + more.ended +

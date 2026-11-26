@@ -980,6 +980,18 @@ class SportsLiveTruthTest {
     }
 
     @Test
+    fun `review F3 - back from the player past its cap it still waits on ESPN first, then ends by its cap`() {
+        val memory = TruthMemory(wasIn = setOf("e1"), attachedTo = mapOf(nba.streamKey to "e1"))
+        val late = busy + 6 * HOUR
+        assertTrue(late > busy - 30 * MIN + SportsLiveLiveDuration.cardMaxLiveMs(nba))
+        val first = pass(unattached(nba, SpineFeedCondition.PAUSED) { copy(resuming = setOf(nba.streamKey)) }, late, memory)
+        assertEquals(TruthStatus.Checking(late + config.checkingMaxMs), gameOf(first, nba).status)
+        val after = first.snapshot.at(late + config.checkingMaxMs).games.getValue(nba.streamKey).status
+        assertTrue(after is TruthStatus.Probably.Ended && after.signal == EndSignal.SPORT_CAP)
+        assertNull(first.snapshot.at(late + config.checkingMaxMs).nextChangeAtMs)
+    }
+
+    @Test
     fun `back from the player a board that already answered without the game is no wait`() {
         val memory = TruthMemory(wasIn = setOf("e1"), attachedTo = mapOf(nba.streamKey to "e1"))
         val game = gameOf(pass(unattached(nba) { copy(resuming = setOf(nba.streamKey)) }, busy, memory), nba)

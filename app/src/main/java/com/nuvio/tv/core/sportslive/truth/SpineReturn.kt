@@ -7,21 +7,22 @@ import com.nuvio.tv.core.sportslive.scores.SpineStatus
 import com.nuvio.tv.domain.model.SportsLiveItem
 
 /**
- * live.29 step 5 (plan §1.5, G8): back from the player. While a player plays nobody polls the boards (PAUSED, never
- * failed), so a game served in play that stops being served then is PAUSED here, not silent: it keeps its last served
- * status for as long as the player plays (the #490 hold would end it after [SportsLiveTruthConfig.liveHoldMs]).
+ * live.29 step 5 (plan §1.5, G8): back from the player. While a player plays, a game served in play whose board nobody
+ * asks any more ([apply]'s `unpolled`: no screen collects the scores, or only a hidden screen lists it) is PAUSED, not
+ * silent: the #490 hold ([com.nuvio.tv.core.sportslive.scores.SpineHold]) would end it after
+ * [SportsLiveTruthConfig.liveHoldMs]. A board still polled (failing, over the feed budget) is never paused: the hold
+ * decides (#532 review F1). A kept score (a re-open's, not an answer) is never paused either.
  *
- * Once the player stops (the return):
- * - the game just watched keeps its last served status until its first answer, at most
- *   [SportsLiveTruthConfig.returnGraceMs], whatever its length: overtime, extra time or a rain delay never grey out at the
- *   peak. Its answer still passes the score delay and the watch hold, so an end during playback shows only once the
- *   picture got there;
- * - every other paused game stays in play only while its start plus its usual length ([SportsLiveGameLength]) is ahead,
- *   and is then RESUMING: Checking in place until its first answer, at most [SportsLiveTruthConfig.checkingMaxMs]
- *   ([TruthInputs.resuming]).
- * Any answer (in play, final, scheduled, delayed) ends the pause at once. Only in-play statuses are kept, so nothing
- * here ever shows a result early. Pure: the hub runs it after [com.nuvio.tv.core.sportslive.scores.SpineHold] on every
- * recompute and wakes at [Result.nextChangeAtMs].
+ * - While a player plays, the game it plays keeps its last served status; every other paused game only while its start
+ *   plus its usual length ([SportsLiveGameLength]) is ahead (unknown length: not at all), then it waits for the return.
+ * - Once the player stops (the return): the game just watched keeps its last served status until its first answer, at
+ *   most [SportsLiveTruthConfig.returnGraceMs], whatever its length (overtime, extra time or a rain delay never grey out
+ *   at the peak); its answer still passes the score delay and the watch hold. Every other paused game stays in play only
+ *   while its usual length runs; a game past it is RESUMING: Checking in place until its first answer, at most
+ *   [SportsLiveTruthConfig.checkingMaxMs] ([TruthInputs.resuming]).
+ * Any answer (in play, final, scheduled, delayed) ends the pause and the wait at once. Only in-play statuses are kept,
+ * so nothing here ever shows a result early. A row no longer listed leaves. Pure: the hub runs it after the hold on
+ * every recompute and wakes at [Result.nextChangeAtMs].
  */
 object SpineReturn {
 
@@ -37,7 +38,9 @@ object SpineReturn {
         /** When the last player stopped; null while one plays, or before any played. */
         val returnedAt: Long? = null,
         /** Card key → since when it waits on its first answer after the return. */
-        val resuming: Map<String, Long> = emptyMap()
+        val resuming: Map<String, Long> = emptyMap(),
+        /** Paused games whose usual length ran out while the player played: they wait on an answer at the return. */
+        val expired: Set<String> = emptySet()
     )
 
     /**
@@ -47,19 +50,23 @@ object SpineReturn {
     data class Result(val statuses: Map<String, SpineStatus>, val resuming: Set<String>, val state: State, val nextChangeAtMs: Long?)
 
     /**
-     * [held]: SpineHold's statuses now; [previous]: the last [Result.statuses]; [rows]: the rows by card key (for the usual
-     * lengths); [playing]: the card keys the players play now; [anyPlaying]: a player plays (a movie plays no card).
+     * [held]: the hold's statuses now; [served]: what the repository serves now (each an answer); [previous]: the last
+     * [Result.statuses]; [rows]: the listed rows by card key; [unpolled]: the card keys whose boards nobody asks now;
+     * [playing]: the card keys the players play now; [anyPlaying]: a player plays (a film plays no card).
      */
     fun apply(
         held: Map<String, SpineStatus>,
+        served: Map<String, SpineStatus>,
         previous: Map<String, SpineStatus>,
         rows: Map<String, SportsLiveItem>,
+        unpolled: Set<String>,
         playing: Set<String>,
         anyPlaying: Boolean,
         state: State,
         nowMs: Long,
         config: SportsLiveTruthConfig
     ): Result {
+        val returning = !anyPlaying && state.playing
         // The session: a new one starts its own watched set; its end is the return.
         val watched = when {
             anyPlaying && state.playing -> state.watched + playing
@@ -68,19 +75,29 @@ object SpineReturn {
         }
         val returnedAt = when {
             anyPlaying -> null
-            state.playing -> nowMs
+            returning -> nowMs
             else -> state.returnedAt
         }
         val paused = HashMap(state.paused)
         val resuming = HashMap(state.resuming)
-        // An answer ends the pause and the wait.
-        paused.keys.removeAll(held.keys)
-        resuming.keys.removeAll(held.keys)
-        if (anyPlaying) {
-            for ((key, status) in previous) {
-                if (key in held || key in paused || !status.inPlay()) continue
-                paused[key] = Paused(status.copy(silent = false), endsAt(rows[key], status))
+        val expired = HashSet(state.expired)
+        // An answer ends the pause and the wait; a row no longer listed leaves (#532 review F1).
+        for (map in listOf<MutableMap<String, *>>(paused, resuming)) map.keys.removeAll { it in served || it !in rows }
+        expired.removeAll { it in served || it !in rows }
+        // Captured while a player plays, and at the return itself (a session shorter than the hold, review F2): a game
+        // shown in play (still held, or just let go by the hold) whose board nobody asks.
+        if (anyPlaying || returning) {
+            for (key in previous.keys + held.keys) {
+                if (key in served || key in paused || key in expired || key !in unpolled) continue
+                val row = rows[key] ?: continue
+                val status = held[key] ?: previous[key] ?: continue
+                if (!status.inPlay() || status.kept) continue
+                paused[key] = Paused(status.copy(silent = false), endsAt(row, status))
             }
+        }
+        if (returning) {
+            for (key in expired) resuming.putIfAbsent(key, nowMs)
+            expired.clear()
         }
         val out = LinkedHashMap(held)
         val wakes = ArrayList<Long?>()
@@ -88,27 +105,27 @@ object SpineReturn {
         while (iterator.hasNext()) {
             val (key, entry) = iterator.next()
             val until = when {
-                anyPlaying -> null
+                anyPlaying && key in playing -> null
+                anyPlaying -> entry.endsAtMs ?: nowMs
                 key in watched -> (returnedAt ?: nowMs) + config.returnGraceMs
                 else -> entry.endsAtMs ?: nowMs
             }
             if (until == null || nowMs < until) {
-                out[key] = entry.status
+                if (key !in out) out[key] = entry.status
                 wakes += until
             } else {
                 iterator.remove()
-                if (!anyPlaying) resuming[key] = nowMs
+                if (anyPlaying) expired += key else resuming[key] = nowMs
             }
         }
         resuming.entries.removeAll { (key, since) -> key in out || nowMs >= since + config.checkingMaxMs }
         wakes += resuming.values.map { it + config.checkingMaxMs }
-        val next = State(paused, anyPlaying, watched, returnedAt, resuming)
+        val next = State(paused, anyPlaying, watched, returnedAt, resuming, expired)
         return Result(out, resuming.keys.toSet(), next, TruthMemory.nextWake(nowMs, wakes))
     }
 
     /** When [row]'s usual length runs out, from ESPN's kickoff when it gave one, else the row's; null when not known. */
-    private fun endsAt(row: SportsLiveItem?, status: SpineStatus): Long? {
-        row ?: return null
+    private fun endsAt(row: SportsLiveItem, status: SpineStatus): Long? {
         val start = status.startMs ?: SportsLiveEndedGames.timedStart(row) ?: return null
         val length = SportsLiveGameLength.of(row) ?: return null
         return start + length

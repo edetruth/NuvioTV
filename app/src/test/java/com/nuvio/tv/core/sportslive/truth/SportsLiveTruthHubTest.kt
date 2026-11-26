@@ -17,6 +17,7 @@ import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
 import com.nuvio.tv.core.sportslive.scores.ScoreFeed
 import com.nuvio.tv.core.sportslive.scores.ScoreProvider
 import com.nuvio.tv.core.sportslive.scores.ScoreSettings
+import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoreboardResult
 import com.nuvio.tv.core.sportslive.scores.WatchingNow
@@ -31,7 +32,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -74,6 +74,12 @@ class SportsLiveTruthHubTest {
             if (result.failed) health?.recordFailure(key, FeedFailureKind.TIMEOUT) else health?.recordSuccess(key)
             return result
         }
+
+        /** Scores Off's schedule reads: as the real provider, never counted toward the feeds' health. */
+        override suspend fun scheduleScoreboard(league: EspnLeague, date: LocalDate): ScoreboardResult {
+            calls += ScoreFeed(league, date)
+            return respond(ScoreFeed(league, date))
+        }
     }
 
     /** Link verdicts and checks, faked: the rows the hub asked to check, and the dead verdicts to hand back. */
@@ -81,7 +87,8 @@ class SportsLiveTruthHubTest {
         val checked = mutableListOf<List<String>>()
         val deadNow = MutableStateFlow<Map<String, Long>>(emptyMap())
         override val dead: Flow<Map<String, Long>> = deadNow
-        override val endedKeys: Flow<Set<String>> = flowOf(emptySet())
+        val endedNow = MutableStateFlow<Set<String>>(emptySet())
+        override val endedKeys: Flow<Set<String>> = endedNow
         override fun hasRecentLinks(row: SportsLiveItem): Boolean = false
         override fun check(rows: List<SportsLiveItem>, scope: CoroutineScope) {
             checked += rows.map { it.streamKey }
@@ -138,7 +145,11 @@ class SportsLiveTruthHubTest {
 
     private class Rig(val repo: LiveScoresRepository, val hub: SportsLiveTruthHub)
 
-    private fun TestScope.rig(start: String, links: TruthLinks = TruthLinks.NONE): Rig {
+    private fun TestScope.rig(
+        start: String,
+        links: TruthLinks = TruthLinks.NONE,
+        logicFor: (Int?) -> Flow<LiveNowLogic> = { logic }
+    ): Rig {
         val base = ms(start)
         val clock = { base + testScheduler.currentTime }
         val health = EspnFeedHealth(clock)
@@ -160,7 +171,7 @@ class SportsLiveTruthHubTest {
         val hub = SportsLiveTruthHub(
             scores = repo,
             health = health,
-            logic = logic,
+            logicFor = logicFor,
             profile = profile,
             hubScope = backgroundScope,
             now = clock,
@@ -411,12 +422,15 @@ class SportsLiveTruthHubTest {
     }
 
     @Test
-    fun `the hub checks the links of games past their usual length only for Live now and Home, and a dead link ends one`() = runTest {
+    fun `the hub checks the links of games past their usual length only for Live now and Home shown, and a dead link ends one`() = runTest {
+        // ESPN slow: nothing is confirmed yet, so the overdue game is checked while it waits.
+        val gate = CompletableDeferred<Unit>()
+        provider.gate = gate
         provider.respond = pacersOnly { ScoreState.IN }
         val links = FakeLinks()
         val rig = rig("2026-11-15T19:00:00Z", links)
         screen(rig.repo)
-        // Started 15:30Z: past its usual length (3 h 20) at 19:00Z; ESPN does not have it.
+        // Started 15:30Z: past its usual length (3 h 20) at 19:00Z.
         val overdue = item("Los Angeles Lakers at Phoenix Suns", "Basketball", "2026-11-15T15:30:00Z")
         rig.hub.demand(DemandScope.PANEL, listOf(overdue, pacersCard))
         runCurrent()
@@ -425,11 +439,151 @@ class SportsLiveTruthHubTest {
         runCurrent()
         assertTrue(links.checked.isNotEmpty())
         assertTrue(links.checked.all { it == listOf(overdue.streamKey) })
+        // Live now hidden (the player over it): no more checks.
+        val checks = links.checked.size
+        rig.hub.setVisible(DemandScope.LIVE_NOW, false)
+        runCurrent()
+        rig.hub.demand(DemandScope.PANEL, listOf(overdue))
+        runCurrent()
+        assertEquals(checks, links.checked.size)
         val deadAt = ms("2026-11-15T19:00:00Z")
         links.deadNow.value = mapOf(overdue.streamKey to deadAt)
         runCurrent()
         assertEquals(TruthStatus.Probably.Ended(EndSignal.DEAD_LINK, deadAt), rig.status(overdue))
+        provider.gate = null
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `review F4 - a game inside its usual length is never ended by a lookup that found no stream or a dead verdict`() = runTest {
+        provider.respond = pacersOnly { ScoreState.IN }
+        val links = FakeLinks()
+        val rig = rig("2026-11-15T19:00:00Z", links)
+        screen(rig.repo)
+        val early = item("Los Angeles Lakers at Phoenix Suns", "Basketball", "2026-11-15T18:25:00Z")
+        links.endedNow.value = setOf(early.streamKey, pacersCard.streamKey)
+        links.deadNow.value = mapOf(early.streamKey to ms("2026-11-15T18:59:00Z"), pacersCard.streamKey to ms("2026-11-15T18:59:00Z"))
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(early, pacersCard))
+        runCurrent()
+        assertFalse(rig.status(early) is TruthStatus.Probably.Ended)
         assertEquals(TruthStatus.Confirmed.Live, rig.status(pacersCard))
+        // ESPN saw the Pacers in play: no link check is ever made for it.
+        assertTrue(links.checked.none { pacersCard.streamKey in it })
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `review F5 - Show to Off never shows a final, not even for the moment before the repository cleared it`() = runTest {
+        provider.respond = pacersOnly { ScoreState.POST }
+        val rig = rig("2026-11-15T21:30:00Z")
+        screen(rig.repo)
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(pacersCard))
+        runCurrent()
+        assertEquals(TruthStatus.Confirmed.Final, rig.status(pacersCard))
+        val seen = mutableListOf<TruthSnapshot>()
+        backgroundScope.launch { rig.hub.truth.collect { seen += it } }
+        runCurrent()
+        seen.clear()
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        runCurrent()
+        advanceTimeBy(5 * MIN); runCurrent()
+        assertTrue(seen.isNotEmpty())
+        assertTrue(seen.none { snapshot -> snapshot.games.values.any { it.status is TruthStatus.Confirmed.Final } })
+        assertNotEquals(TruthStatus.Confirmed.Final, rig.status(pacersCard))
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `review F7 - under Scores Off an ESPN outage seen under Show is no outage, and a started game is live`() = runTest {
+        var down = true
+        val answers = pacersOnly { ScoreState.IN }
+        provider.respond = { feed -> if (down) ScoreboardResult.FAILED else answers(feed) }
+        val rig = rig("2026-11-15T19:00:00Z")
+        screen(rig.repo)
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(pacersCard))
+        runCurrent()
+        advanceTimeBy(2 * MIN); runCurrent()
+        assertEquals(SpineState.DOWN, rig.hub.current().spineState)
+        // Off: its schedule reads answer (and never count toward the feeds' health).
+        down = false
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        runCurrent()
+        advanceTimeBy(5 * MIN); runCurrent()
+        assertEquals(SpineState.UP, rig.hub.current().spineState)
+        assertEquals(TruthStatus.Confirmed.Live, rig.status(pacersCard))
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `review F6 - each profile's own list choice, and a screen leaving for another profile never wipes its demand`() = runTest {
+        provider.respond = pacersOnly { ScoreState.IN }
+        val choices = mapOf<Int?, MutableStateFlow<LiveNowLogic>>(
+            1 to MutableStateFlow(LiveNowLogic.ESPN_FIRST),
+            2 to MutableStateFlow(LiveNowLogic.CLASSIC)
+        )
+        val rig = rig("2026-11-15T19:00:00Z", logicFor = { pid -> choices.getValue(pid) })
+        screen(rig.repo)
+        val first = SportsLiveTruthHub.Seam(rig.hub, DemandScope.LIVE_NOW)
+        first(listOf(pacersCard))
+        runCurrent()
+        assertEquals(TruthStatus.Confirmed.Live, rig.status(pacersCard))
+        // Profile 2 keeps the classic list: nothing runs for it.
+        profile.value = 2
+        runCurrent()
+        val idle = passes
+        advanceTimeBy(5 * MIN); runCurrent()
+        assertEquals(idle, passes)
+        assertTrue(rig.hub.current().games.isEmpty())
+        // Profile 2 turns ESPN-first on; its own screen demands; profile 1's screen leaves afterwards.
+        choices.getValue(2).value = LiveNowLogic.ESPN_FIRST
+        runCurrent()
+        val second = SportsLiveTruthHub.Seam(rig.hub, DemandScope.LIVE_NOW)
+        second(listOf(lakersCard))
+        runCurrent()
+        first(emptyList())
+        runCurrent()
+        assertEquals(setOf(lakersCard.streamKey), rig.hub.current().games.keys)
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `review F8 - a hidden screen's rows stay judged but are no longer polled`() = runTest {
+        provider.respond = pacersOnly { ScoreState.IN }
+        val rig = rig("2026-11-15T19:00:00Z")
+        screen(rig.repo)
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(pacersCard))
+        runCurrent()
+        assertTrue(nba16 in provider.calls)
+        rig.hub.setVisible(DemandScope.LIVE_NOW, false)
+        runCurrent()
+        val asked = provider.calls.count { it == nba16 }
+        advanceTimeBy(30 * MIN); runCurrent()
+        assertEquals(asked, provider.calls.count { it == nba16 })
+        assertTrue(pacersCard.streamKey in rig.hub.current().games)
+        // Shown again: polled again.
+        rig.hub.setVisible(DemandScope.LIVE_NOW, true)
+        runCurrent()
+        advanceTimeBy(30 * MIN); runCurrent()
+        assertTrue(provider.calls.count { it == nba16 } > asked)
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `review F10 - a player's distance behind live is no pass`() = runTest {
+        provider.respond = pacersOnly { ScoreState.IN }
+        val rig = rig("2026-11-15T19:00:00Z")
+        screen(rig.repo)
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(pacersCard))
+        watching.watch("player", setOf(pacersCard.streamKey), "a")
+        runCurrent()
+        val before = passes
+        for (second in 1..10) {
+            watching.behindLive("player", second * 1_000L)
+            runCurrent()
+        }
+        assertEquals(before, passes)
         assertTrue(errors.isEmpty())
     }
 

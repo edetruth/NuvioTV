@@ -4,7 +4,6 @@ import com.nuvio.tv.core.sportslive.SportsLiveGameLength
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.SpineStatus
-import com.nuvio.tv.domain.model.SportsLiveItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,9 +11,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * live.29 step 5 (#532, plan §1.5, G8): back from the player. A game paused in play while a player plays is kept; on the
- * return the game just watched keeps its status until its first answer (at most returnGraceMs), the others while their usual
- * length runs, then Checking (resuming) until an answer, at most checkingMaxMs. Every timer runs to idle.
+ * live.29 step 5 (#532, plan §1.5, G8): back from the player. A game shown in play whose board nobody asks is paused while
+ * a player plays; the game played keeps its status, the others only while their usual length runs. On the return the
+ * game just watched keeps its status until its first answer (at most returnGraceMs), the others while their length runs,
+ * then Checking (resuming) until an answer, at most checkingMaxMs. A board still polled (failing, over the budget), a
+ * kept score or a row no longer listed is never paused (review F1). Every timer runs to idle.
  */
 class SpineReturnTest {
 
@@ -29,55 +30,108 @@ class SpineReturnTest {
     private val rows = listOf(watchedRow, otherRow).associateBy { it.streamKey }
     private val watchedKey = watchedRow.streamKey
     private val otherKey = otherRow.streamKey
+    private val allKeys = rows.keys
+    private val otherEnds = start + SportsLiveGameLength.of(otherRow)!!
 
-    private fun status(eventId: String, state: ScoreState = ScoreState.IN, final: Boolean = false) =
-        SpineStatus(eventId, state, held = false, startMs = start, mayResume = false, kept = false, isFinal = final)
+    private fun status(eventId: String, state: ScoreState = ScoreState.IN, final: Boolean = false, silent: Boolean = false, kept: Boolean = false) =
+        SpineStatus(eventId, state, held = false, startMs = start, mayResume = false, kept = kept, silent = silent, isFinal = final)
 
     private val inPlay = mapOf(watchedKey to status("e1"), otherKey to status("e2"))
 
-    /** One step: [held] now, playing [playingKeys] (any when [anyPlaying]). */
+    /**
+     * One step: [held] the hold's statuses, [served] the answers, [unpolled] the keys nobody asks, the player on when
+     * [anyPlaying] (playing the watched game).
+     */
     private fun step(
         held: Map<String, SpineStatus>,
         last: SpineReturn.Result?,
         nowMs: Long,
         anyPlaying: Boolean,
-        playingKeys: Set<String> = if (anyPlaying) setOf(watchedKey) else emptySet()
+        served: Map<String, SpineStatus> = emptyMap(),
+        unpolled: Set<String> = allKeys,
+        listed: Map<String, com.nuvio.tv.domain.model.SportsLiveItem> = rows
     ): SpineReturn.Result = SpineReturn.apply(
-        held, last?.statuses ?: inPlay, rows, playingKeys, anyPlaying, last?.state ?: SpineReturn.State(), nowMs, config
+        held, served, last?.statuses ?: inPlay, listed, unpolled, if (anyPlaying) setOf(watchedKey) else emptySet(), anyPlaying,
+        last?.state ?: SpineReturn.State(), nowMs, config
     )
 
-    /** Shown in play, then the player starts and the boards go quiet (the hold already let go). */
+    /** Shown in play (answered), then the player starts and nobody asks the boards; the hold let go. */
     private fun pausedWhilePlaying(): SpineReturn.Result {
-        val before = step(inPlay, null, t0, anyPlaying = false)
-        val playing = step(inPlay, before, t0 + MIN, anyPlaying = true)
+        val before = step(inPlay, null, t0, anyPlaying = false, served = inPlay, unpolled = emptySet())
+        val playing = step(inPlay, before, t0 + MIN, anyPlaying = true, served = inPlay, unpolled = emptySet())
         return step(emptyMap(), playing, t0 + 4 * MIN, anyPlaying = true)
     }
 
     @Test
-    fun `while a player plays a game served in play that goes quiet stays in play, with no wake`() {
+    fun `while a player plays the game it plays stays in play with no wake, another game until its usual length`() {
         val paused = pausedWhilePlaying()
         assertEquals(setOf(watchedKey, otherKey), paused.statuses.keys)
         assertTrue(paused.statuses.values.all { it.state == ScoreState.IN && !it.silent })
-        assertTrue(paused.resuming.isEmpty())
-        assertNull(paused.nextChangeAtMs)
-        // Hours into a film: still kept, still no work.
-        val later = step(emptyMap(), paused, t0 + 3 * HOUR, anyPlaying = true)
-        assertEquals(setOf(watchedKey, otherKey), later.statuses.keys)
+        assertEquals(otherEnds, paused.nextChangeAtMs)
+        // Past the other game's length: only the played game is kept, with no further wake.
+        val later = step(emptyMap(), paused, otherEnds, anyPlaying = true)
+        assertEquals(setOf(watchedKey), later.statuses.keys)
+        assertTrue(otherKey in later.state.expired)
         assertNull(later.nextChangeAtMs)
+        val hours = step(emptyMap(), later, t0 + 3 * HOUR, anyPlaying = true)
+        assertEquals(setOf(watchedKey), hours.statuses.keys)
+        assertNull(hours.nextChangeAtMs)
+    }
+
+    @Test
+    fun `review F1 - a board still polled (failing or over the budget) is never paused - the hold decides`() {
+        val before = step(inPlay, null, t0, anyPlaying = false, served = inPlay, unpolled = emptySet())
+        val playing = step(inPlay, before, t0 + MIN, anyPlaying = true, served = inPlay, unpolled = emptySet())
+        val dropped = step(emptyMap(), playing, t0 + 4 * MIN, anyPlaying = true, unpolled = emptySet())
+        assertTrue(dropped.statuses.isEmpty())
+        assertTrue(dropped.state.paused.isEmpty())
+        assertNull(dropped.nextChangeAtMs)
+    }
+
+    @Test
+    fun `review F1 - a kept score or a row no longer listed is never paused`() {
+        val kept = mapOf(watchedKey to status("e1", kept = true))
+        val before = SpineReturn.apply(kept, kept, kept, rows, emptySet(), emptySet(), false, SpineReturn.State(), t0, config)
+        val quiet = SpineReturn.apply(emptyMap(), emptyMap(), before.statuses, rows, allKeys, setOf(watchedKey), true, before.state, t0 + MIN, config)
+        assertTrue(quiet.state.paused.isEmpty())
+        // Paused, then the row leaves the list: it leaves the pause too.
+        val paused = pausedWhilePlaying()
+        val gone = step(emptyMap(), paused, t0 + 5 * MIN, anyPlaying = true, listed = mapOf(watchedKey to watchedRow))
+        assertEquals(setOf(watchedKey), gone.statuses.keys)
+        assertFalse(otherKey in gone.state.paused)
+    }
+
+    @Test
+    fun `review F2 - a session shorter than the hold still gets the return grace once the hold lets go`() {
+        val before = step(inPlay, null, t0, anyPlaying = false, served = inPlay, unpolled = emptySet())
+        val playing = step(inPlay, before, t0 + MIN, anyPlaying = true, served = inPlay, unpolled = emptySet())
+        // The boards go quiet: the hold keeps them (silent) and the pause is taken at once.
+        val silent = inPlay.mapValues { (_, it) -> it.copy(silent = true) }
+        val quiet = step(silent, playing, t0 + MIN + 1_000L, anyPlaying = true)
+        assertEquals(setOf(watchedKey, otherKey), quiet.state.paused.keys)
+        // Back 2 min 55 s into the hold, still inside it.
+        val back = t0 + MIN + 2 * MIN + 55_000L
+        val returned = step(silent, quiet, back, anyPlaying = false)
+        assertEquals(ScoreState.IN, returned.statuses[watchedKey]?.state)
+        // The hold lets go at 3 min, the answer is slow: the watched game is still in play inside its grace.
+        val holdGone = step(emptyMap(), returned, t0 + MIN + 3 * MIN, anyPlaying = false)
+        assertEquals(ScoreState.IN, holdGone.statuses[watchedKey]?.state)
+        assertFalse(watchedKey in holdGone.resuming)
     }
 
     @Test
     fun `back from the player the game just watched keeps its status until its first answer, at most the grace`() {
         val paused = pausedWhilePlaying()
-        // Back well past its usual length (double overtime): the game just watched stays in play.
+        // Back well past its usual length (double overtime).
         val back = t0 + 4 * HOUR
         val returned = step(emptyMap(), paused, back, anyPlaying = false)
         assertEquals(ScoreState.IN, returned.statuses[watchedKey]?.state)
-        assertTrue(returned.state.paused.getValue(watchedKey).status.state == ScoreState.IN)
-        // The other game (past its length) waits first; the watched game's grace is the later wake.
+        // The other game (past its length during the film) waits on its answer first.
+        assertTrue(otherKey in returned.resuming)
         assertEquals(back + config.checkingMaxMs, returned.nextChangeAtMs)
         // Its answer 2 s later (still in play): the answer stands, nothing paused any more.
-        val answered = step(mapOf(watchedKey to status("e1")), returned, back + 2_000L, anyPlaying = false)
+        val answer = mapOf(watchedKey to status("e1"))
+        val answered = step(answer, returned, back + 2_000L, anyPlaying = false, served = answer)
         assertEquals(status("e1"), answered.statuses[watchedKey])
         assertFalse(watchedKey in answered.state.paused)
         assertFalse(watchedKey in answered.resuming)
@@ -98,15 +152,13 @@ class SpineReturnTest {
     }
 
     @Test
-    fun `back from the player another game past its usual length waits on its answer as Checking at once`() {
+    fun `back from the player another game past its usual length waits as Checking until its answer, a final`() {
         val back = t0 + 4 * HOUR
-        assertTrue(back > start + SportsLiveGameLength.of(otherRow)!!)
         val returned = step(emptyMap(), pausedWhilePlaying(), back, anyPlaying = false)
         assertFalse(otherKey in returned.statuses)
         assertTrue(otherKey in returned.resuming)
-        // Its answer (a final) ends the wait.
         val final = status("e2", ScoreState.POST, final = true)
-        val answered = step(mapOf(otherKey to final), returned, back + 1_000L, anyPlaying = false)
+        val answered = step(mapOf(otherKey to final), returned, back + 1_000L, anyPlaying = false, served = mapOf(otherKey to final))
         assertEquals(final, answered.statuses[otherKey])
         assertFalse(otherKey in answered.resuming)
     }
@@ -115,22 +167,20 @@ class SpineReturnTest {
     fun `back from the player another game still inside its usual length stays in play until that length runs out`() {
         val back = t0 + 20 * MIN
         val returned = step(emptyMap(), pausedWhilePlaying(), back, anyPlaying = false)
-        val endsAt = start + SportsLiveGameLength.of(otherRow)!!
         assertEquals(ScoreState.IN, returned.statuses[otherKey]?.state)
         assertFalse(otherKey in returned.resuming)
-        // The watched game's grace comes first; the other game's length next.
         assertEquals(back + config.returnGraceMs, returned.nextChangeAtMs)
-        val stillOn = step(emptyMap(), returned, endsAt - 1, anyPlaying = false)
+        val stillOn = step(emptyMap(), returned, otherEnds - 1, anyPlaying = false)
         assertEquals(ScoreState.IN, stillOn.statuses[otherKey]?.state)
-        assertEquals(endsAt, stillOn.nextChangeAtMs)
-        val over = step(emptyMap(), stillOn, endsAt, anyPlaying = false)
+        assertEquals(otherEnds, stillOn.nextChangeAtMs)
+        val over = step(emptyMap(), stillOn, otherEnds, anyPlaying = false)
         assertFalse(otherKey in over.statuses)
         assertTrue(otherKey in over.resuming)
     }
 
     @Test
     fun `with no player a quiet game is never paused - the hold decides`() {
-        val before = step(inPlay, null, t0, anyPlaying = false)
+        val before = step(inPlay, null, t0, anyPlaying = false, served = inPlay, unpolled = emptySet())
         val quiet = step(emptyMap(), before, t0 + 4 * MIN, anyPlaying = false)
         assertTrue(quiet.statuses.isEmpty())
         assertTrue(quiet.state.paused.isEmpty())
@@ -140,24 +190,25 @@ class SpineReturnTest {
     @Test
     fun `only a game in play is paused - a final or a scheduled game never is`() {
         val shown = mapOf(watchedKey to status("e1", ScoreState.POST, final = true), otherKey to status("e2", ScoreState.PRE))
-        val before = SpineReturn.apply(shown, shown, rows, emptySet(), false, SpineReturn.State(), t0, config)
-        val playing = SpineReturn.apply(shown, before.statuses, rows, setOf(watchedKey), true, before.state, t0 + MIN, config)
-        val quiet = SpineReturn.apply(emptyMap(), playing.statuses, rows, setOf(watchedKey), true, playing.state, t0 + 5 * MIN, config)
+        val before = SpineReturn.apply(shown, shown, shown, rows, emptySet(), emptySet(), false, SpineReturn.State(), t0, config)
+        val playing = SpineReturn.apply(shown, shown, before.statuses, rows, emptySet(), setOf(watchedKey), true, before.state, t0 + MIN, config)
+        val quiet = SpineReturn.apply(emptyMap(), emptyMap(), playing.statuses, rows, allKeys, setOf(watchedKey), true, playing.state, t0 + 5 * MIN, config)
         assertTrue(quiet.statuses.isEmpty())
         assertTrue(quiet.state.paused.isEmpty())
     }
 
     @Test
-    fun `a row with no usual length or not listed any more waits on its answer at once after the return`() {
+    fun `a game with no usual length is kept only while it is the one played, and waits on its answer at the return`() {
         val cricket = AlertFixtures.item(name = "India vs Australia", id = "cricket", startMs = start, isLive = true, sport = "Cricket")
         val keyOf = cricket.streamKey
         val shown = mapOf(keyOf to status("c1"))
-        val noLength = mapOf(keyOf to cricket)
-        val before = SpineReturn.apply(shown, shown, noLength, emptySet(), false, SpineReturn.State(), t0, config)
-        val playing = SpineReturn.apply(shown, before.statuses, noLength, setOf("movie"), true, before.state, t0 + MIN, config)
-        val quiet = SpineReturn.apply(emptyMap(), playing.statuses, noLength, setOf("movie"), true, playing.state, t0 + 5 * MIN, config)
-        assertTrue(keyOf in quiet.statuses)
-        val back = SpineReturn.apply(emptyMap(), quiet.statuses, noLength, emptySet(), false, quiet.state, t0 + 10 * MIN, config)
+        val listed = mapOf(keyOf to cricket)
+        val before = SpineReturn.apply(shown, shown, shown, listed, emptySet(), emptySet(), false, SpineReturn.State(), t0, config)
+        val playing = SpineReturn.apply(shown, shown, before.statuses, listed, emptySet(), setOf("movie"), true, before.state, t0 + MIN, config)
+        val quiet = SpineReturn.apply(emptyMap(), emptyMap(), playing.statuses, listed, setOf(keyOf), setOf("movie"), true, playing.state, t0 + 5 * MIN, config)
+        assertFalse(keyOf in quiet.statuses)
+        assertTrue(keyOf in quiet.state.expired)
+        val back = SpineReturn.apply(emptyMap(), emptyMap(), quiet.statuses, listed, setOf(keyOf), emptySet(), false, quiet.state, t0 + 10 * MIN, config)
         assertFalse(keyOf in back.statuses)
         assertTrue(keyOf in back.resuming)
     }

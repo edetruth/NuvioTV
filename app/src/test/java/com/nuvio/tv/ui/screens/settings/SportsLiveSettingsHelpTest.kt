@@ -115,6 +115,10 @@ class SportsLiveSettingsHelpTest {
         // Usable with the section shown, like the other More rows; a switch.
         assertTrue(CLASSIC_LIVE_NOW.isSwitch)
         assertEquals(SportsLiveOffReason.SECTION_HIDDEN, CLASSIC_LIVE_NOW.offReason(SportsLiveSettingsUiState(showSection = false)))
+        // Not listed: never named in the section switch's help line either (review F15).
+        val hiddenSection = SportsLiveSettingsUiState(showSection = false)
+        assertTrue(CLASSIC_LIVE_NOW in sportsLiveSwitchedOffBy(SHOW_SECTION, hiddenSection))
+        assertFalse(CLASSIC_LIVE_NOW in sportsLiveSwitchedOffBy(SHOW_SECTION, hiddenSection, classicListAvailable = false))
     }
 
     @Test

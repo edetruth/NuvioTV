@@ -34,10 +34,12 @@ class SportsLiveTruthUntimedFiles internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val pending = HashMap<String, String>()
+    /** Each profile's newest text this process, written or not: what [read] answers first (#532 review F12). */
+    private val latest = HashMap<String, String>()
     private var writer: Job? = null
 
     override suspend fun read(profileId: Int?): String? = withContext(ioDispatcher) {
-        synchronized(pending) { pending[nameOf(profileId)] }
+        synchronized(pending) { latest[nameOf(profileId)] }
             ?: try {
                 fileOf(profileId).takeIf { it.isFile }?.readText()
             } catch (e: Exception) {
@@ -48,6 +50,7 @@ class SportsLiveTruthUntimedFiles internal constructor(
     override fun write(profileId: Int?, text: String) {
         synchronized(pending) {
             pending[nameOf(profileId)] = text
+            latest[nameOf(profileId)] = text
             if (writer != null) return
             writer = scope.launch {
                 delay(writeDelayMs)

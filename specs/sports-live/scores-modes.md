@@ -112,10 +112,15 @@ event (Team page rows, Standings rows).
 - **live.29 truth hub (step 5, not drawn yet)**: `SportsLiveTruthHub` runs the pass per profile, only under the ESPN-first
   list (idle under classic: no extra request). It chains the #490 hold (`SpineHold`), the return from the player
   (`SpineReturn`) and the pass over one memory, and wakes at the earliest of their next changes. A profile switch drops
-  the old profile's memory and demand and never hands out its snapshot. Back from the player: the game just watched keeps
-  its last status until its first answer (at most 10 s), other games stay live only while their usual length runs, then
-  read Checking (at most 4 s) until ESPN answers; only in-play statuses are kept, so no result shows early. Under Off
-  neither the hold nor the return runs. An untimed row's first sighting is kept per profile across restarts
+  the old profile's memory and demand, reads that profile's own list choice, ignores whatever the score repository still
+  holds for the old profile, and never hands out its snapshot. Back from the player: only a game whose board nobody asked
+  while a player played is paused (a failing or over-budget board is the #490 hold's, a kept score never); the game
+  played keeps its last status until its first answer (at most 10 s after the return), other games stay live only while
+  their usual length runs, then read Checking (at most 4 s, even past their cap) until ESPN answers; only in-play
+  statuses are kept, so no result shows early. A no-stream lookup or a dead link ends a game only once it is untimed or
+  past its usual length, and never one ESPN saw in play. Under Off neither the hold nor the return runs, only a start or
+  a postponement/cancellation is read (never a final, even before the repository cleared Show's), and there is no ESPN
+  outage state. An untimed row's first sighting is kept per profile across restarts
   (`sportslive/lists/<profile>.untimed`).
 - Show / Hide delay: Score delay choices 0, 15, 30, 60, 90 s; a profile that never set it gets 60 s (addon streams run
   about a minute behind ESPN); "Real-time scores" (opt-in) has no delay even while video plays.

@@ -38,6 +38,9 @@ interface TruthLinks {
     /** Looks, in [scope], at the freshly resolved links of [rows] (games past their usual length that ESPN does not decide). */
     fun check(rows: List<SportsLiveItem>, scope: CoroutineScope)
 
+    /** Drops the dead verdict of each of [rows] whose links were resolved afresh since (no request; #532 review F4). */
+    fun clearSuperseded(rows: List<SportsLiveItem>) = Unit
+
     companion object {
         /** No link data (tests). */
         val NONE: TruthLinks = object : TruthLinks {

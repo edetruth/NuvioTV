@@ -93,7 +93,8 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
 - **live.29 truth hub (built, not drawn yet)**: every row the Live now tab lists is handed to `SportsLiveTruthHub` as
   its LIVE_NOW demand. Under the classic list (the default; Settings > More > "Live Now: classic list") the hub only keeps
   it: nothing is polled, judged or checked. Under ESPN-first the hub polls those rows' leagues and builds the truth
-  snapshot, which no surface draws until step 6; this list is unchanged either way ([Scores modes](/sports-live/scores-modes.md)).
+  snapshot, which no surface draws until step 6; while the tab is hidden (the player over it) its rows stay judged but
+  are not polled nor link-checked, and the hub (not this list) checks the links; this list is unchanged either way ([Scores modes](/sports-live/scores-modes.md)).
 - **Tab switch** (#551): focus on a tab selects it at once (underline), and the content area shows loading rows until
   that tab's list is built (seconds on a TV that also plays a game); Results starts loading its day then, and the
   previous tab's filter, day and Updated line leave with it. OK or Down on a tab whose list is not built yet stays on

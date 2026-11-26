@@ -157,8 +157,14 @@ internal fun SportsLiveSetting.offReason(state: SportsLiveSettingsUiState, pipSu
 }
 
 /** The settings [cause] is switching off right now, in screen order: its help line names them (#89). */
-internal fun sportsLiveSwitchedOffBy(cause: SportsLiveSetting, state: SportsLiveSettingsUiState): List<SportsLiveSetting> =
-    SportsLiveSetting.entries.filter { it != cause && it.offReason(state)?.cause == cause }
+internal fun sportsLiveSwitchedOffBy(
+    cause: SportsLiveSetting,
+    state: SportsLiveSettingsUiState,
+    classicListAvailable: Boolean = true
+): List<SportsLiveSetting> =
+    SportsLiveSetting.entries.filter {
+        it != cause && it.offReason(state)?.cause == cause && (classicListAvailable || it != SportsLiveSetting.CLASSIC_LIVE_NOW)
+    }
 
 /** One row (or plain header) of a Sports & Live settings page; [key] keeps it stable in a lazy list. */
 internal sealed interface SportsLiveSettingsItem {
@@ -318,7 +324,9 @@ internal data class SportsLiveHelp(
 internal fun sportsLiveHelpFor(
     item: SportsLiveSettingsItem,
     state: SportsLiveSettingsUiState,
-    pipSupported: Boolean = true
+    pipSupported: Boolean = true,
+    /** "Live Now: classic list" is listed (#532 review F15): a row not listed is never named in a help line. */
+    classicListAvailable: Boolean = true
 ): SportsLiveHelp? = when (item) {
     is SportsLiveSettingsItem.Header, SportsLiveSettingsItem.NoTeams -> null
     SportsLiveSettingsItem.NoHidden -> SportsLiveHelp(R.string.sports_live_setting_hidden_empty)
@@ -329,7 +337,7 @@ internal fun sportsLiveHelpFor(
         SportsLiveHelp(
             text = item.setting.help,
             offReason = reason,
-            switchesOff = if (reason == null) sportsLiveSwitchedOffBy(item.setting, state) else emptyList()
+            switchesOff = if (reason == null) sportsLiveSwitchedOffBy(item.setting, state, classicListAvailable) else emptyList()
         )
     }
     SportsLiveSettingsItem.MoreToggle -> SportsLiveHelp(R.string.sports_live_section_more_subtitle)

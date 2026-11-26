@@ -307,7 +307,7 @@ object SportsLiveTruth {
                 WhyCode.TEAMLESS_EVENT, WhyCode.SPINE_DOWN, WhyCode.HOLD_EXPIRED -> why
                 else -> if (zoneSuspect) WhyCode.ZONE_SUSPECT else WhyCode.NO_START
             }
-            val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil)
+            val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming)
             return game(status, untimedWhy, null, startKnown = false, turns = withFinal(turns, finalTurn))
         }
 
@@ -332,7 +332,7 @@ object SportsLiveTruth {
             return game(TruthStatus.Probably.NotStarted(start), why, start, true, withFinal(emptyList(), finalTurn))
         }
         track()
-        val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil)
+        val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming)
         return game(status, why, start, true, withFinal(turns, finalTurn))
     }
 
@@ -347,9 +347,17 @@ object SportsLiveTruth {
         inputs: TruthInputs,
         nowMs: Long,
         waiting: Boolean,
-        checkingUntil: Long
+        checkingUntil: Long,
+        resuming: Boolean = false
     ): Pair<TruthStatus, List<TruthTurn>> {
         val key = row.streamKey
+        // Back from the player (#532 review F3): ESPN saw it in play, so it waits on ESPN's answer first, even past its
+        // cap; after the wait, whatever end has passed by then (else Probably live, then its next end).
+        if (resuming && waiting) {
+            val after = ends.firstOrNull { checkingUntil >= it.first }?.second ?: context
+            val later = if (after === context) ends.firstOrNull { it.first > checkingUntil }?.let { listOf(TruthTurn(it.first, it.second)) }.orEmpty() else emptyList()
+            return TruthStatus.Checking(checkingUntil) to listOf(TruthTurn(checkingUntil, after)) + later
+        }
         inputs.deadLinks[key]?.let { return TruthStatus.Probably.Ended(EndSignal.DEAD_LINK, it) to emptyList() }
         if (key in inputs.noLinks) return TruthStatus.Probably.Ended(EndSignal.NO_LINK) to emptyList()
         ends.firstOrNull { nowMs >= it.first }?.let { return it.second to emptyList() }

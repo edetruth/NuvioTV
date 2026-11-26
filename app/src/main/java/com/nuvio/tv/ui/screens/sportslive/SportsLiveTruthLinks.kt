@@ -35,13 +35,18 @@ class SportsLiveTruthLinks @Inject constructor(
 
     override fun hasRecentLinks(row: SportsLiveItem): Boolean = repo.hasRecentLinks(row)
 
+    override fun clearSuperseded(rows: List<SportsLiveItem>) {
+        for (row in rows) requestOf(row)?.let(checker::clearIfSuperseded)
+    }
+
+    private fun requestOf(row: SportsLiveItem): LinkCheckRequest? =
+        resolveCache.getFresh(row.streamKey)?.let { (stream, resolvedAtMs) -> SportsLiveManifestVerdict.requestFor(row, stream, resolvedAtMs) }
+
     override fun check(rows: List<SportsLiveItem>, scope: CoroutineScope) {
         val dead = checker.dead.value
         val requests = ArrayList<LinkCheckRequest>()
         for (row in rows) {
-            val request = resolveCache.getFresh(row.streamKey)?.let { (stream, resolvedAtMs) ->
-                SportsLiveManifestVerdict.requestFor(row, stream, resolvedAtMs)
-            } ?: continue
+            val request = requestOf(row) ?: continue
             val superseded = checker.clearIfSuperseded(request)
             if (row.streamKey in dead && !superseded) continue
             requests += request

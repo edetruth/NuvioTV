@@ -233,6 +233,30 @@ class LiveScoresRepository internal constructor(
      */
     val spineStatus: StateFlow<Map<String, SpineStatus>> = spineOutput.asStateFlow()
 
+    private val spineProfileOutput = MutableStateFlow<Int?>(null)
+
+    /**
+     * live.29 step 5 (#532 review F5): the profile [spineStatus], [attachments] and [unmatched] belong to: set once they
+     * were cleared for it on a profile switch. The truth hub reads nothing while it names another profile.
+     */
+    val spineProfile: StateFlow<Int?> = spineProfileOutput.asStateFlow()
+
+    private val spineFeedsVersionOutput = MutableStateFlow(0L)
+
+    /**
+     * live.29 step 5 (#532 review F11): bumped after each fetch's answer or failure is recorded ([spineFeeds] reads it
+     * then), so the truth hub reads a board's new condition, not the one before.
+     */
+    val spineFeedsVersion: StateFlow<Long> = spineFeedsVersionOutput.asStateFlow()
+
+    private val pollingOutput = MutableStateFlow(false)
+
+    /**
+     * live.29 step 5 (#532 review F1): someone collects [scores], so the tracked cards' boards are polled. While false
+     * (the player over every screen) a game that stops being served is not answered, not silent.
+     */
+    val polling: StateFlow<Boolean> = pollingOutput.asStateFlow()
+
     /**
      * #462: ESPN is known unreachable for [item]: every league it routes to has its latest scoreboard request failed
      * ([EspnFeedHealth.failingLeagues]). Live now, Home and the panel then skip the "not LIVE until ESPN answers" wait for
@@ -454,6 +478,8 @@ class LiveScoresRepository internal constructor(
                             offSeen.clear()
                             offEnded.clear()
                             clearSpineLocked()
+                            // Cleared for this profile: from now on the spine's outputs are its own (review F5).
+                            spineProfileOutput.value = pid
                         }
                         offProfileRevision.value += 1
                         return@collect
@@ -475,6 +501,7 @@ class LiveScoresRepository internal constructor(
         }
         scope.launch {
             output.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { active ->
+                pollingOutput.value = active
                 if (active) {
                     run()
                 } else {
@@ -824,6 +851,7 @@ class LiveScoresRepository internal constructor(
             val request = lock.withLock { fetchLocked(feed) }
             request.await()
             lock.withLock { refreshLocked(pollerScope, restartStopped = false) }
+            spineFeedsVersionOutput.value += 1
         }
     }
 
