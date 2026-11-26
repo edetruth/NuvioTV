@@ -18,6 +18,11 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveOverMovie.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveActivitySeams.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAlertSurfaces.kt
+  - resource: issue:#564
+  - resource: issue:#91
+  - resource: issue:#268
+  - resource: notes:docs/design/notifications-research-2026-11-25.md
+  - resource: notes:docs/design/research-alert-cadence-20261123-2126-gemini.md
 ---
 
 # Purpose
@@ -98,6 +103,15 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   Close finish, At tip-off).
 - Scores under Hide / Off follow [Scores modes](/sports-live/scores-modes.md); an alert that waited in the queue is
   re-checked against the current setting before it shows.
+
+# Decisions
+- Close finish only for profiles that follow a team or picked My sports; none under Hide (2026-11-25, #564 #566)
+- Shared budget of 6 score / close-finish cards an hour, 2 min apart; kickoff and full-time cards are exempt (2026-11-25, #564 #565)
+- One kickoff card size, the compact one, everywhere (2026-11-25, #564 #567)
+- OK on a card while browsing: keep as is, measure first (2026-11-25, #564 #570)
+- Score alerts: per-sport "Big moments" default, ONE global level Off / Big moments / Every score for all teams, not per team (2026-11-23, notes:tasks/BATCH.md)
+- Over a PAUSED movie, OK always resumes the movie; the Watch card takes one extra press (2026-11-24, #91)
+- "Alerts over other apps": opt-in, default Off, planned for live.29, not built (2026-11-23, #268)
 
 # Related specs
 * [Scores modes](/sports-live/scores-modes.md)

@@ -17,6 +17,12 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveItemBucketer.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveEndedGames.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveScoreWait.kt
+  - resource: issue:#551
+  - resource: issue:#555
+  - resource: issue:#375
+  - resource: issue:#366
+  - resource: issue:#487
+  - resource: issue:#454
 ---
 
 # Purpose
@@ -97,6 +103,15 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   previous tab's filter, day and Updated line leave with it. OK or Down on a tab whose list is not built yet stays on
   the tab (never the previous tab's list, never the docked mini player); once built, OK on Results enters Results.
   The docked mini player keeps its slot until the new tab's stage is drawn (Results: until it has loaded).
+
+# Decisions
+- The Your teams strip card shows "Watching" for the game in the mini player, the same label as the list row (2026-11-25, #551 #555)
+- Home and the player panel also hold back LIVE while waiting for ESPN; probably-ended games are labelled, not hidden (2026-11-24, #375)
+- ESPN-covered games show the start time / "Checking score" until ESPN answers; uncovered games show as before; ESPN down falls back to today's behaviour (2026-11-24, #366)
+- Unverifiable "live" games get their own lane, worded "Probably live", right under LIVE; Home shows confirmed first, then My sports "Probably live"; the red "LIVE - No score yet" is retired for unconfirmed games (2026-11-24, #487)
+- Overdue limit = expected length + late start + 30 min, every sport, never shorter (2026-11-24, #454)
+- The My sports pill reads "More live" / "All sports" while that view is open (2026-11-23, notes:tasks/BATCH.md)
+- Coming back from the player, the highlight lands on the game that is PLAYING (2026-11-22, notes:tasks/BATCH.md)
 
 # Related specs
 * [Home Live now row](/sports-live/home-live-row.md)

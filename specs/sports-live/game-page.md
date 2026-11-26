@@ -13,6 +13,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveGameViewModel.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLivePageStates.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/GameSummaryRepository.kt
+  - resource: issue:#252
 ---
 
 # Purpose
@@ -70,6 +71,9 @@ Opened from: OK on a Results row; OK on a Just ended row with an ESPN-ended matc
   kept); it opens from Team page and Standings rows and requests nothing until Reveal ([Scores modes](/sports-live/scores-modes.md)).
 - **After process death** the request is gone: the page goes straight back (`onBack`).
 - Works with the D-pad alone; no tab or action needs another key.
+
+# Decisions
+- Pre-game Preview hides last-5 results and head-to-head scores under Hide until I reveal until revealed (2026-11-23, #252)
 
 # Related specs
 * [Results](/sports-live/results.md)
