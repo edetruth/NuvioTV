@@ -183,6 +183,8 @@ internal fun PlayerRuntimeController.trySportsLiveFailoverAfterError(
     if (sportsFailoverRunStartedAtMs == null) sportsFailoverRunStartedAtMs = System.currentTimeMillis()
     if (videoId == null || !autoTry || !canTrySportsLink(manual)) {
         // The run gave up (F1: its cap of links or its time): no working stream for now.
+        // live.29 G4a (review #524b M1): a run that gave up is the ladder used up: near the game's end, its end card.
+        if (videoId != null && autoTry && trySportsGameEnded(ladderExhausted = true)) return true
         if (videoId != null && autoTry) markSportsGameNoStream()
         surfaceSportsFailoverError(if (autoTry) sportsGaveUpMessage(errorMessage) else errorMessage)
         return true
@@ -251,6 +253,8 @@ internal fun PlayerRuntimeController.trySportsLiveFailoverAfterError(
             sportsFailoverTriedKeys += "url:$currentStreamUrl"
             return@launch
         }
+        // live.29 G4a (review #524b M1): no link left is the ladder used up: near the game's end, its end card.
+        if (trySportsGameEnded(ladderExhausted = true)) return@launch
         markSportsGameNoStream()
         surfaceSportsFailoverError(sportsGaveUpMessage(errorMessage))
     }

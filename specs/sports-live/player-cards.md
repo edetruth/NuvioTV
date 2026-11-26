@@ -73,14 +73,15 @@ end card, waiting, starting, pause screen; the others wait and return. Dual scre
   with `espnFirst`); a Probably ended estimate or a dead link never stops recovery, and a game the truth pass serves in
   play (a final held by the score delay too) is never over. Near the expected end a failure is the end only once the
   player's own ladder is used up (its CHOICES step: full player and dual panes), so a dead primary with a playing
-  alternate that stalls runs the ladder first. The mini player keeps the classic rule for now.
+  alternate that stalls runs the ladder first. "Used up" is the ladder's CHOICES step or the failover finding no link
+  left, in the full player, the dual panes and the mini player alike ([Mini player](/sports-live/mini-player.md)).
 
 | Stream fails | Truth / ESPN | Classic | ESPN-first |
 |---|---|---|---|
 | any time | ESPN final (score out) | end card | end card |
 | any time | served in play (or a held final) | ladder | ladder |
-| past the estimate | Probably ended, no ESPN final | end card | ladder; end card once the ladder is used up near the end |
-| near the expected end | no ESPN game | end card at once | ladder; end card once used up |
+| past the estimate | Probably ended, no ESPN final | end card | ladder; end card once the ladder is used up (or no link left) near the end |
+| near the expected end | no ESPN game | end card at once | ladder; end card once used up (or no link left) |
 | mid-game | no ESPN game | ladder | ladder (choices when used up) |
   An ESPN final claims the card once per game; the card is dropped if not shown within 60 s while the stream plays.
 - Dual screen pane end cards offer only Watch next; Back closes the card.

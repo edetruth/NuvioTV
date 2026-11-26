@@ -106,6 +106,32 @@ class SportsLiveDualGameEndTest {
         }
 
     @Test
+    fun `live 29 G4a - under ESPN-first a pane that runs out of links near its game's end shows the end card, mid-game the error`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // ESPN-first (a snapshot that judges neither game): the estimate never ends a pane at its first failure.
+            val watch = SportsLiveGameWatch(SportsLiveEndedGames(), nowMs = { now })
+            watch.truthNow = { com.nuvio.tv.core.sportslive.truth.TruthSnapshot.warming(now, 1) }
+            val viewModel = SportsLiveDualViewModel(
+                resolve = { item -> dualStream(item.id) },
+                endedKeys = { emptySet() },
+                session = SportsLiveDualSession(a, c, listOf(a, b, c, d), null, SportsLiveTab.LIVE_NOW),
+                recoveryBudget = SportsLiveRecoveryBudget(),
+                gameWatch = watch,
+                endActions = flowOf(SportsLiveGameEndAction.ASK)
+            )
+            runCurrent()
+            viewModel.playing()
+            // a is past its expected end: its link dies, no other link is found: the ladder is used up, so its end card.
+            viewModel.onUnhealthy(a, SportsLiveStreamHealth.Problem.DEAD_LINK)
+            runCurrent()
+            assertEquals(PaneStatus.Ended, viewModel.state.value!!.left.status)
+            // c is mid-game: the same gives the error (the choices), never an end card.
+            viewModel.onUnhealthy(c, SportsLiveStreamHealth.Problem.DEAD_LINK)
+            runCurrent()
+            assertEquals(PaneStatus.Error, viewModel.state.value!!.right.status)
+        }
+
+    @Test
     fun `Up next skips a game Live now shows Probably ended`() = runTest(mainDispatcherRule.dispatcher) {
         // live.19 QA F2: b is past its expected end, so Live now shows it Probably ended.
         val liveNow = SportsLiveEndedGames()

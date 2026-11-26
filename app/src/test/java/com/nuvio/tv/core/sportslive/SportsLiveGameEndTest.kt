@@ -97,8 +97,10 @@ class SportsLiveGameEndTest {
             now, 1, SpineState.UP,
             mapOf(game.streamKey to TruthGame(game.streamKey, GameKey.of(game), emptySet(), null, status, WhyCode.UNCOVERED, game.startMs, true))
         )
-        // Classic: past the length with no ESPN game, the stream stopping is the end.
+        // Classic: past the length with no ESPN game, the stream stopping is the end; the re-ask once the ladder is used up
+        // is ESPN-first only (review #524b L3): classic decided at the first failure.
         assertTrue(watch.failureIsEnd(game.id) != null)
+        assertNull(watch.failureIsEnd(game.id, ladderExhausted = true))
         // ESPN-first, the truth pass calls it Probably ended: the ladder runs; used up, the end card.
         watch.truthNow = { truth(TruthStatus.Probably.Ended(com.nuvio.tv.core.sportslive.truth.EndSignal.OVERDUE, now)) }
         assertNull(watch.failureIsEnd(game.id))

@@ -1,14 +1,11 @@
 package com.nuvio.tv.ui.screens.sportslive
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.sportslive.scores.DemandScope
 import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthHub
 import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 /**
@@ -21,9 +18,9 @@ import javax.inject.Inject
 class SportsLiveTruthViewModel @Inject constructor(private val hub: SportsLiveTruthHub) : ViewModel() {
 
     /** The snapshot the ESPN-first list draws; null under the classic list (or before the profile's choice is read). */
-    val truth: StateFlow<TruthSnapshot?> =
-        // Review #524 M3: starts from the hub's current answer, so a screen's first frame already knows its list.
-        hub.liveNowTruth.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), hub.liveNowTruthNow.value)
+    // Review #524a M3 / #524b L1: the hub's own hot value (collected once per process): a screen's first frame, and a
+    // return after a list switch, already read the current list, never a value kept from before.
+    val truth: StateFlow<TruthSnapshot?> = hub.liveNowTruthNow
 
     /** [snapshot] read at [nowMs] with the hub's config ([TruthSnapshot.at]): every read goes through it. */
     fun at(snapshot: TruthSnapshot, nowMs: Long): TruthSnapshot = hub.at(snapshot, nowMs)

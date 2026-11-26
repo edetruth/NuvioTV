@@ -291,6 +291,9 @@ class SportsLiveGameWatch(
         val now = nowMs()
         // live.29 G4a: under the ESPN-first list a game the truth pass has in play (a held final too, G1) is never over.
         val truth = truthNow()
+        // The re-ask once a player's ladder is used up is the ESPN-first rule only: classic decided at the first failure
+        // and is left exactly as it was (review #524b L3).
+        if (truth == null && ladderExhausted) return null
         if (truth != null && truth.games[card.streamKey]?.status == TruthStatus.Confirmed.Live) return null
         val verdict = ended.verdict(card, snapshot, now, canEstimate = snapshot == null)
         return SportsLiveGameEnd.failureIsEnd(card, snapshot, verdict, now, espnFirst = truth != null, ladderExhausted = ladderExhausted)
