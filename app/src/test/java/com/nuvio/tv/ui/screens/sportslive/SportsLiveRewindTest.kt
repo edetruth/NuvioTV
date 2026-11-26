@@ -3,7 +3,9 @@ package com.nuvio.tv.ui.screens.sportslive
 import android.view.KeyEvent
 import com.nuvio.tv.data.local.InternalPlayerEngine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SportsLiveRewindTest {
@@ -115,5 +117,17 @@ class SportsLiveRewindTest {
         assertEquals(90_000L, behindLiveForScores(LiveWindow(isDynamic = true, windowMs = 300_000L, liveEdgeMs = 290_000L, behindEdgeMs = 90_000L)))
         assertNull(behindLiveForScores(LiveWindow(isDynamic = false, windowMs = 300_000L, liveEdgeMs = 300_000L, behindEdgeMs = 90_000L)))
         assertNull(behindLiveForScores(null))
+    }
+
+    @Test
+    fun `a player on its way out never shows the paused chip`() {
+        // #556: Back stops and releases the player, which then reads as paused; on a slow box the leaving player stayed
+        // on screen for seconds and showed "Paused - OK resume" over the black.
+        assertFalse(SportsLivePausedLive.shows(leaving = true, isPlaying = false, isBuffering = false, failed = false))
+        assertTrue(SportsLivePausedLive.shows(leaving = false, isPlaying = false, isBuffering = false, failed = false))
+        // Playing, buffering or failed: no paused chip, as before.
+        assertFalse(SportsLivePausedLive.shows(leaving = false, isPlaying = true, isBuffering = false, failed = false))
+        assertFalse(SportsLivePausedLive.shows(leaving = false, isPlaying = false, isBuffering = true, failed = false))
+        assertFalse(SportsLivePausedLive.shows(leaving = false, isPlaying = false, isBuffering = false, failed = true))
     }
 }

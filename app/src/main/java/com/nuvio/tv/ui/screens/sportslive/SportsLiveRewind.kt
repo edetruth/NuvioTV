@@ -119,6 +119,13 @@ data class SportsLivePausedLive(val behindMs: Long?, val canGoLive: Boolean) {
             val behind = window?.behindEdgeMs?.takeIf { canGoLive && it >= SportsLiveRewind.INDICATOR_MIN_BEHIND_MS }
             return SportsLivePausedLive(behind, canGoLive)
         }
+
+        /**
+         * Whether the player reads as paused for the chip: not playing, buffering or failed, and not [leaving] (#556: Back
+         * stops and releases it, and a slow box kept the leaving player on screen with "Paused · OK resume" for seconds).
+         */
+        fun shows(leaving: Boolean, isPlaying: Boolean, isBuffering: Boolean, failed: Boolean): Boolean =
+            !leaving && !isPlaying && !isBuffering && !failed
     }
 }
 
