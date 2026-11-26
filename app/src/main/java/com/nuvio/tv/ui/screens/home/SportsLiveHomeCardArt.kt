@@ -25,6 +25,7 @@ import com.nuvio.tv.ui.screens.sportslive.rememberSportsLiveReadyMark
 import com.nuvio.tv.ui.screens.sportslive.rememberScoreChipStrings
 import com.nuvio.tv.ui.screens.sportslive.liveNowItemTag
 import com.nuvio.tv.ui.screens.sportslive.sportKindLabelRes
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveTruthHides
 
 /**
  * Home's drawn Live now cards (V2 phase 10), by card id ([com.nuvio.tv.ui.components.LocalDrawnCardArt]): the
@@ -52,6 +53,8 @@ internal fun rememberLiveNowCardArt(
     val startedFormat = stringResource(R.string.sports_live_stage_started)
     val probablyEndedWord = stringResource(R.string.sports_live_probably_ended)
     val postponedWord = stringResource(R.string.sports_live_chip_postponed)
+    val probablyLiveWord = stringResource(R.string.sports_live_probably_live)
+    val statusStrings = com.nuvio.tv.ui.screens.sportslive.rememberGameStatusStrings()
     // Live Now's tag words (RC TV finding): the same league tag as its row, else the sport word, never a catalog's name.
     val context = androidx.compose.ui.platform.LocalContext.current
     val sportWord: (com.nuvio.tv.core.sportslive.SportsLiveSportKind) -> String = remember(context) {
@@ -60,7 +63,7 @@ internal fun rememberLiveNowCardArt(
     // #207: the lookup changes with the cards only, never with a score. Every card on Home reads it, so a new one on
     // each score update redrew them all; each drawn card reads its own game's score instead, and only a card whose game
     // changed is drawn again.
-    return remember(items, scores, mode, strings, liveWord, unmatched, listedWord, startsFormat, sportWord, watchingWord, truth, checkingWord, startedFormat, probablyEndedWord, postponedWord) {
+    return remember(items, scores, mode, strings, liveWord, unmatched, listedWord, startsFormat, sportWord, watchingWord, truth, checkingWord, startedFormat, probablyEndedWord, postponedWord, probablyLiveWord, statusStrings) {
         val cards = HashMap<String, @Composable () -> Unit>()
         for (item in items) {
             if (item.id in cards || !SportsLiveHomeMeta.drawsCard(item)) continue
@@ -68,7 +71,11 @@ internal fun rememberLiveNowCardArt(
             // live.25 #226: a race or fight card (no score feed) never gets a score, so it reads just "Live".
             val noScoreYet = listedWord.takeIf { com.nuvio.tv.core.sportslive.scores.LiveScoresRepository.hasScoreFeed(item) }
             val card: @Composable () -> Unit = {
-                val snapshot by remember { derivedStateOf { scores.value[item.streamKey] } }
+                // live.29 step 7a: under the ESPN-first list a card the truth pass does not confirm draws no score of its own
+                // (Live now's rule, [sportsLiveTruthHides]); classic (no statuses) as before.
+                val snapshot by remember { derivedStateOf { scores.value[item.streamKey]?.takeUnless { sportsLiveTruthHides(it, truth.statuses.value?.get(item.streamKey)) } } }
+                val probablyLive by remember { derivedStateOf { item.streamKey in truth.probablyLive.value } }
+                val truthStatus by remember { derivedStateOf { truth.statuses.value?.get(item.streamKey) } }
                 val confirmedUnmatched by remember { derivedStateOf { item.streamKey in unmatched.value } }
                 val art = remember(snapshot) { GameArt.of(item, snapshot) }
                 // l24 polish P2: a game the score feed says has not started reads its start ("Starts 7:00 PM"), as Live
@@ -94,7 +101,7 @@ internal fun rememberLiveNowCardArt(
                 val offStatus = remember(snapshot) {
                     ScoreChips.matchedEvent(item, snapshot)?.takeIf { it.state == ScoreState.OFF }?.let { strings.offWord(it.clockText, postponedWord) }
                 }
-                val footer = remember(snapshot, confirmedUnmatched, kickoff, mode, awaiting, probablyEnded, offStatus) {
+                val footer = remember(snapshot, confirmedUnmatched, kickoff, mode, awaiting, probablyEnded, offStatus, probablyLive) {
                     // #215: listed live by its addon, not found by ESPN ([listedLiveOnly]).
                     val listed = item.isLive && !item.isChannel && SportsLiveHomeMeta.listedLiveOnly(mode, confirmedUnmatched, ScoreChips.matchedEvent(item, snapshot) != null)
                     SportsLiveHomeMeta.cardFooter(
@@ -105,15 +112,20 @@ internal fun rememberLiveNowCardArt(
                         watching = watchingWord.takeIf { snapshot?.watched == true },
                         awaiting = awaiting,
                         probablyEnded = probablyEndedWord.takeIf { probablyEnded },
-                        offStatus = offStatus
+                        offStatus = offStatus,
+                        probablyLive = probablyLiveWord.takeIf { probablyLive }
                     )
+                }
+                // live.29 step 7a: never red unless the truth pass serves it in play (ESPN-first list; classic as before).
+                val shownFooter = remember(footer, truthStatus, statusStrings) {
+                    homeTruthFooter(footer, truthStatus, statusStrings) { startMs, _ -> com.nuvio.tv.ui.screens.sportslive.agendaTimeText(startMs) }
                 }
                 val tag = remember(snapshot) { liveNowItemTag(item, snapshot, sportWord).ifEmpty { null } }
                 val ready = rememberSportsLiveReadyMark(item) == SportsLiveReadyMark.READY
                 if (art != null) {
-                    SportsLiveDrawnGameCard(art = art.copy(league = tag), followed = item.followed, footer = footer, modifier = Modifier.fillMaxSize(), ready = ready)
+                    SportsLiveDrawnGameCard(art = art.copy(league = tag), followed = item.followed, footer = shownFooter, modifier = Modifier.fillMaxSize(), ready = ready)
                 } else {
-                    SportsLiveDrawnEventCard(title = title, league = tag, followed = item.followed, footer = footer, modifier = Modifier.fillMaxSize(), ready = ready)
+                    SportsLiveDrawnEventCard(title = title, league = tag, followed = item.followed, footer = shownFooter, modifier = Modifier.fillMaxSize(), ready = ready)
                 }
             }
             cards[item.id] = card

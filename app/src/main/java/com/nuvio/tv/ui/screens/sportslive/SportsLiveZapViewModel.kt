@@ -71,7 +71,10 @@ import com.nuvio.tv.core.sportslive.SportsLiveFullTimeToasts
 import com.nuvio.tv.core.sportslive.SportsLiveLineup
 import com.nuvio.tv.core.sportslive.SportsLiveLinkVerdicts
 import com.nuvio.tv.core.sportslive.SportsLiveWorkingLinks
+import com.nuvio.tv.core.sportslive.scores.DemandScope
 import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthHub
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.TeamLogoBook
 import com.nuvio.tv.domain.model.FollowedTeam
@@ -213,7 +216,14 @@ class SportsLiveZapViewModel internal constructor(
     private val updateChannelPicks: suspend ((SportsLiveChannelPicks) -> SportsLiveChannelPicks) -> Unit = {},
     // live.26 (#223): the clock key events' down times count in, for the held-key guard ([SportsLiveHeldKeyGuard]).
     private val uptimeMs: () -> Long = { android.os.SystemClock.uptimeMillis() },
-    private val heldKeys: SportsLiveHeldKeyGuard = SportsLiveHeldKeyGuard.shared
+    private val heldKeys: SportsLiveHeldKeyGuard = SportsLiveHeldKeyGuard.shared,
+    // live.29 step 7b (#524): the truth snapshot the ESPN-first list draws; null under the classic list (the panel's own
+    // rules, unchanged).
+    panelTruth: Flow<TruthSnapshot?> = flowOf(null),
+    // Reads a truth snapshot at a clock, with the hub's config ([TruthSnapshot.at]).
+    private val truthAt: (TruthSnapshot, Long) -> TruthSnapshot = { snapshot, nowMs -> snapshot.at(nowMs) },
+    // live.29 step 7b: the panel's seam to the truth hub (its PANEL demand); null (tests): none.
+    private val panelSeam: SportsLiveTruthHub.Seam? = null
 ) : ViewModel() {
 
     @Inject constructor(
@@ -228,7 +238,9 @@ class SportsLiveZapViewModel internal constructor(
         // The team lookup (#168); null in tests.
         identifier: TeamIdentifier? = null,
         // Report a problem (#172); null in tests.
-        reporter: SportsLiveReporter? = null
+        reporter: SportsLiveReporter? = null,
+        // live.29 step 7b (#524): the truth hub; null in tests.
+        truthHub: SportsLiveTruthHub? = null
     ) : this(
         savedStateHandle, resolver, directDebridResolver, profileManager, repo, liveScores, Dispatchers.Default,
         mySports = prefs?.mySports ?: flowOf(MySports.DEFAULT),
@@ -257,7 +269,10 @@ class SportsLiveZapViewModel internal constructor(
             } ?: {}
         },
         channelPicks = prefs?.channelPicks ?: flowOf(SportsLiveChannelPicks.NONE),
-        updateChannelPicks = { change -> prefs?.updateChannelPicks(change) }
+        updateChannelPicks = { change -> prefs?.updateChannelPicks(change) },
+        panelTruth = truthHub?.liveNowTruth ?: flowOf(null),
+        truthAt = { snapshot, nowMs -> truthHub?.at(snapshot, nowMs) ?: snapshot.at(nowMs) },
+        panelSeam = truthHub?.let { SportsLiveTruthHub.Seam(it, DemandScope.PANEL) }
     )
 
     /**
@@ -469,6 +484,11 @@ class SportsLiveZapViewModel internal constructor(
     @Volatile
     private var frozenChip: String? = null
 
+    // live.29 step 7b: each ended game's first-seen end under the ESPN-first list, for one profile (Live now's linger rule).
+    // Written only by the lineup's one collector.
+    private var panelEndedSince: Map<String, Long> = emptyMap()
+    private var panelEndedProfile: Int? = null
+
     // When a key was last pressed in the open panel: after PANEL_IDLE_REORDER_MS without one, the order is taken afresh.
     @Volatile
     private var lastPanelKeyAtMs = 0L
@@ -540,8 +560,11 @@ class SportsLiveZapViewModel internal constructor(
         val ticking = combine(items, ticks, logos.revision, liveScores.logosLoaded, storedPicks) { panelList, _, _, loaded, picks ->
             Triple(panelList, loaded, picks)
         }
-        combine(ticking, liveScores.scores, liveScores.mode, reveal.revealed, liveScores.unmatched) { (panelList, loaded, picks), scores, scoresMode, revealed, unmatched ->
+        val unmatchedAndTruth = combine(liveScores.unmatched, panelTruth) { unmatched, truth -> unmatched to truth }
+        combine(ticking, liveScores.scores, liveScores.mode, reveal.revealed, unmatchedAndTruth) { (panelList, loaded, picks), scores, scoresMode, revealed, (unmatched, truthSnapshot) ->
             val list = panelList.shown
+            // live.29 step 7b (#524): the panel's games are the truth hub's PANEL demand (judged; polled while it is open).
+            panelSeam?.invoke(panelList.all.filterNot { it.isChannel })
             // Channels phase 1: the favorites among the panel's channels, by stream key.
             val favorites = if (picks.favorites.isEmpty()) {
                 emptySet()
@@ -549,6 +572,17 @@ class SportsLiveZapViewModel internal constructor(
                 SportsLiveChannelFavorites.resolve(picks.favorites, panelList.all.filter { it.isChannel }).mapTo(HashSet()) { it.streamKey }
             }
             val nowMs = System.currentTimeMillis()
+            // live.29 step 7b (#524): under the ESPN-first list every status comes from the truth pass, through Live now's one
+            // producer ([SportsLiveTruthLiveNow.rows]), so a game reads the same and counts the same on Live now and here
+            // (#496). Null under the classic list: the rules below, unchanged.
+            val fromTruth = truthSnapshot?.let { snapshot ->
+                val read = truthAt(snapshot, nowMs)
+                if (read.profileId != panelEndedProfile) {
+                    panelEndedProfile = read.profileId
+                    panelEndedSince = emptyMap()
+                }
+                SportsLiveTruthLiveNow.rows(panelList.all, read, scores, nowMs, panelEndedSince).also { panelEndedSince = it.endedSince }
+            }
             // Ended games (#60) go to the last group; ESPN finals leave the panel half an hour on.
             val canEstimate = SportsLiveEndedGames.estimateGate(scoresMode == ScoresMode.OFF, unmatched)
             // #354: Live now's further end rules too (overdue, no stream at all past the estimate), so the panel never calls
@@ -563,17 +597,28 @@ class SportsLiveZapViewModel internal constructor(
             fun splitOf(items: List<SportsLiveItem>) = SportsLiveEndedGames.shared.split(items, scores, nowMs, canEstimate).let { split ->
                 split.with(SportsLiveEndedGames.shared.moreEnds(split.live, scores, nowMs, emptySet(), streaming))
             }
-            val split = splitOf(list)
-            // The chips count live, zappable games (#145): finals and just ended games of every chip are left out.
-            val allSplit = if (list === panelList.all) split else splitOf(panelList.all)
-            // F4: a dropped game (past its drop time) is in no group either: it counts as finished too.
-            // L5: a postponed or cancelled game is no live game either, under every chip.
-            val splitFinished = allSplit.overKeys(panelList.all) + SportsLiveEndedGames.postponedKeys(panelList.all, scores)
+            val panelSplit = if (fromTruth != null) {
+                panelTruthSplit(list, panelList.all, fromTruth, scores)
+            } else {
+                val split = splitOf(list)
+                // The chips count live, zappable games (#145): finals and just ended games of every chip are left out.
+                val allSplit = if (list === panelList.all) split else splitOf(panelList.all)
+                // F4: a dropped game (past its drop time) is in no group either: it counts as finished too.
+                // L5: a postponed or cancelled game is no live game either, under every chip.
+                PanelSplit(
+                    live = split.live,
+                    justEnded = split.justEnded,
+                    ended = split.ended,
+                    finished = allSplit.overKeys(panelList.all) + SportsLiveEndedGames.postponedKeys(panelList.all, scores),
+                    scores = split.scoresWithFinals(scores)
+                )
+            }
+            val splitFinished = panelSplit.finished
             // A final in its grace is grouped (and chipped) as the final it is, never as live (C3).
             // Spoiler protection (#151): a kept Just ended final is stamped too, as on Live Now's board.
             val protection = liveScores.protection.value
-            val boardScores = protection.stampAll(split.scoresWithFinals(scores))
-            val ended = split.ended.mapValues { (_, game) -> game.event?.let { game.copy(event = protection.stamp(it)) } ?: game }
+            val boardScores = protection.stampAll(panelSplit.scores)
+            val ended = panelSplit.ended.mapValues { (_, game) -> game.event?.let { game.copy(event = protection.stamp(it)) } ?: game }
             // H: a listing that is no game (More live's Other) says LIVE only when ESPN has it in play.
             val unconfirmed = panelList.moreLive.firstOrNull { it.key == SportsLiveMoreLive.OTHER }?.items
                 ?.filter(SportsLiveOtherEvents::isOtherEvent)?.mapTo(HashSet()) { it.streamKey }.orEmpty()
@@ -581,12 +626,14 @@ class SportsLiveZapViewModel internal constructor(
             // inside each status group. More live (the All sports value) keeps its own grouping by sport, as on Live now.
             // A Channels session's list (G15) keeps the order CH± walks.
             val ordered = if (panelList.chip == SportsLiveUiState.ALL_SPORTS_FILTER || panelList.channels) {
-                split.live
+                panelSplit.live
             } else {
-                SportsLiveLineup.order(split.live, panelList.mySports, scores, scoresMode)
+                SportsLiveLineup.order(panelSplit.live, panelList.mySports, panelSplit.scores, scoresMode)
             }
+            val truthStatuses = fromTruth?.statuses.orEmpty()
             val grouped = groupPanelRows(
-                ordered + split.justEnded, boardScores, scoresMode, revealed, nowMs, ended, logos, keepOrder = true, unconfirmed = unconfirmed
+                ordered + panelSplit.justEnded, boardScores, scoresMode, revealed, nowMs, ended, logos, keepOrder = true, unconfirmed = unconfirmed,
+                truth = truthStatuses
             )
             // #164: while the panel is open its order stays as it opened (rows update in place, new ones go to the end of
             // their group, gone ones stay dimmed); a new chip or two idle minutes take the fresh order. Closed: fresh.
@@ -610,9 +657,21 @@ class SportsLiveZapViewModel internal constructor(
             val finished = splitFinished + rows.filterNot { it.zappable }.map { it.item.streamKey }
             // #375: while open (its games tracked for scores then), covered games no feed has answered for yet wait, at
             // most SportsLiveScoreWait.MAX_WAIT_MS; closed, nothing waits (the wait starts again when it opens).
-            val awaiting = panelWait.awaiting(if (open) split.live else emptyList(), scores, canEstimate, nowMs, liveScores::espnUnreachable)
-            schedulePanelWaitWake(panelWait.deadline)
-            PanelLineup(panelList, rows, scoresMode, boardScores, ended, revealed, nowMs, loaded, finished, favorites, awaiting)
+            val awaiting = if (fromTruth != null) {
+                // live.29 step 7b: the truth pass's own wait (Checking), open or not; a new snapshot rebuilds the panel.
+                fromTruth.checking
+            } else {
+                panelWait.awaiting(if (open) panelSplit.live else emptyList(), scores, canEstimate, nowMs, liveScores::espnUnreachable).also {
+                    schedulePanelWaitWake(panelWait.deadline)
+                }
+            }
+            PanelLineup(
+                panelList, rows, scoresMode, boardScores, ended, revealed, nowMs, loaded, finished, favorites, awaiting,
+                // live.29 step 7b (§1.7): probably live, waiting or not-started games are listed and zapped to, never counted
+                // live on the chips: their count is Live now's.
+                uncounted = fromTruth?.let { panelTruthUncounted(panelList.all, it) }.orEmpty(),
+                truth = truthStatuses
+            )
         }.flowOn(computeDispatcher)
             // An update that throws is retried, never the end of the lineup (TV report #14: `.catch { }` here ended it for the
             // player's life, and the guide's scores and clocks stood still). Until it recovers, the last lineup stays; a
@@ -621,6 +680,13 @@ class SportsLiveZapViewModel internal constructor(
                 if (BuildConfig.IS_DEBUG_BUILD) android.util.Log.w("SportsLiveZap", "panel lineup update failed, retrying", com.nuvio.tv.core.LogRedact.error(error))
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }
+
+    init {
+        // live.29 step 7b: the panel's games are polled for the truth hub only while it is open (classic: its scores too);
+        // closed, they stay judged for CH± and the banner.
+        val seam = panelSeam
+        if (seam != null) viewModelScope.launch { _panelOpen.collect { open -> seam.visible(open) } }
     }
 
     /**
@@ -636,13 +702,15 @@ class SportsLiveZapViewModel internal constructor(
             // #213: the game playing is served with no score or clock (Q18); Now playing, beside the picture, shows its
             // delayed score and clock as the rows do. Only its own row reads it: its other copies are never drawn.
             val watchedScore = watchedScores[playingKey]?.takeIf { current.mode != ScoresMode.OFF }
+                // live.29 step 7b: under the ESPN-first list only for a game the truth pass serves (Live now's rule).
+                ?.takeUnless { sportsLiveTruthHides(it, current.truth[playingKey]) }
             val boardScores = if (watchedScore == null) current.boardScores else current.boardScores + (playingKey to watchedScore)
             val listed = current.rows.firstOrNull { it.item.streamKey == playingKey }
             // #140: Now playing is pinned above the list; a game the chip or My sports leaves out gets its own row.
             val nowRow = listed?.takeIf { watchedScore == null }
                 ?: groupPanelRows(
                     listOf(listed?.item ?: current.list.all.firstOrNull { it.streamKey == playingKey } ?: session.current),
-                    boardScores, current.mode, current.revealed, current.nowMs, current.ended, logos
+                    boardScores, current.mode, current.revealed, current.nowMs, current.ended, logos, truth = current.truth
                 ).firstOrNull()?.let { built -> listed?.let { built.copy(placed = it.placed, isNew = it.isNew, gone = it.gone) } ?: built }
             // J7: the game played before this one, while it is still live and in the panel's filter, under Now playing.
             val backItem = SportsLiveJustWatched.shared.justWatched(
@@ -651,7 +719,7 @@ class SportsLiveZapViewModel internal constructor(
             )
             val backRow = backItem?.let { item ->
                 current.rows.firstOrNull { it.item.streamKey == item.streamKey }
-                    ?: groupPanelRows(listOf(item), boardScores, current.mode, current.revealed, current.nowMs, current.ended, logos).firstOrNull()
+                    ?: groupPanelRows(listOf(item), boardScores, current.mode, current.revealed, current.nowMs, current.ended, logos, truth = current.truth).firstOrNull()
             }
             val drawn = (if (nowRow == null || nowRow in current.rows) current.rows else current.rows + nowRow)
                 .let { rows -> if (backRow == null || backRow in rows) rows else rows + backRow }
@@ -663,9 +731,13 @@ class SportsLiveZapViewModel internal constructor(
                 allItems = current.list.all,
                 // #470: games waiting for ESPN read their start: not counted live, as on Live Now.
                 counts = panelChipCounts(
-                    current.list.all.filterNot { it.streamKey in current.finished || it.streamKey in current.awaiting },
-                    current.list.scoped.filterNot { it.streamKey in current.finished || it.streamKey in current.awaiting }
-                ),
+                    current.list.all.filterNot { current.notCounted(it.streamKey) },
+                    current.list.scoped.filterNot { current.notCounted(it.streamKey) }
+                ).let { counts ->
+                    // live.29 step 7b (§1.7): under the ESPN-first list a chip with no confirmed game shows no number, never
+                    // "0" while probably live games are listed.
+                    if (current.truth.isEmpty()) counts else counts.filterValues { it > 0 }
+                },
                 // #83: each row drawn as the Scoreboard draws it.
                 boards = panelBoards(drawn, boardScores, current.mode, current.revealed, current.nowMs, current.ended, current.list.followed, liveScores.unmatched.value, current.favorites)
                     .let { boards -> withPanelAwaiting(boards, current.awaiting) }
@@ -1538,6 +1610,8 @@ class SportsLiveZapViewModel internal constructor(
     }
 
     override fun onCleared() {
+        // live.29 step 7b: the player is gone: the panel demands nothing from the truth hub any more.
+        panelSeam?.invoke(emptyList())
         SportsLiveHoldOk.playerClosed(this)
         scoreTracker.onStop()
         nowTracker.onStop()
@@ -1599,8 +1673,15 @@ private data class PanelLineup(
     /** The profile's favorite channels among the listed ones, by stream key (Channels phase 1). */
     val favorites: Set<String> = emptySet(),
     /** #375: games waiting for ESPN's first answer ([SportsLiveScoreWait]): their start, not LIVE. */
-    val awaiting: Set<String> = emptySet()
-)
+    val awaiting: Set<String> = emptySet(),
+    /** live.29 step 7b: listed and zapped to but never counted live (ESPN-first list only: not in play by ESPN). */
+    val uncounted: Set<String> = emptySet(),
+    /** live.29 step 7b: each row's status from the truth pass (ESPN-first list); empty under the classic list. */
+    val truth: Map<String, com.nuvio.tv.core.sportslive.GameStatus> = emptyMap()
+) {
+    /** Not counted on the chips: finished, waiting for ESPN, or not confirmed by it. */
+    fun notCounted(key: String): Boolean = key in finished || key in awaiting || key in uncounted
+}
 
 /** The open panel's [state], built from [lineup] for [session]. */
 private class ShownPanel(val lineup: PanelLineup, val state: SportsLiveZapPanelState, val session: SportsLiveZapSession)

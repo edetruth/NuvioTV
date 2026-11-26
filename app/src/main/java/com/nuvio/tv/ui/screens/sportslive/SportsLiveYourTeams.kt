@@ -136,7 +136,9 @@ internal object YourTeams {
         followed: List<FollowedTeam> = emptyList(),
         kept: Set<String> = emptySet()
     ): List<YourTeamsEntry> {
-        val live = liveRows.filter { it.followed && it.group == ScoreboardGroup.LIVE && it.art != null }
+        // live.29 step 7a (#524): under the ESPN-first list a followed game ESPN has not confirmed (PROBABLY LIVE) is the
+        // team's game too: listed in place, reading "Probably live", never red nor counted live. Classic never builds it.
+        val live = liveRows.filter { it.followed && (it.group == ScoreboardGroup.LIVE || it.group == ScoreboardGroup.PROBABLY_LIVE) && it.art != null }
             .distinctBy { it.item.streamKey }
             .map { YourTeamsEntry.Live(it) }
         val liveKeys = live.mapTo(HashSet()) { it.row.item.streamKey }
@@ -202,6 +204,9 @@ internal object YourTeams {
         // F5: only games that read live: not one waiting for ESPN, nor one ended in its place.
         live = strip.count {
             it is YourTeamsEntry.Live && !it.row.awaitingScore && !it.row.endedInPlace &&
+                // live.29 step 7a: a game ESPN has not confirmed is never counted live (Live now's count, §1.7).
+                it.row.status !is com.nuvio.tv.core.sportslive.GameStatus.ProbablyLive &&
+                it.row.status !is com.nuvio.tv.core.sportslive.GameStatus.Checking &&
                 // L4: a game postponed or cancelled in its shown place is no live game; live.29 G7 (review #531 D5): nor a
                 // delay before play started (classic: wasIn = mayResume, unchanged).
                 !(it.row.status is com.nuvio.tv.core.sportslive.GameStatus.Postponed &&
@@ -369,6 +374,8 @@ internal fun SportsLiveYourTeamsStrip(
     val checkingWord = stringResource(R.string.sports_live_checking_score)
     val startsAtFormat = stringResource(R.string.sports_live_waiting_starts)
     val postponedWord = stringResource(R.string.sports_live_chip_postponed)
+    val probablyLiveWord = stringResource(R.string.sports_live_probably_live)
+    val statusStrings = rememberGameStatusStrings()
     val listState = rememberLazyListState()
     // Focus gone from the strip: back to its first card, so the tabs' Down (which lands on it) always finds it composed,
     // also after ▶ along the strip (user TV report, live.20).
@@ -419,7 +426,10 @@ internal fun SportsLiveYourTeamsStrip(
                         } else if (YourTeams.readsWatching(entry, playing)) {
                             // #555: no score, no Ready corner beside it.
                             SlimFace(status = SlimStatus.Watching, corner = null)
-                        } else if (entry.row.awaitingScore) {
+                        } else if (entry.row.status is com.nuvio.tv.core.sportslive.GameStatus.ProbablyLive) {
+                            // live.29 step 7a (ESPN-first list): not confirmed by ESPN: grey, no dot, no score, as its list row.
+                            SlimFace(status = SlimStatus.Time(probablyLiveWord), corner = if (ready) SlimCorner.Ready else null)
+                        } else if (entry.row.awaitingScore || entry.row.status is com.nuvio.tv.core.sportslive.GameStatus.Checking) {
                             SlimFace(
                                 // #513: never a bare time that reads as not started. G11: the slim card says "Started" alone, as its
                                 // started Later today cards do ("Started 10:30 PM" ellipsized there); its start ahead: "Starts 8:00 PM".
@@ -429,10 +439,16 @@ internal fun SportsLiveYourTeamsStrip(
                                 corner = if (ready) SlimCorner.Ready else null
                             )
                         } else {
-                            val footer = SportsLiveHomeMeta.cardFooter(
+                            val built = SportsLiveHomeMeta.cardFooter(
                                 entry.row.chip, scoresMode, strings, liveWord,
                                 halves = panelPlaysHalves((entry.row.status as? com.nuvio.tv.core.sportslive.GameStatus.Live)?.event?.league)
                             )
+                            // live.29 step 7a: a row in the PROBABLY LIVE lane (ESPN-first only) is red only once ESPN serves it in play.
+                            val footer = if (entry.row.group == ScoreboardGroup.PROBABLY_LIVE) {
+                                com.nuvio.tv.ui.screens.home.homeTruthFooter(built, entry.row.status, statusStrings) { startMs, _ -> agendaTimeText(startMs) }
+                            } else {
+                                built
+                            }
                             SlimFace(
                                 // L4: the red dot only for a game the footer reads live ("Suspended", "Postponed": no dot).
                                 status = if (footer.live) SlimStatus.Live(footer.lead) else SlimStatus.Time(footer.lead),

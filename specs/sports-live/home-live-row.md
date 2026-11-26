@@ -16,6 +16,9 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/HomeViewModelSportsLive.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveHomeLiveNow.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/navigation/SportsLiveNavGraph.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeTruthWork.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveTruthViewModel.kt
+  - resource: issue:#524
 ---
 
 # Purpose
@@ -69,6 +72,44 @@ not over yet. The row also exists as the entry to the section: its last card is 
 - The 30 s section clock re-evaluates labels and finals without recomposing all of Home.
 - Home keeps its last pass so a return to Home starts from it; a kept pass is used only for the same profile and Scores mode
   and while at most 10 minutes old (`HOME_LIVE_WORK_MAX_AGE_MS`).
+
+# ESPN-first row (live.29 step 7a, #524; classic stays the default)
+Under the ESPN-first list ("Live Now: classic list" off for the profile) Home reads the truth pass with Live now's one
+producer (`homeTruthWork` over `SportsLiveTruthLiveNow.rows`): a game reads the same status and counts the same on Live
+now and on Home (#496). Under the classic list nothing above changes (`SportsLiveTruthViewModel.truth` is null and the
+classic pass runs).
+- **Demand**: Home demands every game it lists (`HOME`: the row's cards, the hero and the count) from the truth hub,
+  shown while Home is on screen and hidden (judged, not polled) while another screen covers it; cleared when Home's view
+  models go.
+- **Card footer, one mapping** (status -> footer; never red unless ESPN serves it in play, `homeTruthFooter`):
+
+| Truth status | Card footer | Hero eyebrow | In the row | In "N live" / zap list |
+|---|---|---|---|---|
+| Confirmed.Live | red clock + score (Show) / "Live · Score hidden" (Hide) / "Live" (Off) | "Live now" | yes | counted / zapped |
+| Probably live | "Probably live" (grey, no score) | "Probably live" | yes | not counted / zapped |
+| Checking (or not judged yet) | "Started 2:00 PM" / "Checking score..." | the same words | yes | not counted / zapped |
+| Confirmed.Pre, Probably not started | "Starts 7:00 PM" / "3:30 PM · in 2 h" | "Starts 7:00 PM" | yes | not counted / zapped |
+| Delay after play started | ESPN's word ("Rain Delay") | the same word | yes | counted / zapped |
+| Postponed, cancelled | ESPN's word | the same word | yes | not counted / not zapped |
+| Probably ended | "Probably ended" | "Probably ended" | yes | not counted / not zapped |
+| Confirmed.Final, past its linger, no game | — | — | leaves at once | not counted / not zapped |
+
+- **States x events** (Home is rebuilt in place, never waiting for the catalog rebuild):
+
+| Card now | Event | Reads |
+|---|---|---|
+| Probably live | ESPN serves it in play | red clock and score; counted |
+| Live | hold expired or ESPN down | "Probably live", no score; not counted |
+| Live / Probably live | ESPN final | leaves the row at once |
+| Probably live | a clock turn ends it (cap, untimed max, no or dead link) | "Probably ended"; leaves the count |
+| any | profile switch | "Checking score..." / its start until the new profile's pass (never red, never the old profile's) |
+| any | classic list turned on or off | the other list's rules at the next pass |
+| any | Home covered by another screen | kept as is (judged, not polled); fresh on return |
+
+- **Count**: See all's "N live" is Live now's count (games ESPN serves in play, and a delay after play started); with none
+  confirmed See all shows no number, never "0 live" (plan §1.7).
+- Not built yet: the order "confirmed first, then Probably live" (decision #487) needs a design call on moving cards under
+  focus (follow-up).
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)

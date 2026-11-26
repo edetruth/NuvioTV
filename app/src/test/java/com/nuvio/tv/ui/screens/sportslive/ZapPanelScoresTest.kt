@@ -18,6 +18,14 @@ import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoreboardResult
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.TeamLogoBook
+import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.truth.GameKey
+import com.nuvio.tv.core.sportslive.truth.SpineEvent
+import com.nuvio.tv.core.sportslive.truth.SpineState
+import com.nuvio.tv.core.sportslive.truth.TruthGame
+import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
+import com.nuvio.tv.core.sportslive.truth.TruthStatus
+import com.nuvio.tv.core.sportslive.truth.WhyCode
 import com.nuvio.tv.domain.model.ClaimedCatalog
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
@@ -385,7 +393,8 @@ class ZapPanelScoresTest {
     private fun panelViewModel(
         scores: LiveScoresRepository,
         logos: TeamLogoBook = TeamLogoBook.shared,
-        extra: List<SportsLiveItem> = emptyList()
+        extra: List<SportsLiveItem> = emptyList(),
+        panelTruth: kotlinx.coroutines.flow.Flow<TruthSnapshot?> = flowOf(null)
     ): Pair<SportsLiveZapViewModel, SportsLiveItem> {
         val playing = item("Indiana Pacers at Philadelphia 76ers", pacersEvent.startMs)
         val other = item("Los Angeles Lakers at Phoenix Suns", lakersEvent.startMs)
@@ -403,7 +412,9 @@ class ZapPanelScoresTest {
         every { profiles.activeProfileId } returns MutableStateFlow(1)
         val viewModel = SportsLiveZapViewModel(
             SavedStateHandle(mapOf("contentId" to playing.id)), mockk(relaxed = true), mockk<DirectDebridResolver>(relaxed = true),
-            profiles, repo, scores, mainDispatcherRule.dispatcher, logos = logos
+            profiles, repo, scores, mainDispatcherRule.dispatcher, logos = logos,
+            // The snapshot as built: the tests pin its statuses (the hub's `at` is tested with the truth pass).
+            panelTruth = panelTruth, truthAt = { snapshot, _ -> snapshot }
         )
         return viewModel to playing
     }
@@ -519,6 +530,83 @@ class ZapPanelScoresTest {
         // Scores Off: no learned logo either.
         book.active = false
         assertNull(groupPanelRows(listOf(game), emptyMap(), ScoresMode.OFF, emptySet(), now, known = book).single().teams!!.first.logo)
+    }
+
+    @Test
+    fun `live 29 step 7b - under the ESPN-first list the panel reads the truth pass, the chips count confirmed games only`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val provider = object : ScoreProvider {
+            override suspend fun scoreboard(league: EspnLeague, date: LocalDate): ScoreboardResult =
+                ScoreboardResult(if (league == EspnLeagueMap.NBA) listOf(live(pacersEvent, "Q3 4:12", 88, 80), live(lakersEvent, "Q1 9:00", 10, 8)) else emptyList())
+        }
+        val scores = LiveScoresRepository(
+            provider = provider, settings = MutableStateFlow(ScoreSettings()), scope = backgroundScope,
+            now = { now + testScheduler.currentTime }, zone = { ZoneOffset.UTC }, jitter = { 0L },
+            espnStarts = SportsLiveEspnStarts()
+        )
+        val playing = item("Indiana Pacers at Philadelphia 76ers", pacersEvent.startMs)
+        val other = item("Los Angeles Lakers at Phoenix Suns", lakersEvent.startMs)
+        fun game(item: SportsLiveItem, status: TruthStatus, event: SpineEvent?) =
+            TruthGame(item.streamKey, GameKey.of(item), emptySet(), event, status, WhyCode.ATTACHED, item.startMs, true)
+        val spine = SpineEvent(pacersEvent.eventId, EspnLeagueMap.NBA, ScoreState.IN, pacersEvent.startMs, null, null)
+        // ESPN serves the playing game in play; the other one the truth pass only thinks live (its live score is stale).
+        val truth = MutableStateFlow<TruthSnapshot?>(
+            TruthSnapshot(
+                now, 1, SpineState.UP,
+                listOf(game(playing, TruthStatus.Confirmed.Live, spine), game(other, TruthStatus.Probably.Live(), null)).associateBy { it.primaryKey }
+            )
+        )
+        val (viewModel, _) = panelViewModel(scores, panelTruth = truth)
+        PanelTests.open(viewModel)
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+        // Read the state, never wait on it: the open panel ticks forever.
+        val state = viewModel.panel.value!!
+        assertTrue(state.rows.first { it.item == playing }.status is GameStatus.Live)
+        val probably = state.rows.first { it.item == other }
+        assertTrue(probably.status is GameStatus.ProbablyLive)
+        // Its stale live score is never drawn; it stays in the list and CH± stops on it.
+        assertNull(probably.chip)
+        assertTrue(probably.zappable)
+        // The chips count Live now's games only: one confirmed.
+        assertEquals(1, state.counts[null])
+
+        // Classic (the list turned back): the panel's own rules, both games live.
+        truth.value = null
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+        val classic = viewModel.panel.value!!
+        assertTrue(classic.rows.first { it.item == other }.status is GameStatus.Live)
+        assertEquals(2, classic.counts[null])
+        viewModel.closePanel()
+    }
+
+    @Test
+    fun `live 29 step 7b - with no confirmed game the chips show no count, never 0`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val provider = object : ScoreProvider {
+            override suspend fun scoreboard(league: EspnLeague, date: LocalDate) = ScoreboardResult(emptyList())
+        }
+        val scores = LiveScoresRepository(
+            provider = provider, settings = MutableStateFlow(ScoreSettings()), scope = backgroundScope,
+            now = { now + testScheduler.currentTime }, zone = { ZoneOffset.UTC }, jitter = { 0L },
+            espnStarts = SportsLiveEspnStarts()
+        )
+        val playing = item("Indiana Pacers at Philadelphia 76ers", pacersEvent.startMs)
+        val other = item("Los Angeles Lakers at Phoenix Suns", lakersEvent.startMs)
+        val probably = listOf(playing, other).map { item ->
+            TruthGame(item.streamKey, GameKey.of(item), emptySet(), null, TruthStatus.Probably.Live(), WhyCode.UNCOVERED, item.startMs, true)
+        }
+        val truth = MutableStateFlow<TruthSnapshot?>(TruthSnapshot(now, 1, SpineState.UP, probably.associateBy { it.primaryKey }))
+        val (viewModel, _) = panelViewModel(scores, panelTruth = truth)
+        PanelTests.open(viewModel)
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+        val state = viewModel.panel.value!!
+        assertTrue(state.rows.all { it.status is GameStatus.ProbablyLive })
+        assertNull(state.counts[null])
+        viewModel.closePanel()
     }
 
     private companion object {
