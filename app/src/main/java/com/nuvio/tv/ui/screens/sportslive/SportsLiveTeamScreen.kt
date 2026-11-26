@@ -148,22 +148,23 @@ fun SportsLiveTeamScreen(
     var pageHasFocus by remember { mutableStateOf(false) }
     var failureHadFocus by remember { mutableStateOf(false) }
     // First focus: Reveal under Off, else Follow. A Reveal goes away once pressed: focus moves to Follow.
-    LaunchedEffect(state.revealed) {
+    // Keyed on offReveal too: the Scores mode can arrive after the first frames, inserting Reveal (review F5).
+    LaunchedEffect(state.revealed, state.offReveal) {
         repeat(2) { withFrameNanos { } }
         if (returnPending) {
             returnPending = false
             withFrameNanos { }
             if (runCatching { returnFocus.requestFocus() }.isSuccess) return@LaunchedEffect
         }
-        runCatching { teamFirstFocusRequester(teamFirstFocus(failedNow, state.data != null, offRevealNow), failureFocus, bodyFocus, headerFocus).requestFocus() }
+        requestFirstFocus(failureFocus, bodyFocus, headerFocus, failedNow, state.hasGames, offRevealNow)
     }
     // The page opened before its games arrived (focus waited on the header): content takes it once they are here, unless
     // the user moved on (#561). Only the first arrival.
     var movedToBody by remember { mutableStateOf(false) }
-    LaunchedEffect(state.data != null) {
-        if (state.data == null || movedToBody) return@LaunchedEffect
-        movedToBody = true
+    LaunchedEffect(state.hasGames) {
+        if (!state.hasGames || movedToBody) return@LaunchedEffect
         if (!headerHasFocus || returnPending || offRevealNow) return@LaunchedEffect
+        movedToBody = true
         withFrameNanos { }
         runCatching { bodyFocus.requestFocus() }
     }
@@ -180,7 +181,7 @@ fun SportsLiveTeamScreen(
         if (!SportsLivePageFocus.recoveryMovesFocus(failureHadFocus)) return@LaunchedEffect
         failureHadFocus = false
         withFrameNanos { }
-        runCatching { headerFocus.requestFocus() }
+        requestFirstFocus(failureFocus, bodyFocus, headerFocus, false, state.hasGames, offRevealNow)
     }
     fun Modifier.returning(key: String): Modifier = if (key == returnKey) focusRequester(returnFocus) else this
     fun opening(key: String) {
@@ -224,7 +225,7 @@ fun SportsLiveTeamScreen(
             state = state,
             modifier = Modifier.onFocusChanged { headerHasFocus = it.hasFocus },
             firstFocus = headerFocus,
-            downFocus = if (data != null) bodyFocus else if (failed) failureFocus else null,
+            downFocus = if (state.hasGames) bodyFocus else if (failed) failureFocus else null,
             onReveal = viewModel::reveal,
             onToggleFollow = viewModel::toggleFollow
         )
@@ -363,6 +364,9 @@ internal fun teamPlayerCardRequest(target: PlayerCardTarget, state: SportsLiveTe
 /** Under Off, or a spoiler-safe page not yet revealed: Reveal is the header's PRIMARY action. */
 internal val SportsLiveTeamUiState.offReveal: Boolean get() = (mode == ScoresMode.OFF || spoilerSafe) && !revealed
 
+/** A game row exists, so the body's first-row focus target is attached (an off-season team has none, review F2). */
+internal val SportsLiveTeamUiState.hasGames: Boolean get() = data?.let { it.upcoming.isNotEmpty() || it.recent.isNotEmpty() } == true
+
 internal enum class TeamFirstFocus { FAILURE, REVEAL, BODY, HEADER }
 
 /**
@@ -371,11 +375,19 @@ internal enum class TeamFirstFocus { FAILURE, REVEAL, BODY, HEADER }
  * Off (the Player card's rule: it is what the page asks for); the failure card keeps it while shown. While the games
  * load, the header holds focus and [BODY] takes it on arrival.
  */
-internal fun teamFirstFocus(failed: Boolean, hasData: Boolean, offReveal: Boolean): TeamFirstFocus = when {
+internal fun teamFirstFocus(failed: Boolean, hasGames: Boolean, offReveal: Boolean): TeamFirstFocus = when {
     failed -> TeamFirstFocus.FAILURE
     offReveal -> TeamFirstFocus.REVEAL
-    hasData -> TeamFirstFocus.BODY
+    hasGames -> TeamFirstFocus.BODY
     else -> TeamFirstFocus.HEADER
+}
+
+/** The first focus per [teamFirstFocus]; the header when the target is not attached after all. */
+private fun requestFirstFocus(
+    failure: FocusRequester, body: FocusRequester, header: FocusRequester, failed: Boolean, hasGames: Boolean, offReveal: Boolean
+) {
+    val first = teamFirstFocusRequester(teamFirstFocus(failed, hasGames, offReveal), failure, body, header)
+    if (runCatching { first.requestFocus() }.isFailure && first !== header) runCatching { header.requestFocus() }
 }
 
 private fun teamFirstFocusRequester(target: TeamFirstFocus, failure: FocusRequester, body: FocusRequester, header: FocusRequester) = when (target) {

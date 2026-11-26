@@ -29,7 +29,8 @@ from a Replays card, or from a spoiler-safe Game page (Catch up), is itself spoi
   **Reveal** is primary and Follow sits beside it. First focus is on content, not on Follow (#561: a reflex OK must not
   change My teams, alerts and spoiler protection; as the Player card, whose first game row takes focus): the first Next
   game row, else the first Last 5 row (`teamFirstFocus`). While the games load the header holds focus and the first row takes
-  it on arrival, unless the user has moved. Under Off, Reveal keeps first focus; the failure card keeps it while shown.
+  it on arrival, unless the user has moved; a team with no game rows at all keeps focus on the header. Try again recovery lands on the
+  first game too. Under Off, Reveal keeps first focus; the failure card keeps it while shown.
 - **Next games** (left, up to 4; a live game first): date and time, "vs Pacers" / "@ Celtics" with the opponent's logo ("@" only when the team travelled: a neutral-site game, ESPN's
   `neutralSite`, reads "vs" for both sides, as ESPN's own game log and the Player card do, #560). OK
   (`upcomingAction`) plays a live game that has a card; toggles the reminder (Remind me / Cancel reminder) of an upcoming one

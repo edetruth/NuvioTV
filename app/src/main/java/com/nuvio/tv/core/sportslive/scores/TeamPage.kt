@@ -277,9 +277,18 @@ object TeamPages {
 
     private val END_NOTE = Regex("^(?:Final|F)/(\\d+|\\d*OT|SO)$", RegexOption.IGNORE_CASE)
 
-    /** "Final/OT" -> "OT", "F/13" -> "F/13" (extra innings), "Final" -> null; the Player card shows the same (#560). */
+    /**
+     * "Final/OT" -> "OT", "F/13" -> "F/13" (extra innings), soccer "AET" -> "AET", "FT-Pens" -> "Pens", a bare "SO" -> "SO";
+     * "Final" and "FT" -> null. The Player card and Results say the same (#560).
+     */
     internal fun endNote(clockText: String?): String? {
-        val tail = END_NOTE.matchEntire(clockText?.trim().orEmpty())?.groupValues?.get(1)?.uppercase() ?: return null
+        val text = clockText?.trim().orEmpty()
+        when (text.uppercase()) {
+            "AET" -> return "AET"
+            "SO" -> return "SO"
+            "FT-PENS" -> return "Pens"
+        }
+        val tail = END_NOTE.matchEntire(text)?.groupValues?.get(1)?.uppercase() ?: return null
         return if (tail.all { it.isDigit() }) "F/$tail" else tail
     }
 

@@ -335,7 +335,20 @@ class TeamPagesTest {
         assertEquals("SO", TeamPages.endNote("Final/SO"))
         assertEquals("F/13", TeamPages.endNote("F/13"))
         assertNull(TeamPages.endNote("FT"))
+        assertEquals("AET", TeamPages.endNote("AET"))
+        assertEquals("Pens", TeamPages.endNote("FT-Pens"))
+        assertEquals("SO", TeamPages.endNote("SO"))
+        assertEquals("F/11", TeamPages.endNote("Final/11"))
+        assertEquals("OT", TeamPages.endNote(" final/ot "))
         assertNull(TeamPages.endNote("Q3 4:12"))
         assertNull(TeamPages.endNote(null))
+    }
+
+    @Test
+    fun `a neutral upcoming game and an unrelated team are never away`() {
+        val upcoming = TeamPages.snapshot(scheduled(true, "Scheduled"), EspnLeagueMap.COLLEGE_BASKETBALL)!!
+        assertFalse(TeamPages.isAway(upcoming, "2"))
+        val away = TeamPages.snapshot(scheduled(false, "Scheduled"), EspnLeagueMap.COLLEGE_BASKETBALL)!!
+        assertFalse(TeamPages.isAway(away, "99"))
     }
 }
