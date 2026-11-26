@@ -9,6 +9,8 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
+import com.nuvio.tv.ui.screens.sportslive.LiveScoresTracker
+import com.nuvio.tv.ui.screens.sportslive.SECTION_TRACK_LINGER_MS
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -3232,5 +3234,45 @@ class LiveScoresRepositoryTest {
         runCurrent()
         advanceTimeBy(30 * 60_000L); runCurrent()
         assertEquals(1, provider.calls.count { it == nba15 })
+    }
+
+    // --- #559: a quick tab hop never serves Live now's scores without Live now's games ---
+
+    private val lakersUpcoming = item("Los Angeles Lakers at Phoenix Suns", "Basketball", "2026-11-16T03:00:00Z").copy(isLive = false)
+
+    /**
+     * The section's tracker with [lingerMs] over the real repository: Live now's game scored, then Upcoming's state lands
+     * (the section tracks its cards), then Live now's again a second later (TV QA, l29b). Every scores map served from the
+     * hop on.
+     */
+    private fun TestScope.servedThroughHop(lingerMs: Long): List<Map<String, ScoreSnapshot>> {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48, "Q2 5:00"))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        val served = mutableListOf<Map<String, ScoreSnapshot>>()
+        backgroundScope.launch { repo.scores.collect { served += it } }
+        val tracker = LiveScoresTracker(SECTION, repo, lingerMs = lingerMs, now = { testScheduler.currentTime })
+        tracker.onStart()
+        tracker.update(listOf(pacersCard), enabled = true)
+        runCurrent()
+        assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        served.clear()
+        tracker.update(listOf(lakersUpcoming), enabled = true)
+        runCurrent()
+        advanceTimeBy(1_000L); runCurrent()
+        tracker.update(listOf(pacersCard), enabled = true)
+        runCurrent()
+        assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        return served.toList()
+    }
+
+    @Test
+    fun `without the linger a quick hop serves the scores without Live now's game for a moment`() = runTest {
+        // The flip's cause: this map reached Live now's list after the return (no score, a final read LIVE).
+        assertTrue(servedThroughHop(lingerMs = 0L).any { pacersCard.streamKey !in it })
+    }
+
+    @Test
+    fun `with the section's linger Live now's game keeps its score through a quick hop`() = runTest {
+        assertTrue(servedThroughHop(lingerMs = SECTION_TRACK_LINGER_MS).all { pacersCard.streamKey in it })
     }
 }
