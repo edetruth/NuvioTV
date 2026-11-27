@@ -149,7 +149,9 @@ class SportsLiveTruthHubTest {
     private fun TestScope.rig(
         start: String,
         links: TruthLinks = TruthLinks.NONE,
-        logicFor: (Int?) -> Flow<LiveNowLogic> = { logic }
+        logicFor: (Int?) -> Flow<LiveNowLogic> = { logic },
+        untagged: (SportsLiveItem) -> Boolean = { false },
+        placement: Flow<Long> = MutableStateFlow(0L)
     ): Rig {
         val base = ms(start)
         val clock = { base + testScheduler.currentTime }
@@ -184,7 +186,9 @@ class SportsLiveTruthHubTest {
             timing = { line ->
                 val text = line()
                 if ("error=" in text) errors += text else passes++
-            }
+            },
+            untagged = untagged,
+            placementChanges = placement
         )
         return Rig(repo, hub)
     }
@@ -631,6 +635,27 @@ class SportsLiveTruthHubTest {
             runCurrent()
         }
         assertEquals(before, passes)
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `605 review F5 - a row read as no sport gets its sport back as soon as the lists place it, with no other trigger`() = runTest {
+        val placement = MutableStateFlow(0L)
+        val unknown = HashSet<String>()
+        val rig = rig("2026-11-15T19:00:00Z", untagged = { it.streamKey in unknown }, placement = placement)
+        screen(rig.repo)
+        val blind = item("Alpha United vs Beta City", null, null)
+        unknown += blind.streamKey
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(blind))
+        runCurrent()
+        assertEquals("OTHER STREAMS", lane(rig.hub.current(), blind))
+        val before = passes
+        // The team directory lands (or a #168 lookup finds its teams): the lists place it, and the hub passes at once.
+        unknown.clear()
+        placement.value = 1L
+        runCurrent()
+        assertTrue(passes > before)
+        assertEquals("PROBABLY LIVE", lane(rig.hub.current(), blind))
         assertTrue(errors.isEmpty())
     }
 

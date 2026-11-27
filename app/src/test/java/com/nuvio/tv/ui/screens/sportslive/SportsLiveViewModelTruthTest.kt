@@ -8,6 +8,8 @@ import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.MySport
+import com.nuvio.tv.core.sportslive.scores.MySports
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ProtectedGame
@@ -101,13 +103,14 @@ class SportsLiveViewModelTruthTest {
         game(over, TruthStatus.Probably.Ended(EndSignal.SPORT_CAP, NOW - 10 * MINUTE))
     )
 
-    private fun TestScope.newViewModel(truth: Flow<TruthSnapshot?>): SportsLiveViewModel {
+    private fun TestScope.newViewModel(truth: Flow<TruthSnapshot?>, mySports: Flow<MySports> = flowOf(MySports.DEFAULT)): SportsLiveViewModel {
         val viewModel = SportsLiveViewModel(
             repo,
             endedInputs = flowOf(EndedInputs(mapOf(nba.streamKey to inPlay))),
             endedGames = SportsLiveEndedGames(),
             computeDispatcher = compute,
-            truth = truth
+            truth = truth,
+            mySports = mySports
         )
         viewModel.nowMs = { NOW + testScheduler.currentTime }
         backgroundScope.launch { viewModel.uiState.collect {} }
@@ -134,6 +137,49 @@ class SportsLiveViewModelTruthTest {
         assertEquals(1, state.countOf(SportsLiveTab.LIVE_NOW))
         assertEquals(WhyCode.UNCOVERED, state.truthWhy[cricket.streamKey])
         assertFalse(state.firstLoadPending)
+    }
+
+    @Test
+    fun `605 review F2 F3 - a browsed row the pass now calls an Other stream leaves Live now at once, More live lists it once`() = runTest {
+        val blind = item("blind", "Alpha United vs Beta City", "Other", null)
+        nextLoad = load(listOf(nba, cricket, blind))
+        val live = game(nba, TruthStatus.Confirmed.Live, WhyCode.ATTACHED, spine)
+        val before = snapshot(live, game(cricket, TruthStatus.Probably.Live()), game(blind, TruthStatus.Probably.Live()))
+        val after = snapshot(live, game(cricket, TruthStatus.Probably.Live())).copy(otherStreams = setOf(blind.streamKey))
+
+        // Nothing picked in My sports: Live now lists every row.
+        val truth = MutableStateFlow<TruthSnapshot?>(before)
+        val allRows = newViewModel(truth)
+        advanceUntilIdle()
+        assertTrue("blind" in allRows.uiState.value.tabs[SportsLiveTab.LIVE_NOW].orEmpty().map { it.id })
+        // Browsing Live now (its rows frozen), the pass now calls the row an Other stream.
+        allRows.setBrowsing(true)
+        advanceUntilIdle()
+        truth.value = after
+        advanceUntilIdle()
+        // Never held in a Live now lane ("Starting soon" with a blank status), as a confirmed final is not.
+        assertEquals(setOf("nba", "cricket"), allRows.uiState.value.tabs[SportsLiveTab.LIVE_NOW].orEmpty().map { it.id }.toSet())
+
+        // Basketball picked: cricket and the row of no sport are More live's (the review's duplicate-key path).
+        val picked = MutableStateFlow<TruthSnapshot?>(before)
+        val viewModel = newViewModel(picked, flowOf(MySports(mapOf(MySport.BASKETBALL to emptySet()))))
+        advanceUntilIdle()
+        viewModel.setBrowsing(true)
+        advanceUntilIdle()
+        picked.value = after
+        advanceUntilIdle()
+        // More live lists it once, under Other streams: every row key unique (a duplicate crashes the list).
+        viewModel.openMoreLive()
+        advanceUntilIdle()
+        val more = viewModel.uiState.value
+        assertTrue(more.moreLiveOpen)
+        assertEquals(1, more.visibleItems.count { it.id == "blind" })
+        val keys = more.visibleItems.map { it.listKey }
+        assertEquals(keys.size, keys.toSet().size)
+        // "Watch with another game" passes it over, as the dual screen's own picks do; a live game stays offered.
+        val finished = more.finishedKeys(emptyMap())
+        assertTrue(blind.streamKey in finished)
+        assertFalse(cricket.streamKey in finished)
     }
 
     @Test

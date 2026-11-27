@@ -4,6 +4,7 @@ import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveGameLength
 import com.nuvio.tv.core.sportslive.SportsLiveLiveDuration
+import com.nuvio.tv.core.sportslive.SportsLiveUnidentified
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.core.sportslive.scores.AttachKind
@@ -76,11 +77,15 @@ class SportsLiveTruthTest {
     private fun attached(item: SportsLiveItem, status: SpineStatus, more: TruthInputs.() -> TruthInputs = { this }) =
         TruthInputs(
             profileId = 1, rows = listOf(item), served = mapOf(item.streamKey to status),
-            attachments = mapOf(item.streamKey to attach(status.eventId)), feeds = feeds(item, SpineFeedCondition.ANSWERED)
+            attachments = mapOf(item.streamKey to attach(status.eventId)), feeds = feeds(item, SpineFeedCondition.ANSWERED),
+            untagged = untaggedOf(item)
         ).more()
 
     private fun unattached(item: SportsLiveItem, condition: SpineFeedCondition = SpineFeedCondition.ANSWERED, more: TruthInputs.() -> TruthInputs = { this }) =
-        TruthInputs(profileId = 1, rows = listOf(item), feeds = feeds(item, condition)).more()
+        TruthInputs(profileId = 1, rows = listOf(item), feeds = feeds(item, condition), untagged = untaggedOf(item)).more()
+
+    /** #605: what the hub hands the pass, the lists' "no sport" reading of [item]. */
+    private fun untaggedOf(item: SportsLiveItem): Set<String> = setOfNotNull(item.streamKey.takeIf { SportsLiveUnidentified.isUntagged(item) })
 
     private fun pass(inputs: TruthInputs, nowMs: Long = busy, memory: TruthMemory = TruthMemory()) =
         SportsLiveTruth.compute(inputs, memory, config, nowMs)
@@ -1148,6 +1153,27 @@ class SportsLiveTruthTest {
         // Seen in play, then silent past the hold: ESPN's game, not an Other stream.
         val seen = pass(attached(blind, served(ScoreState.IN)))
         assertFalse(isOther(blind, busy + 10 * MIN, seen.memory))
+    }
+
+    @Test
+    fun `605 review F6 - one ESPN saw in play, its attach not kept, back from the player is never an Other stream`() {
+        // Served in play while its attach had not landed yet (the flows skew a moment): no attach is remembered.
+        val seen = pass(unattached(blind) { copy(served = mapOf(blind.streamKey to served(ScoreState.IN))) })
+        assertTrue(blind.streamKey in seen.memory.attachedTo)
+        assertFalse(blind.streamKey in seen.memory.lastAttachment)
+        // Back from the player, nothing served yet: still ESPN's game, waiting on its answer.
+        val back = pass(unattached(blind) { copy(resuming = setOf(blind.streamKey)) }, busy + MIN, seen.memory)
+        assertFalse(blind.streamKey in back.snapshot.otherStreams)
+        assertTrue(blind.streamKey in back.snapshot.games)
+    }
+
+    @Test
+    fun `605 review F5 - the pass reads no sport only from its inputs, never from shared state`() {
+        // The lists place it (the hub hands no "no sport" for it): a game, shown by its listing as before.
+        val placed = pass(unattached(blind) { copy(untagged = emptySet()) })
+        assertFalse(blind.streamKey in placed.snapshot.otherStreams)
+        assertEquals(TruthStatus.Probably.Live(), gameOf(placed, blind).status)
+        assertTrue(isOther(blind))
     }
 
     companion object {

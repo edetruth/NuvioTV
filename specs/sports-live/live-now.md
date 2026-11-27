@@ -150,7 +150,10 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
   (Probably live, Checking, and a row the pass has not judged yet) · STARTING SOON (Confirmed.Pre, Probably not
   started, a pre-game delay) · CHANNELS · JUST ENDED (Confirmed.Final, Probably ended) · NOT PLAYING (postponed,
   cancelled). Rows the pass calls not a game (closed world), and rows with no sport and no start time (#605), join
-  Other streams under More live. Order inside a lane:
+  Other streams under More live; a row that becomes one while Live now is browsed leaves the list at once (as a confirmed
+  final does), focused or in the mini player too, so More live lists it once. The pass reads "no sport" from the lists
+  (the hub hands it in) and passes again as soon as the team directory or a #168 identity changes; Live now's Other
+  streams are offered to the #168 lookup too, so a game whose teams are found comes back. Order inside a lane:
   the shared lineup order.
 - **PROBABLY LIVE header**: "PROBABLY LIVE · n" with the muted note "Shown by start time" on the same line; n counts its
   rows that read Probably live or Checking. Row: "Probably live" (grey, no dot) over "Started 2:00 PM", or "No start

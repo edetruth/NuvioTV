@@ -164,7 +164,9 @@ class SportsLiveTruthLiveNowTest {
     @Test
     fun `605 an untagged untimed row is an Other stream on every surface, never live or probably live`() {
         val blind = AlertFixtures.item(name = "BG Pathum United vs Lion City Sailors", sport = null, isLive = true, startMs = null)
-        val truth = SportsLiveTruth.compute(TruthInputs(profileId = 1, rows = listOf(blind)), TruthMemory(), SportsLiveTruthConfig.DEFAULT, now).snapshot
+        // The hub hands the pass the lists' "no sport" reading (review F5).
+        val inputs = TruthInputs(profileId = 1, rows = listOf(blind), untagged = setOf(blind.streamKey))
+        val truth = SportsLiveTruth.compute(inputs, TruthMemory(), SportsLiveTruthConfig.DEFAULT, now).snapshot
         val key = blind.streamKey
         // A stale in-play snapshot raced onto the row is never drawn.
         val scores = mapOf(key to inPlay)
