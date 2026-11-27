@@ -88,7 +88,8 @@ end card, waiting, starting, pause screen; the others wait and return. Dual scre
 - **Up next under the ESPN-first list** (live.29 #581; classic as above): Up next, Next live game (the end card and the
   recovery panel), the panel's dual pick and Second game pass over only what the truth pass calls over
   (`SportsLiveTruthOver`): an ESPN final, Probably ended (its sport's length or cap, a dead link or no link, as the pass
-  judges them) and postponed or cancelled. The probe's no-stream verdict, dead link checks and Live now's classic
+  judges them) and postponed or cancelled; also an Other stream (no game, or no sport and no start: #605), as the panel
+  and Home leave it out. The probe's no-stream verdict, dead link checks and Live now's classic
   estimates are not read again; a game with no working stream is still skipped as a stream (tried and failed, "No stream
   yet"), never as a game over. A game the pass does not judge yet is not over (Checking).
 

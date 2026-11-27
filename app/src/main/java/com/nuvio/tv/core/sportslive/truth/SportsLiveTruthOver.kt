@@ -25,9 +25,10 @@ object SportsLiveTruthOver {
     /**
      * Every source key (a merged card's alternates too) of the cards of [items] that [snapshot] (already read at the
      * clock, [TruthSnapshot.at]) calls over. A card the pass does not judge is not over: it is still waiting for its
-     * first answer, as Live now shows it (Checking).
+     * first answer, as Live now shows it (Checking). #605: a card the pass calls an Other stream (no game, or no sport and
+     * no start) is passed over too, as the player panel and Home leave it out.
      */
     fun sourceKeys(items: List<SportsLiveItem>, snapshot: TruthSnapshot): Set<String> =
-        items.filter { item -> snapshot.games[item.streamKey]?.status?.let(::isOver) == true }
+        items.filter { item -> item.streamKey in snapshot.otherStreams || snapshot.games[item.streamKey]?.status?.let(::isOver) == true }
             .flatMapTo(HashSet()) { item -> (listOf(item) + item.alternates).map { it.streamKey } }
 }

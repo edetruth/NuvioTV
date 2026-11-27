@@ -15,12 +15,19 @@ import com.nuvio.tv.core.sportslive.truth.EndSignal
 import com.nuvio.tv.core.sportslive.truth.GameKey
 import com.nuvio.tv.core.sportslive.truth.SpineEvent
 import com.nuvio.tv.core.sportslive.truth.SpineState
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruth
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthConfig
+import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthOver
 import com.nuvio.tv.core.sportslive.truth.TruthGame
+import com.nuvio.tv.core.sportslive.truth.TruthInputs
+import com.nuvio.tv.core.sportslive.truth.TruthMemory
 import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.core.sportslive.truth.TruthStatus
 import com.nuvio.tv.core.sportslive.truth.WhyCode
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.ui.screens.home.homeTruthWork
+import com.nuvio.tv.ui.screens.sportslive.dual.dualPickerBoards
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -149,8 +156,48 @@ class SportsLiveTruthLiveNowTest {
     @Test
     fun `a channel is left to the board and a closed-world row goes to Other streams`() {
         val rows = SportsLiveTruthLiveNow.rows(listOf(channel, bare), snapshot(otherStreams = setOf(bare.streamKey)), emptyMap(), now)
-        assertTrue(rows.statuses.isEmpty())
+        // #605: an Other stream has the status the Other streams list draws (no start), never none (a classic fallback).
+        assertEquals(mapOf(bare.streamKey to GameStatus.Upcoming(null, hasTimeOfDay = false)), rows.statuses)
         assertEquals(setOf(bare.streamKey), rows.otherStreams)
+    }
+
+    @Test
+    fun `605 an untagged untimed row is an Other stream on every surface, never live or probably live`() {
+        val blind = AlertFixtures.item(name = "BG Pathum United vs Lion City Sailors", sport = null, isLive = true, startMs = null)
+        val truth = SportsLiveTruth.compute(TruthInputs(profileId = 1, rows = listOf(blind)), TruthMemory(), SportsLiveTruthConfig.DEFAULT, now).snapshot
+        val key = blind.streamKey
+        // A stale in-play snapshot raced onto the row is never drawn.
+        val scores = mapOf(key to inPlay)
+        // Live now: Other streams, in no lane and no count.
+        val rows = SportsLiveTruthLiveNow.rows(listOf(blind), truth, scores, now)
+        assertEquals(setOf(key), rows.otherStreams)
+        assertTrue(key !in rows.probably && key !in rows.checking && key !in rows.confirmedLive && key !in rows.countedLive)
+        assertEquals(GameStatus.Upcoming(null, hasTimeOfDay = false), rows.statuses[key])
+        assertTrue(sportsLiveTruthScores(scores, rows.statuses).isEmpty())
+        // Kept on a frozen board: never red, never Probably live.
+        val board = scoreboardRows(
+            items = listOf(blind), tab = SportsLiveTab.LIVE_NOW, scores = scores, mode = ScoresMode.SHOW,
+            revealed = emptySet(), nowMs = now, keepOrder = true, truth = rows.statuses
+        ).single()
+        assertFalse(board.status is GameStatus.Live || board.status is GameStatus.ProbablyLive)
+        assertEquals(0, SportsLiveTruthLiveNow.confirmedInPlace(listOf(board)))
+        // Player panel: leaves the list, passed over by CH+-; its row reads the same status.
+        val split = panelTruthSplit(listOf(blind), listOf(blind), rows, scores)
+        assertTrue(split.live.isEmpty() && split.justEnded.isEmpty())
+        assertTrue(key in split.finished)
+        val panelRow = groupPanelRows(listOf(blind), scores, ScoresMode.SHOW, emptySet(), now, listedLive = true, truth = rows.statuses).single()
+        assertFalse(panelRow.status is GameStatus.Live || panelRow.status is GameStatus.ProbablyLive)
+        // Dual picker: the same status, no score.
+        val dual = dualPickerBoards(listOf(blind), scores, ScoresMode.SHOW, emptySet(), now, truth).getValue(key)
+        assertFalse(dual.status is GameStatus.Live || dual.status is GameStatus.ProbablyLive)
+        assertNull(dual.chip)
+        // Up next, Next live game, Second game, the dual panes and the player's zap pick: passed over.
+        assertEquals(setOf(key), SportsLiveTruthOver.sourceKeys(listOf(blind), truth))
+        // Home: leaves the Live now row, never counted.
+        val home = homeTruthWork(listOf(blind), listOf(blind), truth, scores, now)
+        assertTrue(key in home.work.ended && key in home.work.over)
+        assertEquals(0, home.liveCount)
+        assertTrue(home.probablyLive.isEmpty())
     }
 
     // ---- lanes ----

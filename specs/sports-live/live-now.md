@@ -149,7 +149,8 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
 - **Lanes** (`ScoreboardGroup`), in order: LIVE (Confirmed.Live, and a delay after play started) · PROBABLY LIVE
   (Probably live, Checking, and a row the pass has not judged yet) · STARTING SOON (Confirmed.Pre, Probably not
   started, a pre-game delay) · CHANNELS · JUST ENDED (Confirmed.Final, Probably ended) · NOT PLAYING (postponed,
-  cancelled). Rows the pass calls not a game (closed world) join Other streams under More live. Order inside a lane:
+  cancelled). Rows the pass calls not a game (closed world), and rows with no sport and no start time (#605), join
+  Other streams under More live. Order inside a lane:
   the shared lineup order.
 - **PROBABLY LIVE header**: "PROBABLY LIVE · n" with the muted note "Shown by start time" on the same line; n counts its
   rows that read Probably live or Checking. Row: "Probably live" (grey, no dot) over "Started 2:00 PM", or "No start
@@ -239,6 +240,7 @@ States × events (lane = where the row is shown; status = what it reads):
 | new row in a load | — | its status | behind "N new" while browsed, else its lane |
 
 # Decisions
+- A listing with no sport anywhere on it (its sport word, title, genres, description, catalog, teams; nor placed by its teams) and no start time never enters PROBABLY LIVE or LIVE: it goes straight to Other streams, like channel-like rows (#487). No timer, no demotion, no guessed ESPN match; a row ESPN serves or saw in play keeps ESPN's rules; a sport named anywhere (handball, volleyball...) or a start of its own keeps the row a game. Every surface inherits it from the truth pass: Home's Live now row and the player panel leave it out, Now playing and the dual picker read it as Other streams do (no start, no score), and the next-game pickers pass over it. Precise tagging of such rows is live.33 (user 2026-11-26, #605)
 - Bare league streams of the viewer's sports show as one entry line "Other streams for your sports · N ›" right under PROBABLY LIVE (also under a picked sport chip), OK opens them in More live; design-lead call, easy to undo, for the user's TV check (2026-11-26, #506 #578)
 - Live-coverage streams (RedZone, Court 1, simulcasts) go to Live now's Channels lane, not Other streams (user 2026-11-24, #367 Q-G10; built #578)
 - My sports' compact line for bare league streams (user 2026-11-24, #367 D6; built #578)
