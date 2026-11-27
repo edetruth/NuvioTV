@@ -78,6 +78,9 @@ always second.
   window stay time-based: Upcoming demands nothing from it.
 - Every action works with the basic D-pad; the rewind, fast-forward and CH keys are shortcuts only.
 
+# Decisions
+* 2026-11-26 (#607 #612): Games to watch are listed by start time, soonest first; the stakes score only decides which games (up to three) are picked. Equal starts keep the stakes order.
+
 # Related specs
 * [Live Now](/sports-live/live-now.md)
 * [Alerts](/sports-live/alerts.md)

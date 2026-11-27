@@ -222,6 +222,20 @@ class BigGameTest {
     }
 
     @Test
+    fun `games to watch - shown soonest first, the stakes score only picks which`() {
+        val games = listOf(
+            game(cbb, team("C", rank = 1), team("D", rank = 2)),
+            game(cbb, team("G", rank = 5), team("H", rank = 9)),
+            game(cbb, team("I", rank = 10), team("J", rank = 12))
+        )
+        val starts = mapOf("C" to 20 * 60L, "G" to 19 * 60L + 20, "I" to 12 * 60L)
+        val picks = GamesToWatch.pick(games, start = { starts.getValue(it.away.displayName) }) { BigGame.rate(it) }
+        assertEquals(listOf("I@J", "G@H", "C@D"), picks.map { "${it.first.away.displayName}@${it.first.home.displayName}" })
+        val tied = GamesToWatch.pick(games, start = { 0L }) { BigGame.rate(it) }
+        assertEquals(listOf("C@D", "G@H", "I@J"), tied.map { "${it.first.away.displayName}@${it.first.home.displayName}" })
+    }
+
+    @Test
     fun `games to watch - a followed team's game needs to be big too`() {
         val plain = game(EspnLeagueMap.NBA, team("A"), team("B"))
         assertTrue(GamesToWatch.pick(listOf(plain)) { BigGame.rate(it, followed = true) }.isEmpty())

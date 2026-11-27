@@ -155,10 +155,10 @@ data class SportsLiveAgenda(val days: List<AgendaDay>, val slots: List<AgendaSlo
                     return@forEach
                 }
                 days += AgendaDay(dayKindOf(date, today), date)
-                val picks = GamesToWatch.pick(dayGames.map { it.first }) { it.bigGame }
+                val picks = GamesToWatch.pick(dayGames, start = { it.second }) { it.first.bigGame }
                 if (picks.isNotEmpty()) {
                     slots += AgendaSlot(days.lastIndex, null, picks.size, picks = true)
-                    picks.forEach { (row, _) -> games += AgendaGame(row, days.lastIndex, slots.lastIndex, pick = true) }
+                    picks.forEach { (rowStart, _) -> games += AgendaGame(rowStart.first, days.lastIndex, slots.lastIndex, pick = true) }
                 }
                 var lastMinute: Long? = null
                 dayGames.forEach { (row, start) ->
