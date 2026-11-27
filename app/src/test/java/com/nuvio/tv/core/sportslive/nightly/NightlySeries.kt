@@ -1,7 +1,9 @@
 package com.nuvio.tv.core.sportslive.nightly
 
+import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.SportsLiveUnidentified
 import com.nuvio.tv.core.sportslive.scores.AttachKind
 import com.nuvio.tv.core.sportslive.scores.EspnDay
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
@@ -113,7 +115,10 @@ internal object NightlySeries {
                 shown = hold.statuses
                 val inputs = TruthInputs(
                     profileId = PROFILE, rows = cards, served = hold.statuses, attachments = attachments, feeds = feeds,
-                    unmatched = unmatched, spineState = SpineState.valueOf(step.spine)
+                    unmatched = unmatched, spineState = SpineState.valueOf(step.spine),
+                    // #605/#620: the hub's input, the same filter: a live-listed, untimed row the lists place in no sport.
+                    untagged = cards.filter { it.isLive && SportsLiveEndedGames.timedStart(it) == null && SportsLiveUnidentified.isUntagged(it) }
+                        .mapTo(HashSet()) { it.streamKey }
                 )
                 val result = SportsLiveTruth.compute(inputs, hold.memory, config, now)
                 memory = result.memory
