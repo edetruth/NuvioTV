@@ -490,6 +490,40 @@ class SportsLiveOpenSpeedTest {
     }
 
     @Test
+    fun `back on Live now after 2 minutes away a game that ended meanwhile is never shown live (610)`() = runTest {
+        // #610: back from the player after more than 90 s, Live now's board was built again from the state kept from
+        // before the player (its LIVE badges, scores and clocks) until the fresh state landed. A stale status is worse
+        // than a late one: the board waits for a state judged at the current time.
+        latestFlow.value = load(listOf(item("live", isLive = true), item("other", isLive = true)))
+        val viewModel = SportsLiveViewModel(
+            repo,
+            refreshClock = { testScheduler.currentTime },
+            sharedBuckets = SportsLiveSharedBuckets(),
+            computeDispatcher = compute
+        )
+        viewModel.nowMs = { NOW + testScheduler.currentTime }
+        var screen = backgroundScope.launch { viewModel.board.collect {} }
+        advanceTimeBy(SportsLiveCalmOpen.HOLD_MS + 1)
+        runCurrent()
+        assertEquals(setOf("live", "other"), viewModel.board.value!!.items.map { it.id }.toSet())
+
+        // The player for 2 minutes; the game ends and leaves the list meanwhile.
+        screen.cancel()
+        advanceTimeBy(2 * MINUTE)
+        runCurrent()
+        latestFlow.value = load(listOf(item("other", isLive = true)))
+        val shown = mutableListOf<SportsLiveBoard>()
+        screen = backgroundScope.launch { viewModel.board.collect { board -> board?.let(shown::add) } }
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS * 2)
+        runCurrent()
+
+        assertTrue("a board landed", shown.isNotEmpty())
+        shown.forEach { board -> assertTrue("never the ended game: ${board.items.map { it.id }}", board.items.none { it.id == "live" }) }
+        assertEquals(listOf("other"), viewModel.board.value!!.items.map { it.id })
+        screen.cancel()
+    }
+
+    @Test
     fun `a new load is sorted in full, Upcoming included, while Live now shows`() = runTest {
         // live.26: only a directory change keeps Upcoming's sorting; new games are never left out of it.
         latestFlow.value = load(listOf(item("live", isLive = true), item("next", isLive = false, startMs = NOW + HOUR)))
