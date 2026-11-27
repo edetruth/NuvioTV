@@ -1043,7 +1043,8 @@ class SportsLiveViewModel internal constructor(
      * Each view's last board (#143): a tab opened again shows it at once while the fresh one is built, builds nothing
      * when nothing it reads changed, and keeps the rows that did not change ([SportsLiveBoard.reusingRows]).
      */
-    private val boardCache = SportsLiveBoardCache()
+    // #610: the view model's clock, so a kept Live now board ages with it (tests pass virtual time).
+    private val boardCache = SportsLiveBoardCache(now = { nowMs() })
 
     /** Upcoming's last pre-game matches (live.23 RC upshift): a board built before its feeds answer again keeps its sections. */
     private val knownMatches = SportsLiveKnownMatches()
@@ -1111,6 +1112,9 @@ class SportsLiveViewModel internal constructor(
             // #558 review F2: another input changing while the chosen tab's state is still being built never builds a
             // board for the tab left (the scope above still applies at once).
             if (state.selectedTab != chosen) return@combine null
+            // #610: back after more than the live age (the player), the state kept from before it still has its LIVE
+            // marks, scores and clocks: Live now waits on loading rows for the state built at the current time.
+            if (sportsLiveStaleLiveNow(state, nowMs())) return@combine null
             sportsLiveBoardInputsOf(
                 state = state,
                 tab = state.selectedTab,
@@ -1148,7 +1152,8 @@ class SportsLiveViewModel internal constructor(
                     buildBoard(knownMatches.fill(inputs)).let { built ->
                         if (inputs.settled) built.settledOn(settleBaseFor(inputs), liveNowInPlay, selectionState.value.itemId) else built
                     }
-                        .reusingRows(boardCache.shownFor(inputs)).also {
+                        // #610 review F1: stamped, so the screen never draws a Live now board over 90 s old.
+                        .reusingRows(boardCache.shownFor(inputs)).copy(builtAtMs = nowMs()).also {
                         boardCache.putIfCurrent(generation, inputs, it)
                         SportsLiveDebugTiming.log {
                             "sportsOpen stage=board ms=${(System.nanoTime() - startedAt) / 1_000_000} t=${sinceOpenMs()} tab=${inputs.tab.name} items=${inputs.items.size}"

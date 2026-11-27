@@ -777,8 +777,11 @@ private fun SportsLiveContent(
     // holding the main thread.
     // Channels (phase 2): a board of the view shown, the tab's sections or a browse kind.
     val channelViewKey = SportsLiveChannelSummary.viewKey(channelBrowse).takeIf { uiState.selectedTab == SportsLiveTab.CHANNELS }
+    // #610: back after more than 90 s, Live now's kept board and rows wait for the state built now (loading rows).
+    val clockNowMs = System.currentTimeMillis()
+    val staleLiveNow = sportsLiveStaleLiveNow(uiState, clockNowMs)
     val shownBoard = board?.takeIf {
-        it.shows(uiState.selectedTab, uiState.selectedFilter) && (channelViewKey == null || it.channels?.view == channelViewKey) &&
+        !staleLiveNow && !sportsLiveStaleBoard(it, clockNowMs) && it.shows(uiState.selectedTab, uiState.selectedFilter) && (channelViewKey == null || it.channels?.view == channelViewKey) &&
             it.moreLive == (uiState.selectedTab == SportsLiveTab.LIVE_NOW && uiState.moreLiveOpen) &&
             it.moreLiveAll == (uiState.selectedTab == SportsLiveTab.LIVE_NOW && uiState.moreLiveAll)
     }
@@ -2043,8 +2046,8 @@ private fun SportsLiveContent(
             return@Column
         }
         // With the stage shown the row and the strip sit at the top of the list's column (the stage keeps its place).
-        if (!stageShown) ResumeRow(Modifier.padding(top = NuvioTheme.spacing.sm))
-        if (catchUpShown && !stageShown) {
+        if (!stageShown && !staleLiveNow) ResumeRow(Modifier.padding(top = NuvioTheme.spacing.sm))
+        if (catchUpShown && !stageShown && !staleLiveNow) {
             YourTeamsStrip(stageShown = false, modifier = Modifier.padding(top = NuvioTheme.spacing.sm))
         }
         Spacer(modifier = Modifier.height(SportsLiveTokens.Size.HeaderBottomGap))
@@ -2080,7 +2083,7 @@ private fun SportsLiveContent(
 
         // The board is being built (#71): nothing to draw for a moment, and never "nothing here". Before the section's
         // first board (live.26 TV, settled screens) its loading rows stay until the list shows, never a blank list area.
-        if (boardPending && uiState.visibleItems.isNotEmpty()) {
+        if (boardPending && (uiState.visibleItems.isNotEmpty() || staleLiveNow)) {
             // #551 (review F6): loading rows go on from the tab switch's until the board lands, never a blank gap between.
             SportsLiveSkeletonRows()
             return@Column
