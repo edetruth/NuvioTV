@@ -31,6 +31,14 @@ internal enum class SportsLiveEmptyKind {
  * that is still shown while the listed rows' board is built waits too: loading rows, never "Nothing live right now" over
  * a list the state already has ([visibleItems]).
  */
+/**
+ * #610: Live now's state judged more than [SportsLiveBoardCache.LIVE_MAX_AGE_MS] before [nowMs] (back from the player):
+ * its LIVE marks, scores and clocks may have moved on, so neither its board nor its rows are drawn until the state
+ * built now lands (a stale status is worse than a late one).
+ */
+internal fun sportsLiveStaleLiveNow(state: SportsLiveUiState, nowMs: Long): Boolean =
+    state.selectedTab == SportsLiveTab.LIVE_NOW && state.nowMs > 0L && nowMs - state.nowMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS
+
 internal fun sportsLiveBoardPending(tab: SportsLiveTab, boardItems: List<SportsLiveItem>?, visibleItems: List<SportsLiveItem>): Boolean =
     boardItems == null || (tab == SportsLiveTab.LIVE_NOW && boardItems.isEmpty() && visibleItems.isNotEmpty())
 

@@ -1114,7 +1114,7 @@ class SportsLiveViewModel internal constructor(
             if (state.selectedTab != chosen) return@combine null
             // #610: back after more than the live age (the player), the state kept from before it still has its LIVE
             // marks, scores and clocks: Live now waits on loading rows for the state built at the current time.
-            if (state.selectedTab == SportsLiveTab.LIVE_NOW && nowMs() - state.nowMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS) return@combine null
+            if (sportsLiveStaleLiveNow(state, nowMs())) return@combine null
             sportsLiveBoardInputsOf(
                 state = state,
                 tab = state.selectedTab,

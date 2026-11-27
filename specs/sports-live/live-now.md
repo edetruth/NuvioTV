@@ -130,8 +130,9 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   refresh (and a stale Upcoming is sorted again) on opening only once it has stayed chosen 1.5 s.
   Back from the player (or Dual) with the list unchanged, every tab lands as before: the list kept from before is sent
   again as it is (never sorted again), so no tab is left on loading rows (#604, #599; log `stage=bucketResent`).
-  Back after more than 90 s away, Live now shows loading rows until its list is judged at the current time: never
-  the board from before the player, with LIVE marks, scores or clocks a game may have left meanwhile (#610).
+  When Live now's list was judged more than 90 s ago (back from the player, however long away), it shows loading rows
+  until the list is judged at the current time: never the board, Resume row or Your teams strip from before, with
+  LIVE marks, scores or clocks a game may have left meanwhile (#610).
   Debug builds log `NuvioTiming sportsBack stage=board ms=N fromPlayer=B rows=R` from coming back to the section to
   Live now's first board after it (#563, the onn's Back-from-player timing).
 

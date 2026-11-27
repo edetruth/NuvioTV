@@ -34,6 +34,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -521,6 +522,83 @@ class SportsLiveOpenSpeedTest {
         shown.forEach { board -> assertTrue("never the ended game: ${board.items.map { it.id }}", board.items.none { it.id == "live" }) }
         assertEquals(listOf("other"), viewModel.board.value!!.items.map { it.id })
         screen.cancel()
+    }
+
+    @Test
+    fun `back on Live now after 2 minutes with the load unchanged, the kept list lands again, never sorted again (610)`() = runTest {
+        // #610 review F5: the usual visit to the player (under the 3 min return refresh) leaves the load as it was, so
+        // the board waits for #604's resend; Live now must land, never stay on loading rows.
+        latestFlow.value = load(listOf(item("live", isLive = true), item("next", isLive = false, startMs = NOW + HOUR)))
+        val shared = SportsLiveSharedBuckets()
+        val viewModel = SportsLiveViewModel(
+            repo,
+            refreshClock = { testScheduler.currentTime },
+            sharedBuckets = shared,
+            computeDispatcher = compute,
+            upcomingWindowDays = 3,
+            zone = ZoneOffset.UTC
+        )
+        viewModel.nowMs = { NOW + testScheduler.currentTime }
+        var screen = backgroundScope.launch { viewModel.board.collect {} }
+        advanceTimeBy(SportsLiveCalmOpen.HOLD_MS + 1)
+        runCurrent()
+        val sorted = shared.upcomingSorted
+
+        screen.cancel()
+        advanceTimeBy(2 * MINUTE)
+        runCurrent()
+        assertNull("the kept board is dropped after 90 s away", viewModel.board.value)
+        screen = backgroundScope.launch { viewModel.board.collect {} }
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS * 2)
+        runCurrent()
+
+        assertEquals(listOf("live"), viewModel.board.value!!.items.map { it.id })
+        assertFalse(sportsLiveStaleLiveNow(viewModel.uiState.value, viewModel.nowMs()))
+        assertEquals(sorted, shared.upcomingSorted)
+        screen.cancel()
+    }
+
+    @Test
+    fun `back on Live now under 90 s away but with its state over 90 s old, nothing of it is drawn until the fresh state (610)`() = runTest {
+        // #610 review F1/F3: the kept board outlives a short absence, but the state it was built from was judged before
+        // the user left: 25 s on Live now plus 75 s away is 100 s. The screen draws neither it nor its rows meanwhile.
+        latestFlow.value = load(listOf(item("live", isLive = true), item("other", isLive = true)))
+        val viewModel = SportsLiveViewModel(
+            repo,
+            refreshClock = { testScheduler.currentTime },
+            sharedBuckets = SportsLiveSharedBuckets(),
+            computeDispatcher = compute
+        )
+        viewModel.nowMs = { NOW + testScheduler.currentTime }
+        var screen = backgroundScope.launch { viewModel.board.collect {} }
+        advanceTimeBy(SportsLiveCalmOpen.HOLD_MS + 1)
+        runCurrent()
+        advanceTimeBy(25_000)
+        runCurrent()
+
+        screen.cancel()
+        advanceTimeBy(75_000)
+        runCurrent()
+        latestFlow.value = load(listOf(item("other", isLive = true)))
+        // What the screen has on return: the kept board and the state from before the player, over 90 s old.
+        assertNotNull(viewModel.board.value)
+        assertTrue(sportsLiveStaleLiveNow(viewModel.uiState.value, viewModel.nowMs()))
+
+        screen = backgroundScope.launch { viewModel.board.collect {} }
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS * 2)
+        runCurrent()
+        assertFalse(sportsLiveStaleLiveNow(viewModel.uiState.value, viewModel.nowMs()))
+        assertEquals(listOf("other"), viewModel.board.value!!.items.map { it.id })
+        screen.cancel()
+    }
+
+    @Test
+    fun `only Live now's state over 90 s old counts as stale, never the placeholder (610)`() {
+        val live = SportsLiveUiState(selectedTab = SportsLiveTab.LIVE_NOW, nowMs = NOW)
+        assertFalse(sportsLiveStaleLiveNow(live, NOW + SportsLiveBoardCache.LIVE_MAX_AGE_MS))
+        assertTrue(sportsLiveStaleLiveNow(live, NOW + SportsLiveBoardCache.LIVE_MAX_AGE_MS + 1))
+        assertFalse(sportsLiveStaleLiveNow(live.copy(selectedTab = SportsLiveTab.UPCOMING), NOW + 10 * MINUTE))
+        assertFalse(sportsLiveStaleLiveNow(SportsLiveUiState(selectedTab = SportsLiveTab.LIVE_NOW), NOW))
     }
 
     @Test
