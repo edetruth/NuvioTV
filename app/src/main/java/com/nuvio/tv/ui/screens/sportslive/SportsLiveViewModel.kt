@@ -1057,9 +1057,13 @@ class SportsLiveViewModel internal constructor(
     @Volatile
     private var tabOpening: Pair<SportsLiveTab, Long>? = null
 
-    /** Debug timing (#563): back on the section (from the player or not) and when, until Live now's first board is shown. */
+    /** Debug timing (#563, #615): back on the section (from the player or not) and when it composed, until Live now's next board. */
     @Volatile
     private var returnTiming: Pair<Boolean, Long>? = null
+
+    /** Debug timing (#615): the same return, until the screen draws Live now's board ([onLiveNowDrawn]). */
+    @Volatile
+    private var drawnTiming: Pair<Boolean, Long>? = null
 
     /** Upcoming's board built ahead while Live now is browsed (#143), so its first open shows at once. */
     private var prewarmJob: Job? = null
@@ -1176,12 +1180,14 @@ class SportsLiveViewModel internal constructor(
         if (shown.tab == SportsLiveTab.LIVE_NOW) shown.rows?.let { liveNowInPlay = SportsLiveSettledRows.rememberInPlay(liveNowInPlay, it) }
         // #26: Report a problem says how many channels each source loaded and how many the countries list.
         shown.channels?.let { SportsLiveReportTrail.onChannels(it.report) }
-        // #563: Back from the player (or another screen) to Live now's first board, with what the screen holds then. The
-        // first board after a return ends the timing whatever its tab (review L2): a return onto another tab logs nothing.
+        // #563: Back from the player (or another screen) to Live now's first fresh board, with what the screen holds then.
+        // The first board after a return ends the timing whatever its tab (review L2): a return onto another tab logs
+        // nothing. #615: timed from the screen's composition ([onScreenEntered]); what the user sees first is
+        // `sportsBack stage=drawn` (the screen's, often a kept board).
         returnTiming?.let { (fromPlayer, at) ->
             returnTiming = null
             if (shown.tab == SportsLiveTab.LIVE_NOW) SportsLiveDebugTiming.log {
-                "sportsBack stage=board ms=${(System.nanoTime() - at) / 1_000_000} fromPlayer=$fromPlayer rows=${shown.rows?.size ?: 0}"
+                "sportsBack stage=fresh ms=${(System.nanoTime() - at) / 1_000_000} fromPlayer=$fromPlayer rows=${shown.rows?.size ?: 0}"
             }
         }
         val opening = tabOpening
@@ -1624,7 +1630,6 @@ class SportsLiveViewModel internal constructor(
         }
         val since = unwatchedSinceMs ?: return
         unwatchedSinceMs = null
-        returnTiming = leftForPlayer to System.nanoTime()
         // M3: back from the Player (any absence), focus goes to the game playing now (its nearest row if it is gone).
         val playingId = if (leftForPlayer) miniPlayingNow ?: SportsLiveZapSessions.current()?.current?.id else null
         leftForPlayer = false
@@ -1653,6 +1658,29 @@ class SportsLiveViewModel internal constructor(
         if (!freshAfterAbsence || repo.latest.value?.loadedAtMs != absentListAtMs) return
         freshAfterAbsence = false
         selectionState.update { it.copy(freshHold = false) }
+    }
+
+    /**
+     * Debug timing (#615): the screen composed again at [atNanos] (Back from the player or another screen), before it
+     * resumes: Live now's next fresh board ends it (`sportsBack stage=fresh`). From the resume, as before, the timing
+     * missed the first frame (300-1000 ms on the onn) and, when the board shown had been kept, waited for the next one.
+     */
+    fun onScreenEntered(atNanos: Long) {
+        if (unwatchedSinceMs == null) return
+        returnTiming = leftForPlayer to atNanos
+        drawnTiming = leftForPlayer to atNanos
+    }
+
+    /**
+     * Debug timing (#615): the screen drew Live now's board ([kept]: the one shown before the player) after a return:
+     * `sportsBack stage=drawn`, the wait the user sees from the screen's composition (the #495 gate's number).
+     */
+    fun onLiveNowDrawn(kept: Boolean, rows: Int) {
+        val (fromPlayer, at) = drawnTiming ?: return
+        drawnTiming = null
+        SportsLiveDebugTiming.log {
+            "sportsBack stage=drawn ms=${(System.nanoTime() - at) / 1_000_000} kept=$kept fromPlayer=$fromPlayer rows=$rows"
+        }
     }
 
     /** [returning]: the section came back on screen (from the player, another screen, or the app in the background). */

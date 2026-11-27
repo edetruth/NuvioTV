@@ -234,6 +234,20 @@ fun SportsLiveScreen(
     // The list's model (#71): the Scoreboard's rows and the drawn cards, built by the view model off the main thread
     // from the scores shown here; the list draws the board once it is ready.
     val board by viewModel.board.collectAsStateWithLifecycle()
+    // #615 (debug timing): Back to Live now as the user sees it, from this screen's composition to the first frame drawn
+    // with Live now's board (often the one kept from before the player; `sportsBack stage=drawn`).
+    val enteredAt = remember { System.nanoTime() }
+    val enteredBoard = remember { board }
+    DisposableEffect(Unit) {
+        viewModel.onScreenEntered(enteredAt)
+        onDispose { }
+    }
+    val liveNowBoard = board?.takeIf { it.tab == SportsLiveTab.LIVE_NOW && it.rows != null }
+    LaunchedEffect(liveNowBoard != null) {
+        val drawn = liveNowBoard ?: return@LaunchedEffect
+        withFrameNanos { }
+        viewModel.onLiveNowDrawn(kept = drawn === enteredBoard, rows = drawn.rows?.size ?: 0)
+    }
     // The situation line follows the score: only while the card would show its live score.
     val situationStrings = rememberGameSituationStrings()
     val situationOf: (SportsLiveItem) -> String = remember(scores, scoresMode, revealed, scoredTab, situationStrings) {
