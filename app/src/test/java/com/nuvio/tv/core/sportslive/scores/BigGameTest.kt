@@ -229,7 +229,7 @@ class BigGameTest {
             game(cbb, team("I", rank = 10), team("J", rank = 12))
         )
         val starts = mapOf("C" to 20 * 60L, "G" to 19 * 60L + 20, "I" to 12 * 60L)
-        val picks = GamesToWatch.pick(games, start = { starts.getValue(it.away.displayName) }) { BigGame.rate(it) }
+        val picks = GamesToWatch.pick(games, start = { starts.getValue(it.away.displayName.orEmpty()) }) { BigGame.rate(it) }
         assertEquals(listOf("I@J", "G@H", "C@D"), picks.map { "${it.first.away.displayName}@${it.first.home.displayName}" })
         val tied = GamesToWatch.pick(games, start = { 0L }) { BigGame.rate(it) }
         assertEquals(listOf("C@D", "G@H", "I@J"), tied.map { "${it.first.away.displayName}@${it.first.home.displayName}" })
