@@ -92,6 +92,9 @@ internal object SportsLiveTruthLiveNow {
             if (item.isChannel) continue
             if (key in snapshot.otherStreams) {
                 others += key
+                // #605: the status the Other streams list draws (no start, no score), never left to a surface's classic
+                // fallback (a row listed live reads red LIVE there): the dual picker and Now playing read it too.
+                statuses[key] = GameStatus.Upcoming(null, hasTimeOfDay = false)
                 continue
             }
             if (key in snapshot.channels) {
@@ -221,6 +224,8 @@ internal fun sportsLiveTruthHides(snapshot: ScoreSnapshot, status: GameStatus?):
     status == null -> false
     status is GameStatus.ProbablyLive || status is GameStatus.Checking -> true
     status is GameStatus.JustEnded && status.estimate -> true
+    // #605: an Other stream's status (no start): no score of it anywhere (Home, Now playing).
+    status is GameStatus.Upcoming && status.startMs == null -> true
     status is GameStatus.Live || status is GameStatus.Final || status is GameStatus.JustEnded -> snapshot.eventId != truthEventId(status)
     else -> false
 }

@@ -4,6 +4,7 @@ import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveGameLength
 import com.nuvio.tv.core.sportslive.SportsLiveLiveDuration
+import com.nuvio.tv.core.sportslive.SportsLiveUnidentified
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.core.sportslive.scores.AttachKind
@@ -76,11 +77,15 @@ class SportsLiveTruthTest {
     private fun attached(item: SportsLiveItem, status: SpineStatus, more: TruthInputs.() -> TruthInputs = { this }) =
         TruthInputs(
             profileId = 1, rows = listOf(item), served = mapOf(item.streamKey to status),
-            attachments = mapOf(item.streamKey to attach(status.eventId)), feeds = feeds(item, SpineFeedCondition.ANSWERED)
+            attachments = mapOf(item.streamKey to attach(status.eventId)), feeds = feeds(item, SpineFeedCondition.ANSWERED),
+            untagged = untaggedOf(item)
         ).more()
 
     private fun unattached(item: SportsLiveItem, condition: SpineFeedCondition = SpineFeedCondition.ANSWERED, more: TruthInputs.() -> TruthInputs = { this }) =
-        TruthInputs(profileId = 1, rows = listOf(item), feeds = feeds(item, condition)).more()
+        TruthInputs(profileId = 1, rows = listOf(item), feeds = feeds(item, condition), untagged = untaggedOf(item)).more()
+
+    /** #605: what the hub hands the pass, the lists' "no sport" reading of [item]. */
+    private fun untaggedOf(item: SportsLiveItem): Set<String> = setOfNotNull(item.streamKey.takeIf { SportsLiveUnidentified.isUntagged(item) })
 
     private fun pass(inputs: TruthInputs, nowMs: Long = busy, memory: TruthMemory = TruthMemory()) =
         SportsLiveTruth.compute(inputs, memory, config, nowMs)
@@ -1076,6 +1081,99 @@ class SportsLiveTruthTest {
         // Past the longest linger it is forgotten: no further work, the memory stays bounded.
         val late = pass(unattached(cricket), busy + SportsLiveEndedGames.ESTIMATE_LINGER_MS + MIN, away.memory)
         assertNull(late.memory.endedSince[nba.streamKey])
+    }
+
+    // ---- #605 (user 2026-11-26): no sport and no start: an Other stream, never Probably live ----
+
+    /** The TV's row: an addon's catch-all, no sport, no start, two sides. */
+    private val blind = row(name = "BG Pathum United vs Lion City Sailors", sport = null, start = null)
+
+    private fun SportsLiveItem.withTexts(catalog: String = catalogName, sport: String? = this.sport, genres: List<String> = meta.genres) =
+        copy(catalogName = catalog, sport = sport, meta = meta.copy(genres = genres))
+
+    private fun isOther(item: SportsLiveItem, nowMs: Long = busy, memory: TruthMemory = TruthMemory()): Boolean {
+        val result = pass(unattached(item), nowMs, memory)
+        return item.streamKey in result.snapshot.otherStreams && item.streamKey !in result.snapshot.games
+    }
+
+    @Test
+    fun `605 an untagged untimed two-team row is an Other stream from its first sighting, no timer, no memory`() {
+        assertTrue(leaguesOf(blind).isEmpty())
+        val first = pass(unattached(blind), busy)
+        assertTrue(blind.streamKey in first.snapshot.otherStreams)
+        assertFalse(blind.streamKey in first.snapshot.games)
+        // No clock turn and no first sighting kept: nothing can bring it back as Probably live or Probably ended.
+        assertNull(first.snapshot.nextChangeAtMs)
+        assertFalse(blind.streamKey in first.memory.firstSeenUntimed)
+        for (later in listOf(2 * HOUR, config.untimedMaxMs, 10 * HOUR)) assertTrue(isOther(blind, busy + later, first.memory))
+        // A link check changes nothing (no pull-back as Probably ended), nor does ESPN down or Scores Off.
+        val noLink = pass(unattached(blind) { copy(noLinks = setOf(blind.streamKey), deadLinks = mapOf(blind.streamKey to busy)) }, busy + MIN)
+        assertTrue(blind.streamKey in noLink.snapshot.otherStreams)
+        assertTrue(blind.streamKey in pass(unattached(blind) { copy(spineState = SpineState.DOWN) }).snapshot.otherStreams)
+        assertTrue(blind.streamKey in pass(unattached(blind) { copy(scoresOff = true) }).snapshot.otherStreams)
+        // A teamless one and an addon's catch-all ("Other", a genreless catalog's own name) are no sport either.
+        assertTrue(isOther(row(name = "Big Night Live", sport = null, start = null)))
+        assertTrue(isOther(blind.withTexts(sport = "Other", genres = listOf("Other"))))
+        assertTrue(isOther(blind.withTexts(catalog = "Live Events (tv)", sport = "Live Events (tv)", genres = emptyList())))
+    }
+
+    @Test
+    fun `605 a row naming any sport anywhere, or with a start, keeps its own rules`() {
+        val sides = row(name = "Sporting CP vs Benfica", sport = null, start = null)
+        // A sport outside our kinds in the title, a genre or the catalog: a game of that sport.
+        val named = listOf(
+            row(name = "Handball - Sporting CP vs Benfica", sport = "Other", start = null),
+            sides.withTexts(sport = "Live", genres = listOf("Live", "Handball")),
+            sides.withTexts(catalog = "Volleyball Live"),
+            // One of ours: its sport word, a single-sport catalog, its teams (cricket franchises).
+            row(name = "Sporting CP vs Benfica", sport = "Soccer", start = null),
+            blind.withTexts(catalog = "Soccer"),
+            row(name = "Sydney Sixers vs Perth Scorchers", sport = null, start = null)
+        )
+        for (item in named) {
+            val result = pass(unattached(item))
+            assertFalse(item.meta.name, item.streamKey in result.snapshot.otherStreams)
+            assertTrue(item.meta.name, gameOf(result, item).status is TruthStatus.Probably.Live || gameOf(result, item).status is TruthStatus.Checking)
+        }
+        // A start of its own: shown by start time as before.
+        val timed = row(name = "BG Pathum United vs Lion City Sailors", sport = null, start = busy - 30 * MIN)
+        val timedPass = pass(unattached(timed))
+        assertFalse(timed.streamKey in timedPass.snapshot.otherStreams)
+        assertEquals(TruthStatus.Probably.Live(), gameOf(timedPass, timed).status)
+        // Not listed live: Upcoming's own rules, as before (in no set).
+        val unlisted = row(name = "BG Pathum United vs Lion City Sailors", sport = null, start = null, live = false)
+        val skipped = pass(unattached(unlisted))
+        assertFalse(unlisted.streamKey in skipped.snapshot.otherStreams || unlisted.streamKey in skipped.snapshot.games)
+    }
+
+    @Test
+    fun `605 a row ESPN serves keeps ESPN's word, never moved by this rule`() {
+        assertEquals(TruthStatus.Confirmed.Live, statusOf(attached(blind, served(ScoreState.IN)), blind))
+        assertEquals(TruthStatus.Confirmed.Final, statusOf(attached(blind, served(ScoreState.POST, final = true)), blind))
+        // Seen in play, then silent past the hold: ESPN's game, not an Other stream.
+        val seen = pass(attached(blind, served(ScoreState.IN)))
+        assertFalse(isOther(blind, busy + 10 * MIN, seen.memory))
+    }
+
+    @Test
+    fun `605 review F6 - one ESPN saw in play, its attach not kept, back from the player is never an Other stream`() {
+        // Served in play while its attach had not landed yet (the flows skew a moment): no attach is remembered.
+        val seen = pass(unattached(blind) { copy(served = mapOf(blind.streamKey to served(ScoreState.IN))) })
+        assertTrue(blind.streamKey in seen.memory.attachedTo)
+        assertFalse(blind.streamKey in seen.memory.lastAttachment)
+        // Back from the player, nothing served yet: still ESPN's game, waiting on its answer.
+        val back = pass(unattached(blind) { copy(resuming = setOf(blind.streamKey)) }, busy + MIN, seen.memory)
+        assertFalse(blind.streamKey in back.snapshot.otherStreams)
+        assertTrue(blind.streamKey in back.snapshot.games)
+    }
+
+    @Test
+    fun `605 review F5 - the pass reads no sport only from its inputs, never from shared state`() {
+        // The lists place it (the hub hands no "no sport" for it): a game, shown by its listing as before.
+        val placed = pass(unattached(blind) { copy(untagged = emptySet()) })
+        assertFalse(blind.streamKey in placed.snapshot.otherStreams)
+        assertEquals(TruthStatus.Probably.Live(), gameOf(placed, blind).status)
+        assertTrue(isOther(blind))
     }
 
     companion object {

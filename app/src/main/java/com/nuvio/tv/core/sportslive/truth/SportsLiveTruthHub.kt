@@ -6,7 +6,9 @@ import com.nuvio.tv.core.sportslive.SportsLiveDebugTiming
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveGameWatch
 import com.nuvio.tv.core.sportslive.SportsLiveNoEspnGames
+import com.nuvio.tv.core.sportslive.SportsLiveUnidentified
 import com.nuvio.tv.core.sportslive.alerts.SportsLiveAlerts
+import com.nuvio.tv.core.sportslive.identify.TeamIdentityBook
 import com.nuvio.tv.core.sportslive.scores.DemandScope
 import com.nuvio.tv.core.sportslive.scores.EspnFeedFamily
 import com.nuvio.tv.core.sportslive.scores.EspnFeedHealth
@@ -18,6 +20,7 @@ import com.nuvio.tv.core.sportslive.scores.SpineAttachment
 import com.nuvio.tv.core.sportslive.scores.SpineDemand
 import com.nuvio.tv.core.sportslive.scores.SpineHold
 import com.nuvio.tv.core.sportslive.scores.SpineStatus
+import com.nuvio.tv.core.sportslive.scores.TeamDirectory
 import com.nuvio.tv.core.sportslive.scores.WatchingNow
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.data.local.SportsLiveTruthUntimedFiles
@@ -101,6 +104,14 @@ class SportsLiveTruthHub internal constructor(
     private val untimedStore: TruthUntimedStore = TruthUntimedStore.NONE,
     /** Debug timing lines (onn measurement). */
     private val timing: (() -> String) -> Unit = {},
+    /** #605 (review F5): whether the lists place a row in no sport, even by its teams ([TruthInputs.untagged]). */
+    private val untagged: (SportsLiveItem) -> Boolean = SportsLiveUnidentified::isUntagged,
+    /**
+     * #605 (review F5): the lists' team placement changing (the team directory loaded, a #168 identity found): a pass, so a
+     * row read as no sport before it gets its sport at once.
+     */
+    private val placementChanges: Flow<Long> =
+        combine(TeamDirectory.shared.revision, TeamIdentityBook.shared.revision) { directory, identities -> directory * 31 + identities },
     /** live.29 step 7b (G4a): the players' game-end rule reads the ESPN-first truth from here; null (tests): none. */
     gameWatch: SportsLiveGameWatch? = null
 ) {
@@ -385,7 +396,7 @@ class SportsLiveTruthHub internal constructor(
             val boards = health.feeds.map { feeds ->
                 feeds.filterKeys { it.family != EspnFeedFamily.SUMMARY }.mapValues { (_, feed) -> feed.failing to (feed.lastSuccessAt != null) }
             }.distinctUntilChanged()
-            val feedsChanged = combine(scores.spineFeedsVersion, scores.polling, boards) { _, polling, _ -> polling }
+            val feedsChanged = combine(scores.spineFeedsVersion, scores.polling, boards, placementChanges) { _, polling, _, _ -> polling }
             combine(demandVersion, served, side, feedsChanged, tick) { _, servedNow, sideNow, polling, _ ->
                 Latest(servedNow, sideNow, polling)
             }.conflate().collect { latest ->
@@ -510,7 +521,9 @@ class SportsLiveTruthHub internal constructor(
                 val awaiting = scores.awaiting.value
                 val shownKeys = demand.shownRows.mapTo(HashSet()) { it.streamKey }
                 unanswered.filterTo(HashSet()) { it in awaiting && it in shownKeys }
-            }
+            },
+            // #605: only a live-listed row with no start of its own can be an Other stream for having no sport.
+            untagged = rows.filter { it.isLive && SportsLiveEndedGames.timedStart(it) == null && untagged(it) }.mapTo(HashSet()) { it.streamKey }
         )
         // A key that starts its wait now waits for its whole Checking time (no older wait of it counts).
         val startsWaiting = back.state.resuming.filterValues { it == nowMs }.keys

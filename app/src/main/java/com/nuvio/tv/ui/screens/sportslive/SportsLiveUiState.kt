@@ -121,6 +121,8 @@ data class SportsLiveUiState(
      * ([SportsLiveTruthLiveNow]); null under the classic list. The board, the stage and the counts read them.
      */
     val truthStatuses: Map<String, GameStatus>? = null,
+    /** #605: the listed rows the truth pass calls Other streams (no game, or no sport and no start), by card key. */
+    val truthOtherStreams: Set<String> = emptySet(),
     /**
      * #562: the scores [truthStatuses] were built from (this build's one coalesced map), by card key; null under the
      * classic list. Under the ESPN-first list the rows, the stage and the chips read these, never a fresher copy, so a
@@ -283,7 +285,10 @@ internal fun SportsLiveUiState.watchWithSession(
  */
 internal fun SportsLiveUiState.finishedKeys(scores: Map<String, ScoreSnapshot>): Set<String> {
     val statuses = truthStatuses
-    return tabs[SportsLiveTab.LIVE_NOW].orEmpty()
+    // #605 (review F3): an Other stream the pass calls so is passed over too, listed under More live as it is, as the dual
+    // screen's own picks do ([com.nuvio.tv.core.sportslive.truth.SportsLiveTruthOver.sourceKeys]).
+    val others = if (statuses != null) visibleItems.filter { it.streamKey in truthOtherStreams } else emptyList()
+    return (tabs[SportsLiveTab.LIVE_NOW].orEmpty()
         .filter {
             if (statuses != null) {
                 it.streamKey in justEnded || sportsLiveTruthOver(statuses[it.streamKey])
@@ -291,7 +296,7 @@ internal fun SportsLiveUiState.finishedKeys(scores: Map<String, ScoreSnapshot>):
                 it.streamKey in justEnded || SportsLiveEndedGames.isEspnFinal(it, scores[it.streamKey]) ||
                     SportsLiveEndedGames.isPostponed(it, scores[it.streamKey])
             }
-        }
+        } + others)
         .flatMapTo(HashSet()) { item -> (listOf(item) + item.alternates).map { it.streamKey } }
 }
 

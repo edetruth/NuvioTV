@@ -1863,6 +1863,8 @@ class SportsLiveViewModel internal constructor(
         var whyTags = emptyMap<String, WhyTag>()
         var otherEvents = emptyList<SportsLiveItem>()
         var otherStreams = emptyList<SportsLiveItem>()
+        // #605 (review F5): the listed rows the truth pass calls Other streams (no game, or no sport and no start).
+        var truthOthers = emptyList<SportsLiveItem>()
         var liveNowSettled = false
         // live.29 step 6: Live now's rows read from the truth pass (the ESPN-first list); null under classic.
         var truthRows: SportsLiveTruthRows? = null
@@ -1926,6 +1928,7 @@ class SportsLiveViewModel internal constructor(
                     // (a covered league answered without them) join Other streams.
                     val closedWorld = tabItems.filter { it.streamKey in fromTruth.otherStreams }
                     if (closedWorld.isNotEmpty()) otherStreams = otherStreams + SportsLiveHiddenTitles.filter(closedWorld, hiddenNow)
+                    truthOthers = closedWorld
                     // Ended rows past their linger leave Live now, as classic (review #528 M1).
                     val games = tabItems.filter { it.streamKey !in fromTruth.otherStreams && it.streamKey !in fromTruth.dropped }
                     justEnded = fromTruth.ended
@@ -1944,7 +1947,9 @@ class SportsLiveViewModel internal constructor(
                     }
                     ranked = SportsLiveLineup.order(games.filter { it.streamKey !in fromTruth.ended }, mySports, scores, mode)
                     built = ranked + games.filter { it.streamKey in fromTruth.ended }
-                    overKeys = fromTruth.confirmedOver
+                    // #605 (review F3): a row the pass now calls an Other stream leaves a browsed list at once too, as a
+                    // confirmed final does: Live now never holds one (no lane is its), and More live lists it once.
+                    overKeys = fromTruth.confirmedOver + fromTruth.otherStreams
                 } else {
                     val split = endedGames.split(tabItems, scores, now, inputs.canEstimate)
                     finals = split.finals.keys
@@ -2037,12 +2042,14 @@ class SportsLiveViewModel internal constructor(
                 liveNowSettled = !thawed && liveNowShown && SportsLiveSettledRows.settles(liveNowShownAtMs, now)
                 // O: the games ESPN confirms over leave at once, even focused (kept, a dropped one would read as live); and a
                 // fresh open after a long absence keeps no card of the list the absence left.
-                val overIds = overKeys
-                    .let { keys -> tabItems.filter { it.streamKey in keys }.mapTo(HashSet()) { it.id } }
+                // #605 (review F2): an Other stream ESPN's no-game verdict split off above (never in tabItems) leaves too.
+                val overIds = (overKeys + streams.map { it.streamKey })
+                    .let { keys -> allItems.filter { it.streamKey in keys }.mapTo(HashSet()) { it.id } }
                 val keptId = focusedId?.takeUnless { fresh || it in overIds }
                 val kept = keptLiveNow(selection, built, ranked.size, keptId, thawed, overIds).also { heldBack = it.heldBack }.items.let { listed ->
-                    // The game playing in the mini player stays listed while it plays (BUG7: its row vanished).
-                    sportsLiveKeepFocused(shownLiveNow, listed, miniPlayingNow)
+                    // The game playing in the mini player stays listed while it plays (BUG7: its row vanished); an Other
+                    // stream is listed under More live's Other streams instead (#605).
+                    sportsLiveKeepFocused(shownLiveNow, listed, miniPlayingNow?.takeUnless { it in overIds })
                 }
                 // A title just hidden (#134) leaves at once, even with focus on it: the keep step must not bring it back.
                 SportsLiveHiddenTitles.filter(kept, hiddenNow).also {
@@ -2083,7 +2090,11 @@ class SportsLiveViewModel internal constructor(
         val fullItems = tabs[selection.tab].orEmpty()
         // #168: the listed games of unknown sport (shown under All sports, counted as hidden under My sports) are
         // looked up in the background, only while the section is on screen and only for Live now and Upcoming.
-        if (screenVisible && (selection.tab == SportsLiveTab.LIVE_NOW || selection.tab == SportsLiveTab.UPCOMING)) identify(fullItems)
+        // #605 (review F5): Live now's rows the pass sent to Other streams for having no sport are looked up too, so a game
+        // the lists learn the sport of comes back.
+        if (screenVisible && (selection.tab == SportsLiveTab.LIVE_NOW || selection.tab == SportsLiveTab.UPCOMING)) {
+            identify(if (selection.tab == SportsLiveTab.LIVE_NOW) fullItems + truthOthers else fullItems)
+        }
         val scopedItems = scopedTabs[selection.tab].orEmpty()
         // live.24: Upcoming games My sports leaves waiting are not sorted yet (All sports sorts them): counted, not listed.
         val waiting = if (selection.tab == SportsLiveTab.UPCOMING) bucketed.upcomingWaiting else 0
@@ -2124,7 +2135,11 @@ class SportsLiveViewModel internal constructor(
         // streams join it last, with nothing picked too (the row then holds them alone).
         val hiddenLiveGroups = if (onLiveNow && (!mySports.isDefault || otherStreams.isNotEmpty())) {
             val scopedKeys = scopedItems.mapTo(HashSet()) { it.streamKey }
-            SportsLiveMoreLive.groups(counted(fullItems).filter { it.streamKey !in scopedKeys }, otherEvents, streams = otherStreams)
+            // #605 (review F2): a row is listed once, under Other streams when it is one (a duplicate key crashes the list).
+            val streamKeys = otherStreams.mapTo(HashSet()) { it.streamKey }
+            SportsLiveMoreLive.groups(
+                counted(fullItems).filter { it.streamKey !in scopedKeys && it.streamKey !in streamKeys }, otherEvents, streams = otherStreams
+            )
         } else {
             emptyList()
         }
@@ -2212,6 +2227,7 @@ class SportsLiveViewModel internal constructor(
             liveNowSettled = liveNowSettled,
             liveNowEpoch = liveNowEpoch,
             truthStatuses = truthRows?.statuses,
+            truthOtherStreams = truthRows?.otherStreams.orEmpty(),
             truthScores = inputs.scores.takeIf { truthRows != null },
             truthWhy = truthRows?.why.orEmpty(),
             probablyLive = truthRows?.probably.orEmpty(),
