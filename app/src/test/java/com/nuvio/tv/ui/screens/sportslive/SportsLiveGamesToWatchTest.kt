@@ -66,7 +66,7 @@ class SportsLiveGamesToWatchTest {
         )
         val today = agenda.games.filter { it.day == 0 }
         val picks = today.filter { it.pick }
-        assertEquals(listOf("Florida vs Duke", "Kansas vs Houston", "Gonzaga vs Baylor"), picks.map { it.row.item.meta.name })
+        assertEquals(listOf("Florida vs Duke", "Gonzaga vs Baylor", "Kansas vs Houston"), picks.map { it.row.item.meta.name })
         // The picks come first, in their own slot, then every game by time (the picks again among them).
         assertTrue(today.take(3).all { it.pick })
         assertEquals(5, today.count { !it.pick })

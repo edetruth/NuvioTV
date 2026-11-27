@@ -222,17 +222,24 @@ class BigGameTest {
     }
 
     @Test
-    fun `games to watch - shown soonest first, the stakes score only picks which`() {
+    fun `games to watch - shown soonest first, the stakes score only picks which, ties keep stakes order`() {
+        fun name(g: ScoreSnapshot) = "${g.away.displayName}@${g.home.displayName}"
+        // Listed out of start order; the weakest game (A@B) starts earliest and must still be dropped.
         val games = listOf(
             game(cbb, team("C", rank = 1), team("D", rank = 2)),
             game(cbb, team("G", rank = 5), team("H", rank = 9)),
-            game(cbb, team("I", rank = 10), team("J", rank = 12))
+            game(cbb, team("I", rank = 10), team("J", rank = 12)),
+            game(cbb, team("M", rank = 6), team("N", rank = 8)),
+            game(cbb, team("A", rank = 20), team("B", rank = 22))
         )
-        val starts = mapOf("C" to 20 * 60L, "G" to 19 * 60L + 20, "I" to 12 * 60L)
-        val picks = GamesToWatch.pick(games, start = { starts.getValue(it.away.displayName.orEmpty()) }) { BigGame.rate(it) }
-        assertEquals(listOf("I@J", "G@H", "C@D"), picks.map { "${it.first.away.displayName}@${it.first.home.displayName}" })
-        val tied = GamesToWatch.pick(games, start = { 0L }) { BigGame.rate(it) }
-        assertEquals(listOf("C@D", "G@H", "I@J"), tied.map { "${it.first.away.displayName}@${it.first.home.displayName}" })
+        val starts = mapOf("C" to 20 * 60L, "G" to 19 * 60L + 20, "I" to 12 * 60L, "M" to 12 * 60L, "A" to 11 * 60L)
+        val byStakes = GamesToWatch.pick(games) { BigGame.rate(it) }.map { name(it.first) }
+        assertEquals(3, byStakes.size)
+        assertFalse(byStakes.contains("A@B"))
+        val picks = GamesToWatch.pick(games, start = { starts.getValue(it.away.displayName.orEmpty()) }) { BigGame.rate(it) }.map { name(it.first) }
+        assertEquals(byStakes.sortedBy { starts.getValue(it.substringBefore('@')) }, picks)
+        val tied = picks.filter { starts.getValue(it.substringBefore('@')) == 12 * 60L }
+        assertEquals(byStakes.filter { it in tied }, tied)
     }
 
     @Test
