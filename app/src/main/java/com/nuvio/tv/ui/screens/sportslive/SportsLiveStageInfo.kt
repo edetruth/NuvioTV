@@ -196,24 +196,29 @@ internal fun SportsLiveChannelNameArt(item: SportsLiveItem) {
  * 1b) and when a live game [startedAtMs] started (a timed start only). How many addons list it is not a stage fact
  * (jargon for most viewers): Choose stream lists the sources.
  */
-internal data class StageFacts(val ready: Boolean, val startedAtMs: Long?) {
-    val isEmpty: Boolean get() = !ready && startedAtMs == null
+internal data class StageFacts(val ready: Boolean, val startedAtMs: Long?, val scoreOnVideo: Boolean = false) {
+    val isEmpty: Boolean get() = !ready && startedAtMs == null && !scoreOnVideo
 }
 
 /**
  * [row]'s facts on Live Now's stage: the start of a game in play when its time of day is known (ESPN's, else the
  * card's); [ready] as given. A channel has no start.
  */
-internal fun sportsLiveStageFacts(row: ScoreboardRow, ready: Boolean, nowMs: Long): StageFacts {
+internal fun sportsLiveStageFacts(row: ScoreboardRow, ready: Boolean, nowMs: Long, watching: Boolean = false): StageFacts {
     val item = row.item
     val live = row.group == ScoreboardGroup.LIVE
     val start = row.art?.takeIf { it.hasTimeOfDay }?.startMs ?: item.startMs?.takeIf { item.startHasTimeOfDay }
     return StageFacts(
         ready = ready,
         // #513: a game waiting for ESPN already reads "Started 7:30 PM" on its status line: said once.
-        startedAtMs = start?.takeIf { live && !item.isChannel && it <= nowMs && !row.awaitingScore }
+        startedAtMs = start?.takeIf { live && !item.isChannel && it <= nowMs && !row.awaitingScore },
+        // #616: the watched game's score and clock are withheld on purpose (Q18); the line says why, so it never reads as a bug.
+        scoreOnVideo = watchedScoreHidden(watching, item.isChannel)
     )
 }
+
+/** #616: the watched game (not a channel) carries the "Score on the video" line; nothing else does. */
+internal fun watchedScoreHidden(watching: Boolean, isChannel: Boolean): Boolean = watching && !isChannel
 
 /** The facts line, "▶ Stream ready · Started 7:30 PM" (research 6), one line; nothing when there is nothing to say. */
 @Composable
@@ -223,6 +228,15 @@ internal fun SportsLiveStageFactsLine(facts: StageFacts, modifier: Modifier = Mo
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         // The stage spells it out once, "Stream ready" (a bare "Ready" reads as "ready for what?"); rows keep "▶ Ready".
         if (facts.ready) SportsLiveReadyPill(stage = true)
+        if (facts.scoreOnVideo) {
+            Text(
+                text = stringResource(R.string.sports_live_score_on_video),
+                style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
+                color = Colors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         if (started != null) {
             Text(
                 text = started,

@@ -88,6 +88,18 @@ class SportsLiveStageInfoTest {
     }
 
     @Test
+    fun `the watched game says its score is on the video and no other row does`() {
+        val game = item("g", startMs = NOW - HOUR, timed = true)
+        val watched = sportsLiveStageFacts(row(game, art = ART), ready = false, nowMs = NOW, watching = true)
+        assertTrue(watched.scoreOnVideo)
+        assertFalse(watched.isEmpty)
+        assertFalse(sportsLiveStageFacts(row(game, art = ART), ready = false, nowMs = NOW).scoreOnVideo)
+        assertTrue(watchedScoreHidden(watching = true, isChannel = false))
+        assertFalse(watchedScoreHidden(watching = true, isChannel = true))
+        assertFalse(watchedScoreHidden(watching = false, isChannel = false))
+    }
+
+    @Test
     fun `no start for a date without a time, a game not started or a channel, and nothing else says nothing`() {
         assertNull(sportsLiveStageFacts(row(item("d", startMs = NOW - HOUR, timed = false)), ready = false, nowMs = NOW).startedAtMs)
         assertNull(sportsLiveStageFacts(row(item("s", startMs = NOW + HOUR, timed = true), group = ScoreboardGroup.STARTING_SOON), false, NOW).startedAtMs)

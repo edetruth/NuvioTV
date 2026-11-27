@@ -92,6 +92,7 @@ corner, or as a small chip, and Picture-in-picture when the device has it.
 - The mini player's first frame and failures mark the game by its full game key (addon + id), as the full player and dual
   screen do, so its "Played before" / "Didn't work" marks follow the game into the full player (2026-11-26, #433)
 - The Your teams strip card of the mini player's game reads "Watching"; other live cards stay "Live" (2026-11-25, #551 #555)
+- The mini player's game stays without score and clock; Live now's stage for it says "Score on the video" (2026-11-27, #616)
 
 # Related specs
 * [Player panel](/sports-live/player-panel.md)
