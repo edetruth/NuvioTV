@@ -234,6 +234,20 @@ fun SportsLiveScreen(
     // The list's model (#71): the Scoreboard's rows and the drawn cards, built by the view model off the main thread
     // from the scores shown here; the list draws the board once it is ready.
     val board by viewModel.board.collectAsStateWithLifecycle()
+    // #615 (debug timing): Back to Live now as the user sees it, from this screen's composition to the first frame drawn
+    // with Live now's board (often the one kept from before the player; `sportsBack stage=drawn`).
+    val enteredAt = remember { System.nanoTime() }
+    val enteredBoard = remember { board }
+    DisposableEffect(Unit) {
+        viewModel.onScreenEntered(enteredAt)
+        onDispose { }
+    }
+    val liveNowBoard = board?.takeIf { it.tab == SportsLiveTab.LIVE_NOW && it.rows != null }
+    LaunchedEffect(liveNowBoard != null) {
+        val drawn = liveNowBoard ?: return@LaunchedEffect
+        withFrameNanos { }
+        viewModel.onLiveNowDrawn(kept = drawn === enteredBoard, rows = drawn.rows?.size ?: 0)
+    }
     // The situation line follows the score: only while the card would show its live score.
     val situationStrings = rememberGameSituationStrings()
     val situationOf: (SportsLiveItem) -> String = remember(scores, scoresMode, revealed, scoredTab, situationStrings) {
@@ -777,8 +791,11 @@ private fun SportsLiveContent(
     // holding the main thread.
     // Channels (phase 2): a board of the view shown, the tab's sections or a browse kind.
     val channelViewKey = SportsLiveChannelSummary.viewKey(channelBrowse).takeIf { uiState.selectedTab == SportsLiveTab.CHANNELS }
+    // #610: back after more than 90 s, Live now's kept board and rows wait for the state built now (loading rows).
+    val clockNowMs = System.currentTimeMillis()
+    val staleLiveNow = sportsLiveStaleLiveNow(uiState, clockNowMs)
     val shownBoard = board?.takeIf {
-        it.shows(uiState.selectedTab, uiState.selectedFilter) && (channelViewKey == null || it.channels?.view == channelViewKey) &&
+        !staleLiveNow && !sportsLiveStaleBoard(it, clockNowMs) && it.shows(uiState.selectedTab, uiState.selectedFilter) && (channelViewKey == null || it.channels?.view == channelViewKey) &&
             it.moreLive == (uiState.selectedTab == SportsLiveTab.LIVE_NOW && uiState.moreLiveOpen) &&
             it.moreLiveAll == (uiState.selectedTab == SportsLiveTab.LIVE_NOW && uiState.moreLiveAll)
     }
@@ -2043,8 +2060,8 @@ private fun SportsLiveContent(
             return@Column
         }
         // With the stage shown the row and the strip sit at the top of the list's column (the stage keeps its place).
-        if (!stageShown) ResumeRow(Modifier.padding(top = NuvioTheme.spacing.sm))
-        if (catchUpShown && !stageShown) {
+        if (!stageShown && !staleLiveNow) ResumeRow(Modifier.padding(top = NuvioTheme.spacing.sm))
+        if (catchUpShown && !stageShown && !staleLiveNow) {
             YourTeamsStrip(stageShown = false, modifier = Modifier.padding(top = NuvioTheme.spacing.sm))
         }
         Spacer(modifier = Modifier.height(SportsLiveTokens.Size.HeaderBottomGap))
@@ -2080,7 +2097,7 @@ private fun SportsLiveContent(
 
         // The board is being built (#71): nothing to draw for a moment, and never "nothing here". Before the section's
         // first board (live.26 TV, settled screens) its loading rows stay until the list shows, never a blank list area.
-        if (boardPending && uiState.visibleItems.isNotEmpty()) {
+        if (boardPending && (uiState.visibleItems.isNotEmpty() || staleLiveNow)) {
             // #551 (review F6): loading rows go on from the tab switch's until the board lands, never a blank gap between.
             SportsLiveSkeletonRows()
             return@Column
@@ -2581,7 +2598,7 @@ private fun SportsLiveContent(
                         noStream = noStreamKey == selected.listKey,
                         onWatch = stageWatch,
                         onMore = { menuCardKey = selected.listKey },
-                        facts = sportsLiveStageFacts(selectedRow, readyOf(selected), uiState.nowMs),
+                        facts = sportsLiveStageFacts(selectedRow, readyOf(selected), uiState.nowMs, watching = selected.listKey == nowPlaying?.listKey),
                         modifier = Modifier
                             .padding(top = LIST_FOCUS_ROOM)
                             .onFocusChanged { paneHasFocus = it.hasFocus }

@@ -7,6 +7,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveOtherEvents
 import com.nuvio.tv.core.sportslive.SportsLiveOtherStreams
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.SportsLiveStatedDate
+import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
@@ -68,7 +69,13 @@ data class TruthInputs(
      * #596 fix-check F1: the [unanswered] rows whose own boards are being asked now (within the budget, none failing or
      * paused, polled): their answer can still come ([com.nuvio.tv.core.sportslive.scores.LiveScoresRepository.awaiting]).
      */
-    val inFlight: Set<String> = emptySet()
+    val inFlight: Set<String> = emptySet(),
+    /**
+     * #605: card keys of [rows] the lists place in no sport ([com.nuvio.tv.core.sportslive.SportsLiveUnidentified.isUntagged]:
+     * not even by their teams), read by the hub at each pass (it passes again when the team directory or a #168 identity
+     * changes), so the pass reads no shared state of its own (review F5).
+     */
+    val untagged: Set<String> = emptySet()
 )
 
 /**
@@ -359,6 +366,15 @@ object SportsLiveTruth {
             ((ahead > config.startAheadTrustMs && ahead <= ZONE_MAX_MS) || sticky)
         if (start == null || zoneSuspect) {
             if (!row.isLive && !inPlay) return Verdict.Skip
+            // #605 (user 2026-11-26): no start and no sport anywhere on the row: an Other stream from its first sighting, like a
+            // channel-like row (#487). Never Probably live, no timer, no guessed ESPN match; a row ESPN serves or saw in play
+            // keeps ESPN's rules. Precise tagging of such rows is live.33.
+            // Review F6: one ESPN saw in play (its attach not kept, back from the player) keeps ESPN's rules too.
+            if (start == null && !coverage && served == null && attachment == null && !holdExpired && key !in memory.attachedTo &&
+                noSport(row, inputs)
+            ) {
+                return Verdict.Other
+            }
             // A covered league answered without it and it has no start at all: not a game by D1 (closed world). A zone
             // suspect has two sides and a start: never (review F3).
             val closed = config.closedWorldLeagues?.let { set -> leagues.any { it.path in set } } ?: true
@@ -456,6 +472,22 @@ object SportsLiveTruth {
     }
 
     private fun SpineStatus.inPlay(): Boolean = state == ScoreState.IN || held
+
+    /**
+     * #605: no source of [row] names a sport, and the lists place it in none ([TruthInputs.untagged]: its league or sport
+     * inferred from its teams). Its sport word counts only when it is its own (not a catch-all, nor just its
+     * catalog's name: [SportsLiveTeams.knownSport]); its title, genres, description or catalog naming any sport, ours or
+     * another ("Handball", "Volleyball": [SportsLiveSportKind.namesOtherSport]), a single-sport catalog, or its teams or
+     * title telling one (cricket sides, a wrestling show) make it a game of that sport.
+     */
+    private fun noSport(row: SportsLiveItem, inputs: TruthInputs): Boolean = (listOf(row) + row.alternates).all { source ->
+        val texts = listOf(source.meta.name, source.meta.description) + source.meta.genres + source.catalogName
+        SportsLiveTeams.knownSport(source) == null &&
+            texts.none { SportsLiveSportKind.namesOtherSport(it) } &&
+            (listOf(source.meta.name, source.meta.description) + source.meta.genres).none { SportsLiveSportKind.of(it) != null } &&
+            SportsLiveSportKind.single(source.catalogName) == null &&
+            SportsLiveSportKind.fromTeamsOrTitle(source) == null
+    } && row.streamKey in inputs.untagged
 
     /**
      * Not a game (plan §2.4): a listing that is no event of its own ("BKFC", "ATP"), every source's title saying so (a

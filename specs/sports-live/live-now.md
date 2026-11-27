@@ -130,6 +130,9 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   refresh (and a stale Upcoming is sorted again) on opening only once it has stayed chosen 1.5 s.
   Back from the player (or Dual) with the list unchanged, every tab lands as before: the list kept from before is sent
   again as it is (never sorted again), so no tab is left on loading rows (#604, #599; log `stage=bucketResent`).
+  When Live now's list was judged more than 90 s ago (back from the player, however long away), it shows loading rows
+  until the list is judged at the current time: never the board, Resume row or Your teams strip from before, with
+  LIVE marks, scores or clocks a game may have left meanwhile (#610).
   Debug builds log `NuvioTiming sportsBack stage=board ms=N fromPlayer=B rows=R` from coming back to the section to
   Live now's first board after it (#563, the onn's Back-from-player timing).
 
@@ -152,7 +155,11 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
 - **Lanes** (`ScoreboardGroup`), in order: LIVE (Confirmed.Live, and a delay after play started) · PROBABLY LIVE
   (Probably live, Checking, and a row the pass has not judged yet) · STARTING SOON (Confirmed.Pre, Probably not
   started, a pre-game delay) · CHANNELS · JUST ENDED (Confirmed.Final, Probably ended) · NOT PLAYING (postponed,
-  cancelled). Rows the pass calls not a game (closed world) join Other streams under More live. Order inside a lane:
+  cancelled). Rows the pass calls not a game (closed world), and rows with no sport and no start time (#605), join
+  Other streams under More live; a row that becomes one while Live now is browsed leaves the list at once (as a confirmed
+  final does), focused or in the mini player too, so More live lists it once. The pass reads "no sport" from the lists
+  (the hub hands it in) and passes again as soon as the team directory or a #168 identity changes; Live now's Other
+  streams are offered to the #168 lookup too, so a game whose teams are found comes back. Order inside a lane:
   the shared lineup order.
 - **PROBABLY LIVE header**: "PROBABLY LIVE · n" with the muted note "Shown by start time" on the same line; n counts its
   rows that read Probably live or Checking. Row: "Probably live" (grey, no dot) over "Started 2:00 PM", or "No start
@@ -243,10 +250,12 @@ States × events (lane = where the row is shown; status = what it reads):
 
 # Decisions
 - Under the ESPN-first list, a game not started yet never shows a live or final score on any surface, only ESPN's pre-game details; a wrong score is worse than none (2026-11-27, #617)
+- A listing with no sport anywhere on it (its sport word, title, genres, description, catalog, teams; nor placed by its teams) and no start time never enters PROBABLY LIVE or LIVE: it goes straight to Other streams, like channel-like rows (#487). No timer, no demotion, no guessed ESPN match; a row ESPN serves or saw in play keeps ESPN's rules; a sport named anywhere (handball, volleyball...) or a start of its own keeps the row a game. Every surface inherits it from the truth pass: Home's Live now row and the player panel leave it out, Now playing and the dual picker read it as Other streams do (no start, no score), and the next-game pickers pass over it. Precise tagging of such rows is live.33 (user 2026-11-26, #605)
 - Bare league streams of the viewer's sports show as one entry line "Other streams for your sports · N ›" right under PROBABLY LIVE (also under a picked sport chip), OK opens them in More live; design-lead call, easy to undo, for the user's TV check (2026-11-26, #506 #578)
 - Live-coverage streams (RedZone, Court 1, simulcasts) go to Live now's Channels lane, not Other streams (user 2026-11-24, #367 Q-G10; built #578)
 - My sports' compact line for bare league streams (user 2026-11-24, #367 D6; built #578)
 - The Your teams strip card shows "Watching" for the game in the mini player, the same label as the list row (2026-11-25, #551 #555)
+- The watched game keeps its score and clock hidden (Q18) and its stage (also reached by focusing its strip card) carries one line, "Score on the video", so the gap never reads as a bug; the 75 dp row status column has no room for it and keeps "Watching" (2026-11-27, #616)
 - Home and the player panel also hold back LIVE while waiting for ESPN; probably-ended games are labelled, not hidden (2026-11-24, #375)
 - ESPN-covered games show the start time / "Checking score" until ESPN answers; uncovered games show as before; ESPN down falls back to today's behaviour (2026-11-24, #366)
 - Unverifiable "live" games get their own lane, worded "Probably live", right under LIVE; Home shows confirmed first, then My sports "Probably live"; the red "LIVE - No score yet" is retired for unconfirmed games (2026-11-24, #487)

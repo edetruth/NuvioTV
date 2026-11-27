@@ -1043,7 +1043,8 @@ class SportsLiveViewModel internal constructor(
      * Each view's last board (#143): a tab opened again shows it at once while the fresh one is built, builds nothing
      * when nothing it reads changed, and keeps the rows that did not change ([SportsLiveBoard.reusingRows]).
      */
-    private val boardCache = SportsLiveBoardCache()
+    // #610: the view model's clock, so a kept Live now board ages with it (tests pass virtual time).
+    private val boardCache = SportsLiveBoardCache(now = { nowMs() })
 
     /** Upcoming's last pre-game matches (live.23 RC upshift): a board built before its feeds answer again keeps its sections. */
     private val knownMatches = SportsLiveKnownMatches()
@@ -1056,9 +1057,13 @@ class SportsLiveViewModel internal constructor(
     @Volatile
     private var tabOpening: Pair<SportsLiveTab, Long>? = null
 
-    /** Debug timing (#563): back on the section (from the player or not) and when, until Live now's first board is shown. */
+    /** Debug timing (#563, #615): back on the section (from the player or not) and when it composed, until Live now's next board. */
     @Volatile
     private var returnTiming: Pair<Boolean, Long>? = null
+
+    /** Debug timing (#615): the same return, until the screen draws Live now's board ([onLiveNowDrawn]). */
+    @Volatile
+    private var drawnTiming: Pair<Boolean, Long>? = null
 
     /** Upcoming's board built ahead while Live now is browsed (#143), so its first open shows at once. */
     private var prewarmJob: Job? = null
@@ -1111,6 +1116,9 @@ class SportsLiveViewModel internal constructor(
             // #558 review F2: another input changing while the chosen tab's state is still being built never builds a
             // board for the tab left (the scope above still applies at once).
             if (state.selectedTab != chosen) return@combine null
+            // #610: back after more than the live age (the player), the state kept from before it still has its LIVE
+            // marks, scores and clocks: Live now waits on loading rows for the state built at the current time.
+            if (sportsLiveStaleLiveNow(state, nowMs())) return@combine null
             sportsLiveBoardInputsOf(
                 state = state,
                 tab = state.selectedTab,
@@ -1148,7 +1156,8 @@ class SportsLiveViewModel internal constructor(
                     buildBoard(knownMatches.fill(inputs)).let { built ->
                         if (inputs.settled) built.settledOn(settleBaseFor(inputs), liveNowInPlay, selectionState.value.itemId) else built
                     }
-                        .reusingRows(boardCache.shownFor(inputs)).also {
+                        // #610 review F1: stamped, so the screen never draws a Live now board over 90 s old.
+                        .reusingRows(boardCache.shownFor(inputs)).copy(builtAtMs = nowMs()).also {
                         boardCache.putIfCurrent(generation, inputs, it)
                         SportsLiveDebugTiming.log {
                             "sportsOpen stage=board ms=${(System.nanoTime() - startedAt) / 1_000_000} t=${sinceOpenMs()} tab=${inputs.tab.name} items=${inputs.items.size}"
@@ -1171,12 +1180,14 @@ class SportsLiveViewModel internal constructor(
         if (shown.tab == SportsLiveTab.LIVE_NOW) shown.rows?.let { liveNowInPlay = SportsLiveSettledRows.rememberInPlay(liveNowInPlay, it) }
         // #26: Report a problem says how many channels each source loaded and how many the countries list.
         shown.channels?.let { SportsLiveReportTrail.onChannels(it.report) }
-        // #563: Back from the player (or another screen) to Live now's first board, with what the screen holds then. The
-        // first board after a return ends the timing whatever its tab (review L2): a return onto another tab logs nothing.
+        // #563: Back from the player (or another screen) to Live now's first fresh board, with what the screen holds then.
+        // The first board after a return ends the timing whatever its tab (review L2): a return onto another tab logs
+        // nothing. #615: timed from the screen's composition ([onScreenEntered]); what the user sees first is
+        // `sportsBack stage=drawn` (the screen's, often a kept board).
         returnTiming?.let { (fromPlayer, at) ->
             returnTiming = null
             if (shown.tab == SportsLiveTab.LIVE_NOW) SportsLiveDebugTiming.log {
-                "sportsBack stage=board ms=${(System.nanoTime() - at) / 1_000_000} fromPlayer=$fromPlayer rows=${shown.rows?.size ?: 0}"
+                "sportsBack stage=fresh ms=${(System.nanoTime() - at) / 1_000_000} fromPlayer=$fromPlayer rows=${shown.rows?.size ?: 0}"
             }
         }
         val opening = tabOpening
@@ -1619,7 +1630,6 @@ class SportsLiveViewModel internal constructor(
         }
         val since = unwatchedSinceMs ?: return
         unwatchedSinceMs = null
-        returnTiming = leftForPlayer to System.nanoTime()
         // M3: back from the Player (any absence), focus goes to the game playing now (its nearest row if it is gone).
         val playingId = if (leftForPlayer) miniPlayingNow ?: SportsLiveZapSessions.current()?.current?.id else null
         leftForPlayer = false
@@ -1648,6 +1658,29 @@ class SportsLiveViewModel internal constructor(
         if (!freshAfterAbsence || repo.latest.value?.loadedAtMs != absentListAtMs) return
         freshAfterAbsence = false
         selectionState.update { it.copy(freshHold = false) }
+    }
+
+    /**
+     * Debug timing (#615): the screen composed again at [atNanos] (Back from the player or another screen), before it
+     * resumes: Live now's next fresh board ends it (`sportsBack stage=fresh`). From the resume, as before, the timing
+     * missed the first frame (300-1000 ms on the onn) and, when the board shown had been kept, waited for the next one.
+     */
+    fun onScreenEntered(atNanos: Long) {
+        if (unwatchedSinceMs == null) return
+        returnTiming = leftForPlayer to atNanos
+        drawnTiming = leftForPlayer to atNanos
+    }
+
+    /**
+     * Debug timing (#615): the screen drew Live now's board ([kept]: the one shown before the player) after a return:
+     * `sportsBack stage=drawn`, the wait the user sees from the screen's composition (the #495 gate's number).
+     */
+    fun onLiveNowDrawn(kept: Boolean, rows: Int) {
+        val (fromPlayer, at) = drawnTiming ?: return
+        drawnTiming = null
+        SportsLiveDebugTiming.log {
+            "sportsBack stage=drawn ms=${(System.nanoTime() - at) / 1_000_000} kept=$kept fromPlayer=$fromPlayer rows=$rows"
+        }
     }
 
     /** [returning]: the section came back on screen (from the player, another screen, or the app in the background). */
@@ -1863,6 +1896,8 @@ class SportsLiveViewModel internal constructor(
         var whyTags = emptyMap<String, WhyTag>()
         var otherEvents = emptyList<SportsLiveItem>()
         var otherStreams = emptyList<SportsLiveItem>()
+        // #605 (review F5): the listed rows the truth pass calls Other streams (no game, or no sport and no start).
+        var truthOthers = emptyList<SportsLiveItem>()
         var liveNowSettled = false
         // live.29 step 6: Live now's rows read from the truth pass (the ESPN-first list); null under classic.
         var truthRows: SportsLiveTruthRows? = null
@@ -1926,6 +1961,7 @@ class SportsLiveViewModel internal constructor(
                     // (a covered league answered without them) join Other streams.
                     val closedWorld = tabItems.filter { it.streamKey in fromTruth.otherStreams }
                     if (closedWorld.isNotEmpty()) otherStreams = otherStreams + SportsLiveHiddenTitles.filter(closedWorld, hiddenNow)
+                    truthOthers = closedWorld
                     // Ended rows past their linger leave Live now, as classic (review #528 M1).
                     val games = tabItems.filter { it.streamKey !in fromTruth.otherStreams && it.streamKey !in fromTruth.dropped }
                     justEnded = fromTruth.ended
@@ -1944,7 +1980,9 @@ class SportsLiveViewModel internal constructor(
                     }
                     ranked = SportsLiveLineup.order(games.filter { it.streamKey !in fromTruth.ended }, mySports, scores, mode)
                     built = ranked + games.filter { it.streamKey in fromTruth.ended }
-                    overKeys = fromTruth.confirmedOver
+                    // #605 (review F3): a row the pass now calls an Other stream leaves a browsed list at once too, as a
+                    // confirmed final does: Live now never holds one (no lane is its), and More live lists it once.
+                    overKeys = fromTruth.confirmedOver + fromTruth.otherStreams
                 } else {
                     val split = endedGames.split(tabItems, scores, now, inputs.canEstimate)
                     finals = split.finals.keys
@@ -2037,12 +2075,14 @@ class SportsLiveViewModel internal constructor(
                 liveNowSettled = !thawed && liveNowShown && SportsLiveSettledRows.settles(liveNowShownAtMs, now)
                 // O: the games ESPN confirms over leave at once, even focused (kept, a dropped one would read as live); and a
                 // fresh open after a long absence keeps no card of the list the absence left.
-                val overIds = overKeys
-                    .let { keys -> tabItems.filter { it.streamKey in keys }.mapTo(HashSet()) { it.id } }
+                // #605 (review F2): an Other stream ESPN's no-game verdict split off above (never in tabItems) leaves too.
+                val overIds = (overKeys + streams.map { it.streamKey })
+                    .let { keys -> allItems.filter { it.streamKey in keys }.mapTo(HashSet()) { it.id } }
                 val keptId = focusedId?.takeUnless { fresh || it in overIds }
                 val kept = keptLiveNow(selection, built, ranked.size, keptId, thawed, overIds).also { heldBack = it.heldBack }.items.let { listed ->
-                    // The game playing in the mini player stays listed while it plays (BUG7: its row vanished).
-                    sportsLiveKeepFocused(shownLiveNow, listed, miniPlayingNow)
+                    // The game playing in the mini player stays listed while it plays (BUG7: its row vanished); an Other
+                    // stream is listed under More live's Other streams instead (#605).
+                    sportsLiveKeepFocused(shownLiveNow, listed, miniPlayingNow?.takeUnless { it in overIds })
                 }
                 // A title just hidden (#134) leaves at once, even with focus on it: the keep step must not bring it back.
                 SportsLiveHiddenTitles.filter(kept, hiddenNow).also {
@@ -2083,7 +2123,11 @@ class SportsLiveViewModel internal constructor(
         val fullItems = tabs[selection.tab].orEmpty()
         // #168: the listed games of unknown sport (shown under All sports, counted as hidden under My sports) are
         // looked up in the background, only while the section is on screen and only for Live now and Upcoming.
-        if (screenVisible && (selection.tab == SportsLiveTab.LIVE_NOW || selection.tab == SportsLiveTab.UPCOMING)) identify(fullItems)
+        // #605 (review F5): Live now's rows the pass sent to Other streams for having no sport are looked up too, so a game
+        // the lists learn the sport of comes back.
+        if (screenVisible && (selection.tab == SportsLiveTab.LIVE_NOW || selection.tab == SportsLiveTab.UPCOMING)) {
+            identify(if (selection.tab == SportsLiveTab.LIVE_NOW) fullItems + truthOthers else fullItems)
+        }
         val scopedItems = scopedTabs[selection.tab].orEmpty()
         // live.24: Upcoming games My sports leaves waiting are not sorted yet (All sports sorts them): counted, not listed.
         val waiting = if (selection.tab == SportsLiveTab.UPCOMING) bucketed.upcomingWaiting else 0
@@ -2124,7 +2168,11 @@ class SportsLiveViewModel internal constructor(
         // streams join it last, with nothing picked too (the row then holds them alone).
         val hiddenLiveGroups = if (onLiveNow && (!mySports.isDefault || otherStreams.isNotEmpty())) {
             val scopedKeys = scopedItems.mapTo(HashSet()) { it.streamKey }
-            SportsLiveMoreLive.groups(counted(fullItems).filter { it.streamKey !in scopedKeys }, otherEvents, streams = otherStreams)
+            // #605 (review F2): a row is listed once, under Other streams when it is one (a duplicate key crashes the list).
+            val streamKeys = otherStreams.mapTo(HashSet()) { it.streamKey }
+            SportsLiveMoreLive.groups(
+                counted(fullItems).filter { it.streamKey !in scopedKeys && it.streamKey !in streamKeys }, otherEvents, streams = otherStreams
+            )
         } else {
             emptyList()
         }
@@ -2212,6 +2260,7 @@ class SportsLiveViewModel internal constructor(
             liveNowSettled = liveNowSettled,
             liveNowEpoch = liveNowEpoch,
             truthStatuses = truthRows?.statuses,
+            truthOtherStreams = truthRows?.otherStreams.orEmpty(),
             truthScores = inputs.scores.takeIf { truthRows != null },
             truthWhy = truthRows?.why.orEmpty(),
             probablyLive = truthRows?.probably.orEmpty(),
