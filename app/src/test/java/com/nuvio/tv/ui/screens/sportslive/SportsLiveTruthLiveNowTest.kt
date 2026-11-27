@@ -400,6 +400,21 @@ class SportsLiveTruthLiveNowTest {
         assertEquals(setOf(cricket.streamKey), shown.keys)
     }
 
+    @Test
+    fun `617 - a row not started yet never shows a live or final score, only ESPN's pre-game snapshot`() {
+        val pre = AlertFixtures.pre()
+        val final = AlertFixtures.final(101, 99)
+        val soon = GameStatus.StartingSoon(start, 0 to 15)
+        for (status in listOf(GameStatus.Upcoming(start, hasTimeOfDay = true), soon)) {
+            assertTrue("$status", sportsLiveTruthHides(inPlay, status))
+            assertTrue("$status", sportsLiveTruthHides(final, status))
+            // ESPN's PRE carries logos, records and ranks, never a score: kept.
+            assertFalse("$status", sportsLiveTruthHides(pre, status))
+        }
+        // Classic (no truth status) is untouched.
+        assertFalse(sportsLiveTruthHides(inPlay, null))
+    }
+
     // ---- live.29 #581 (review #524a L3) ----
 
     @Test

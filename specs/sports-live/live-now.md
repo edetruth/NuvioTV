@@ -145,7 +145,10 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
 - **The build's profile** (#579): a build hands its rows to the hub as the demand of the profile it took its inputs
   under (`SportsLiveTruthHub.Seam.profile`), so one finishing after a profile switch never feeds the new profile.
 - **Red only from ESPN**: the red dot, clock, score, progress bar and the word LIVE only for `Confirmed.Live`. Every
-  other row has no score and no dot (a stale ESPN snapshot of a probably-live row is not drawn).
+  other row has no score and no dot (a stale ESPN snapshot of a probably-live row is not drawn). A row not started yet
+  (Upcoming, Starting soon) keeps only ESPN's pre-game snapshot (logos, records, ranks), never a live or final score
+  left from ESPN going down, a reused key's earlier game or a skew: on the rows, the stage, Home's hero and cards and
+  the player panel alike (`sportsLiveTruthHides`, #617).
 - **Lanes** (`ScoreboardGroup`), in order: LIVE (Confirmed.Live, and a delay after play started) · PROBABLY LIVE
   (Probably live, Checking, and a row the pass has not judged yet) · STARTING SOON (Confirmed.Pre, Probably not
   started, a pre-game delay) · CHANNELS · JUST ENDED (Confirmed.Final, Probably ended) · NOT PLAYING (postponed,
@@ -239,6 +242,7 @@ States × events (lane = where the row is shown; status = what it reads):
 | new row in a load | — | its status | behind "N new" while browsed, else its lane |
 
 # Decisions
+- Under the ESPN-first list, a game not started yet never shows a live or final score on any surface, only ESPN's pre-game details; a wrong score is worse than none (2026-11-27, #617)
 - Bare league streams of the viewer's sports show as one entry line "Other streams for your sports · N ›" right under PROBABLY LIVE (also under a picked sport chip), OK opens them in More live; design-lead call, easy to undo, for the user's TV check (2026-11-26, #506 #578)
 - Live-coverage streams (RedZone, Court 1, simulcasts) go to Live now's Channels lane, not Other streams (user 2026-11-24, #367 Q-G10; built #578)
 - My sports' compact line for bare league streams (user 2026-11-24, #367 D6; built #578)

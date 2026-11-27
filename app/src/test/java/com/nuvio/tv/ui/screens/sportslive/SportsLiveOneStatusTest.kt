@@ -189,6 +189,31 @@ class SportsLiveOneStatusTest {
     }
 
     @Test
+    fun `617 - a stale live or final score never reaches a not-started row on Live now, Home or the panel`() {
+        val soon = AlertFixtures.item(name = "Hawks @ Bucks", isLive = true, startMs = now + hour)
+        val later = AlertFixtures.item(name = "Spurs @ Kings", isLive = true, startMs = now + 30 * hour)
+        val preRow = AlertFixtures.item(name = "Nuggets @ Suns", isLive = true, startMs = now + 30 * hour)
+        val items = listOf(soon, later, preRow)
+        // ESPN down or a reused key: the pass reads them not started while the score map still holds old snapshots.
+        val truth = snapshot.copy(
+            games = listOf(soon, later, preRow).map { game(it, TruthStatus.Probably.NotStarted(it.startMs!!)) }.associateBy { it.primaryKey }
+        )
+        val pre = AlertFixtures.pre()
+        val stale = mapOf(soon.streamKey to inPlay, later.streamKey to AlertFixtures.final(101, 99), preRow.streamKey to pre)
+        val rows = SportsLiveTruthLiveNow.rows(items, truth, stale, now)
+        assertTrue(rows.statuses[soon.streamKey] is GameStatus.StartingSoon)
+        assertTrue(rows.statuses[later.streamKey] is GameStatus.Upcoming)
+        // Live now's stage and rows.
+        assertEquals(mapOf(preRow.streamKey to pre), sportsLiveTruthScores(stale, rows.statuses))
+        // Home: the hero's map and each card (read one at a time).
+        val home = homeTruthWork(items, items, truth, stale, now)
+        assertEquals(mapOf(preRow.streamKey to pre), sportsLiveTruthScores(stale, home.statuses))
+        for (item in items) assertEquals(item.meta.name, item == preRow, !sportsLiveTruthHides(stale.getValue(item.streamKey), home.statuses[item.streamKey]))
+        // The player panel.
+        assertEquals(mapOf(preRow.streamKey to pre), panelTruthSplit(items, items, rows, stale).scores)
+    }
+
+    @Test
     fun `panel - the same status per row, no stale score, and its chips count Live now's games only`() {
         val split = panelTruthSplit(all, all, liveNow, scores)
         val rows = groupPanelRows(split.live + split.justEnded, split.scores, ScoresMode.SHOW, emptySet(), now, split.ended, keepOrder = true, truth = liveNow.statuses)
