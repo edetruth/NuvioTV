@@ -64,6 +64,14 @@ class NightlySeriesTest {
     // ---- H1: the merged truth pass, not a stand-in ----
 
     @Test
+    fun `an untimed live row with no sport at all is an Other stream, as the hub feeds it (620)`() {
+        val text = "series zone=America/New_York\nstep $t0\nrow U live=1 start=- title=Mystery Broadcast\n"
+        val label = labelsOf(text, "U").single()!!
+        assertTrue(label.other)
+        assertNull(label.status)
+    }
+
+    @Test
     fun `a served IN while ESPN is down is probably live by start time, never red`() {
         val text = "series zone=America/New_York\nstep $t0 spine=DOWN feeds=FAILING\n" +
             "event e1 basketball/nba IN $start home=76ers away=Pacers\n$nba\n"
