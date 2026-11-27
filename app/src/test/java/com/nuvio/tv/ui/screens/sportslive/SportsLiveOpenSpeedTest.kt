@@ -583,13 +583,26 @@ class SportsLiveOpenSpeedTest {
         // What the screen has on return: the kept board and the state from before the player, over 90 s old.
         assertNotNull(viewModel.board.value)
         assertTrue(sportsLiveStaleLiveNow(viewModel.uiState.value, viewModel.nowMs()))
+        // Review F1: the kept board is itself over 90 s old, so it stays undrawn even once a fresh state lands first.
+        val kept = viewModel.board.value!!
+        assertTrue(sportsLiveStaleBoard(kept, viewModel.nowMs()))
 
         screen = backgroundScope.launch { viewModel.board.collect {} }
         advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS * 2)
         runCurrent()
         assertFalse(sportsLiveStaleLiveNow(viewModel.uiState.value, viewModel.nowMs()))
         assertEquals(listOf("other"), viewModel.board.value!!.items.map { it.id })
+        assertFalse(sportsLiveStaleBoard(viewModel.board.value!!, viewModel.nowMs()))
         screen.cancel()
+    }
+
+    @Test
+    fun `only a Live now board built over 90 s ago counts as stale, never an unstamped one (610 review F1)`() {
+        val live = SportsLiveBoard(SportsLiveTab.LIVE_NOW, null, emptyList(), emptyList(), emptyMap(), builtAtMs = NOW)
+        assertFalse(sportsLiveStaleBoard(live, NOW + SportsLiveBoardCache.LIVE_MAX_AGE_MS))
+        assertTrue(sportsLiveStaleBoard(live, NOW + SportsLiveBoardCache.LIVE_MAX_AGE_MS + 1))
+        assertFalse(sportsLiveStaleBoard(live.copy(tab = SportsLiveTab.UPCOMING), NOW + 10 * MINUTE))
+        assertFalse(sportsLiveStaleBoard(live.copy(builtAtMs = 0L), NOW + 10 * MINUTE))
     }
 
     @Test

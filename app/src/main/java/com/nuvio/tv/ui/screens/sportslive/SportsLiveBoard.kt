@@ -182,7 +182,9 @@ data class SportsLiveBoard(
     /** That view is All sports' ([SportsLiveBoardInputs.moreLiveAll]). */
     val moreLiveAll: Boolean = false,
     /** Live now's layout epoch it was built in ([SportsLiveBoardInputs.settleEpoch]). */
-    val settleEpoch: Int = 0
+    val settleEpoch: Int = 0,
+    /** #610 review F1: when the view model built it (0: unknown); a Live now board over 90 s old is not drawn. */
+    val builtAtMs: Long = 0L
 ) {
     /** True when this board shows [tab] with [filter]. */
     fun shows(tab: SportsLiveTab, filter: String?): Boolean = this.tab == tab && this.filter == filter

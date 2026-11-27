@@ -39,6 +39,13 @@ internal enum class SportsLiveEmptyKind {
 internal fun sportsLiveStaleLiveNow(state: SportsLiveUiState, nowMs: Long): Boolean =
     state.selectedTab == SportsLiveTab.LIVE_NOW && state.nowMs > 0L && nowMs - state.nowMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS
 
+/**
+ * #610 review F1: a Live now [board] built more than [SportsLiveBoardCache.LIVE_MAX_AGE_MS] before [nowMs] (kept through a
+ * short absence while the state it came from aged): not drawn, even once a fresh state landed, until its own board is built.
+ */
+internal fun sportsLiveStaleBoard(board: SportsLiveBoard, nowMs: Long): Boolean =
+    board.tab == SportsLiveTab.LIVE_NOW && board.builtAtMs > 0L && nowMs - board.builtAtMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS
+
 internal fun sportsLiveBoardPending(tab: SportsLiveTab, boardItems: List<SportsLiveItem>?, visibleItems: List<SportsLiveItem>): Boolean =
     boardItems == null || (tab == SportsLiveTab.LIVE_NOW && boardItems.isEmpty() && visibleItems.isNotEmpty())
 

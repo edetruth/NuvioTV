@@ -1152,7 +1152,8 @@ class SportsLiveViewModel internal constructor(
                     buildBoard(knownMatches.fill(inputs)).let { built ->
                         if (inputs.settled) built.settledOn(settleBaseFor(inputs), liveNowInPlay, selectionState.value.itemId) else built
                     }
-                        .reusingRows(boardCache.shownFor(inputs)).also {
+                        // #610 review F1: stamped, so the screen never draws a Live now board over 90 s old.
+                        .reusingRows(boardCache.shownFor(inputs)).copy(builtAtMs = nowMs()).also {
                         boardCache.putIfCurrent(generation, inputs, it)
                         SportsLiveDebugTiming.log {
                             "sportsOpen stage=board ms=${(System.nanoTime() - startedAt) / 1_000_000} t=${sinceOpenMs()} tab=${inputs.tab.name} items=${inputs.items.size}"
