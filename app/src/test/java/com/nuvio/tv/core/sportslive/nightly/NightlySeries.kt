@@ -1,9 +1,11 @@
 package com.nuvio.tv.core.sportslive.nightly
 
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
+import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.AttachKind
 import com.nuvio.tv.core.sportslive.scores.EspnDay
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
+import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ScoreCard
 import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
 import com.nuvio.tv.core.sportslive.scores.ScoreState
@@ -51,7 +53,16 @@ internal object NightlySeries {
     class RowInfo(val league: String, val twoSided: Boolean)
 
     /** A model's labels per step (by row key; rows it does not judge are absent) and what each row is. */
-    class Run(val labels: List<Map<String, Label>>, val info: Map<String, RowInfo>)
+    class Run(
+        val labels: List<Map<String, Label>>,
+        val info: Map<String, RowInfo>,
+        /** #505 A5: rows with no two teams that got an ESPN game attached at some step. */
+        val teamlessAttached: Set<String> = emptySet(),
+        /** #505 A6: rows attached to a game of another sport than the one the row states. */
+        val crossSportAttached: Set<String> = emptySet(),
+        /** Rows attached to an ESPN game at some step (the A5/A6 denominator). */
+        val attachedRows: Int = 0
+    )
 
     fun interface Model {
         fun run(series: NightlySeriesFormat.Series): Run
@@ -62,6 +73,9 @@ internal object NightlySeries {
         override fun run(series: NightlySeriesFormat.Series): Run {
             val matcher = ScoreMatcher({ series.zone })
             val info = LinkedHashMap<String, RowInfo>()
+            val teamless = HashSet<String>()
+            val crossSport = HashSet<String>()
+            val attachedIds = HashSet<String>()
             var memory = TruthMemory()
             var shown: Map<String, SpineStatus> = emptyMap()
             val labels = series.steps.map { step ->
@@ -79,6 +93,9 @@ internal object NightlySeries {
                     info.getOrPut(card.meta.id) { RowInfo(leagues.firstOrNull()?.path ?: NO_LEAGUE, card.teams != null) }
                     val event = NightlySeriesFormat.attach(step, card, matcher)
                     if (event != null) {
+                        attachedIds += card.meta.id
+                        if (card.teams == null) teamless += card.meta.id
+                        if (isCrossSport(card, event)) crossSport += card.meta.id
                         served[key] = SpineStatus(
                             eventId = event.id, state = event.state, held = false, startMs = event.startMs,
                             mayResume = event.mayResume, kept = false, isFinal = event.isFinal
@@ -113,8 +130,18 @@ internal object NightlySeries {
                 }
                 out
             }
-            return Run(labels, info)
+            return Run(labels, info, teamless, crossSport, attachedIds.size)
         }
+    }
+
+    /**
+     * #505 A6: [event] is a game of another sport than the one [card] states (its own sport word, routed the app's way); a
+     * card stating no sport is not judged. Youth, women's and senior squads of one sport are not told apart here.
+     */
+    private fun isCrossSport(card: SportsLiveItem, event: NightlySeriesFormat.Event): Boolean {
+        val stated = SportsLiveTeams.knownSport(card) ?: return false
+        val sports = EspnLeagueMap.leaguesFor(sport = stated, hints = emptyList()).mapTo(HashSet()) { it.sport }
+        return sports.isNotEmpty() && event.league.sport !in sports
     }
 
     /**
@@ -317,6 +344,48 @@ internal object NightlySeries {
             out.append("classic live ${classic[i].values.count { it == NightlyClassic.LIVE }}, no two teams $noTwo\n")
         }
 
+        // #505 measure 1: red LIVE with a feed verdict (definition in the report line itself).
+        val boards = steps.map { step -> step.events.associateBy { it.id } }
+        val verdictAt = HashMap<String, Long>()
+        var redTotal = 0
+        var redNow = 0
+        var redHeld = 0
+        var redNone = 0
+        val noVerdictState = TreeMap<String, Int>()
+        val headRed = HashMap<Int, IntArray>()
+        steps.indices.forEach { i ->
+            val counts = IntArray(3)
+            for ((key, label) in run.labels[i]) {
+                if (coarse(label) != Coarse.LIVE) continue
+                val id = label.eventId
+                val strict = id != null && boards[i][id]?.state == ScoreState.IN
+                val last = verdictAt[key]
+                when {
+                    strict -> counts[0]++
+                    last != null && steps[i].atMs - last <= config.liveHoldMs -> counts[1]++
+                    else -> {
+                        counts[2]++
+                        noVerdictState.bump(if (id == null) "no game matched" else boards[i][id]?.state?.name ?: "game left the board")
+                    }
+                }
+                if (strict) verdictAt[key] = steps[i].atMs
+            }
+            redNow += counts[0]; redHeld += counts[1]; redNone += counts[2]
+            redTotal += counts.sum()
+            headRed[i] = counts
+        }
+        out.append("red LIVE with a feed verdict (#505): red = shown as confirmed live; verdict = ESPN's board of the same step lists ")
+        out.append("its game in play, or did within the hold (${duration(config.liveHoldMs)}). ")
+        out.append("row-steps red $redTotal: ESPN in play now $redNow, kept by the hold $redHeld, no verdict $redNone; ")
+        out.append("with a verdict ${if (redTotal == 0) 100 else (redNow + redHeld) * 100 / redTotal}%")
+        if (redNone > 0) out.append(" (no verdict, ESPN's state at that step: ${noVerdictState.entries.joinToString(", ") { "${it.key} ${it.value}" }})")
+        out.append("\n")
+        for (i in heads) {
+            val c = headRed.getValue(i)
+            out.append("headline red LIVE (${HH_MM.format(Instant.ofEpochMilli(steps[i].atMs).atZone(series.zone))}): red ${c.sum()}, ")
+            out.append("ESPN in play ${c[0]}, held ${c[1]}, no verdict ${c[2]}\n")
+        }
+
         // H2 (2): ESPN-first against the classic projection, both from this branch's code.
         var classicLive = 0
         var notJudged = 0
@@ -380,7 +449,9 @@ internal object NightlySeries {
         out.append("covered no-match: ${noMatch.size} rows ($noMatchSteps row-steps)${names(noMatch.keys)}\n")
         val dropped = seqs.filterValues { seq -> seq.any { it.second.other } }
         out.append("closed-world drops (Other streams): ${dropped.size} rows${names(dropped.keys)}\n")
-        out.append("attaches: teamless (A5) and cross-sport (A6) not measured here, the replay matches a row on its own feeds only\n")
+        out.append("attaches (#505 A5, A6): teamless ${run.teamlessAttached.size} rows${names(run.teamlessAttached)}, ")
+        out.append("cross-sport ${run.crossSportAttached.size} rows${names(run.crossSportAttached)}, of ${run.attachedRows} rows attached; ")
+        out.append("the replay attaches two-team cards on their own routed feeds only, so a teamless attach by event name is not replayed\n")
 
         var flapRows = 0
         var demoted = 0
