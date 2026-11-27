@@ -5,11 +5,13 @@ import com.nuvio.tv.core.sportslive.EndedInputs
 import com.nuvio.tv.core.sportslive.EndedSignal
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
+import com.nuvio.tv.core.sportslive.SportsLiveNoEspnGames
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.MySport
 import com.nuvio.tv.core.sportslive.scores.MySports
+import com.nuvio.tv.core.sportslive.scores.ScoreCard
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ProtectedGame
@@ -180,6 +182,49 @@ class SportsLiveViewModelTruthTest {
         val finished = more.finishedKeys(emptyMap())
         assertTrue(blind.streamKey in finished)
         assertFalse(cricket.streamKey in finished)
+    }
+
+    @Test
+    fun `605 review F2 - a browsed row ESPN's no-game verdict makes an Other stream leaves Live now, More live lists it once`() = runTest {
+        val channel = item("channel", "Alpha United vs Beta City", "Soccer", null)
+        nextLoad = load(listOf(nba, cricket, channel))
+        val live = game(nba, TruthStatus.Confirmed.Live, WhyCode.ATTACHED, spine)
+        val before = snapshot(live, game(cricket, TruthStatus.Probably.Live()), game(channel, TruthStatus.Probably.Live()))
+        val teams = ScoreCard.from(channel)!!.teams
+        try {
+            // Nothing picked in My sports: Live now lists every row; browsed (frozen), ESPN answers without it. The list
+            // split moves it to Other streams before the pass's own rows are taken, so the pass need not name it.
+            val truth = MutableStateFlow<TruthSnapshot?>(before)
+            val allRows = newViewModel(truth)
+            advanceUntilIdle()
+            assertTrue("channel" in allRows.uiState.value.tabs[SportsLiveTab.LIVE_NOW].orEmpty().map { it.id })
+            allRows.setBrowsing(true)
+            advanceUntilIdle()
+            SportsLiveNoEspnGames.shared.record(listOf(channel.streamKey), teams, NOW)
+            truth.value = before.copy(builtAtMs = before.builtAtMs + 1)
+            advanceUntilIdle()
+            assertFalse("channel" in allRows.uiState.value.tabs[SportsLiveTab.LIVE_NOW].orEmpty().map { it.id })
+            SportsLiveNoEspnGames.shared.clear()
+
+            // Basketball picked: the row is More live's; the verdict lands while browsed, then More live opens.
+            val picked = MutableStateFlow<TruthSnapshot?>(before)
+            val viewModel = newViewModel(picked, flowOf(MySports(mapOf(MySport.BASKETBALL to emptySet()))))
+            advanceUntilIdle()
+            viewModel.setBrowsing(true)
+            advanceUntilIdle()
+            SportsLiveNoEspnGames.shared.record(listOf(channel.streamKey), teams, NOW)
+            picked.value = before.copy(builtAtMs = before.builtAtMs + 1)
+            advanceUntilIdle()
+            viewModel.openMoreLive()
+            advanceUntilIdle()
+            val more = viewModel.uiState.value
+            assertTrue(more.moreLiveOpen)
+            assertEquals(1, more.visibleItems.count { it.id == "channel" })
+            val keys = more.visibleItems.map { it.listKey }
+            assertEquals(keys.size, keys.toSet().size)
+        } finally {
+            SportsLiveNoEspnGames.shared.clear()
+        }
     }
 
     @Test

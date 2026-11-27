@@ -2042,8 +2042,9 @@ class SportsLiveViewModel internal constructor(
                 liveNowSettled = !thawed && liveNowShown && SportsLiveSettledRows.settles(liveNowShownAtMs, now)
                 // O: the games ESPN confirms over leave at once, even focused (kept, a dropped one would read as live); and a
                 // fresh open after a long absence keeps no card of the list the absence left.
-                val overIds = overKeys
-                    .let { keys -> tabItems.filter { it.streamKey in keys }.mapTo(HashSet()) { it.id } }
+                // #605 (review F2): an Other stream ESPN's no-game verdict split off above (never in tabItems) leaves too.
+                val overIds = (overKeys + streams.map { it.streamKey })
+                    .let { keys -> allItems.filter { it.streamKey in keys }.mapTo(HashSet()) { it.id } }
                 val keptId = focusedId?.takeUnless { fresh || it in overIds }
                 val kept = keptLiveNow(selection, built, ranked.size, keptId, thawed, overIds).also { heldBack = it.heldBack }.items.let { listed ->
                     // The game playing in the mini player stays listed while it plays (BUG7: its row vanished); an Other
@@ -2134,7 +2135,11 @@ class SportsLiveViewModel internal constructor(
         // streams join it last, with nothing picked too (the row then holds them alone).
         val hiddenLiveGroups = if (onLiveNow && (!mySports.isDefault || otherStreams.isNotEmpty())) {
             val scopedKeys = scopedItems.mapTo(HashSet()) { it.streamKey }
-            SportsLiveMoreLive.groups(counted(fullItems).filter { it.streamKey !in scopedKeys }, otherEvents, streams = otherStreams)
+            // #605 (review F2): a row is listed once, under Other streams when it is one (a duplicate key crashes the list).
+            val streamKeys = otherStreams.mapTo(HashSet()) { it.streamKey }
+            SportsLiveMoreLive.groups(
+                counted(fullItems).filter { it.streamKey !in scopedKeys && it.streamKey !in streamKeys }, otherEvents, streams = otherStreams
+            )
         } else {
             emptyList()
         }
