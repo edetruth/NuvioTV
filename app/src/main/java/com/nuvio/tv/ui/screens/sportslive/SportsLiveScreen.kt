@@ -2584,7 +2584,7 @@ private fun SportsLiveContent(
                         noStream = noStreamKey == selected.listKey,
                         onWatch = stageWatch,
                         onMore = { menuCardKey = selected.listKey },
-                        facts = sportsLiveStageFacts(selectedRow, readyOf(selected), uiState.nowMs),
+                        facts = sportsLiveStageFacts(selectedRow, readyOf(selected), uiState.nowMs, watching = selected.listKey == nowPlaying?.listKey),
                         modifier = Modifier
                             .padding(top = LIST_FOCUS_ROOM)
                             .onFocusChanged { paneHasFocus = it.hasFocus }
