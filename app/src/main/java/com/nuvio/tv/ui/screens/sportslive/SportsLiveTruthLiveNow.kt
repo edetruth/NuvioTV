@@ -218,7 +218,8 @@ internal fun sportsLiveTruthScores(scores: Map<String, ScoreSnapshot>, statuses:
 
 /**
  * Whether a row whose truth status is [status] (null: none, classic) must not show [snapshot] ([sportsLiveTruthScores]'s
- * rule for one row; live.29 step 7: Home's cards and every other surface read it one card at a time).
+ * rule for one row; live.29 step 7: Home's cards and every other surface read it one card at a time). A row not started
+ * (Upcoming, Starting soon) keeps only a PRE snapshot (#617).
  */
 internal fun sportsLiveTruthHides(snapshot: ScoreSnapshot, status: GameStatus?): Boolean = when {
     status == null -> false
@@ -227,5 +228,8 @@ internal fun sportsLiveTruthHides(snapshot: ScoreSnapshot, status: GameStatus?):
     // #605: an Other stream's status (no start): no score of it anywhere (Home, Now playing).
     status is GameStatus.Upcoming && status.startMs == null -> true
     status is GameStatus.Live || status is GameStatus.Final || status is GameStatus.JustEnded -> snapshot.eventId != truthEventId(status)
+    // #617: a game not started yet never shows a live or final score (ESPN down, a reused key's old game, a skew); only
+    // ESPN's pre-game snapshot (logos, records, ranks, no score) is kept.
+    status is GameStatus.Upcoming || status is GameStatus.StartingSoon -> !GameStatus.isPreGame(snapshot)
     else -> false
 }

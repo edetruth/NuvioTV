@@ -104,6 +104,12 @@ sealed interface GameStatus {
         }
 
         /**
+         * live.29 #617: whether [event] is ESPN's pre-game snapshot (logos, records, ranks; no score), the only one a row
+         * not started yet (Upcoming, Starting soon) may draw; a live or final one there is stale (ESPN down, a reused key).
+         */
+        fun isPreGame(event: ScoreSnapshot): Boolean = event.state == ScoreState.PRE
+
+        /**
          * live.29: [game]'s status at [nowMs] from the truth pass (read it through `snapshot.at(nowMs)`). Red ([Live]) only
          * for [TruthStatus.Confirmed.Live]. [event] is the row's served snapshot, the score chip's (null under Off), for the
          * live clock and the final note only: it never changes the status.

@@ -111,7 +111,8 @@ event (Team page rows, Standings rows).
   served IN (or a final the delay still holds back for a watched game); nothing else, and no clock turn, makes a row red.
   Under Off a remembered final is never shown and there is no "Checking" wait. A remembered final never ends a game ESPN
   still serves (held or in play). While ESPN is down only a served final, postponement or cancellation stands; everything
-  else is shown by start time, never red. A delay before play started waits under Starting soon, not LIVE. Its spoiler table (every served state x
+  else is shown by start time, never red, and a row read as not started (Upcoming, Starting soon) draws no live or final
+  score left in the score map, only ESPN's pre-game snapshot (#617). A delay before play started waits under Starting soon, not LIVE. Its spoiler table (every served state x
   Show / Hide / Off x watched, `SportsLiveTruthSpoilerTest`): the status line carries no score outside Show, no result
   under Off, and a game graduating to red in place shows the red dot only. Surfaces move onto it in steps 6-8 behind the
   "Live Now: classic list" switch (default classic).
