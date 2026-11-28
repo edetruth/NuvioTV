@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.sportslive.scores.CollegeRankingsRepository
 import com.nuvio.tv.core.sportslive.scores.DelayedValues
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
+import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
 import com.nuvio.tv.core.sportslive.scores.ResultsRepository
 import com.nuvio.tv.core.sportslive.scores.GameSection
 import com.nuvio.tv.core.sportslive.scores.GameSummary
@@ -247,7 +248,9 @@ class SportsLiveGameViewModel internal constructor(
     /** Reads a truth snapshot at a clock, with the hub's config ([TruthSnapshot.at]). */
     private val truthAt: (TruthSnapshot, Long) -> TruthSnapshot = { snapshot, nowMs -> snapshot.at(nowMs) },
     /** #632 B1: the finals the score delay still holds back, by event id with when each is due ([ResultsRepository.heldFinals]). */
-    private val heldFinals: suspend (List<ScoreSnapshot>) -> Map<String, Long> = { emptyMap() }
+    private val heldFinals: suspend (List<ScoreSnapshot>) -> Map<String, Long> = { emptyMap() },
+    /** #643: the score delay now, as the live scores apply it ([LiveScoresRepository.currentDelayMs]: longer while video plays). */
+    private val delayOf: suspend (ScoreSettings) -> Long = { it.effectiveDelayMs }
 ) : ViewModel() {
 
     @Inject
@@ -258,7 +261,8 @@ class SportsLiveGameViewModel internal constructor(
         rankings: CollegeRankingsRepository,
         reporter: SportsLiveReporter,
         truthHub: SportsLiveTruthHub,
-        results: ResultsRepository
+        results: ResultsRepository,
+        liveScores: LiveScoresRepository
     ) : this(
         request = SportsLiveGameRequests.take(),
         // Parsing a summary (hundreds of KB of JSON) stays off the main thread (#107).
@@ -279,7 +283,8 @@ class SportsLiveGameViewModel internal constructor(
         report = reporter::report,
         truth = truthHub.liveNowTruth,
         truthAt = truthHub::at,
-        heldFinals = results::heldFinals
+        heldFinals = results::heldFinals,
+        delayOf = liveScores::currentDelayMs
     )
 
     private val ranks = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -405,7 +410,7 @@ class SportsLiveGameViewModel internal constructor(
                             page.update { it.copy(status = GameLoadStatus.LOADING) }
                         }
                     }
-                ) { current -> refreshWhileVisible(event, current.effectiveDelayMs, scoresOff = current.mode == ScoresMode.OFF) }
+                ) { current -> refreshWhileVisible(event, { delayOf(current) }, scoresOff = current.mode == ScoresMode.OFF) }
             }
         }
     }
@@ -413,9 +418,10 @@ class SportsLiveGameViewModel internal constructor(
     /**
      * Loads, then (while the game is live) reloads every [REFRESH_MS]; shows each summary once it is due.
      * The delay is decided per summary from its own state: every summary not final is held [delayMs]
-     * (a card opened right after kick-off may still say "scheduled" while ESPN says "in play").
+     * (a card opened right after kick-off may still say "scheduled" while ESPN says "in play"), read at each fetch as
+     * the live scores apply it (#643: longer while video plays, so the page never runs ahead of the picture).
      */
-    private suspend fun refreshWhileVisible(event: ScoreSnapshot, delayMs: Long, scoresOff: Boolean) {
+    private suspend fun refreshWhileVisible(event: ScoreSnapshot, delayMs: suspend () -> Long, scoresOff: Boolean) {
         val fetch: suspend (EspnLeague, String) -> GameSummaryLoad = if (scoresOff) loadSummaryScoresOff else loadSummary
         val values = buffer
         var nextFetchAt = now()
@@ -425,7 +431,7 @@ class SportsLiveGameViewModel internal constructor(
                     is GameSummaryLoad.Loaded -> {
                         val hold = !load.final || sawUnfinished
                         if (!load.final) sawUnfinished = true
-                        values.push(load.summary, now(), if (hold) delayMs else 0L)
+                        values.push(load.summary, now(), if (hold) delayMs() else 0L)
                         // A retry that worked waits out the score delay on the skeleton, not on "Trying..." (review R5).
                         if (page.value.status == GameLoadStatus.FAILED) page.update { it.copy(status = GameLoadStatus.LOADING, retrying = false) }
                         !load.final && load.summary.isLive
