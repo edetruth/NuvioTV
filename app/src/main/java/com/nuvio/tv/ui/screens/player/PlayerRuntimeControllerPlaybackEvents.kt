@@ -393,6 +393,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                                 hasRenderedFirstFrame = true
                                 // Sports & Live: a link that plays ends the failover run (#153), as with ExoPlayer.
                                 recordSportsSourceFirstFrame()
+                                markMpvChaptersStale()
                                 recordPlayedRelease()
                                 resetMpvStartupWatchdog()
                                 scheduleMpvStableProgressReset()
@@ -430,7 +431,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                         duration = playerDuration,
                         bufferedPosition = (pos + (view.demuxerCacheDurationSec() * 1000.0).toLong())
                             .coerceAtLeast(displayPosition),
-                        playerReportsLive = view.isLiveStreamNow() || mpvDurationGrowth.grew,
+                        playerReportsLive = (view.isPositionFromRequestedMedia() && view.isLiveStreamNow()) || mpvDurationGrowth.grew,
                         isPlaying = playingForWatchClock
                     )
                     // Prefer the largest known duration; MPV can report a shorter one transiently.
@@ -464,6 +465,7 @@ internal fun PlayerRuntimeController.startProgressUpdates() {
                     // session in sync with the state sampled by this existing progress tick.
                     refreshMpvMediaSession()
                     updateMpvTracksOnTick()
+                    updateMpvChaptersOnTick()
                     recomputeChapterSkipIntervalsIfNeeded()
                     updateActiveSkipInterval(pos)
                     if (!_playbackTimeline.value.isLive) {

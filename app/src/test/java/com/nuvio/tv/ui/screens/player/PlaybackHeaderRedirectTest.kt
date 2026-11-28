@@ -73,7 +73,8 @@ class PlaybackHeaderRedirectTest {
     fun `the main player's data sources are scoped to the addon's link, the DRM licence factory to its licence url (#464)`() {
         val source = java.io.File("src/main/java/com/nuvio/tv/ui/screens/player/PlayerMediaSourceFactory.kt").readText()
         assertEquals(4, Regex("""linkUrl = url""").findAll(source).count())
-        assertTrue(source.contains("setDrmHttpDataSourceFactory(PlayerPlaybackNetworking.createHttpDataSourceFactory(sanitizedHeaders, linkUrl = it.licenseUrl))"))
+        // The licence path builds its factory per licence url (SportsLiveStreamDrm.kt, SportsLiveStreamDrmTest).
+        assertTrue(source.contains("PlayerPlaybackNetworking.createHttpDataSourceFactory(sanitizedHeaders, linkUrl = licenseUrl)"))
     }
 
     @Test

@@ -107,7 +107,9 @@ data class BehaviorHintsDto(
     @Json(name = "audioDelayLanguage") val audioDelayLanguage: String? = null,
     // DRM licence details some addons attach (#166); any JSON shape, read by SportsLiveStreamLicences.
     @Json(name = "drm") val drm: Any? = null,
-    @Json(name = "license") val license: Any? = null
+    @Json(name = "license") val license: Any? = null,
+    // Object, array or string: normalized by toStreamClearKeys.
+    @Json(name = "clearKeys") val clearKeys: Any? = null
 )
 
 @JsonClass(generateAdapter = true)
