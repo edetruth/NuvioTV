@@ -603,10 +603,9 @@ private fun leagueTag(league: MyLeague): String = when (league) {
     else -> myLeagueLabel(league)
 }
 
-/** The sport as line 2 names it: "College basketball" for the college leagues. */
+/** The sport as line 2 names it: "Men's college basketball", "Women's college basketball" for the college leagues. */
 @Composable
 private fun sportWord(league: MyLeague): String = when (league) {
-    MyLeague.COLLEGE_BASKETBALL, MyLeague.COLLEGE_FOOTBALL -> myLeagueLabel(league)
-    MyLeague.WOMENS_COLLEGE_BASKETBALL -> myLeagueLabel(MyLeague.COLLEGE_BASKETBALL)
+    MyLeague.COLLEGE_BASKETBALL, MyLeague.WOMENS_COLLEGE_BASKETBALL, MyLeague.COLLEGE_FOOTBALL -> myLeagueLabel(league)
     else -> mySportLabel(league.sport)
 }

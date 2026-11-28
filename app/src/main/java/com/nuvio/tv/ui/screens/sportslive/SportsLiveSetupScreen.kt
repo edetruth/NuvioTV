@@ -415,7 +415,7 @@ private fun SportsStep(
     }
 }
 
-/** A sport's value on the left: its leagues ("NBA, College basketball"), "All competitions", or nothing when off. */
+/** A sport's value on the left: its leagues ("NBA, Men's college basketball"), "All competitions", or nothing when off. */
 @Composable
 private fun sportSummary(sport: MySport, sports: MySports): String? = when {
     sport !in sports.effectiveSports -> null

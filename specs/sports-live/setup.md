@@ -73,6 +73,9 @@ A fixed footer on every step: **Skip setup** (text button, left; not on the last
 * [Scores modes](/sports-live/scores-modes.md)
 * [Live Now](/sports-live/live-now.md)
 
+# Decisions
+* 2026-11-27 #626: the two college basketball leagues are named in full, "Men's college basketball" and "Women's college basketball" (ESPN's own naming), everywhere a league name shows (setup rows, sport summary, team search). One string table (`strings_sports_live.xml`, `myLeagueLabel`); long names ellipsize on one line instead of clipping. College football has no women's feed; there is no college hockey or other men's/women's league pair in My sports (women's soccer competitions already say Women's in their own names).
+
 # Known gaps
 * Not yet read from code: the left-right order of the Scores step's cards and pills, and the exact wording of the step 2 and 4 subtitles.
 * On a new TV setup can still show before the first account pull (the claim reads only this TV's store); since #572 it no

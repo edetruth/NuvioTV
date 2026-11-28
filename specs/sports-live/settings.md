@@ -92,6 +92,9 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
 * [Setup](/sports-live/setup.md)
 * [Player panel](/sports-live/player-panel.md)
 
+# Decisions
+* 2026-11-27 #626: the two college basketball leagues are named in full, "Men's college basketball" and "Women's college basketball" (ESPN's own naming), everywhere a league name shows (Settings league rows, scores status). One string table (`strings_sports_live.xml`, `myLeagueLabel`); long names ellipsize on one line instead of clipping. College football has no women's feed; there is no college hockey or other men's/women's league pair in My sports (women's soccer competitions already say Women's in their own names).
+
 # Known gaps
 * Not yet read from code: the exact set of settings synced to the account (`SportsLiveSettingsSync`), and each picker dialog's wording.
 * Code comment that contradicts the code (already listed on the issue): `SportsLiveGuideStyle` documentation versus its
