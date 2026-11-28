@@ -18,6 +18,16 @@ enum class LiveNowLogic {
 
         /** The stored name read back; an unknown or missing one is [DEFAULT]. */
         fun fromStored(name: String?): LiveNowLogic = entries.firstOrNull { it.name == name } ?: DEFAULT
+
+        /**
+         * live.29 release prep (#530): the "Live Now: classic list" preference is listed only in debug/test builds.
+         * A release build has no way to choose ESPN-first, so whatever is stored there reads as [DEFAULT].
+         */
+        val PREFERENCE_VISIBLE: Boolean get() = com.nuvio.tv.BuildConfig.IS_DEBUG_BUILD
+
+        /** The logic that runs for a [stored] choice: the stored one when the preference is visible, else [DEFAULT]. */
+        fun effective(stored: LiveNowLogic, preferenceVisible: Boolean = PREFERENCE_VISIBLE): LiveNowLogic =
+            if (preferenceVisible) stored else DEFAULT
     }
 }
 
