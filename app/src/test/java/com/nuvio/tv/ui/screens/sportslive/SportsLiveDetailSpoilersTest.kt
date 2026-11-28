@@ -271,6 +271,15 @@ class SportsLiveDetailSpoilersTest {
     }
 
     @Test
+    fun `a hidden folder's episode gets no post-play recommendation whatever its content id (#364)`() {
+        SportsLiveExtraSources.reset()
+        SportsLiveExtraSources.markSpoilerSafe("folder", true)
+        SportsLiveExtraSources.markSpoilerSafeVideos("folder", listOf("ep1"))
+        assertFalse(sportsLiveSkipsPostPlayRecommendations("other"))
+        assertTrue(sportsLiveSkipsPostPlayRecommendations("other", "ep1"))
+    }
+
+    @Test
     fun `a hidden folder opened straight on its Stream screen masks its next episode too`() {
         // S4: no Detail page ran; the Stream screen's meta read registers the folder's videos, and the link handed to
         // the player is masked by its content (the folder) when its video is not known yet.

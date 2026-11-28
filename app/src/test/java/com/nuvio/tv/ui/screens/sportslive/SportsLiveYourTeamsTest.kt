@@ -139,6 +139,14 @@ class SportsLiveYourTeamsTest {
     }
 
     @Test
+    fun `B5 - the heading does not count a game ESPN has as not started settled in its live place (#630)`() {
+        val soon = liveFollowed.copy(status = com.nuvio.tv.core.sportslive.GameStatus.StartingSoon(now + hour, 1 to 0))
+        val later = liveFollowed.copy(status = com.nuvio.tv.core.sportslive.GameStatus.Upcoming(now + 2 * hour, true))
+        assertEquals(0, YourTeams.summary(YourTeams.strip(listOf(soon), emptyList(), emptyList(), now, zone)).live)
+        assertEquals(0, YourTeams.summary(YourTeams.strip(listOf(later), emptyList(), emptyList(), now, zone)).live)
+    }
+
+    @Test
     fun `L4 - the heading does not count a followed game postponed in its live place, a suspended one it does`() {
         val postponed = liveFollowed.copy(status = com.nuvio.tv.core.sportslive.GameStatus.Postponed("Postponed", mayResume = false))
         assertEquals(0, YourTeams.summary(YourTeams.strip(listOf(postponed), emptyList(), emptyList(), now, zone)).live)
