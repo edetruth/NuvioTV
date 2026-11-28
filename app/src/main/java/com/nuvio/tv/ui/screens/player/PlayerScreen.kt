@@ -3603,7 +3603,7 @@ private fun PlayerControlsProgressBarHost(
         onFocused = onFocused,
         onClick = onClick,
         bufferedPosition = playbackTimeline.bufferedPosition,
-        hideLength = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(viewModel.controller.contentId)
+        hideLength = viewModel.controller.hidesLength
     )
 }
 
@@ -3616,7 +3616,7 @@ private fun PlayerControlsTimeTextHost(viewModel: PlayerViewModel) {
         playerTimeText(
             playbackTimeline.currentPosition,
             playbackTimeline.duration,
-            com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(viewModel.controller.contentId)
+            viewModel.controller.hidesLength
         )
     }
 
@@ -4005,7 +4005,7 @@ private fun SeekOverlayHost(
         currentPosition = playbackTimeline.currentPosition,
         duration = playbackTimeline.duration,
         bufferedPosition = playbackTimeline.bufferedPosition,
-        hideLength = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(viewModel.controller.contentId), // #364
+        hideLength = viewModel.controller.hidesLength, // #364
         chapters = chapters,
         showChapterTitle = showChapterTitle
     )
@@ -4073,7 +4073,7 @@ private fun PlayerClockOverlayHost(viewModel: PlayerViewModel, playbackSpeed: Fl
         duration = playbackTimeline.duration,
         playbackSpeed = playbackSpeed,
         isLive = playbackTimeline.isLive,
-        hideLength = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(viewModel.controller.contentId) // #364
+        hideLength = viewModel.controller.hidesLength // #364
     )
 }
 

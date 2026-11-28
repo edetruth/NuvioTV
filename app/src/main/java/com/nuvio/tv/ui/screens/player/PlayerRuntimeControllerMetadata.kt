@@ -218,6 +218,11 @@ private suspend fun PlayerRuntimeController.enrichDescriptionFromTmdb(id: String
 }
 
 internal fun PlayerRuntimeController.recomputeNextEpisode(resetVisibility: Boolean) {
+    if (!playerNextEpisodeAllowed(hidesLength)) { // #364 (P4)
+        nextEpisodeVideo = null
+        clearNextEpisodeAndCancelPostPlay()
+        return
+    }
     val normalizedType = contentType?.lowercase()
     if (normalizedType !in listOf("series", "tv", "other", "cloud")) {
         nextEpisodeVideo = null

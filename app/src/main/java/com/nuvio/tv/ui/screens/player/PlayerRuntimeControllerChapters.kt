@@ -21,7 +21,7 @@ internal fun PlayerRuntimeController.refreshMpvChapters(view: NuvioMpvSurfaceVie
     val chapters = PlayerChapters.normalize(view.readChapters())
     if (chapters.isEmpty()) return
     mpvChaptersStreamUrl = currentStreamUrl
-    if (showChapters) _uiState.update { it.copy(chapters = chapters) }
+    if (showChapters) _uiState.update { it.copy(chapters = playerChaptersShown(chapters, hidesLength)) } // #364
     onChaptersLoaded(chapters)
 }
 
@@ -88,7 +88,7 @@ internal fun PlayerRuntimeController.loadExoChapters() {
         val chapters = MatroskaChapterLoader.load(url, headers)
         if (chapters.isEmpty() || isUsingMpvEngine() || currentStreamUrl != url) return@launch
         if (settings.exoChaptersEnabled) {
-            _uiState.update { it.copy(chapters = chapters) }
+            _uiState.update { it.copy(chapters = playerChaptersShown(chapters, hidesLength)) } // #364
         }
         onChaptersLoaded(chapters)
     }

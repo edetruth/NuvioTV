@@ -133,6 +133,12 @@ class SportsLiveYourTeamsTest {
     }
 
     @Test
+    fun `L1 - the heading does not count a followed game Live now calls Probably ended (#630)`() {
+        val over = liveFollowed.copy(probablyEnded = true)
+        assertEquals(0, YourTeams.summary(YourTeams.strip(listOf(over), emptyList(), emptyList(), now, zone)).live)
+    }
+
+    @Test
     fun `L4 - the heading does not count a followed game postponed in its live place, a suspended one it does`() {
         val postponed = liveFollowed.copy(status = com.nuvio.tv.core.sportslive.GameStatus.Postponed("Postponed", mayResume = false))
         assertEquals(0, YourTeams.summary(YourTeams.strip(listOf(postponed), emptyList(), emptyList(), now, zone)).live)
