@@ -46,8 +46,8 @@ class SportsLiveTagsTest {
     fun `every word of the vocabulary fits the column`() {
         SportsLiveSportKind.values().forEach { assertTrue(it.name, SportsLiveTags.sportWord(it).length <= SportsLiveTags.MAX_CHARS) }
         listOf(
-            "WORLD CUP", "FRIENDLY", "EFL", "LEAGUE ONE", "LEAGUE TWO", "LALIGA 2", "ASIAN CUP", "ARGENTINA",
-            "LEAGUE CUP", "BUNDESLIGA", "DFB POKAL", "EREDIVISIE", "SUPER LIG", "PORTUGAL", "ROMANIA", "EUROLEAGUE",
+            "WORLD CUP", "WOMEN'S WC", "FRIENDLY", "EFL CHAMP", "SCOT PREM", "ACL ELITE", "J1 LEAGUE", "LEAGUE ONE", "LEAGUE TWO", "LALIGA 2", "ASIAN CUP", "ARGENTINA",
+            "EFL CUP", "BUNDESLIGA", "DFB POKAL", "EREDIVISIE", "SUPER LIG", "PORTUGAL", "ROMANIA", "EUROLEAGUE",
             "SOME LONG UNKNOWN LEAGUE"
         ).forEach { assertTrue(it, SportsLiveTags.short(it, null).length in 1..SportsLiveTags.MAX_CHARS) }
     }

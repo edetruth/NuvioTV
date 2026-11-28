@@ -88,7 +88,7 @@ class SportsLiveReplayTitleTailsTest {
         assertEquals("Athletic Club", art.first.name)
         assertEquals("Espanyol", art.second.name)
         assertEquals("La Liga", art.league)
-        assertEquals("LA LIGA", tagOf(spain))
+        assertEquals("LALIGA", tagOf(spain))
         assertEquals("Koln", germany.art!!.second.name)
         assertEquals("BUNDESLIGA", tagOf(germany))
         assertEquals("Chelsea", england.art!!.second.name)
