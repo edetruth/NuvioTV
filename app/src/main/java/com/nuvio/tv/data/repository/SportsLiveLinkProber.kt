@@ -41,7 +41,7 @@ class SportsLiveLinkProber @Inject constructor() {
 
         /** True when [text], [url]'s playlist, needs a DRM licence that [url]'s addon does not provide (#166). */
         internal fun isUnlicensedDrm(url: String, text: String?): Boolean =
-            text != null && SportsLiveManifestDrm.isProtected(text) && !SportsLiveStreamLicences.has(url)
+            text != null && SportsLiveManifestDrm.isProtected(text) && !SportsLiveStreamLicences.decryptable(url)
     }
 
     /** [isUnlicensedDrm]: the link is remembered as protected for every game, as the player's sniffer does. */

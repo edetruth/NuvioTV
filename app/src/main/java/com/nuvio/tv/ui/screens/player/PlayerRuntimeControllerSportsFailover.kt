@@ -344,9 +344,11 @@ internal fun sportsRetriesWithMpv(
     onMpv: Boolean,
     alreadyRetried: Boolean,
     probeAttempted: Boolean,
-    isProtected: Boolean
+    isProtected: Boolean,
+    needsExoPlayer: Boolean = false
 ): Boolean {
-    if (hasRenderedFirstFrame || onMpv || alreadyRetried || isProtected) return false
+    // needsExoPlayer: a ClearKey HLS link, which libmpv cannot decrypt (the engine switch refuses it).
+    if (hasRenderedFirstFrame || onMpv || alreadyRetried || isProtected || needsExoPlayer) return false
     if (SportsLiveLinkCause.isDecoderError(errorCode)) return true
     return errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED && probeAttempted
 }
@@ -364,7 +366,8 @@ internal fun PlayerRuntimeController.trySportsCodecRetryWithMpv(errorCode: Int):
         onMpv = isUsingMpvEngine(),
         alreadyRetried = url in sportsMpvRetriedLinks,
         probeAttempted = parsingErrorProbeAttempted,
-        isProtected = SportsLiveLinkMarks.shared.isProtected(url)
+        isProtected = SportsLiveLinkMarks.shared.isProtected(url),
+        needsExoPlayer = clearKeysNeedExoPlayer
     )
     if (!retries || url.isBlank()) return false
     sportsMpvRetriedLinks += url

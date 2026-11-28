@@ -13,8 +13,14 @@ class SportsCodecRetryWithMpvTest {
         onMpv: Boolean = false,
         alreadyRetried: Boolean = false,
         probeAttempted: Boolean = false,
-        isProtected: Boolean = false
-    ) = sportsRetriesWithMpv(errorCode, hasRenderedFirstFrame, onMpv, alreadyRetried, probeAttempted, isProtected)
+        isProtected: Boolean = false,
+        needsExoPlayer: Boolean = false
+    ) = sportsRetriesWithMpv(errorCode, hasRenderedFirstFrame, onMpv, alreadyRetried, probeAttempted, isProtected, needsExoPlayer)
+
+    @Test
+    fun `a ClearKey HLS link is not retried on mpv, which cannot decrypt it, it fails over`() {
+        assertFalse(retries(PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, needsExoPlayer = true))
+    }
 
     @Test
     fun `a decoder or unsupported format failure at start is retried on mpv`() {

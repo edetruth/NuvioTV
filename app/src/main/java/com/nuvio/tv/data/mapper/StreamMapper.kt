@@ -18,12 +18,14 @@ import com.nuvio.tv.domain.model.StreamClientResolveRaw
 import com.nuvio.tv.domain.model.StreamClientResolveStream
 import com.nuvio.tv.domain.model.toStreamAudioDelayLanguage
 import com.nuvio.tv.domain.model.toStreamAudioDelayMs
+import com.nuvio.tv.domain.model.toStreamClearKeys
 
 fun StreamDto.toDomain(addonName: String, addonLogo: String?): Stream {
     // A licence server the addon names for this link (#166) is remembered for the players to use.
     if (drm != null || license != null || behaviorHints?.drm != null || behaviorHints?.license != null) {
         SportsLiveStreamLicences.note(url, SportsLiveStreamLicences.parse(behaviorHints?.drm, behaviorHints?.license, drm, license))
     }
+    SportsLiveStreamLicences.noteClearKeys(url, behaviorHints?.clearKeys.toStreamClearKeys() != null) // Fork: ClearKey links are not "protected"
     return toDomainStream(addonName, addonLogo)
 }
 
@@ -128,7 +130,8 @@ fun BehaviorHintsDto.toDomain(): StreamBehaviorHints = StreamBehaviorHints(
     videoSize = videoSize,
     filename = filename,
     audioDelayMs = audioDelayMs.toStreamAudioDelayMs(),
-    audioDelayLanguage = audioDelayLanguage.toStreamAudioDelayLanguage()
+    audioDelayLanguage = audioDelayLanguage.toStreamAudioDelayLanguage(),
+    clearKeys = clearKeys.toStreamClearKeys()
 )
 
 fun ProxyHeadersDto.toDomain(): ProxyHeaders = ProxyHeaders(

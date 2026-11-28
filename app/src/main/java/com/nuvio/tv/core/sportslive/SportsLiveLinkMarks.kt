@@ -108,7 +108,7 @@ class SportsLiveLinkMarks(internal val nowMs: () -> Long = { System.currentTimeM
         val key = SportsLiveWorkingLinks.linkKey(url) ?: return
         synchronized(this) {
             causes[key] = Cause(cause, nowMs())
-            if (cause == SportsLiveLinkCause.DRM && !SportsLiveStreamLicences.has(url)) {
+            if (cause == SportsLiveLinkCause.DRM && !SportsLiveStreamLicences.decryptable(url)) {
                 protectedLinks += key
                 while (protectedLinks.size > MAX_LINKS) protectedLinks.remove(protectedLinks.first())
             }
@@ -152,7 +152,7 @@ class SportsLiveLinkMarks(internal val nowMs: () -> Long = { System.currentTimeM
     /** True when [url] needs a DRM licence its addon does not provide: it cannot play on this TV. */
     fun isProtected(url: String?): Boolean {
         val key = SportsLiveWorkingLinks.linkKey(url) ?: return false
-        return synchronized(this) { key in protectedLinks } && !SportsLiveStreamLicences.has(url)
+        return synchronized(this) { key in protectedLinks } && !SportsLiveStreamLicences.decryptable(url)
     }
 
     /** The mark of [url] for [gameKey], or null (untried, or its mark lapsed). A protected link reads protected. */

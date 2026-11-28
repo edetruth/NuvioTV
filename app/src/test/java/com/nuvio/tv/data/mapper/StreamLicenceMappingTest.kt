@@ -7,7 +7,9 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** #166: licence details an addon sends with a stream reach the players, whatever their JSON shape. */
@@ -22,6 +24,20 @@ class StreamLicenceMappingTest {
 
     private fun parse(json: String) =
         moshi.adapter(StreamResponseDto::class.java).fromJson(json)!!.streams.orEmpty().map { it.toDomain("Addon", null) }
+
+    @Test
+    fun `a link whose stream carries ClearKey keys is decryptable, without a licence server`() {
+        parse(
+            """
+            {"streams": [{"name": "Live", "url": "https://example.invalid/ck.m3u8",
+              "behaviorHints": {"clearKeys": {"00112233445566778899aabbccddeeff": "ffeeddccbbaa99887766554433221100"}}},
+              {"name": "Plain", "url": "https://example.invalid/plain.m3u8"}]}
+            """.trimIndent()
+        )
+        assertTrue(SportsLiveStreamLicences.decryptable("https://example.invalid/ck.m3u8"))
+        assertNull(SportsLiveStreamLicences.forUrl("https://example.invalid/ck.m3u8"))
+        assertFalse(SportsLiveStreamLicences.decryptable("https://example.invalid/plain.m3u8"))
+    }
 
     @Test
     fun `a licence in behaviour hints is remembered for the link`() {

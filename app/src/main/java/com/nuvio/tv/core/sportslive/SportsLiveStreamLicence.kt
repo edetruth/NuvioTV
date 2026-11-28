@@ -55,6 +55,17 @@ object SportsLiveStreamLicences {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > MAX_LINKS
     }
 
+    /** Links whose stream carries its own ClearKey keys (upstream `behaviorHints.clearKeys`); never the keys themselves. */
+    private val clearKeyLinks = object : LinkedHashMap<String, Unit>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>?): Boolean = size > MAX_LINKS
+    }
+
+    /** Remembers whether [url]'s stream carries ClearKey keys the player decrypts with. */
+    fun noteClearKeys(url: String?, hasKeys: Boolean) {
+        val key = SportsLiveWorkingLinks.linkKey(url) ?: return
+        synchronized(licences) { if (hasKeys) clearKeyLinks[key] = Unit else clearKeyLinks.remove(key) }
+    }
+
     /** Remembers [licence] for [url] (none: forgets it). */
     fun note(url: String?, licence: SportsLiveStreamLicence?) {
         val key = SportsLiveWorkingLinks.linkKey(url) ?: return
@@ -95,9 +106,20 @@ object SportsLiveStreamLicences {
 
     fun has(url: String?): Boolean = forUrl(url) != null
 
+    /**
+     * True when the player can decrypt [url] although its manifest is DRM-protected: its addon named a
+     * licence server ([has]) or its stream carries ClearKey keys (the player's choice, StreamDrm).
+     */
+    fun decryptable(url: String?): Boolean {
+        if (has(url)) return true
+        val key = SportsLiveWorkingLinks.linkKey(url) ?: return false
+        return synchronized(licences) { key in clearKeyLinks }
+    }
+
     internal fun clear() = synchronized(licences) {
         licences.clear()
         unusable.clear()
+        clearKeyLinks.clear()
     }
 
     /** The licence among [candidates] (raw JSON values, in order of preference). */

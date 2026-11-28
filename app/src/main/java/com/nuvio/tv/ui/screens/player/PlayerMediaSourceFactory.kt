@@ -22,7 +22,6 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
-import androidx.media3.exoplayer.drm.DefaultDrmSessionManagerProvider
 import com.nuvio.tv.core.sportslive.SportsLiveStreamLicence
 import com.nuvio.tv.core.sportslive.SportsLiveStreamLicences
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -221,7 +220,8 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         audioDelayUsProvider: (() -> Long)? = null,
         mediaMetadata: androidx.media3.common.MediaMetadata? = null,
         cacheKey: String? = null,
-        bluray: BlurayPlaylistResolver.RemoteLayout? = null
+        bluray: BlurayPlaylistResolver.RemoteLayout? = null,
+        clearKeys: String? = null
     ): MediaSource {
         val sanitizedHeaders = sanitizeHeaders(headers)
         // A Blu-ray folder plays its feature playlist, clip by clip.
@@ -281,12 +281,11 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
         // A DRM licence server the addon named for this link (#166): licensed playback through Media3's
         // DefaultDrmSessionManager, with the stream's request headers on every licence request too. Fork #464 (user
         // decision): the licence url the addon named is that factory's link; a host its redirects lead to gets no login headers.
-        val licence = SportsLiveStreamLicences.forUrl(url)
-        val drmProvider = licence?.let {
-            mediaItemBuilder.setDrmConfiguration(sportsLiveDrmConfiguration(it, sanitizedHeaders))
-            DefaultDrmSessionManagerProvider().apply {
-                setDrmHttpDataSourceFactory(PlayerPlaybackNetworking.createHttpDataSourceFactory(sanitizedHeaders, linkUrl = it.licenseUrl))
-            }
+        // One DRM choice per stream (SportsLiveStreamDrm.kt): ClearKey keys, else a named licence server, else none.
+        val drm = streamDrmFor(clearKeys, SportsLiveStreamLicences.forUrl(url))
+        (drm as? StreamDrm.Licence)?.let { mediaItemBuilder.setDrmConfiguration(sportsLiveDrmConfiguration(it.licence, sanitizedHeaders)) }
+        val drmProvider = streamDrmSessionManagerProvider(drm) { licenseUrl ->
+            PlayerPlaybackNetworking.createHttpDataSourceFactory(sanitizedHeaders, linkUrl = licenseUrl)
         }
 
         if (subtitleConfigurations.isNotEmpty()) {
@@ -996,10 +995,18 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
             }
         }
 
+        internal fun mimeTypeFromDeclaredType(type: String?): String? =
+            when (type?.trim()?.lowercase(Locale.US)) {
+                "hls", "m3u8" -> MimeTypes.APPLICATION_M3U8
+                "dash", "mpd" -> MimeTypes.APPLICATION_MPD
+                else -> null
+            }
+
         internal fun inferMimeType(
             url: String,
             filename: String?,
-            responseHeaders: Map<String, String>? = null
+            responseHeaders: Map<String, String>? = null,
+            declaredType: String? = null
         ): String? {
             val adaptiveMime = inferAdaptiveMimeTypeFromPath(filename)
                 ?: inferAdaptiveMimeTypeFromPath(url)
@@ -1007,7 +1014,8 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                 return adaptiveMime
             }
 
-            return inferMimeTypeFromResponseHeaders(responseHeaders)
+            return mimeTypeFromDeclaredType(declaredType)
+                ?: inferMimeTypeFromResponseHeaders(responseHeaders)
                 ?: inferMimeTypeFromPath(filename)
                 ?: inferMimeTypeFromPath(url)
         }
@@ -1107,6 +1115,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                 return@withContext null
             }
             val sanitizedHeaders = sanitizeHeaders(headers)
+            val probeClient = PlayerPlaybackNetworking.createHttpClient(defaultHeaders = sanitizedHeaders)
             val methods = listOf("HEAD", "GET")
             for (method in methods) {
                 runCatching {
@@ -1123,7 +1132,7 @@ internal class PlayerMediaSourceFactory(private val context: Context) {
                         requestBuilder.header("User-Agent", DEFAULT_USER_AGENT)
                     }
 
-                    PlayerPlaybackNetworking.playbackHttpClient.newCall(requestBuilder.build()).execute().use { response ->
+                    probeClient.newCall(requestBuilder.build()).execute().use { response ->
                         if (!response.isSuccessful && response.code !in 200..308) {
                             return@use null
                         }
