@@ -203,7 +203,10 @@ internal object YourTeams {
     fun summary(strip: List<YourTeamsEntry>): YourTeamsSummary = YourTeamsSummary(
         // F5: only games that read live: not one waiting for ESPN, nor one ended in its place.
         live = strip.count {
-            it is YourTeamsEntry.Live && !it.row.awaitingScore && !it.row.endedInPlace &&
+            it is YourTeamsEntry.Live && !it.row.awaitingScore && !it.row.endedInPlace && !it.row.probablyEnded &&
+                // #630 (review B5): nor one ESPN has as not started yet, settled in its live place (Live now's count).
+                it.row.status !is com.nuvio.tv.core.sportslive.GameStatus.StartingSoon &&
+                it.row.status !is com.nuvio.tv.core.sportslive.GameStatus.Upcoming &&
                 // live.29 step 7a: a game ESPN has not confirmed is never counted live (Live now's count, §1.7).
                 it.row.status !is com.nuvio.tv.core.sportslive.GameStatus.ProbablyLive &&
                 it.row.status !is com.nuvio.tv.core.sportslive.GameStatus.Checking &&
@@ -426,6 +429,23 @@ internal fun SportsLiveYourTeamsStrip(
                         } else if (YourTeams.readsWatching(entry, playing)) {
                             // #555: no score, no Ready corner beside it.
                             SlimFace(status = SlimStatus.Watching, corner = null)
+                        } else if (entry.row.probablyEnded) {
+                            // #630: an estimated end reads as Live now's row does: "Probably ended", grey, no dot, no score.
+                            SlimFace(status = SlimStatus.Time(statusStrings.probablyEnded), corner = if (ready) SlimCorner.Ready else null)
+                        } else if (entry.row.endedInPlace && entry.row.chip !is com.nuvio.tv.core.sportslive.scores.ScoreChip.Final) {
+                            // #630 (review B4): a game that ended in its place reads Final as its list row does, never a red Live dot.
+                            SlimFace(
+                                status = SlimStatus.Time(com.nuvio.tv.core.sportslive.GameStatusText.finalWord(com.nuvio.tv.core.sportslive.GameStatusText.sportOf(entry.row.status), statusStrings)),
+                                corner = if (ready) SlimCorner.Ready else null
+                            )
+                        } else if (entry.row.status is com.nuvio.tv.core.sportslive.GameStatus.StartingSoon || entry.row.status is com.nuvio.tv.core.sportslive.GameStatus.Upcoming) {
+                            // #630 (review B5): a game settled here that ESPN has as not started reads its start, never a red Live dot.
+                            val start = (entry.row.status as? com.nuvio.tv.core.sportslive.GameStatus.StartingSoon)?.startMs
+                                ?: (entry.row.status as? com.nuvio.tv.core.sportslive.GameStatus.Upcoming)?.startMs
+                            SlimFace(
+                                status = SlimStatus.Time(start?.let { agendaTimeText(it) } ?: statusStrings.noStartTime),
+                                corner = if (ready) SlimCorner.Ready else null
+                            )
                         } else if (entry.row.status is com.nuvio.tv.core.sportslive.GameStatus.ProbablyLive) {
                             // live.29 step 7a (ESPN-first list): not confirmed by ESPN: grey, no dot, no score, as its list row.
                             SlimFace(status = SlimStatus.Time(probablyLiveWord), corner = if (ready) SlimCorner.Ready else null)

@@ -675,5 +675,6 @@ fun sportsLiveKeepsTracking(contentId: String?, videoId: String?): Boolean =
  * spoiler-safe replay. Their lookups (the addon's raw meta, More like this, trailers) may show the result, and a film
  * after a match is no next step.
  */
-fun sportsLiveSkipsPostPlayRecommendations(contentId: String?): Boolean =
-    SportsLiveExtraSources.isSportsPlayback(contentId) || SportsLiveExtraSources.isSpoilerSafe(contentId)
+fun sportsLiveSkipsPostPlayRecommendations(contentId: String?, videoId: String? = null): Boolean =
+    SportsLiveExtraSources.isSportsPlayback(contentId) || SportsLiveExtraSources.isSpoilerSafe(contentId) ||
+        SportsLiveExtraSources.isSpoilerSafe(videoId) // #364 review B1: a hidden folder's episode, whatever its content id

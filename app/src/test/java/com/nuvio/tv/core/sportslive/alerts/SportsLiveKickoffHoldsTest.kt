@@ -8,6 +8,7 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.Stream
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,6 +71,15 @@ class SportsLiveKickoffHoldsTest {
         now += 10 * MINUTE
         outcome = SportsLiveLiveCheck.Outcome(live = link, checkable = true)
         assertEquals(listOf(SportsLiveKickoffHolds.Event.Fire(alert.copy(again = true), link)), holds.tick())
+    }
+
+    @Test
+    fun `Remind me after No stream yet fires the Stream ready card once a link is found (#631)`() = runTest {
+        holds.remindLater(alert.copy(noStreamYet = true))
+        now += 10 * MINUTE
+        outcome = SportsLiveLiveCheck.Outcome(live = link, checkable = true)
+        val fired = holds.tick().single() as SportsLiveKickoffHolds.Event.Fire
+        assertFalse(fired.alert.noStreamYet)
     }
 
     @Test

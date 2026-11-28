@@ -69,7 +69,7 @@ class SportsLiveKickoffHolds(
     /** Remind me in 10 min on the note: one more probe then, firing the alert when a link is live. */
     fun remindLater(alert: SportsLiveAlert.Kickoff) {
         val now = nowMs()
-        held[SportsLiveAlertEngine.gameKey(alert.item)] = Held(alert.copy(again = true), sinceMs = now, nextAtMs = now + REMIND_LATER_MS, last = true)
+        held[SportsLiveAlertEngine.gameKey(alert.item)] = Held(alert.copy(again = true, noStreamYet = false), sinceMs = now, nextAtMs = now + REMIND_LATER_MS, last = true)
     }
 
     /** [item]'s game no longer needs a probe (it plays, or the viewer opened it). */

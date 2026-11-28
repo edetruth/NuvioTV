@@ -367,6 +367,10 @@ class PlayerRuntimeController(
     }
 
     internal var currentVideoId: String? = videoId
+    /** #364: the replay (or a video of a hidden team folder) being played hides its length. */
+    internal val hidesLength: Boolean
+        get() = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(contentId) ||
+            com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(currentVideoId)
     internal var currentSeason: Int? = initialSeason
     internal var currentEpisode: Int? = initialEpisode
     internal var currentEpisodeTitle: String? = initialEpisodeTitle
