@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.sportslive.scores.CollegeRankingsRepository
 import com.nuvio.tv.core.sportslive.scores.DelayedValues
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
+import com.nuvio.tv.core.sportslive.scores.ResultsRepository
 import com.nuvio.tv.core.sportslive.scores.GameSection
 import com.nuvio.tv.core.sportslive.scores.GameSummary
 import com.nuvio.tv.core.sportslive.scores.GameSummaryLoad
@@ -147,7 +148,12 @@ data class SportsLiveGameUiState(
      * card on this very game ([gamePageTruthStatus]); null under the classic list or for a game it does not judge (opened
      * from Results, the Agenda, a replay): the page's own summary decides, as before.
      */
-    val truthStatus: GameStatus? = null
+    val truthStatus: GameStatus? = null,
+    /**
+     * #632 B1: the game's final is one the score delay still holds back ([ResultsRepository.heldFinals], the gate of
+     * Results, the Team page and the Player card): nothing of the result shows until it is due, whatever Scores or Reveal.
+     */
+    val heldBack: Boolean = false
 ) {
     /**
      * The header's red dot and clock (#524, plan §1.6: the Game page's label is the list's label for a game the truth pass
@@ -171,7 +177,8 @@ data class SportsLiveGameUiState(
     /** Score, records and stats show: Scores Show (unless [spoilerSafe]), or revealed; never while [spoilerProtected]. */
     val showsScore: Boolean
         get() = SpoilerPolicy.visibility(
-            mode.takeIf { settled }, revealed, SpoilerContext(SpoilerSurface.GAME, spoilerSafe = spoilerSafe, spoilerProtected = spoilerProtected)
+            mode.takeIf { settled }, revealed,
+            SpoilerContext(SpoilerSurface.GAME, spoilerSafe = spoilerSafe, spoilerProtected = spoilerProtected || heldBack)
         ).showsScore
 
     /** The summary as the page may show it: while the score is hidden the Preview has no form or head-to-head results (H5). */
@@ -238,7 +245,9 @@ class SportsLiveGameViewModel internal constructor(
     /** live.29 step 7c (#524): the ESPN-first truth snapshot (null: the classic list). */
     truth: Flow<TruthSnapshot?> = flowOf(null),
     /** Reads a truth snapshot at a clock, with the hub's config ([TruthSnapshot.at]). */
-    private val truthAt: (TruthSnapshot, Long) -> TruthSnapshot = { snapshot, nowMs -> snapshot.at(nowMs) }
+    private val truthAt: (TruthSnapshot, Long) -> TruthSnapshot = { snapshot, nowMs -> snapshot.at(nowMs) },
+    /** #632 B1: the finals the score delay still holds back, by event id with when each is due ([ResultsRepository.heldFinals]). */
+    private val heldFinals: suspend (List<ScoreSnapshot>) -> Map<String, Long> = { emptyMap() }
 ) : ViewModel() {
 
     @Inject
@@ -248,7 +257,8 @@ class SportsLiveGameViewModel internal constructor(
         protection: SpoilerProtectionStore,
         rankings: CollegeRankingsRepository,
         reporter: SportsLiveReporter,
-        truthHub: SportsLiveTruthHub
+        truthHub: SportsLiveTruthHub,
+        results: ResultsRepository
     ) : this(
         request = SportsLiveGameRequests.take(),
         // Parsing a summary (hundreds of KB of JSON) stays off the main thread (#107).
@@ -268,7 +278,8 @@ class SportsLiveGameViewModel internal constructor(
         },
         report = reporter::report,
         truth = truthHub.liveNowTruth,
-        truthAt = truthHub::at
+        truthAt = truthHub::at,
+        heldFinals = results::heldFinals
     )
 
     private val ranks = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -292,7 +303,10 @@ class SportsLiveGameViewModel internal constructor(
         val mode: ScoresMode? = null,
         val revealed: Boolean = false,
         val selected: GameSection? = null,
-        val retrying: Boolean = false
+        val retrying: Boolean = false,
+        /** #632 B1: the opened final is held back by the score delay; [heldChecked] once the gate has answered. */
+        val heldBack: Boolean = false,
+        val heldChecked: Boolean = false
     )
 
     private val page = MutableStateFlow(Page(revealed = request?.revealed == true, selected = request?.section))
@@ -323,7 +337,9 @@ class SportsLiveGameViewModel internal constructor(
             offersWatchWith = request?.watchWith != null && (page.summary?.state ?: event?.state) == ScoreState.IN,
             openedOnSection = request?.section != null,
             spoilerProtected = event != null && protection.protects(event),
-            settled = page.mode != null,
+            // Not before the held-final gate has answered: a held final never flashes (#632 B1).
+            settled = page.mode != null && page.heldChecked,
+            heldBack = page.heldBack,
             retrying = page.retrying,
             replayFoldersHidden = sportsLiveReplayFolderHides(page.mode, protection),
             truthStatus = snapshot?.let { built ->
@@ -357,12 +373,21 @@ class SportsLiveGameViewModel internal constructor(
     private val buffer = DelayedValues<GameSummary>()
 
     // A summary not yet final was fetched: the game may have ended while the page was open, so its
-    // final is held for the delay too (a final that was already final when opened shows at once).
-    private var sawUnfinished = false
+    // final is held for the delay too (a final that was already final when opened shows at once, unless the held-final
+    // gate holds it: [Page.heldBack]). Opened on a game not final (a Live now card the delay still shows in play), so is a
+    // final summary that arrives first (#632 B1).
+    private var sawUnfinished = request?.event?.isFinal == false
 
     init {
         val event = request?.event
         if (event != null) {
+            // #632 B1: a just-ended final (opened from a Team page's held row, Results, a card) waits out the score delay
+            // as on every other surface, then shows.
+            viewModelScope.launch {
+                val held = heldFinals(listOf(event))
+                page.update { it.copy(heldBack = event.eventId in held, heldChecked = true) }
+                releaseHeldFinals(held, listOf(event), heldFinals, now) { ids -> page.update { it.copy(heldBack = event.eventId in ids) } }
+            }
             viewModelScope.launch {
                 revealGatedLoad(
                     settings = settings,

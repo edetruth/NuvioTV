@@ -132,6 +132,24 @@ class ResultsRepositoryTest {
     }
 
     @Test
+    fun `the held-final gate takes the delay the live scores apply now, longer while video plays (632 B2)`() = runTest {
+        // Score delay 0: nothing playing, nothing is held; while video plays the live scores hold 2 min.
+        settings.value = ScoreSettings(delaySeconds = 0)
+        var applied = 0L
+        val repo = ResultsRepository(
+            provider = provider, settings = settings, followedTeams = followed, mySports = mySports,
+            now = { clock }, zone = { ZoneOffset.UTC }, delayOf = { applied }
+        )
+        val recent = nba.first { it.state == ScoreState.POST && it.isFinal }.copy(eventId = "recent", startMs = clock - 3 * 60 * 60_000L)
+        assertTrue(repo.heldFinals(listOf(recent)).isEmpty())
+        applied = 120_000L
+        val other = recent.copy(eventId = "other")
+        assertEquals(mapOf("other" to clock + 120_000L), repo.heldFinals(listOf(other)))
+        clock += 120_000L
+        assertTrue(repo.heldFinals(listOf(other)).isEmpty())
+    }
+
+    @Test
     fun `soccer all lists internationals under their competition`() = runTest {
         clock = Instant.parse("2026-11-17T12:00:00Z").toEpochMilli()
         mySports.value = MySports.decode(setOf("soccer"))

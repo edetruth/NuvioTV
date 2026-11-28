@@ -269,6 +269,48 @@ class SportsLiveGameViewModelTest {
     }
 
     @Test
+    fun `a final the score delay still holds shows nothing of its result until due, as on the Team page (632 B1)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW, delaySeconds = 60)
+        val asked = mutableListOf<String>()
+        // A Team page's held Last 5 row opens the page on the final, scores included, not revealed.
+        val vm = SportsLiveGameViewModel(
+            request = SportsLiveGameRequest(palaceGame, revealed = false),
+            loadSummary = { _: EspnLeague, _: String -> nextLoad() },
+            settings = settings,
+            followedTeams = followed,
+            follow = {},
+            unfollow = {},
+            now = { testScheduler.currentTime },
+            heldFinals = { events ->
+                asked += events.map { it.eventId }
+                if (testScheduler.currentTime < 60_000L) mapOf(palaceGame.eventId to 60_000L) else emptyMap()
+            }
+        ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
+        vm.setVisible(true)
+        runCurrent()
+        assertEquals(palaceGame.eventId, asked.first())
+        assertTrue(vm.uiState.value.settled)
+        assertTrue(vm.uiState.value.heldBack)
+        assertFalse(vm.uiState.value.showsScore)
+        // Due: it shows.
+        advanceTimeBy(60_001L); runCurrent()
+        assertFalse(vm.uiState.value.heldBack)
+        assertTrue(vm.uiState.value.showsScore)
+    }
+
+    @Test
+    fun `opened on a game the delay still shows in play, a final summary waits out the delay (632 B1)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(delaySeconds = 30)
+        nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
+        val vm = viewModel(SportsLiveGameRequest(liveEvent()))
+        vm.setVisible(true)
+        runCurrent()
+        assertNull(vm.uiState.value.summary)
+        advanceTimeBy(30_001L); runCurrent()
+        assertSame(nbaSummary, vm.uiState.value.summary)
+    }
+
+    @Test
     fun `a failed load says so`() = runTest(mainDispatcherRule.dispatcher) {
         nextLoad = { GameSummaryLoad.Failed }
         val vm = viewModel(SportsLiveGameRequest(palaceGame))
