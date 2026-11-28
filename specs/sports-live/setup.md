@@ -73,6 +73,10 @@ A fixed footer on every step: **Skip setup** (text button, left; not on the last
 * [Scores modes](/sports-live/scores-modes.md)
 * [Live Now](/sports-live/live-now.md)
 
+# Decisions
+* 2026-11-27 #626: the two college basketball leagues are named in full, "Men's college basketball" and "Women's college basketball" (ESPN's own naming), everywhere a league name shows (setup rows, sport summary, team search). One string table (`strings_sports_live.xml`, `myLeagueLabel`); long names ellipsize on one line instead of clipping. College football has no women's feed; there is no college hockey or other men's/women's league pair in My sports (women's soccer competitions already say Women's in their own names).
+* 2026-11-27 #626 style rule (user-approved names): (1) pickers and settings use league names as the league writes them, descriptive names in sentence case ("Men's college basketball"), one name per sport everywhere (American Football, Soccer); (2) chips are upper case, at most 10 characters, a name fans use, never truncated, else country or sport word (#217); (3) say gender when a men's and women's version exist (WORLD CUP / WOMEN'S WC); (4) no sponsor names, current official name, one spelling per brand (LALIGA). Changed: sport word Football to American Football; chips EFL CHAMP, SCOT PREM, WOMEN'S WC, ACL ELITE, EFL CUP, J1 LEAGUE, LALIGA (also LALIGA 2 unchanged); picker National teams, LPGA Tour, LALIGA.
+
 # Known gaps
 * Not yet read from code: the left-right order of the Scores step's cards and pills, and the exact wording of the step 2 and 4 subtitles.
 * On a new TV setup can still show before the first account pull (the claim reads only this TV's store); since #572 it no

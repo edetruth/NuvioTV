@@ -61,10 +61,10 @@ class SportsLiveLeagueTagsTest {
         // A competition's own short form or name, its country, else the sport's word; never "U21 FRNDLY" or "CHAMPNSHP".
         val expected = mapOf(
             "Men's U-21 Friendly" to "FRIENDLY", "fifa.friendly_u21" to "FRIENDLY",
-            "English League Championship" to "EFL", "EFL League One" to "LEAGUE ONE", "English League Two" to "LEAGUE TWO",
+            "English League Championship" to "EFL CHAMP", "EFL League One" to "LEAGUE ONE", "English League Two" to "LEAGUE TWO",
             "Spanish LALIGA 2" to "LALIGA 2", "UEFA Nations League" to "SOCCER", "CONCACAF Nations League" to "SOCCER",
             "FIFA World Cup Qualifying" to "SOCCER", "Africa Cup of Nations Qualifying" to "SOCCER", "Copa del Rey" to "SOCCER",
-            "Coppa Italia" to "SOCCER", "FIFA Women's World Cup" to "WORLD CUP", "AFC Champions League Elite" to "ACL",
+            "Coppa Italia" to "SOCCER", "FIFA Women's World Cup" to "WOMEN'S WC", "AFC Champions League Elite" to "ACL ELITE",
             "Portuguese Primeira Liga" to "PORTUGAL", "Romanian Liga 1" to "ROMANIA", "Belgian Pro League" to "BELGIUM",
             "Greek Super League" to "GREECE", "Saudi Pro League" to "SOCCER", "Swiss Super League" to "SOCCER"
         )

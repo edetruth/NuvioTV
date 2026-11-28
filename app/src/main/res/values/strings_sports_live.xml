@@ -212,23 +212,23 @@
     <string name="sports_live_my_sports_leagues">Leagues</string>
     <string name="sports_live_my_sports_all_competitions">All competitions</string>
     <string name="sports_live_league_nba">NBA</string>
-    <string name="sports_live_league_college_basketball">College basketball</string>
+    <string name="sports_live_league_college_basketball">Men\'s college basketball</string>
     <string name="sports_live_league_nfl">NFL</string>
     <string name="sports_live_league_college_football">College football</string>
     <string name="sports_live_league_nhl">NHL</string>
     <string name="sports_live_league_mlb">MLB</string>
-    <string name="sports_live_league_internationals">Internationals</string>
+    <string name="sports_live_league_internationals">National teams</string>
     <string name="sports_live_league_champions_league">Champions League</string>
     <string name="sports_live_league_europa_league">Europa League</string>
     <string name="sports_live_league_conference_league">Conference League</string>
     <string name="sports_live_league_premier_league">Premier League</string>
-    <string name="sports_live_league_la_liga">LaLiga</string>
+    <string name="sports_live_league_la_liga">LALIGA</string>
     <string name="sports_live_league_bundesliga">Bundesliga</string>
     <string name="sports_live_league_serie_a">Serie A</string>
     <string name="sports_live_league_ligue_1">Ligue 1</string>
     <string name="sports_live_league_mls">MLS</string>
     <string name="sports_live_league_nwsl">NWSL</string>
-    <string name="sports_live_league_womens_college_basketball">Women\'s college</string>
+    <string name="sports_live_league_womens_college_basketball">Women\'s college basketball</string>
     <string name="sports_live_league_wnba">WNBA</string>
     <!-- Individual sports in My sports and Results (#55 part 2). -->
     <string name="sports_live_results_sport_tennis">Tennis</string>
@@ -240,7 +240,7 @@
     <string name="sports_live_league_ufc">UFC</string>
     <string name="sports_live_league_f1">F1</string>
     <string name="sports_live_league_pga">PGA Tour</string>
-    <string name="sports_live_league_lpga">LPGA</string>
+    <string name="sports_live_league_lpga">LPGA Tour</string>
     <string name="sports_live_results_result_hidden">Result hidden</string>
     <string name="sports_live_results_tennis_retired">Ret.</string>
     <string name="sports_live_results_tennis_walkover">W/O</string>
@@ -954,7 +954,7 @@
     <string name="sports_live_season_pre">Preseason</string>
     <string name="sports_live_season_regular">Regular season</string>
     <string name="sports_live_season_post">Postseason</string>
-    <string name="sports_live_sport_football">Football</string>
+    <string name="sports_live_sport_football">American Football</string>
     <string name="sports_live_sport_soccer">Soccer</string>
     <string name="sports_live_sport_basketball">Basketball</string>
     <string name="sports_live_sport_hockey">Hockey</string>
