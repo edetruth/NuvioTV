@@ -106,7 +106,9 @@ private fun playerRouteFor(
     profileId = playbackInfo.profileId,
     audioDelayMs = playbackInfo.audioDelayMs,
     audioDelayLanguage = playbackInfo.audioDelayLanguage,
-    fromLinkCache = fromLinkCache
+    fromLinkCache = fromLinkCache,
+    streamType = playbackInfo.streamType,
+    clearKeys = playbackInfo.clearKeys
 )
 
 private fun NavHostController.previousIsStreamScreen(): Boolean =

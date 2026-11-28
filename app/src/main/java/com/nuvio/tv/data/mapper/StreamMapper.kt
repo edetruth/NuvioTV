@@ -25,6 +25,7 @@ fun StreamDto.toDomain(addonName: String, addonLogo: String?): Stream {
     if (drm != null || license != null || behaviorHints?.drm != null || behaviorHints?.license != null) {
         SportsLiveStreamLicences.note(url, SportsLiveStreamLicences.parse(behaviorHints?.drm, behaviorHints?.license, drm, license))
     }
+    SportsLiveStreamLicences.noteClearKeys(url, behaviorHints?.clearKeys.toStreamClearKeys() != null) // Fork: ClearKey links are not "protected"
     return toDomainStream(addonName, addonLogo)
 }
 
