@@ -191,13 +191,13 @@ class SportsLivePreferencesDataStore @Inject constructor(
 
     /** "Live Now: classic list" (live.29 plan §3): the classic list by default ([LiveNowLogic.DEFAULT]) until step 11. */
     val liveNowLogic: Flow<LiveNowLogic> = profileManager.activeProfileId.flatMapLatest { pid ->
-        factory.get(pid, FEATURE).data.map { LiveNowLogic.fromStored(it[liveNowLogicKey]) }
+        factory.get(pid, FEATURE).data.map { LiveNowLogic.effective(LiveNowLogic.fromStored(it[liveNowLogicKey])) }
     }
 
     /** [profileId]'s "Live Now: classic list" choice (the truth hub reads the profile it runs for, #532 review F6). */
     fun liveNowLogicOf(profileId: Int?): Flow<LiveNowLogic> =
         if (profileId == null) flowOf(LiveNowLogic.DEFAULT)
-        else factory.get(profileId, FEATURE).data.map { LiveNowLogic.fromStored(it[liveNowLogicKey]) }
+        else factory.get(profileId, FEATURE).data.map { LiveNowLogic.effective(LiveNowLogic.fromStored(it[liveNowLogicKey])) }
 
     suspend fun setLiveNowLogic(value: LiveNowLogic) {
         store().edit { it[liveNowLogicKey] = value.name }
