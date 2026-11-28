@@ -156,7 +156,7 @@ event (Team page rows, Standings rows).
 - Hidden final: if a score card for that game already showed, the final shows the score too; otherwise "result hidden" (2026-11-23, notes:tasks/BATCH.md)
 - One covered-leagues helper decides coverage everywhere; vetoed rows are uncovered, not waiting (2026-11-26, #536)
 - A card whose routed leagues are all vetoed is held to the strict matcher on its college/women's fallback (2026-11-28, #629)
-- Team page and Player card hold finals through the same held-final gate as Results (2026-11-28, #361 C3, #632)
+- Team page, Player card and Game page hold finals through the same held-final gate as Results, with the delay the live scores apply now (longer while video plays) (2026-11-28, #361 C3, #632 B1 B2)
 - Player card last games reveal by dwell, not at once on focus: Down through the rows no longer flashes each score (2026-11-26, #549)
 - Results mid-dwell OK and a lone row use the Team page's key handler (2026-11-26, #553)
 - live.28 shipped with Search and Library unmasked; the fix is the data-layer gate in live.29 (2026-11-24, #459 #117)

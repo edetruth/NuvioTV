@@ -662,6 +662,14 @@ class LiveScoresRepository internal constructor(
     }
 
     /**
+     * #632 B2: the delay every game not being watched gets now ([ScoreWatch.delayMs]): [settings]' Score delay while
+     * nothing plays, longer while video plays (its distance behind live, the nudges); none under Real-time scores.
+     */
+    suspend fun currentDelayMs(settings: ScoreSettings): Long = lock.withLock {
+        ScoreWatch.delayMs(settings.delaySeconds * 1_000L, settings.realTime, playing, nudgeSeconds)
+    }
+
+    /**
      * [feed]'s events as last fetched, when that fetch answered within [maxAgeMs] and the feed is not
      * paused; else null (#67: Results' Today reuses them instead of asking again). Never a request; a
      * warm-start copy does not count.

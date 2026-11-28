@@ -196,6 +196,20 @@ class SportsLivePlayerCardViewModelTest {
     }
 
     @Test
+    fun `a game the lists still serve in play stays hidden, as on the Team page (632 B2)`() = runTest(mainDispatcherRule.dispatcher) {
+        val held = embiid.lastGames[0]
+        val inPlay = MutableStateFlow(setOf(held.eventId))
+        val vm = SportsLivePlayerCardViewModel(SportsLivePlayerCardRequest(target), { _, _ -> embiid }, settings, inPlay = inPlay)
+        runCurrent()
+        assertFalse(vm.uiState.value.showsGame(held, focused = true))
+        assertFalse(vm.uiState.value.offersRevealResult(held))
+        assertTrue(vm.uiState.value.showsGame(embiid.lastGames[1], focused = false))
+        inPlay.value = emptySet()
+        runCurrent()
+        assertTrue(vm.uiState.value.showsGame(held, focused = false))
+    }
+
+    @Test
     fun `my teams' results hidden - the followed team's recent finals stay hidden on its player's card`() = runTest(mainDispatcherRule.dispatcher) {
         val last = embiid.lastGames[0]
         val now = (last.startMs ?: 0L) + 60_000L

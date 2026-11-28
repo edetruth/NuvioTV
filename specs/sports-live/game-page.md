@@ -63,7 +63,7 @@ Opened from: OK on a Results row; OK on a Just ended row with an ESPN-ended matc
   the score only if the opening row had it revealed; spoiler-safe opens (Catch up, a replay's page) keep it behind **Reveal
   result** whatever the setting; a protected game (Watch later, your team with "Hide my teams' results") is hidden too.
 - One ESPN summary per page, through `GameSummaryRepository`: finals cached for good, a live game at most 30 s old, refreshed
-  every 30 s only while the page is visible and the game is live. A summary not final shows only once the score delay has passed.
+  every 30 s only while the page is visible and the game is live. A summary not final shows only once the score delay has passed. A final the score delay still holds (the held-final gate of Results, the Team page and the Player card, `ResultsRepository.heldFinals`) shows nothing of its result, header included, until it is due, whatever Scores or Reveal; a page opened on a game not final holds a final summary that arrives first for the delay too (#632 B1).
 - Follow writes the profile's My teams list.
 - **Watch with another game** on a live game's page pairs at once (`SportsLiveSecondGame` through `watchWithSession`), unlike the
   card menu's picker ([Dual screen](/sports-live/dual-screen.md)).

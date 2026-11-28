@@ -78,7 +78,9 @@ class ResultsRepository internal constructor(
     private val now: () -> Long,
     private val zone: () -> ZoneId,
     /** The live scores' copy of a feed, when fetched within the given millis; null otherwise. Never a request. */
-    private val liveFeed: suspend (ScoreFeed, Long) -> List<ScoreSnapshot>? = { _, _ -> null }
+    private val liveFeed: suspend (ScoreFeed, Long) -> List<ScoreSnapshot>? = { _, _ -> null },
+    /** #632 B2: the score delay now, as the live scores apply it ([LiveScoresRepository.currentDelayMs]: longer while video plays). */
+    private val delayOf: suspend (ScoreSettings) -> Long = { it.effectiveDelayMs }
 ) {
     @Inject
     constructor(provider: ScoreProvider, prefs: SportsLivePreferencesDataStore, live: LiveScoresRepository) : this(
@@ -88,7 +90,8 @@ class ResultsRepository internal constructor(
         mySports = prefs.mySports,
         now = System::currentTimeMillis,
         zone = ZoneId::systemDefault,
-        liveFeed = live::recentEvents
+        liveFeed = live::recentEvents,
+        delayOf = live::currentDelayMs
     )
 
     private class Cached(val events: List<ScoreSnapshot>, val fetchedAt: Long)
@@ -147,7 +150,7 @@ class ResultsRepository internal constructor(
         val day = daysAgo.coerceIn(SportsResults.DAYS_AGO)
         val date = dateFor(day)
         val events = dayEvents(relevant, date) ?: return ResultsLoad.Failed
-        val delayMs = settings.effectiveDelayMs
+        val delayMs = delayOf(settings)
         val held = held(events, delayMs)
         val shown = if (held.isEmpty()) events else events.filter { it.eventId !in held }
         // Games being played (and finals still held) are counted, never listed. On Today in the small
@@ -181,7 +184,7 @@ class ResultsRepository internal constructor(
         // M3: nothing came back and a feed failed (or every one did) is "Couldn't load", never "No games": a few quiet
         // feeds that answered must not hide that the rest of ESPN was down.
         if (events.isEmpty() && answers.any { it == null }) return null
-        val held = held(events, settings.effectiveDelayMs)
+        val held = held(events, delayOf(settings))
         return SportsResults.rows(if (held.isEmpty()) events else events.filter { it.eventId !in held }, followed)
     }
 
@@ -196,7 +199,7 @@ class ResultsRepository internal constructor(
         if (settings.mode == ScoresMode.OFF || feeds.isEmpty()) return null
         val date = dateFor(daysAgo.coerceIn(SportsResults.DAYS_AGO))
         val events = dayEvents(feeds, date) ?: return null
-        val held = held(events, settings.effectiveDelayMs)
+        val held = held(events, delayOf(settings))
         val finals = events.filter { it.state == ScoreState.POST && it.isFinal && it.eventId !in held }
         return CatchUpDay(date, events, finals)
     }
@@ -222,9 +225,10 @@ class ResultsRepository internal constructor(
 
     /**
      * #361 C3 / #632: the finals of [events] the score delay still holds back, event id → when each is due: the one
-     * held-final gate of Results, Catch up, the Team page and the Player card (a final first seen here is held from now).
+     * held-final gate of Results, Catch up, the Team page, the Player card and the Game page (a final first seen here is
+     * held from now), with the delay the live scores apply now (longer while video plays, B2).
      */
-    suspend fun heldFinals(events: List<ScoreSnapshot>): Map<String, Long> = held(events, settings.first().effectiveDelayMs)
+    suspend fun heldFinals(events: List<ScoreSnapshot>): Map<String, Long> = held(events, delayOf(settings.first()))
 
     /** The finals of [events] the score delay still holds back: event id → when each is due. */
     private suspend fun held(events: List<ScoreSnapshot>, delayMs: Long): Map<String, Long> {

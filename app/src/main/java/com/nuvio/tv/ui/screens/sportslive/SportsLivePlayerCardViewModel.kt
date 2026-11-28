@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.sportslive
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
+import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
 import com.nuvio.tv.core.sportslive.scores.PlayerCard
 import com.nuvio.tv.core.sportslive.scores.PlayerCardRepository
 import com.nuvio.tv.core.sportslive.scores.PlayerCardTarget
@@ -90,8 +91,12 @@ data class SportsLivePlayerCardUiState(
      * #632: last games whose final the score delay still holds back ([ResultsRepository.heldFinals], as on Results and
      * the Team page): hidden, with no Reveal result, until each is due.
      */
-    val held: Set<String> = emptySet()
+    val held: Set<String> = emptySet(),
+    /** #632 B2: games the lists still serve as not final (#361), held as on the Team page. */
+    val inPlay: Set<String> = emptySet()
 ) {
+    private fun heldBack(game: PlayerGame): Boolean = game.eventId in held || game.eventId in inPlay
+
     private val spoilers: SpoilerVisibility
         get() = SpoilerPolicy.visibility(mode, revealed, SpoilerContext(SpoilerSurface.PLAYER_CARD, spoilerSafe = spoilerSafe))
 
@@ -107,7 +112,7 @@ data class SportsLivePlayerCardUiState(
     /** Whether [game]'s result and stat line show: as [showsGame] ([focused]: its row held focus for the dwell, #549), never a spoiler-protected game's, whatever Reveal, until its Reveal result ([revealedGames]). */
     fun showsGame(game: PlayerGame, focused: Boolean): Boolean {
         if (game.eventId in revealedGames) return true
-        if (game.eventId in held) return false
+        if (heldBack(game)) return false
         val known = protection ?: return false
         val event = snapshotOf(game) ?: return false
         return !known.protects(event) && showsGame(focused)
@@ -125,7 +130,7 @@ data class SportsLivePlayerCardUiState(
      * never show it: OK on its row offers Reveal result, as Results' More… does (#550). False once revealed here.
      */
     fun offersRevealResult(game: PlayerGame): Boolean {
-        if (game.eventId in revealedGames || game.eventId in held) return false
+        if (game.eventId in revealedGames || heldBack(game)) return false
         val known = protection ?: return false
         val event = snapshotOf(game) ?: return false
         return known.protects(event)
@@ -155,7 +160,9 @@ class SportsLivePlayerCardViewModel internal constructor(
     private val resultSeen: (String) -> Unit = {},
     /** #632: the finals the score delay still holds back, by event id with when each is due ([ResultsRepository.heldFinals]). */
     private val heldFinals: suspend (List<ScoreSnapshot>) -> Map<String, Long> = { emptyMap() },
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    /** #632 B2: the ids of the games the lists serve as in play ([inPlayIds]), as on the Team page. */
+    private val inPlay: Flow<Set<String>> = flowOf(emptySet())
 ) : ViewModel() {
 
     @Inject
@@ -163,7 +170,8 @@ class SportsLivePlayerCardViewModel internal constructor(
         cards: PlayerCardRepository,
         prefs: SportsLivePreferencesDataStore,
         spoilers: SpoilerProtectionStore,
-        results: ResultsRepository
+        results: ResultsRepository,
+        liveScores: LiveScoresRepository
     ) : this(
         request = SportsLivePlayerCardRequests.take(),
         // The athlete and game log JSON parse off the main thread (#107).
@@ -176,7 +184,8 @@ class SportsLivePlayerCardViewModel internal constructor(
         protection = prefs.spoilerProtection,
         endProtection = { spoilers.reveal(it) },
         resultSeen = { ResultSeen.shared.finalScoreShown(it) },
-        heldFinals = results::heldFinals
+        heldFinals = results::heldFinals,
+        inPlay = inPlayIds(liveScores)
     )
 
     private val state = MutableStateFlow(
@@ -198,6 +207,7 @@ class SportsLivePlayerCardViewModel internal constructor(
         val target = request?.target
         if (target != null) {
             viewModelScope.launch { protection.collect { latest -> state.update { it.copy(protection = latest) } } }
+            viewModelScope.launch { inPlay.collect { ids -> state.update { it.copy(inPlay = ids) } } }
             viewModelScope.launch {
                 revealGatedLoad(
                     settings = settings.map { it.mode },
@@ -247,7 +257,8 @@ class SportsLivePlayerCardViewModel internal constructor(
         val now = state.value
         val game = eventId?.let { id -> now.card?.lastGames?.firstOrNull { it.eventId == id } }
         val reveals = game != null && now.revealsOnFocus && now.protection != null && now.snapshotOf(game) != null &&
-            !now.offersRevealResult(game) && game.eventId !in now.revealedGames && game.eventId !in now.held
+            !now.offersRevealResult(game) && game.eventId !in now.revealedGames && game.eventId !in now.held &&
+            game.eventId !in now.inPlay
         gameReveal.onFocus(game?.eventId?.takeIf { reveals })
     }
 

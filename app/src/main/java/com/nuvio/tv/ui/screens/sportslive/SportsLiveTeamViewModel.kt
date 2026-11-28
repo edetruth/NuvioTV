@@ -173,7 +173,7 @@ class SportsLiveTeamViewModel internal constructor(
         now = System::currentTimeMillis,
         matchContext = Dispatchers.Default,
         protection = prefs.spoilerProtection,
-        inPlay = liveScores.scores.map { served -> served.values.filter { !it.isFinal }.mapTo(HashSet()) { it.eventId } }.distinctUntilChanged(),
+        inPlay = inPlayIds(liveScores),
         heldFinals = results::heldFinals
     )
 
@@ -311,6 +311,10 @@ class SportsLiveTeamViewModel internal constructor(
         }
     }
 }
+
+/** #361: the ids of the games the lists serve as not final (the score delay holds their final back). */
+internal fun inPlayIds(liveScores: LiveScoresRepository): Flow<Set<String>> =
+    liveScores.scores.map { served -> served.values.filter { !it.isFinal }.mapTo(HashSet()) { it.eventId } }.distinctUntilChanged()
 
 /**
  * #361 C3 / #632: [publish]es [events]' held finals again as each comes due ([heldFinals]: the score delay's gate, as on
