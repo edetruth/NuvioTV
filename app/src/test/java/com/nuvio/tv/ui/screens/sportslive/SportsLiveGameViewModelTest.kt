@@ -311,6 +311,32 @@ class SportsLiveGameViewModelTest {
     }
 
     @Test
+    fun `while video plays a live summary waits the live scores' longer delay, never only the setting (643)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(delaySeconds = 30)
+        val live = liveNba()
+        nextLoad = { GameSummaryLoad.Loaded(live, final = false) }
+        val vm = SportsLiveGameViewModel(
+            request = SportsLiveGameRequest(liveEvent()),
+            loadSummary = { _: EspnLeague, _: String -> nextLoad() },
+            settings = settings,
+            followedTeams = followed,
+            follow = {},
+            unfollow = {},
+            now = { testScheduler.currentTime },
+            // A stream plays 2 min behind live: the lists hold every score 2 min.
+            delayOf = { 120_000L }
+        ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
+        vm.setVisible(true)
+        runCurrent()
+        advanceTimeBy(30_001); runCurrent()
+        assertNull(vm.uiState.value.summary)
+        advanceTimeBy(90_000); runCurrent()
+        assertSame(live, vm.uiState.value.summary)
+        vm.setVisible(false)
+        runCurrent()
+    }
+
+    @Test
     fun `a failed load says so`() = runTest(mainDispatcherRule.dispatcher) {
         nextLoad = { GameSummaryLoad.Failed }
         val vm = viewModel(SportsLiveGameRequest(palaceGame))
