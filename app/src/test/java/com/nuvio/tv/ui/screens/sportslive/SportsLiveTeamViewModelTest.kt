@@ -135,6 +135,38 @@ class SportsLiveTeamViewModelTest {
     }
 
     @Test
+    fun `a final the score delay holds stays hidden once no list tracks it, until it is due, as on Results (361 C3)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW)
+        val held = page.recent.first()
+        val asked = mutableListOf<List<String>>()
+        // Live now no longer tracks the game: the lists serve nothing for it.
+        val vm = SportsLiveTeamViewModel(
+            request = SportsLiveTeamRequest(sixers),
+            loadTeam = { _: EspnLeague, _: String -> TeamPageLoad.Loaded(page) },
+            settings = settings,
+            followedTeams = followed,
+            follow = {},
+            unfollow = {},
+            items = items,
+            now = { TeamFixtures.NOW },
+            heldFinals = { events ->
+                asked += events.map { it.eventId }
+                if (testScheduler.currentTime < 60_000L) mapOf(held.eventId to TeamFixtures.NOW + 60_000L) else emptyMap()
+            }
+        ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
+        vm.setVisible(true)
+        runCurrent()
+        assertEquals(page.recent.map { it.eventId }, asked.first())
+        assertFalse(vm.uiState.value.showsResult(held, emptySet()))
+        assertTrue(vm.uiState.value.showsResult(page.recent.last(), emptySet()))
+        assertFalse(vm.uiState.value.showsRecordLine)
+        // Due: the row and the line show.
+        advanceTimeBy(60_001L); runCurrent()
+        assertTrue(vm.uiState.value.showsResult(held, emptySet()))
+        assertTrue(vm.uiState.value.showsRecordLine)
+    }
+
+    @Test
     fun `a focus dwell on a held row reveals nothing when the delay ends (#361)`() = runTest(mainDispatcherRule.dispatcher) {
         settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
         val held = page.recent.first()

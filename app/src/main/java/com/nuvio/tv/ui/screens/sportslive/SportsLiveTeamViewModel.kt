@@ -17,6 +17,7 @@ import com.nuvio.tv.core.sportslive.scores.TeamFollows
 import com.nuvio.tv.core.sportslive.scores.TeamPageData
 import com.nuvio.tv.core.sportslive.scores.TeamPageLoad
 import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
+import com.nuvio.tv.core.sportslive.scores.ResultsRepository
 import com.nuvio.tv.core.sportslive.scores.TeamPageRepository
 import com.nuvio.tv.core.sportslive.scores.TeamPageSpoilers
 import com.nuvio.tv.core.sportslive.scores.TeamPages
@@ -28,6 +29,7 @@ import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.domain.repository.SportsLiveRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -91,7 +93,8 @@ data class SportsLiveTeamUiState(
     val protection: SpoilerProtection = SpoilerProtection(),
     /**
      * #361: games the lists still serve as not final (the score delay holds their final back): ESPN's schedule already
-     * lists them final, so their result row and the record line wait until the lists serve the final too.
+     * lists them final, so their result row and the record line wait until the lists serve the final too. With them the
+     * finals the score delay holds by its own gate (C3: [ResultsRepository.heldFinals]), tracked by any list or not.
      */
     val inPlay: Set<String> = emptySet(),
     /** Try again was pressed and the load is running (#97). */
@@ -143,7 +146,9 @@ class SportsLiveTeamViewModel internal constructor(
     matchContext: CoroutineContext = EmptyCoroutineContext,
     protection: Flow<SpoilerProtection> = flowOf(SpoilerProtection()),
     /** The ids of the games the lists serve as in play (#361). */
-    inPlay: Flow<Set<String>> = flowOf(emptySet())
+    inPlay: Flow<Set<String>> = flowOf(emptySet()),
+    /** #361 C3: the finals the score delay still holds back, by event id with when each is due ([ResultsRepository.heldFinals]). */
+    private val heldFinals: suspend (List<ScoreSnapshot>) -> Map<String, Long> = { emptyMap() }
 ) : ViewModel() {
 
     @Inject
@@ -151,7 +156,8 @@ class SportsLiveTeamViewModel internal constructor(
         repository: TeamPageRepository,
         prefs: SportsLivePreferencesDataStore,
         sportsLive: SportsLiveRepository,
-        liveScores: LiveScoresRepository
+        liveScores: LiveScoresRepository,
+        results: ResultsRepository
     ) : this(
         request = SportsLiveTeamRequests.take(),
         // The team and schedule JSON parse off the main thread (#107).
@@ -167,7 +173,8 @@ class SportsLiveTeamViewModel internal constructor(
         now = System::currentTimeMillis,
         matchContext = Dispatchers.Default,
         protection = prefs.spoilerProtection,
-        inPlay = liveScores.scores.map { served -> served.values.filter { !it.isFinal }.mapTo(HashSet()) { it.eventId } }.distinctUntilChanged()
+        inPlay = liveScores.scores.map { served -> served.values.filter { !it.isFinal }.mapTo(HashSet()) { it.eventId } }.distinctUntilChanged(),
+        heldFinals = results::heldFinals
     )
 
     private data class Page(
@@ -176,7 +183,9 @@ class SportsLiveTeamViewModel internal constructor(
         val stale: Boolean = false,
         val mode: ScoresMode = ScoresMode.SHOW,
         val revealed: Boolean = false,
-        val retrying: Boolean = false
+        val retrying: Boolean = false,
+        /** #361 C3: the last results the score delay still holds back (set with [data], so none flashes). */
+        val held: Set<String> = emptySet()
     )
 
     private val page = MutableStateFlow(Page())
@@ -208,7 +217,7 @@ class SportsLiveTeamViewModel internal constructor(
             replays = data?.let { TeamPages.replaysFor(it.recent, SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.REPLAYS, nowMs), nowMs) }.orEmpty(),
             cards = data?.let { teamPageCards(it.upcoming, items, isFollowed, nowMs) }.orEmpty(),
             protection = protection,
-            inPlay = inPlayIds,
+            inPlay = inPlayIds + page.held,
             retrying = page.retrying
         )
     }.flowOn(matchContext).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SportsLiveTeamUiState(team = request?.team, spoilerSafe = request?.spoilerSafe == true))
@@ -241,7 +250,13 @@ class SportsLiveTeamViewModel internal constructor(
                     // Loaded once per open; the repository serves a return from a Game page.
                     if (page.value.status == GameLoadStatus.READY) return@revealGatedLoad
                     when (val load = loadTeam(team.league, team.teamId)) {
-                        is TeamPageLoad.Loaded -> page.update { it.copy(data = load.data, stale = load.stale, status = GameLoadStatus.READY, retrying = false) }
+                        is TeamPageLoad.Loaded -> {
+                            val held = heldFinals(load.data.recent)
+                            page.update { it.copy(data = load.data, stale = load.stale, status = GameLoadStatus.READY, retrying = false, held = held.keys) }
+                            viewModelScope.launch {
+                                releaseHeldFinals(held, load.data.recent, heldFinals, now) { ids -> page.update { it.copy(held = ids) } }
+                            }
+                        }
                         TeamPageLoad.Failed -> page.update { it.copy(status = GameLoadStatus.FAILED, retrying = false) }
                     }
                 }
@@ -294,6 +309,26 @@ class SportsLiveTeamViewModel internal constructor(
                 matching.forEach { unfollow(it) }
             }
         }
+    }
+}
+
+/**
+ * #361 C3 / #632: [publish]es [events]' held finals again as each comes due ([heldFinals]: the score delay's gate, as on
+ * Results), until none is held. [first]: the held finals published with the load.
+ */
+internal suspend fun releaseHeldFinals(
+    first: Map<String, Long>,
+    events: List<ScoreSnapshot>,
+    heldFinals: suspend (List<ScoreSnapshot>) -> Map<String, Long>,
+    now: () -> Long,
+    publish: (Set<String>) -> Unit
+) {
+    var held = first
+    while (true) {
+        val next = held.values.minOrNull() ?: return
+        delay((next - now()).coerceAtLeast(1L))
+        held = heldFinals(events)
+        publish(held.keys)
     }
 }
 

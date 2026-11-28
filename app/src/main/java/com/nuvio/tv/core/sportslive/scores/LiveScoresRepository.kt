@@ -315,7 +315,8 @@ class LiveScoresRepository internal constructor(
         /**
          * The college feed that is one of a generic card's own feeds (live.24, TV report #18): a card whose only sport is
          * "American Football", or a "Basketball" card whose two teams the loaded lists name as schools. Its games are
-         * matched with both sides STRONG, the pro feed's as usual. Null for every other card.
+         * matched with both sides STRONG, the pro feed's as usual. Also a card on its college or women's fallback alone, every
+         * routed league vetoed (#629; a women's league only for its game near the card's start). Null for every other card.
          */
         val strictLeague: EspnLeague? = null
     )
@@ -619,6 +620,11 @@ class LiveScoresRepository internal constructor(
             if (bothOwn && college != null) {
                 return@mapNotNull TrackedCard(card, (leagues + college).distinct(), item.followed, live, fallback = null, liveKeys = liveKeys, strictLeague = college)
             }
+            // #629: every routed league vetoed, the card is on its college or women's counterpart alone: held to both sides
+            // STRONG there (and the women's league to its game near the card's start), as that fallback always is.
+            if (leagues.none { it in unvetoed }) {
+                return@mapNotNull TrackedCard(card, leagues, item.followed, live, fallback = null, liveKeys = liveKeys, strictLeague = leagues.first())
+            }
             // A bare sport word's college feed (#66), else a men's soccer league's women's counterpart (live.23).
             val fallback = CoveredLeagues.fallbackFor(source, logos.directory, compute)?.takeIf { it !in leagues }
             TrackedCard(card, leagues, item.followed, live, fallback, liveKeys = liveKeys)
@@ -842,6 +848,7 @@ class LiveScoresRepository internal constructor(
                 val match = if (strictLeague == null) matcher.match(entry.card, events, afterMs)
                 else matcher.match(entry.card, events.filter { it.league != strictLeague }, afterMs)
                     ?: strictMatcher.match(entry.card, events.filter { it.league == strictLeague }, afterMs)
+                        ?.takeIf { !EspnLeagueMap.isWomenFallback(strictLeague) || nearCardStart(entry.card, it) }
                 val later = if (match != null) SportsLiveEspnStarts.laterStart(match, afterMs) else matcher.laterMeeting(entry.card, events, afterMs)?.startMs
                 if (match != null && later == null && match.state == ScoreState.POST && entry.card.startMs != null) offEnded += entry.card.key
                 if (match != null && later == null) {
@@ -1298,10 +1305,12 @@ class LiveScoresRepository internal constructor(
                 // feed's with both sides STRONG, as the college fallback always was.
                 entry.strictLeague != null -> matchOn(card, cardFeeds.filter { it.league != entry.strictLeague }, matcher)
                     ?: matchOn(card, cardFeeds.filter { it.league == entry.strictLeague }, strictMatcher)
+                        ?.takeIf { !EspnLeagueMap.isWomenFallback(entry.strictLeague) || nearCardStart(card, it) }
                 else -> matchOn(card, cardFeeds, if (strict) strictMatcher else matcher)
             }
-            // A soccer competition feed without the game: try soccer/all (shared, at its own cadence).
-            if (match == null && leagues.all { it.sport == "soccer" && it != EspnLeagueMap.SOCCER_ALL } &&
+            // A soccer competition feed without the game: try soccer/all (shared, at its own cadence). Never for a card held
+            // to both sides STRONG (#629: it would match the women's feed again, loosely).
+            if (match == null && entry.strictLeague == null && leagues.all { it.sport == "soccer" && it != EspnLeagueMap.SOCCER_ALL } &&
                 cardFeeds.all { feed -> feeds[feed]?.let { it.fetched && !it.paused } == true }
             ) {
                 val fallback = feedsOf(listOf(EspnLeagueMap.SOCCER_ALL), dates)

@@ -166,6 +166,36 @@ class SportsLivePlayerCardViewModelTest {
     }
 
     @Test
+    fun `a final the score delay still holds stays hidden until it is due, as on Results (632)`() = runTest(mainDispatcherRule.dispatcher) {
+        val held = embiid.lastGames[0]
+        val other = embiid.lastGames[1]
+        val now = 1_000_000L
+        val asked = mutableListOf<List<String>>()
+        val vm = SportsLivePlayerCardViewModel(
+            SportsLivePlayerCardRequest(target), { _, _ -> embiid }, settings,
+            heldFinals = { events ->
+                asked += events.map { it.eventId }
+                if (testScheduler.currentTime < 60_000L) mapOf(held.eventId to now + 60_000L) else emptyMap()
+            },
+            now = { now }
+        )
+        runCurrent()
+        assertEquals(embiid.lastGames.map { it.eventId }, asked.first())
+        val state = vm.uiState.value
+        assertTrue(state.showsLastGames)
+        assertFalse(state.showsGame(held, focused = true))
+        assertFalse(state.offersRevealResult(held))
+        assertTrue(state.showsGame(other, focused = false))
+        // A focus dwell on the held row reveals nothing.
+        vm.onGameFocus(held.eventId)
+        advanceTimeBy(5_000L); runCurrent()
+        assertTrue(vm.gamesRevealed.value.isEmpty())
+        // Due: it shows.
+        advanceTimeBy(60_000L); runCurrent()
+        assertTrue(vm.uiState.value.showsGame(held, focused = false))
+    }
+
+    @Test
     fun `my teams' results hidden - the followed team's recent finals stay hidden on its player's card`() = runTest(mainDispatcherRule.dispatcher) {
         val last = embiid.lastGames[0]
         val now = (last.startMs ?: 0L) + 60_000L

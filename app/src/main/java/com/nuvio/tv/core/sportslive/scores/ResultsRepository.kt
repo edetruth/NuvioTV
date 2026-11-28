@@ -220,6 +220,12 @@ class ResultsRepository internal constructor(
 
     private fun easternHour(): Int = Instant.ofEpochMilli(now()).atZone(SportsResults.EASTERN).hour
 
+    /**
+     * #361 C3 / #632: the finals of [events] the score delay still holds back, event id → when each is due: the one
+     * held-final gate of Results, Catch up, the Team page and the Player card (a final first seen here is held from now).
+     */
+    suspend fun heldFinals(events: List<ScoreSnapshot>): Map<String, Long> = held(events, settings.first().effectiveDelayMs)
+
     /** The finals of [events] the score delay still holds back: event id → when each is due. */
     private suspend fun held(events: List<ScoreSnapshot>, delayMs: Long): Map<String, Long> {
         if (delayMs <= 0) return emptyMap()

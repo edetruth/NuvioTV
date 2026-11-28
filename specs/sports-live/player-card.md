@@ -54,6 +54,7 @@ No Back button and no key hints on the card: the Back key returns.
 - A **spoiler-safe opener** (a Game page opened from Catch up, a replay's page, a Team page with a protected last result) keeps
   the last games behind Reveal even under Show.
 - A **protected game** (Watch later, or a followed team's game under the my-teams switches, [Scores modes](/sports-live/scores-modes.md)) never shows by focus or Reveal; its row reads "Hidden · Watch later · OK to reveal" or "Hidden · your team · OK to reveal" across the result and line columns, and only Reveal result lifts it (marking the final seen, so its replay leaves Catch up). Closing the menu puts focus back on that row. Both sides are matched as ESPN names them: the player's team by its ESPN id, the opponent by id or full name ("Brooklyn Nets", not "Nets"). Protection lasts 48 h after the start for your teams, 7 days after saving for Watch later (Scores modes).
+- A last game whose final the **score delay** still holds (the held-final gate of Results and the Team page, `ResultsRepository.heldFinals`) stays hidden, with no focus reveal and no Reveal result, until it is due (#632).
 - An opener that already shows the score (Show, or revealed, and none protected) makes the card start revealed: no second
   Reveal (`revealed` in the request).
 - **After process death** the request is gone: the card goes straight back (`onBack`).

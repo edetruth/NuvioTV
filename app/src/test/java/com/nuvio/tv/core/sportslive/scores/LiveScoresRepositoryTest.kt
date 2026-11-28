@@ -2638,6 +2638,51 @@ class LiveScoresRepositoryTest {
         assertFalse(com.nuvio.tv.core.sportslive.SportsLiveWomenGames.shared.has(card.streamKey))
     }
 
+    @Test
+    fun `a card whose main league is vetoed is held to both sides STRONG on its women's fallback (629)`() = runTest {
+        com.nuvio.tv.core.sportslive.SportsLiveWomenGames.shared.clear()
+        val mls = EspnLeague("soccer", "usa.1")
+        val directory = TeamDirectory().apply {
+            put(
+                mls,
+                listOf(
+                    DirectoryTeam("10", "Seattle Sounders FC", "Sounders", null, null, null, "https://example.invalid/10.png"),
+                    DirectoryTeam("11", "Orlando City SC", "Orlando City", null, null, null, "https://example.invalid/11.png")
+                ),
+                0L
+            )
+        }
+        // ESPN's NWSL game: Portland Thorns FC v Orlando Pride, in progress.
+        val nwslGame = ScoreSnapshot(
+            eventId = "nwsl-por-orl", league = EspnLeagueMap.NWSL, startMs = ms("2026-11-21T20:00:00Z"),
+            state = ScoreState.IN, clockText = "34'", isFinal = false,
+            home = ScoreTeam(
+                id = "por-w", abbreviation = "POR", displayName = "Portland Thorns FC", shortDisplayName = "Thorns", name = "Thorns",
+                location = "Portland", logo = null, score = 1, linescores = emptyList()
+            ),
+            away = ScoreTeam(
+                id = "orl-w", abbreviation = "ORL", displayName = "Orlando Pride", shortDisplayName = "Pride", name = "Pride",
+                location = "Orlando", logo = null, score = 0, linescores = emptyList()
+            )
+        )
+        provider.respond = { feed -> ScoreboardResult(if (feed.league == EspnLeagueMap.NWSL) listOf(nwslGame) else emptyList()) }
+        val repo = repository("2026-11-21T20:30:00Z", logos = TeamLogoBook(directory = directory))
+        collect(repo)
+        // Filed under MLS, naming no MLS team: the MLS league is vetoed and the NWSL is the card's only league.
+        val loose = item("Portland vs Orlando Pride", "Soccer", "2026-11-21T20:00:00Z", genres = listOf("MLS"))
+        val named = item("Portland Thorns vs Orlando Pride", "Soccer", "2026-11-21T20:00:00Z", genres = listOf("MLS"))
+        assertEquals(listOf(EspnLeagueMap.NWSL), CoveredLeagues.of(loose, directory))
+        repo.track(SECTION, listOf(loose, named))
+        runCurrent()
+        assertTrue(ScoreFeed(EspnLeagueMap.NWSL, saturday21) in provider.calls)
+        // One side WEAK (the city alone): no score, as the women's fallback always was.
+        assertFalse(loose.streamKey in repo.scores.value)
+        // Both sides STRONG: the fallback still gives the score.
+        assertEquals("nwsl-por-orl", repo.scores.value.getValue(named.streamKey).eventId)
+        repo.untrack(SECTION)
+        com.nuvio.tv.core.sportslive.SportsLiveWomenGames.shared.clear()
+    }
+
     // ---- live.24, TV report #18: college games an addon tags only "American Football" ----
 
     private val cfb21 = EspnFixtures.events(EspnFixtures.CFB_FBS_20261121, EspnLeagueMap.COLLEGE_FOOTBALL)
