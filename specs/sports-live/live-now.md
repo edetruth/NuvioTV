@@ -186,7 +186,7 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
 - **TalkBack**: a probably row's status reads "Probably live, started 2:00 PM by its listing, no live score" (no start:
   "Probably live, no start time listed, no live score").
 - **First cold open**: while no key has been pressed since the section opened, Live now keeps its loading rows until no
-  row is Checking, at most 1 s from the section's first ESPN-first build (its loading rows included; #628 stage A, 3 s before), then the list shows and statuses fill in place. Once per section
+  row is Checking, at most 1 s from the section's open (#628 stage A2; first build before, 3 s before stage A), then the list shows and statuses fill in place. On screen, a cold open sorts the other tabs and runs the truth hub's first pass (ESPN is still asked at once) only once Live now's first board is built, at most 2 s (`FIRST_BOARD_WAIT_MS`); the pass never waits while any demanded row already has a status. Once per section
   visit of the view model; never on the way back from the player. A covered row reads Checking while ESPN has given no
   answer of its own for it (no status, no match, not confirmed unmatched), even when its league already answered (today's
   board, while the late game sits on yesterday's): a section open never shows a game ESPN is about to call final as
@@ -251,6 +251,7 @@ States × events (lane = where the row is shown; status = what it reads):
 | new row in a load | — | its status | behind "N new" while browsed, else its lane |
 
 # Decisions
+- Cold open speed (stage A2): settle counted from the section's open; other tabs' sorting and the first truth pass wait for Live now's first board, at most 2 s; target first board with rows <= 2 s, fully drawn <= 3 s on the onn (2026-11-29, #628)
 - ESPN-first first cold open: the list shows about 1 s after the section's first build with statuses filling in place, not after up to 3 s of loading rows (2026-11-29, #628 stage A)
 - Under the ESPN-first list, a game not started yet never shows a live or final score on any surface, only ESPN's pre-game details; a wrong score is worse than none (2026-11-27, #617)
 - A listing with no sport anywhere on it (its sport word, title, genres, description, catalog, teams; nor placed by its teams) and no start time never enters PROBABLY LIVE or LIVE: it goes straight to Other streams, like channel-like rows (#487). No timer, no demotion, no guessed ESPN match; a row ESPN serves or saw in play keeps ESPN's rules; a sport named anywhere (handball, volleyball...) or a start of its own keeps the row a game. Every surface inherits it from the truth pass: Home's Live now row and the player panel leave it out, Now playing and the dual picker read it as Other streams do (no start, no score), and the next-game pickers pass over it. Precise tagging of such rows is live.33 (user 2026-11-26, #605)

@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.delay
 import com.nuvio.tv.MainDispatcherRule
 import com.nuvio.tv.core.sportslive.EndedInputs
 import com.nuvio.tv.core.sportslive.EndedSignal
@@ -330,6 +332,25 @@ class SportsLiveViewModelTruthTest {
         assertFalse(state.firstLoadPending)
         assertEquals(listOf("nba"), state.visibleItems.map { it.id })
         // Never red, never counted, no score before ESPN answers.
+        assertEquals(GameStatus.Checking(NOW - HOUR), state.truthStatuses!![nba.streamKey])
+        assertEquals(0, state.liveGameCount)
+    }
+
+    @Test
+    fun `#628 A2 - the settle counts from the section's open - a first build after 1 s shows at once`() = runTest {
+        nextLoad = load(listOf(nba))
+        // The ESPN-first list's first build only comes 1.2 s after the open (the open's inference and sorting on the onn).
+        val truth = flow {
+            delay(1_200)
+            emit(TruthSnapshot.warming(NOW, 1))
+        }
+        val viewModel = newViewModel(truth)
+        advanceTimeBy(1_200)
+        runCurrent()
+        // Past 1 s from the open: no further wait (before A2: 1 s more from this first build).
+        val state = viewModel.uiState.value
+        assertFalse(state.firstLoadPending)
+        assertEquals(listOf("nba"), state.visibleItems.map { it.id })
         assertEquals(GameStatus.Checking(NOW - HOUR), state.truthStatuses!![nba.streamKey])
         assertEquals(0, state.liveGameCount)
     }

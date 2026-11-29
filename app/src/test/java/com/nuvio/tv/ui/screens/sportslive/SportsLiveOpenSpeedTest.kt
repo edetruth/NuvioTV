@@ -280,6 +280,46 @@ class SportsLiveOpenSpeedTest {
     }
 
     @Test
+    fun `#628 A2 - on screen, the other tabs are sorted once Live now's first board is built`() = runTest {
+        latestFlow.value = load(listOf(item("live", isLive = true), item("next", isLive = false, startMs = NOW + HOUR)))
+        val viewModel = SportsLiveViewModel(
+            repo,
+            refreshClock = { testScheduler.currentTime },
+            sharedBuckets = SportsLiveSharedBuckets(),
+            computeDispatcher = compute
+        )
+        viewModel.nowMs = { NOW }
+        viewModel.onScreenEntered(System.nanoTime())
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        backgroundScope.launch { viewModel.board.collect {} }
+        runCurrent()
+        // Live now's board came first; the sorting then went on without waiting for the cap.
+        assertEquals(listOf("live"), viewModel.board.value!!.items.map { it.id })
+        assertEquals(listOf("next"), viewModel.uiState.value.tabs.getValue(SportsLiveTab.UPCOMING).map { it.id })
+    }
+
+    @Test
+    fun `#628 A2 - on screen with no Live now board, the other tabs wait at most FIRST_BOARD_WAIT_MS`() = runTest {
+        latestFlow.value = load(listOf(item("next", isLive = false, startMs = NOW + HOUR)))
+        val viewModel = SportsLiveViewModel(
+            repo,
+            refreshClock = { testScheduler.currentTime },
+            sharedBuckets = SportsLiveSharedBuckets(),
+            computeDispatcher = compute
+        )
+        viewModel.nowMs = { NOW }
+        viewModel.onScreenEntered(System.nanoTime())
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        backgroundScope.launch { viewModel.board.collect {} }
+        runCurrent()
+        assertTrue(viewModel.uiState.value.tabs[SportsLiveTab.UPCOMING].orEmpty().isEmpty())
+
+        advanceTimeBy(FIRST_BOARD_WAIT_MS)
+        runCurrent()
+        assertEquals(listOf("next"), viewModel.uiState.value.tabs.getValue(SportsLiveTab.UPCOMING).map { it.id })
+    }
+
+    @Test
     fun `Upcoming lists the next three days until a later day is asked`() = runTest {
         // live.24: the working set. A day five days ahead waits behind its tab until the viewer goes to it.
         val zone = ZoneOffset.UTC

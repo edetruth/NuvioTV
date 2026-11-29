@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive.truth
 
+import org.junit.Assert.assertNotNull
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveEspnStarts
@@ -215,6 +216,46 @@ class SportsLiveTruthHubTest {
     /** The harness's Home projection: the Home row's status for a row, from the same snapshot (step 7a draws it). */
     private fun home(snapshot: TruthSnapshot, row: SportsLiveItem, nowMs: Long): GameStatus? =
         snapshot.games[row.streamKey]?.let { GameStatus.of(it, nowMs) }
+
+    @Test
+    fun `#628 A2 - a held first pass waits for the release while the boards are asked at once`() = runTest {
+        provider.respond = pacersOnly { ScoreState.IN }
+        val rig = rig("2026-11-15T19:00:00Z")
+        screen(rig.repo)
+        rig.hub.holdFirstPass(ms("2026-11-15T19:00:00Z") + 2_000)
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(pacersCard))
+        runCurrent()
+        // ESPN is asked at once; only the pass waits, so the row stays unjudged (the screen's Checking), never red early.
+        assertTrue(provider.calls.isNotEmpty())
+        assertNull(rig.status(pacersCard))
+        // Live now's first board is built: the pass runs.
+        rig.hub.releaseFirstPass()
+        runCurrent()
+        assertEquals(TruthStatus.Confirmed.Live, rig.status(pacersCard))
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `#628 A2 - a held first pass runs at its cap without a release, and a hold never delays a judged row`() = runTest {
+        provider.respond = pacersOnly { ScoreState.IN }
+        val rig = rig("2026-11-15T19:00:00Z")
+        screen(rig.repo)
+        val start = ms("2026-11-15T19:00:00Z")
+        rig.hub.holdFirstPass(start + 2_000)
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(pacersCard))
+        runCurrent()
+        assertNull(rig.status(pacersCard))
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(TruthStatus.Confirmed.Live, rig.status(pacersCard))
+        // A later section open while a row is judged: no hold, the new row is judged at once.
+        rig.hub.holdFirstPass(start + 60_000)
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(pacersCard, lakersCard))
+        runCurrent()
+        assertNotNull(rig.status(lakersCard))
+        assertEquals(TruthStatus.Confirmed.Live, rig.status(pacersCard))
+        assertTrue(errors.isEmpty())
+    }
 
     @Test
     fun `under the classic list the hub stays idle - no spine demand, no pass - and the switch turns it on and off`() = runTest {

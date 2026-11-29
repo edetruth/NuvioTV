@@ -270,6 +270,24 @@ class SportsLiveTruthHub internal constructor(
     private var lastUntimed: Map<String, Long>? = null
     private var wasOff = false
     private val wakeAt = MutableStateFlow<Long?>(null)
+
+    // #628 stage A2: a section's cold open holds the first pass (1-3 s of CPU on the onn, beside its first board) until
+    // [releaseFirstPass] or this time. The boards are asked at once; only the judging waits, and only while no demanded
+    // row has a status yet: nothing shown ever reads older than before, the rows just stay Checking a little longer.
+    @Volatile
+    private var passesHeldUntil = 0L
+
+    /** #628 A2: the first pass waits until [untilMs] at the latest (a section open, before its first Live now board). */
+    fun holdFirstPass(untilMs: Long) {
+        passesHeldUntil = untilMs
+    }
+
+    /** #628 A2: the section's first Live now board is built: a held pass runs now. */
+    fun releaseFirstPass() {
+        if (passesHeldUntil == 0L) return
+        passesHeldUntil = 0L
+        tick.update { it + 1 }
+    }
     private val tick = MutableStateFlow(0L)
 
     /** The ESPN-first list runs (a pass may run, links are checked here). */
@@ -428,6 +446,17 @@ class SportsLiveTruthHub internal constructor(
             pushedVersion = demand.version
             scores.demandSpine(demand.shownRows)
             spineDemanded = true
+        }
+        // #628 A2: held for a section's first board (the boards above are asked all the same); never a row already judged.
+        val heldUntil = passesHeldUntil
+        if (heldUntil != 0L) {
+            val judged = snapshotState.value.games
+            if (nowMs < heldUntil && rows.none { it.streamKey in judged }) {
+                wakeAt.value = heldUntil
+                timing { "sportsOpen stage=truthHeld rows=${rows.size} untilInMs=${heldUntil - nowMs}" }
+                return
+            }
+            passesHeldUntil = 0L
         }
         val side = latest.side
         val scoresOff = side.settings.mode == ScoresMode.OFF
@@ -612,6 +641,12 @@ class SportsLiveTruthHub internal constructor(
 
         /** The hub runs the ESPN-first list now: it checks the links, not the screen (#532 review F14). */
         val hubChecksLinks: Boolean get() = hub.running
+
+        /** #628 A2: the section's open holds the hub's first pass ([SportsLiveTruthHub.holdFirstPass]). */
+        fun holdFirstPass(untilMs: Long) = hub.holdFirstPass(untilMs)
+
+        /** #628 A2: Live now's first board is built ([SportsLiveTruthHub.releaseFirstPass]). */
+        fun releaseFirstPass() = hub.releaseFirstPass()
 
         /** The screen is shown or hidden ([setVisible]). */
         fun visible(shown: Boolean) {

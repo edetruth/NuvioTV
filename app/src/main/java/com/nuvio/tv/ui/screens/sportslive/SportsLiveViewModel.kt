@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CompletableDeferred
 import com.nuvio.tv.core.sportslive.SportsLiveGameReadiness
 import com.nuvio.tv.core.sportslive.scores.TeamStanding
 import com.nuvio.tv.core.sportslive.scores.StandingsRepository
@@ -635,9 +637,24 @@ class SportsLiveViewModel internal constructor(
             !SportsLiveItemBucketer.clockChangedBetween(items, last.upcomingAtMs, now)
     }
 
-    /** Runs between the cold open's Live now and the other tabs' sorting; tests hold it to see Live now first. */
+    /**
+     * Runs between the cold open's Live now and the other tabs' sorting; tests hold it to see Live now first. #628 stage A2:
+     * on screen, the sorting (1.5-2.7 s of CPU on the onn) waits for Live now's first board, at most [FIRST_BOARD_WAIT_MS].
+     */
     @VisibleForTesting
-    internal var afterLiveFirst: suspend () -> Unit = {}
+    internal var afterLiveFirst: suspend () -> Unit = {
+        if (screenEntered) withTimeoutOrNull(FIRST_BOARD_WAIT_MS) { liveNowFirstBoard.await() }
+    }
+
+    // #628 A2: the screen composed this view model (a section open, not a test's or a prewarm's view model).
+    @Volatile
+    private var screenEntered = false
+
+    // #628 A2: Live now's first board with rows was published: the sorting and the truth hub's first pass go on.
+    private val liveNowFirstBoard = CompletableDeferred<Unit>()
+
+    // #628 A2: the section's open was noted (the first sorting's clock): read and written by the sorting only.
+    private var openNoted = false
 
     private val bucketed = combineTransform(repo.claimedCatalogs, repo.latest, rebucket, kickoffs, upcomingInputs) { claimed, latest, _, _, upcoming ->
         // Only items of catalogs claimed right now: the cache may still hold another profile's load.
@@ -645,6 +662,13 @@ class SportsLiveViewModel internal constructor(
         // Claimed catalogs come in the user's addon order, which picks a merged game's primary.
         val addonOrder = claimed.map { it.addon.id }.distinct()
         val now = nowMs()
+        // #628 stage A2: the section's open. The first cold open's settle counts from here (not from its first build, ~1.1 s
+        // later on the onn), and the truth hub's first pass waits for Live now's first board, at most FIRST_BOARD_WAIT_MS.
+        if (!openNoted) {
+            openNoted = true
+            if (truthSettleSinceMs == null) truthSettleSinceMs = now
+            truthSeam?.holdFirstPass(now + FIRST_BOARD_WAIT_MS)
+        }
         if (latest == null) {
             // Stale-while-revalidate (live.20 B1): the profile's last list, moved by the clock, while the first load runs.
             savedTabs(claimed, now)?.let { (tabs, savedAtMs) ->
@@ -815,8 +839,19 @@ class SportsLiveViewModel internal constructor(
         val before = pinMemo
         val memo = HashMap<SportsLiveItem, SportsLiveInferredSport>()
         var inferredCount = 0
+        // #628 A2 (debug timing): what the pinning spends inferring and on the debug duplicate log, to tell them apart.
+        var inferNs = 0L
+        var dupesNs = 0L
         fun inferred(item: SportsLiveItem): SportsLiveItem =
-            memo.getOrPut(item) { before[item]?.takeIf { it.holds() } ?: inferSport(item).also { inferredCount++ } }.item
+            memo.getOrPut(item) {
+                before[item]?.takeIf { it.holds() } ?: run {
+                    val at = System.nanoTime()
+                    inferSport(item).also {
+                        inferredCount++
+                        inferNs += System.nanoTime() - at
+                    }
+                }
+            }.item
         bucketed.copy(
             followed = followed,
             tabs = bucketed.tabs.mapValues { (tab, all) ->
@@ -827,7 +862,11 @@ class SportsLiveViewModel internal constructor(
                 } else {
                     SportsLiveItemBucketer.pinFollowed(items, followed).also { rows ->
                         // Debug builds: rows that look like one game but did not merge (live.18).
-                        if (BuildConfig.IS_DEBUG_BUILD) SportsLiveDupes.log(tab.name, rows, nowMs())
+                        if (BuildConfig.IS_DEBUG_BUILD) {
+                            val at = System.nanoTime()
+                            SportsLiveDupes.log(tab.name, rows, nowMs())
+                            dupesNs += System.nanoTime() - at
+                        }
                     }
                 }
             }
@@ -835,7 +874,7 @@ class SportsLiveViewModel internal constructor(
             pinMemo = memo
             SportsLiveDebugTiming.log {
                 "sportsOpen stage=pinned ms=${(System.nanoTime() - startedAt) / 1_000_000} t=${sinceOpenMs()} " +
-                    "inferred=$inferredCount reused=${memo.size - inferredCount}"
+                    "inferred=$inferredCount reused=${memo.size - inferredCount} inferMs=${inferNs / 1_000_000} dupesMs=${dupesNs / 1_000_000}"
             }
         }
     }.flowOn(computeDispatcher)
@@ -1178,6 +1217,8 @@ class SportsLiveViewModel internal constructor(
         shownTab = shown.tab
         lastShownBoard = shown
         if (shown.tab == SportsLiveTab.LIVE_NOW) shown.rows?.let { liveNowInPlay = SportsLiveSettledRows.rememberInPlay(liveNowInPlay, it) }
+        // #628 A2: Live now's first board with rows: the other tabs' sorting and the truth hub's first pass go on.
+        if (shown.tab == SportsLiveTab.LIVE_NOW && !shown.rows.isNullOrEmpty() && liveNowFirstBoard.complete(Unit)) truthSeam?.releaseFirstPass()
         // #26: Report a problem says how many channels each source loaded and how many the countries list.
         shown.channels?.let { SportsLiveReportTrail.onChannels(it.report) }
         // #563: Back from the player (or another screen) to Live now's first fresh board, with what the screen holds then.
@@ -1666,6 +1707,7 @@ class SportsLiveViewModel internal constructor(
      * missed the first frame (300-1000 ms on the onn) and, when the board shown had been kept, waited for the next one.
      */
     fun onScreenEntered(atNanos: Long) {
+        screenEntered = true
         if (unwatchedSinceMs == null) return
         returnTiming = leftForPlayer to atNanos
         drawnTiming = leftForPlayer to atNanos
@@ -2410,3 +2452,6 @@ internal data class SportsLiveBoardScope(
     val mode: ScoresMode?,
     val protection: SportsLiveBoardCache.ProtectionScope = SportsLiveBoardCache.ProtectionScope.NONE
 )
+
+/** #628 stage A2: the longest a section open's other-tab sorting and first truth pass wait for Live now's first board. */
+internal const val FIRST_BOARD_WAIT_MS = 2_000L
