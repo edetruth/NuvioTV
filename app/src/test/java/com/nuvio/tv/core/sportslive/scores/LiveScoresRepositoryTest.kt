@@ -2274,7 +2274,7 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
-    fun `with Scores Off only live cards are read, a card ESPN has not started again every 2 min`() = runTest {
+    fun `with Scores Off only live cards are read, a card ESPN has not started is not asked every 2 min under classic`() = runTest {
         settings.value = ScoreSettings(mode = ScoresMode.OFF)
         val repo = repository("2026-11-20T15:40:00Z")
         collect(repo)
@@ -2286,7 +2286,6 @@ class LiveScoresRepositoryTest {
 
         val live = item("Lens vs Lyon", "Ligue 1", "2026-11-20T15:30:00Z")
         repo.track(SECTION, listOf(upcoming, live))
-        repo.demandSpine(listOf(live)) // #649 L1: the ESPN-first hub is the reader of the status
         runCurrent()
         val first = provider.calls.size
         assertTrue(first > 0)
@@ -2294,11 +2293,9 @@ class LiveScoresRepositoryTest {
         repo.track(HOME, listOf(live))
         runCurrent()
         assertEquals(first, provider.calls.size)
-        // live.29 2c: a live-listed card ESPN has not said is in play has its own day asked again every 2 min (its other
-        // days stay on the 15 min check), so one check interval holds more requests than a full re-read of every feed.
+        // #649 L1: under the classic list nobody reads the status, so no 2 min check (the 2c tests cover it with demand).
         advanceTimeBy(SportsLiveOffStatus.CHECK_MS); runCurrent()
-        assertTrue(provider.calls.size > first)
-        assertTrue(provider.calls.size < 2 * first)
+        assertEquals(first, provider.calls.size)
         // Untracked: nothing more.
         repo.untrack(SECTION); repo.untrack(HOME)
         runCurrent()
