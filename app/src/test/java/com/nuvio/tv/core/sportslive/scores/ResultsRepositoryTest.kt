@@ -158,6 +158,17 @@ class ResultsRepositoryTest {
     }
 
     @Test
+    fun `a failed settings read holds a just-ended final by the longest Score delay, never shows it at once (654)`() = runTest {
+        val repo = ResultsRepository(
+            provider = provider, settings = kotlinx.coroutines.flow.flow { throw java.io.IOException("settings read failed") },
+            followedTeams = followed, mySports = mySports, now = { clock }, zone = { ZoneOffset.UTC }
+        )
+        val recent = nba.first { it.state == ScoreState.POST && it.isFinal }.copy(eventId = "recent", startMs = clock - 3 * 60 * 60_000L)
+        assertEquals(mapOf("recent" to clock + 90_000L), repo.heldFinals(listOf(recent)))
+        assertEquals(clock + 90_000L, repo.heldFinalDue(recent.copy(state = ScoreState.IN, isFinal = false)))
+    }
+
+    @Test
     fun `the held-final gate takes the delay the live scores apply now, longer while video plays (632 B2)`() = runTest {
         // Score delay 0: nothing playing, nothing is held; while video plays the live scores hold 2 min.
         settings.value = ScoreSettings(delaySeconds = 0)

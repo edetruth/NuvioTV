@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sportslive.scores
 
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.domain.model.FollowedTeam
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -232,7 +233,17 @@ class ResultsRepository internal constructor(
      * scores apply now (longer while video plays, B2). #646: it starts when the live scores first served the final, so
      * a final Live now already shows is due here too; only a final no fetched feed has served is held from now.
      */
-    suspend fun heldFinals(events: List<ScoreSnapshot>): Map<String, Long> = held(events, delayOf(settings.first()))
+    suspend fun heldFinals(events: List<ScoreSnapshot>): Map<String, Long> {
+        // #654: a failed settings read (F6 class) holds by the longest Score delay, never by none; a cancel stays a cancel.
+        val current = try {
+            settings.first()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ScoreSettings(delaySeconds = ScoreDelayChoices.SECONDS.max())
+        }
+        return held(events, delayOf(current))
+    }
 
     /**
      * #646: when [event]'s final is due by [heldFinals], read as final whatever [event] still says (a page opened on a card
