@@ -132,6 +132,32 @@ class ResultsRepositoryTest {
     }
 
     @Test
+    fun `the held-final gate starts when the live scores first served the final - due on Live now is due here (646)`() = runTest {
+        settings.value = ScoreSettings(delaySeconds = 60)
+        val served = mapOf(
+            // Served final 2 min ago after being in play: Live now already shows it.
+            "shown" to LiveFinal(clock - 120_000L, afterUnfinished = true),
+            // Served final 20 s ago after being in play: Live now shows it in 40 s.
+            "held" to LiveFinal(clock - 20_000L, afterUnfinished = true),
+            // First served already final: Live now showed it at once.
+            "first-final" to LiveFinal(clock - 5_000L, afterUnfinished = false)
+        )
+        val repo = ResultsRepository(
+            provider = provider, settings = settings, followedTeams = followed, mySports = mySports,
+            now = { clock }, zone = { ZoneOffset.UTC }, liveFinals = { ids -> served.filterKeys { it in ids } }
+        )
+        val final = nba.first { it.state == ScoreState.POST && it.isFinal }.copy(startMs = clock - 3 * 60 * 60_000L)
+        val events = listOf("shown", "held", "first-final", "unseen").map { final.copy(eventId = it) }
+        // Only the one Live now still holds, until the same moment; a final no feed served is held from now.
+        assertEquals(mapOf("held" to clock + 40_000L, "unseen" to clock + 60_000L), repo.heldFinals(events))
+        // A page opened on the card the delay still shows in play: due when the cards release its final.
+        assertEquals(clock + 40_000L, repo.heldFinalDue(final.copy(eventId = "held", state = ScoreState.IN, isFinal = false)))
+        assertEquals(null, repo.heldFinalDue(final.copy(eventId = "shown", state = ScoreState.IN, isFinal = false)))
+        clock += 40_000L
+        assertEquals(mapOf("unseen" to clock + 20_000L), repo.heldFinals(events))
+    }
+
+    @Test
     fun `the held-final gate takes the delay the live scores apply now, longer while video plays (632 B2)`() = runTest {
         // Score delay 0: nothing playing, nothing is held; while video plays the live scores hold 2 min.
         settings.value = ScoreSettings(delaySeconds = 0)

@@ -191,3 +191,9 @@ internal fun ScoreSnapshot.withResultWithheld(): ScoreSnapshot = copy(
         null -> null
     }
 )
+
+/**
+ * #646: when the live scores first served a game final ([at]), and whether they served it not final before
+ * ([afterUnfinished]: its final then waits the score delay on the cards; else it showed at once).
+ */
+data class LiveFinal(val at: Long, val afterUnfinished: Boolean)

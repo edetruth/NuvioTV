@@ -196,6 +196,19 @@ class SportsLivePlayerCardViewModelTest {
     }
 
     @Test
+    fun `Reveal shows a last game the score delay still holds (646)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        val held = embiid.lastGames[0]
+        val vm = SportsLivePlayerCardViewModel(
+            SportsLivePlayerCardRequest(target), { _, _ -> embiid }, settings,
+            inPlay = MutableStateFlow(setOf(held.eventId))
+        )
+        vm.reveal()
+        runCurrent()
+        assertTrue(vm.uiState.value.showsGame(held, focused = false))
+    }
+
+    @Test
     fun `a game the lists still serve in play stays hidden, as on the Team page (632 B2)`() = runTest(mainDispatcherRule.dispatcher) {
         val held = embiid.lastGames[0]
         val inPlay = MutableStateFlow(setOf(held.eventId))

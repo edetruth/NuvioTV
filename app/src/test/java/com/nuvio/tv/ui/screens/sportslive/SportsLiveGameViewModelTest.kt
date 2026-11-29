@@ -299,15 +299,54 @@ class SportsLiveGameViewModelTest {
     }
 
     @Test
-    fun `opened on a game the delay still shows in play, a final summary waits out the delay (632 B1)`() = runTest(mainDispatcherRule.dispatcher) {
+    fun `opened on a game the delay still shows in play, a final summary waits until the cards release it (632 B1, 646)`() = runTest(mainDispatcherRule.dispatcher) {
         settings.value = ScoreSettings(delaySeconds = 30)
         nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
-        val vm = viewModel(SportsLiveGameRequest(liveEvent()))
+        fun TestScope.page(due: Long?) = SportsLiveGameViewModel(
+            request = SportsLiveGameRequest(liveEvent()),
+            loadSummary = { _: EspnLeague, _: String -> nextLoad() },
+            settings = settings,
+            followedTeams = followed,
+            follow = {},
+            unfollow = {},
+            now = { testScheduler.currentTime },
+            heldFinalDue = { due }
+        ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
+        // The live scores served the final 10 s before the page opened: the cards show it 20 s from now, not 30.
+        val vm = page(20_000L)
         vm.setVisible(true)
         runCurrent()
         assertNull(vm.uiState.value.summary)
-        advanceTimeBy(30_001L); runCurrent()
+        advanceTimeBy(20_001L); runCurrent()
         assertSame(nbaSummary, vm.uiState.value.summary)
+        // Already released on the cards: at once.
+        val released = page(null)
+        released.setVisible(true)
+        runCurrent()
+        assertSame(nbaSummary, released.uiState.value.summary)
+    }
+
+    @Test
+    fun `Reveal shows a final the score delay still holds (646)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW, delaySeconds = 60)
+        val vm = SportsLiveGameViewModel(
+            request = SportsLiveGameRequest(palaceGame, revealed = false),
+            loadSummary = { _: EspnLeague, _: String -> nextLoad() },
+            settings = settings,
+            followedTeams = followed,
+            follow = {},
+            unfollow = {},
+            now = { testScheduler.currentTime },
+            heldFinals = { if (testScheduler.currentTime < 60_000L) mapOf(palaceGame.eventId to 60_000L) else emptyMap() }
+        ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
+        vm.setVisible(true)
+        runCurrent()
+        assertFalse(vm.uiState.value.showsScore)
+        vm.reveal()
+        runCurrent()
+        assertTrue(vm.uiState.value.heldBack)
+        assertTrue(vm.uiState.value.showsScore)
+        advanceTimeBy(60_001L); runCurrent()
     }
 
     @Test

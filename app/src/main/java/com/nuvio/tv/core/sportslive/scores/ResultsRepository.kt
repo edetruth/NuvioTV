@@ -80,7 +80,9 @@ class ResultsRepository internal constructor(
     /** The live scores' copy of a feed, when fetched within the given millis; null otherwise. Never a request. */
     private val liveFeed: suspend (ScoreFeed, Long) -> List<ScoreSnapshot>? = { _, _ -> null },
     /** #632 B2: the score delay now, as the live scores apply it ([LiveScoresRepository.currentDelayMs]: longer while video plays). */
-    private val delayOf: suspend (ScoreSettings) -> Long = { it.effectiveDelayMs }
+    private val delayOf: suspend (ScoreSettings) -> Long = { it.effectiveDelayMs },
+    /** #646: when the live scores first served these games final ([LiveScoresRepository.finalsSeen]): the shared clock. */
+    private val liveFinals: suspend (Collection<String>) -> Map<String, LiveFinal> = { emptyMap() }
 ) {
     @Inject
     constructor(provider: ScoreProvider, prefs: SportsLivePreferencesDataStore, live: LiveScoresRepository) : this(
@@ -91,7 +93,8 @@ class ResultsRepository internal constructor(
         now = System::currentTimeMillis,
         zone = ZoneId::systemDefault,
         liveFeed = live::recentEvents,
-        delayOf = live::currentDelayMs
+        delayOf = live::currentDelayMs,
+        liveFinals = live::finalsSeen
     )
 
     private class Cached(val events: List<ScoreSnapshot>, val fetchedAt: Long)
@@ -225,20 +228,38 @@ class ResultsRepository internal constructor(
 
     /**
      * #361 C3 / #632: the finals of [events] the score delay still holds back, event id → when each is due: the one
-     * held-final gate of Results, Catch up, the Team page, the Player card and the Game page (a final first seen here is
-     * held from now), with the delay the live scores apply now (longer while video plays, B2).
+     * held-final gate of Results, Catch up, the Team page, the Player card and the Game page, with the delay the live
+     * scores apply now (longer while video plays, B2). #646: it starts when the live scores first served the final, so
+     * a final Live now already shows is due here too; only a final no fetched feed has served is held from now.
      */
     suspend fun heldFinals(events: List<ScoreSnapshot>): Map<String, Long> = held(events, delayOf(settings.first()))
+
+    /**
+     * #646: when [event]'s final is due by [heldFinals], read as final whatever [event] still says (a page opened on a card
+     * the delay shows in play, whose summary is already final); null when it is not held.
+     */
+    suspend fun heldFinalDue(event: ScoreSnapshot): Long? =
+        heldFinals(listOf(event.copy(state = ScoreState.POST, isFinal = true)))[event.eventId]
 
     /** The finals of [events] the score delay still holds back: event id → when each is due. */
     private suspend fun held(events: List<ScoreSnapshot>, delayMs: Long): Map<String, Long> {
         if (delayMs <= 0) return emptyMap()
         val nowMs = now()
+        val recent = events.filter { ScoreDelay.mayHaveJustEnded(it, nowMs) }
+        if (recent.isEmpty()) return emptyMap()
+        val served = liveFinals(recent.map { it.eventId })
         return lock.withLock {
-            if (firstSeenFinal.size >= MAX_CACHED * 10) firstSeenFinal.clear()
-            events.filter { ScoreDelay.mayHaveJustEnded(it, nowMs) }
-                .associate { it.eventId to firstSeenFinal.getOrPut(it.eventId) { nowMs } + delayMs }
-                .filterValues { due -> due > nowMs }
+            // F7: only finals long past any hold make room, so a showing final is never held again.
+            if (firstSeenFinal.size >= MAX_CACHED * 10) firstSeenFinal.values.removeAll { nowMs - it > FIRST_SEEN_KEEP_MS }
+            recent.associate { event ->
+                val live = served[event.eventId]
+                event.eventId to when {
+                    // #646: as the cards: a final that followed another state waits the delay from when it was served,
+                    // a game first served final shows at once.
+                    live != null -> if (live.afterUnfinished) live.at + delayMs else live.at
+                    else -> firstSeenFinal.getOrPut(event.eventId) { nowMs } + delayMs
+                }
+            }.filterValues { due -> due > nowMs }
         }
     }
 
@@ -280,5 +301,7 @@ class ResultsRepository internal constructor(
         private const val YESTERDAY_TTL_MS = 15 * 60_000L
         private const val MAX_PARALLEL = 4
         private const val MAX_CACHED = 200
+        /** F7 (#646): a final's first-seen time is dropped only once it is past any hold (golf's final day included). */
+        private const val FIRST_SEEN_KEEP_MS = 36 * 60 * 60_000L
     }
 }
