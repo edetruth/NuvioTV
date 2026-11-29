@@ -78,4 +78,12 @@ class SportsLiveGameTablesTest {
         assertEquals(StandingsEntry(0, 0, 0, 0), standingsEntry(listOf(table(5, emptySet()))))
         assertEquals(StandingsEntry(0, 0, 0, 0), standingsEntry(emptyList()))
     }
+
+    @Test
+    fun `only the top standings row goes up to the tabs so rows above the entry row are reachable (648)`() {
+        assertEquals(true, standingsRowGoesUpToTabs(0, 0))
+        assertEquals(false, standingsRowGoesUpToTabs(0, 1))
+        assertEquals(false, standingsRowGoesUpToTabs(0, 2))
+        assertEquals(false, standingsRowGoesUpToTabs(1, 0))
+    }
 }
