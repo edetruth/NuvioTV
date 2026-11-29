@@ -54,8 +54,12 @@ internal data class SportsLiveTruthRows(
 
 internal object SportsLiveTruthLiveNow {
 
-    /** First cold open (plan §1.5, G5): the longest Live now waits for the first covered answers behind its loading rows. */
-    const val SETTLE_MAX_MS = 3_000L
+    /**
+     * First cold open (plan §1.5, G5): the longest Live now waits for the first covered answers behind its loading rows,
+     * from the section's first build. #628 stage A (user 2026-11-29): about 1 s, then the list shows and its statuses
+     * fill in place (3 s before: it ended before ESPN's first full answer anyway, 8.5-15.6 s on the onn).
+     */
+    const val SETTLE_MAX_MS = 1_000L
 
     /**
      * [items] (Live now's listed rows) read from [snapshot] (already read at [nowMs], the active profile's). [scores] are
@@ -157,8 +161,8 @@ internal object SportsLiveTruthLiveNow {
 
     /**
      * First cold open (G5): while no key was pressed since the section opened ([keyPressed]), Live now keeps its loading
-     * rows while [checking] rows wait for their first answer, at most [SETTLE_MAX_MS] from [firstBuildAtMs] (its first
-     * ESPN-first build), so the list paints once in the right lanes.
+     * rows while [checking] rows wait for their first answer, at most [SETTLE_MAX_MS] from [firstBuildAtMs] (the section's
+     * first ESPN-first build, its loading rows included: #628), so the list paints once in the right lanes when ESPN is quick.
      */
     fun settleHolds(checking: Int, keyPressed: Boolean, firstBuildAtMs: Long, nowMs: Long): Boolean =
         checking > 0 && !keyPressed && nowMs - firstBuildAtMs < SETTLE_MAX_MS

@@ -334,10 +334,13 @@ class SportsLiveTruthLiveNowTest {
     // ---- first cold open (G5) ----
 
     @Test
-    fun `the first cold open waits for checking rows at most three seconds, and never once a key was pressed`() {
+    fun `the first cold open waits for checking rows at most one second, and never once a key was pressed`() {
         val first = 10_000L
+        // #628 stage A (user 2026-11-29): about 1 s, then the list shows with its statuses filling in place.
+        assertEquals(1_000L, SportsLiveTruthLiveNow.SETTLE_MAX_MS)
         assertTrue(SportsLiveTruthLiveNow.settleHolds(checking = 2, keyPressed = false, firstBuildAtMs = first, nowMs = first))
-        assertTrue(SportsLiveTruthLiveNow.settleHolds(checking = 2, keyPressed = false, firstBuildAtMs = first, nowMs = first + 2_999))
+        assertTrue(SportsLiveTruthLiveNow.settleHolds(checking = 2, keyPressed = false, firstBuildAtMs = first, nowMs = first + 999))
+        assertFalse(SportsLiveTruthLiveNow.settleHolds(checking = 2, keyPressed = false, firstBuildAtMs = first, nowMs = first + 1_000))
         assertFalse(SportsLiveTruthLiveNow.settleHolds(checking = 2, keyPressed = false, firstBuildAtMs = first, nowMs = first + 3_000))
         assertFalse(SportsLiveTruthLiveNow.settleHolds(checking = 0, keyPressed = false, firstBuildAtMs = first, nowMs = first))
         assertFalse(SportsLiveTruthLiveNow.settleHolds(checking = 2, keyPressed = true, firstBuildAtMs = first, nowMs = first))

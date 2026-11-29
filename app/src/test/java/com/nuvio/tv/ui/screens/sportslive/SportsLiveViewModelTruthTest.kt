@@ -6,6 +6,8 @@ import com.nuvio.tv.core.sportslive.EndedSignal
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveNoEspnGames
+import com.nuvio.tv.core.sportslive.SportsLiveListSnapshot
+import com.nuvio.tv.core.sportslive.SportsLiveListCache
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
@@ -43,6 +45,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.runs
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,14 +108,28 @@ class SportsLiveViewModelTruthTest {
         game(over, TruthStatus.Probably.Ended(EndSignal.SPORT_CAP, NOW - 10 * MINUTE))
     )
 
-    private fun TestScope.newViewModel(truth: Flow<TruthSnapshot?>, mySports: Flow<MySports> = flowOf(MySports.DEFAULT)): SportsLiveViewModel {
+    /** A list cache in memory holding [stored] (the profile's saved list, live.20 B1). */
+    private class MemoryCache(var stored: SportsLiveListSnapshot? = null) : SportsLiveListCache {
+        override fun peek(): SportsLiveListSnapshot? = stored
+        override suspend fun read(): SportsLiveListSnapshot? = stored
+        override fun save(snapshot: SportsLiveListSnapshot) {
+            stored = snapshot
+        }
+    }
+
+    private fun TestScope.newViewModel(
+        truth: Flow<TruthSnapshot?>,
+        mySports: Flow<MySports> = flowOf(MySports.DEFAULT),
+        listCache: SportsLiveListCache = SportsLiveListCache.NONE
+    ): SportsLiveViewModel {
         val viewModel = SportsLiveViewModel(
             repo,
             endedInputs = flowOf(EndedInputs(mapOf(nba.streamKey to inPlay))),
             endedGames = SportsLiveEndedGames(),
             computeDispatcher = compute,
             truth = truth,
-            mySports = mySports
+            mySports = mySports,
+            listCache = listCache
         )
         viewModel.nowMs = { NOW + testScheduler.currentTime }
         backgroundScope.launch { viewModel.uiState.collect {} }
@@ -272,7 +289,7 @@ class SportsLiveViewModelTruthTest {
     }
 
     @Test
-    fun `first cold open waits at most three seconds`() = runTest {
+    fun `first cold open waits at most about one second`() = runTest {
         nextLoad = load(listOf(nba))
         val viewModel = newViewModel(flowOf(TruthSnapshot.warming(NOW, 1)))
         advanceTimeBy(500)
@@ -286,6 +303,33 @@ class SportsLiveViewModelTruthTest {
         assertFalse(state.firstLoadPending)
         assertEquals(listOf("nba"), state.visibleItems.map { it.id })
         // Still waiting for ESPN: shown by its start, never red, never counted.
+        assertEquals(GameStatus.Checking(NOW - HOUR), state.truthStatuses!![nba.streamKey])
+        assertEquals(0, state.liveGameCount)
+    }
+
+    @Test
+    fun `#628 - the first cold open waits about 1 s from the section's first build, not from the rows' first build`() = runTest {
+        // The saved list builds Live now's loading rows at once (J1, no visit load yet); this visit's load lands 800 ms later.
+        val saved = SportsLiveListSnapshot(NOW - 20 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(nba.copy(addonBaseUrl = ""))))
+        val gate = CompletableDeferred<SportsLiveLoad>()
+        coEvery { repo.load(any(), any(), any()) } coAnswers { gate.await().also { latestFlow.value = it } }
+        val viewModel = newViewModel(flowOf(TruthSnapshot.warming(NOW, 1)), listCache = MemoryCache(saved))
+        runCurrent()
+        assertTrue(viewModel.uiState.value.firstLoadPending)
+
+        advanceTimeBy(800)
+        gate.complete(load(listOf(nba)))
+        runCurrent()
+        // Within 1 s of the first build: the loading rows still wait for ESPN's first answers.
+        assertTrue(viewModel.uiState.value.firstLoadPending)
+
+        advanceTimeBy(200)
+        runCurrent()
+        // 1 s after the first build (before #628: 3 s after the load's): the list, every row still waiting for ESPN.
+        val state = viewModel.uiState.value
+        assertFalse(state.firstLoadPending)
+        assertEquals(listOf("nba"), state.visibleItems.map { it.id })
+        // Never red, never counted, no score before ESPN answers.
         assertEquals(GameStatus.Checking(NOW - HOUR), state.truthStatuses!![nba.streamKey])
         assertEquals(0, state.liveGameCount)
     }

@@ -248,6 +248,13 @@ fun SportsLiveScreen(
         withFrameNanos { }
         viewModel.onLiveNowDrawn(kept = drawn === enteredBoard, rows = drawn.rows?.size ?: 0)
     }
+    // #628 (debug timing): the first frame drawn with Live now's rows this view model (`sportsOpen stage=fullyDrawn`).
+    val liveNowRows = liveNowBoard?.rows?.size ?: 0
+    LaunchedEffect(liveNowRows > 0) {
+        if (liveNowRows == 0) return@LaunchedEffect
+        withFrameNanos { }
+        viewModel.onLiveNowFullyDrawn(liveNowRows)
+    }
     // The situation line follows the score: only while the card would show its live score.
     val situationStrings = rememberGameSituationStrings()
     val situationOf: (SportsLiveItem) -> String = remember(scores, scoresMode, revealed, scoredTab, situationStrings) {

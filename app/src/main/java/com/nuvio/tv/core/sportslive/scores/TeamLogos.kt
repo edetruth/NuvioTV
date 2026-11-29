@@ -31,6 +31,10 @@ class TeamLogoBook(
     private class Team(val known: KnownTeam, val names: Set<String>)
 
     private val entries = LinkedHashMap<String, Team>(64, 0.75f, true)
+
+    // #628: each name key's teams (by entry key), kept with [entries] under the same lock: a side's lookup reads its few
+    // keys here, never every team (it runs while rows are drawn, on the main thread). Reading it never touches the LRU order.
+    private val byName = HashMap<String, HashMap<String, Team>>()
     private val revisionFlow = MutableStateFlow(0)
 
     /** Bumped when teams are loaded or learned: a drawn card re-reads its logos. */
@@ -67,7 +71,9 @@ class TeamLogoBook(
             if (old != null && old.known == entry.known && old.names == entry.names) {
                 false
             } else {
+                if (old != null) unindexLocked(key, old)
                 entries[key] = entry
+                indexLocked(key, entry)
                 trimLocked()
                 true
             }
@@ -82,7 +88,7 @@ class TeamLogoBook(
         if (keys.isEmpty()) return null
         val prefix = "${bookLeague(league)}|"
         val found = synchronized(this) {
-            entries.entries.filter { (key, team) -> key.startsWith(prefix) && team.names.any { it in keys } }.map { it.key }
+            namedLocked(keys).keys.filter { it.startsWith(prefix) }
         }
         val key = found.singleOrNull() ?: return null
         return synchronized(this) { entries[key]?.known }
@@ -98,7 +104,7 @@ class TeamLogoBook(
         val keys = sideKeys(cardSide)
         if (keys.isEmpty()) return null
         val learned = synchronized(this) {
-            entries.values.filter { team -> team.names.any { it in keys } }.map { it.known.abbreviation }
+            namedLocked(keys).values.map { it.known.abbreviation }
         }
         if (learned.isNotEmpty()) return learned.distinct().singleOrNull()?.takeIf { !it.isNullOrBlank() }
         return directory.abbreviationAnywhere(cardSide)
@@ -148,16 +154,38 @@ class TeamLogoBook(
             read.forEach { (key, team) -> entries[key] = team }
             entries.putAll(learned)
             trimLocked()
+            byName.clear()
+            entries.entries.forEach { (key, team) -> indexLocked(key, team) }
         }
         revisionFlow.update { it + 1 }
     }
 
     private fun trimLocked() {
-        val iterator = entries.keys.iterator()
+        val iterator = entries.entries.iterator()
         while (entries.size > maxEntries && iterator.hasNext()) {
-            iterator.next()
+            val (key, team) = iterator.next()
             iterator.remove()
+            unindexLocked(key, team)
         }
+    }
+
+    private fun indexLocked(key: String, team: Team) {
+        team.names.forEach { name -> byName.getOrPut(name) { HashMap(2) }[key] = team }
+    }
+
+    private fun unindexLocked(key: String, team: Team) {
+        team.names.forEach { name ->
+            val teams = byName[name] ?: return@forEach
+            teams.remove(key)
+            if (teams.isEmpty()) byName.remove(name)
+        }
+    }
+
+    /** The teams (by entry key) any of [keys] names. */
+    private fun namedLocked(keys: Set<String>): Map<String, Team> {
+        val found = HashMap<String, Team>()
+        keys.forEach { name -> byName[name]?.let(found::putAll) }
+        return found
     }
 
     companion object {

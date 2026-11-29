@@ -37,6 +37,8 @@ sources:
   - resource: issue:#562
   - resource: issue:#579
   - resource: issue:#563
+  - resource: issue:#628
+  - resource: notes:research-628-data-ready.md
   - resource: repo:app/src/test/java/com/nuvio/tv/core/sportslive/nightly/NightlySeries.kt
 ---
 
@@ -184,7 +186,7 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
 - **TalkBack**: a probably row's status reads "Probably live, started 2:00 PM by its listing, no live score" (no start:
   "Probably live, no start time listed, no live score").
 - **First cold open**: while no key has been pressed since the section opened, Live now keeps its loading rows until no
-  row is Checking, at most 3 s from its first ESPN-first build, so it paints once in the right lanes. Once per section
+  row is Checking, at most 1 s from the section's first ESPN-first build (its loading rows included; #628 stage A, 3 s before), then the list shows and statuses fill in place. Once per section
   visit of the view model; never on the way back from the player. A covered row reads Checking while ESPN has given no
   answer of its own for it (no status, no match, not confirmed unmatched), even when its league already answered (today's
   board, while the late game sits on yesterday's): a section open never shows a game ESPN is about to call final as
@@ -249,6 +251,7 @@ States × events (lane = where the row is shown; status = what it reads):
 | new row in a load | — | its status | behind "N new" while browsed, else its lane |
 
 # Decisions
+- ESPN-first first cold open: the list shows about 1 s after the section's first build with statuses filling in place, not after up to 3 s of loading rows (2026-11-29, #628 stage A)
 - Under the ESPN-first list, a game not started yet never shows a live or final score on any surface, only ESPN's pre-game details; a wrong score is worse than none (2026-11-27, #617)
 - A listing with no sport anywhere on it (its sport word, title, genres, description, catalog, teams; nor placed by its teams) and no start time never enters PROBABLY LIVE or LIVE: it goes straight to Other streams, like channel-like rows (#487). No timer, no demotion, no guessed ESPN match; a row ESPN serves or saw in play keeps ESPN's rules; a sport named anywhere (handball, volleyball...) or a start of its own keeps the row a game. Every surface inherits it from the truth pass: Home's Live now row and the player panel leave it out, Now playing and the dual picker read it as Other streams do (no start, no score), and the next-game pickers pass over it. Precise tagging of such rows is live.33 (user 2026-11-26, #605)
 - Bare league streams of the viewer's sports show as one entry line "Other streams for your sports · N ›" right under PROBABLY LIVE (also under a picked sport chip), OK opens them in More live; design-lead call, easy to undo, for the user's TV check (2026-11-26, #506 #578)
