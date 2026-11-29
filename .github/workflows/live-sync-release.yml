@@ -1,7 +1,10 @@
 name: Nuvio Live sync and release
 
 # Fork-only: merges upstream NuvioMedia/NuvioTV `dev` into `live` every day and, when anything new
-# came in (or on a manual run), tests, builds and publishes a signed full-flavor release.
+# came in (or on a manual run), tests and builds a signed full-flavor release.
+# RELEASES ARE MANUAL ONLY: a scheduled run merges, tests and builds (APKs uploaded as an artifact) but
+# never commits, tags, pushes or publishes. Publishing needs a manual run with force_release=true
+# (and dry_run=false). dry_run=true builds and uploads the APKs and publishes nothing.
 # Spec: docs/superpowers/specs/2026-11-16-fork-release-setup-design.md
 
 on:
@@ -10,10 +13,10 @@ on:
   workflow_dispatch:
     inputs:
       force_release:
-        description: Release even when upstream has no new commits
+        description: PUBLISH a release (manual runs only; scheduled runs never publish)
         required: false
         type: boolean
-        default: true
+        default: false
       dry_run:
         description: Merge, test and build only; push nothing and publish nothing
         required: false
@@ -48,6 +51,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       DRY_RUN: ${{ inputs.dry_run == true }}
       FORCE_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.force_release == true }}
+      # Only a manual, non-dry run with force_release=true publishes.
+      PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.force_release == true && inputs.dry_run != true }}
 
     steps:
       - name: Check out live
@@ -318,8 +323,8 @@ jobs:
           } > release-notes.md
           cat release-notes.md >> "${GITHUB_STEP_SUMMARY}"
 
-      - name: Upload APKs (dry run)
-        if: steps.decide.outputs.release == 'true' && env.DRY_RUN == 'true'
+      - name: Upload APKs (not published)
+        if: steps.decide.outputs.release == 'true' && env.PUBLISH != 'true'
         uses: actions/upload-artifact@v6
         with:
           name: nuvio-live-${{ steps.version.outputs.name }}-dry-run
@@ -330,7 +335,7 @@ jobs:
           retention-days: 7
 
       - name: Commit, tag and push
-        if: steps.decide.outputs.release == 'true' && env.DRY_RUN != 'true'
+        if: steps.decide.outputs.release == 'true' && env.PUBLISH == 'true'
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
@@ -345,7 +350,7 @@ jobs:
           git push origin "HEAD:refs/heads/${LIVE_BRANCH}" "refs/tags/${RELEASE_TAG}"
 
       - name: Publish GitHub release
-        if: steps.decide.outputs.release == 'true' && env.DRY_RUN != 'true'
+        if: steps.decide.outputs.release == 'true' && env.PUBLISH == 'true'
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
