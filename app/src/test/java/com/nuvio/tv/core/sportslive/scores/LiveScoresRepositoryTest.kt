@@ -1545,6 +1545,21 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `a final the warm copy shows counts as served at once for the held-final gate (649 L3)`() = runTest {
+        settings.value = ScoreSettings(delaySeconds = 30)
+        val final = pacers.copy(eventId = "warm-final", state = ScoreState.POST, isFinal = true)
+        provider.recent = { ScoreboardResult(listOf(game(ScoreState.IN, 40, 38), final), receivedAtMs = ms("2026-11-15T18:59:30Z")) }
+        provider.gate = CompletableDeferred()
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        // Before any network answer: served final at once (not after an in-play state), as the cards show it.
+        assertEquals(mapOf("warm-final" to LiveFinal(ms("2026-11-15T19:00:00Z"), afterUnfinished = false)), repo.finalsSeen(listOf(final.eventId, pacers.eventId)))
+        repo.untrack(SECTION)
+    }
+
+    @Test
     fun `matched sides' logos are learned, saved and prefetched scaled`() = runTest {
         provider.respond = { ScoreboardResult(nbaFixture) }
         val dir = java.nio.file.Files.createTempDirectory("logos").toFile()
@@ -2259,7 +2274,7 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
-    fun `with Scores Off only live cards are read, a card ESPN has not started again every 2 min`() = runTest {
+    fun `with Scores Off only live cards are read, a card ESPN has not started is not asked every 2 min under classic`() = runTest {
         settings.value = ScoreSettings(mode = ScoresMode.OFF)
         val repo = repository("2026-11-20T15:40:00Z")
         collect(repo)
@@ -2278,11 +2293,9 @@ class LiveScoresRepositoryTest {
         repo.track(HOME, listOf(live))
         runCurrent()
         assertEquals(first, provider.calls.size)
-        // live.29 2c: a live-listed card ESPN has not said is in play has its own day asked again every 2 min (its other
-        // days stay on the 15 min check), so one check interval holds more requests than a full re-read of every feed.
+        // #649 L1: under the classic list nobody reads the status, so no 2 min check (the 2c tests cover it with demand).
         advanceTimeBy(SportsLiveOffStatus.CHECK_MS); runCurrent()
-        assertTrue(provider.calls.size > first)
-        assertTrue(provider.calls.size < 2 * first)
+        assertEquals(first, provider.calls.size)
         // Untracked: nothing more.
         repo.untrack(SECTION); repo.untrack(HOME)
         runCurrent()
@@ -2306,6 +2319,7 @@ class LiveScoresRepositoryTest {
         collect(repo)
         val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
         repo.track(SECTION, listOf(card))
+        repo.demandSpine(listOf(card)) // #649 L1: the ESPN-first hub is the reader of the status
         runCurrent()
         assertTrue(repo.spineStatus.value.isEmpty())
         // Still scheduled: asked again every 2 min.
@@ -2328,6 +2342,25 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `2c Scores Off under the classic list a card ESPN has not started is asked on the 15 min check, not every 2 min (649 L1)`() = runTest {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(ScoreState.PRE, "2026-11-20T15:30:00Z")) else emptyList()) }
+        val repo = repository("2026-11-20T15:40:00Z")
+        collect(repo)
+        val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        val before = fridayCalls()
+        assertTrue(before > 0)
+        advanceTimeBy(SportsLiveOffStatus.CHECK_MS * 3); runCurrent()
+        assertEquals(before, fridayCalls())
+        advanceTimeBy(LiveScoresRepository.SCHEDULE_CHECK_MS); runCurrent()
+        assertEquals(before + 1, fridayCalls())
+        repo.untrack(SECTION)
+        runCurrent()
+    }
+
+    @Test
     fun `2c Scores Off an early ESPN final or a silent feed never ends it, only the clock does`() = runTest {
         settings.value = ScoreSettings(mode = ScoresMode.OFF)
         var state = ScoreState.IN
@@ -2340,6 +2373,7 @@ class LiveScoresRepositoryTest {
         collect(repo)
         val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
         repo.track(SECTION, listOf(card))
+        repo.demandSpine(listOf(card)) // #649 F1: the 2 min check runs only for the ESPN-first hub
         runCurrent()
         assertEquals(ScoreState.IN, repo.spineStatus.value.getValue(card.streamKey).state)
         // The feed says final at 16:40 and then fails: still in play.
@@ -2361,6 +2395,7 @@ class LiveScoresRepositoryTest {
         val after = provider.calls.size
         advanceTimeBy(10 * 60_000L); runCurrent()
         assertTrue(provider.calls.size - after <= 3)
+        repo.demandSpine(emptyList())
         repo.untrack(SECTION)
         runCurrent()
     }
@@ -2417,6 +2452,7 @@ class LiveScoresRepositoryTest {
         collect(repo)
         val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
         repo.track(SECTION, listOf(card))
+        repo.demandSpine(listOf(card)) // #649 F1: the 2 min check runs only for the ESPN-first hub
         runCurrent()
         assertTrue(repo.spineStatus.value.isNotEmpty())
         // Soccer: start 15:30 + 225 min = 19:15 (now 15:40).
@@ -2427,6 +2463,7 @@ class LiveScoresRepositoryTest {
         assertTrue(repo.spineStatus.value.isEmpty())
         // Only the 15 min check: at most 2 feeds an interval, never the 2 min cadence.
         assertTrue(provider.calls.size - calls <= 8)
+        repo.demandSpine(emptyList())
         repo.untrack(SECTION)
         runCurrent()
     }
@@ -2439,11 +2476,13 @@ class LiveScoresRepositoryTest {
         collect(repo)
         val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
         repo.track(SECTION, listOf(card))
+        repo.demandSpine(listOf(card)) // #649 F1: the 2 min check runs only for the ESPN-first hub
         runCurrent()
         val before = fridayCalls()
         advanceTimeBy(10 * 60_000L); runCurrent()
         assertEquals(before, fridayCalls())
         assertTrue(repo.spineStatus.value.isEmpty())
+        repo.demandSpine(emptyList())
         repo.untrack(SECTION)
         runCurrent()
     }

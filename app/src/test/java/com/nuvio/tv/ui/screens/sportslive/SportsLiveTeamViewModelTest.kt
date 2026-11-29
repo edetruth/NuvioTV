@@ -38,6 +38,56 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SportsLiveTeamViewModelTest {
+    @Test
+    fun `a failed held-final re-check shows the finals and ends the loop instead of crashing (649 L2)`() = runTest {
+        val published = mutableListOf<Set<String>>()
+        val event = game
+        releaseHeldFinals(
+            first = mapOf(event.eventId to 1_000L),
+            events = listOf(event),
+            heldFinals = { error("settings read failed") },
+            now = { testScheduler.currentTime },
+            publish = { published += it }
+        )
+        assertEquals(listOf(emptySet<String>()), published)
+    }
+
+    @Test
+    fun `a failed held-final re-check releases only the finals due by then, a later one stays held (649 B2)`() = runTest {
+        val published = mutableListOf<Set<String>>()
+        val early = game.copy(eventId = "early")
+        val later = game.copy(eventId = "later")
+        releaseHeldFinals(
+            first = mapOf("early" to 5_000L, "later" to 50_000L),
+            events = listOf(early, later),
+            heldFinals = { error("settings read failed") },
+            now = { testScheduler.currentTime },
+            publish = { published += it }
+        )
+        // At 5 s only the early final is due; the later one keeps its own time, then the loop ends.
+        assertEquals(listOf(setOf("later"), emptySet<String>()), published)
+        assertEquals(50_000L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `a failed first held-final read loads the Team page instead of crashing (649 B3)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW)
+        val vm = SportsLiveTeamViewModel(
+            request = SportsLiveTeamRequest(sixers),
+            loadTeam = { _: EspnLeague, _: String -> TeamPageLoad.Loaded(page) },
+            settings = settings,
+            followedTeams = followed,
+            follow = {},
+            unfollow = {},
+            items = items,
+            now = { TeamFixtures.NOW },
+            heldFinals = { error("settings read failed") }
+        ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
+        vm.setVisible(true)
+        runCurrent()
+        assertEquals(GameLoadStatus.READY, vm.uiState.value.status)
+    }
+
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
