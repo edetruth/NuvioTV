@@ -196,6 +196,17 @@ class SportsLivePlayerCardViewModelTest {
     }
 
     @Test
+    fun `a failed first held-final read loads the Player card instead of crashing (649 B3)`() = runTest(mainDispatcherRule.dispatcher) {
+        val vm = SportsLivePlayerCardViewModel(
+            SportsLivePlayerCardRequest(target), { _, _ -> embiid }, settings,
+            heldFinals = { error("settings read failed") },
+            now = { 1_000_000L }
+        )
+        runCurrent()
+        assertEquals(PlayerCardStatus.READY, vm.uiState.value.status)
+    }
+
+    @Test
     fun `Reveal shows a last game the score delay still holds (646)`() = runTest(mainDispatcherRule.dispatcher) {
         settings.value = ScoreSettings(mode = ScoresMode.OFF)
         val held = embiid.lastGames[0]

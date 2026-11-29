@@ -21,6 +21,7 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -327,7 +328,7 @@ class SportsLiveGameViewModelTest {
     }
 
     @Test
-    fun `a failed held-final read on a page opened in play shows the final instead of crashing (649 L2)`() = runTest(mainDispatcherRule.dispatcher) {
+    fun `a failed held-final read on a page opened in play holds the final the full delay instead of crashing (649 L2 B1)`() = runTest(mainDispatcherRule.dispatcher) {
         settings.value = ScoreSettings(delaySeconds = 30)
         nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
         val vm = SportsLiveGameViewModel(
@@ -342,7 +343,36 @@ class SportsLiveGameViewModelTest {
         ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
         vm.setVisible(true)
         runCurrent()
+        // B1: not at once (that could run ahead of the cards); the full score delay, the safe side.
+        assertNull(vm.uiState.value.summary)
+        advanceTimeBy(30_001L); runCurrent()
         assertSame(nbaSummary, vm.uiState.value.summary)
+    }
+
+    @Test
+    fun `a page hidden while its held-final read is pending never shows the final at once (649 B1)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(delaySeconds = 30)
+        nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
+        val pending = CompletableDeferred<Long?>()
+        val vm = SportsLiveGameViewModel(
+            request = SportsLiveGameRequest(liveEvent()),
+            loadSummary = { _: EspnLeague, _: String -> nextLoad() },
+            settings = settings,
+            followedTeams = followed,
+            follow = {},
+            unfollow = {},
+            now = { testScheduler.currentTime },
+            heldFinalDue = { pending.await() }
+        ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
+        vm.setVisible(true)
+        runCurrent()
+        assertNull(vm.uiState.value.summary)
+        // The load is cancelled mid-read: the cancel is not taken for "not held".
+        vm.setVisible(false)
+        runCurrent()
+        assertNull(vm.uiState.value.summary)
+        advanceTimeBy(1_000L); runCurrent()
+        assertNull(vm.uiState.value.summary)
     }
 
     @Test

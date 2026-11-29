@@ -31,6 +31,7 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import com.nuvio.tv.ui.screens.sportslive.dual.SportsLiveDualSession
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import com.nuvio.tv.core.sportslive.GameStatus
@@ -438,7 +439,14 @@ class SportsLiveGameViewModel internal constructor(
                     is GameSummaryLoad.Loaded -> {
                         val wait = when {
                             !load.final || sawUnfinished -> delayMs()
-                            openedUnfinished -> runCatching { heldFinalDue(event) }.getOrNull()?.let { (it - now()).coerceAtLeast(0L) } ?: 0L
+                            // #649 B1: a failed read holds the full delay (never 0, the safe side); a cancel stays a cancel.
+                            openedUnfinished -> try {
+                                heldFinalDue(event)?.let { (it - now()).coerceAtLeast(0L) } ?: 0L
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                delayMs()
+                            }
                             else -> 0L
                         }
                         if (!load.final) sawUnfinished = true

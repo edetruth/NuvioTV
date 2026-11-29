@@ -1079,7 +1079,7 @@ class LiveScoresRepository internal constructor(
             state.lastSuccessAt = warm.receivedAtMs?.coerceAtMost(now()) ?: return
             state.events = warm.events
             // #649 L3: a final the kept copy shows counts as served now, so the held-final gate agrees with Live now.
-            if (now() - state.lastSuccessAt!! < ScoreProvider.RECENT_MS) noteFinals(warm.events)
+            if (now() - state.lastSuccessAt!! <= ScoreProvider.RECENT_MS) noteFinals(warm.events)
             refreshLocked(pollerScope, restartStopped = false)
         }
     }

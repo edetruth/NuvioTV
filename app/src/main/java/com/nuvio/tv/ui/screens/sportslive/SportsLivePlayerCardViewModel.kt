@@ -229,7 +229,7 @@ class SportsLivePlayerCardViewModel internal constructor(
                     val card = loadCard(target.league, target.athleteId)
                     // #632: the held finals are set with the card, so none flashes before the gate answers.
                     val events = card?.let { loaded -> state.value.copy(card = loaded).let { s -> loaded.lastGames.mapNotNull(s::snapshotOf) } }.orEmpty()
-                    val held = if (events.isEmpty()) emptyMap() else heldFinals(events)
+                    val held = if (events.isEmpty()) emptyMap() else heldFinalsOrNone(heldFinals, events)
                     state.update {
                         if (card != null) it.copy(card = card, status = PlayerCardStatus.READY, retrying = false, held = held.keys)
                         else it.copy(status = PlayerCardStatus.FAILED, retrying = false)

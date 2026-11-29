@@ -2373,6 +2373,7 @@ class LiveScoresRepositoryTest {
         collect(repo)
         val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
         repo.track(SECTION, listOf(card))
+        repo.demandSpine(listOf(card)) // #649 F1: the 2 min check runs only for the ESPN-first hub
         runCurrent()
         assertEquals(ScoreState.IN, repo.spineStatus.value.getValue(card.streamKey).state)
         // The feed says final at 16:40 and then fails: still in play.
@@ -2394,6 +2395,7 @@ class LiveScoresRepositoryTest {
         val after = provider.calls.size
         advanceTimeBy(10 * 60_000L); runCurrent()
         assertTrue(provider.calls.size - after <= 3)
+        repo.demandSpine(emptyList())
         repo.untrack(SECTION)
         runCurrent()
     }
@@ -2450,6 +2452,7 @@ class LiveScoresRepositoryTest {
         collect(repo)
         val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
         repo.track(SECTION, listOf(card))
+        repo.demandSpine(listOf(card)) // #649 F1: the 2 min check runs only for the ESPN-first hub
         runCurrent()
         assertTrue(repo.spineStatus.value.isNotEmpty())
         // Soccer: start 15:30 + 225 min = 19:15 (now 15:40).
@@ -2460,6 +2463,7 @@ class LiveScoresRepositoryTest {
         assertTrue(repo.spineStatus.value.isEmpty())
         // Only the 15 min check: at most 2 feeds an interval, never the 2 min cadence.
         assertTrue(provider.calls.size - calls <= 8)
+        repo.demandSpine(emptyList())
         repo.untrack(SECTION)
         runCurrent()
     }
@@ -2472,11 +2476,13 @@ class LiveScoresRepositoryTest {
         collect(repo)
         val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
         repo.track(SECTION, listOf(card))
+        repo.demandSpine(listOf(card)) // #649 F1: the 2 min check runs only for the ESPN-first hub
         runCurrent()
         val before = fridayCalls()
         advanceTimeBy(10 * 60_000L); runCurrent()
         assertEquals(before, fridayCalls())
         assertTrue(repo.spineStatus.value.isEmpty())
+        repo.demandSpine(emptyList())
         repo.untrack(SECTION)
         runCurrent()
     }

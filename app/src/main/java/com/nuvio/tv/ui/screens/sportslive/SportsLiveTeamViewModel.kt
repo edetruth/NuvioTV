@@ -28,6 +28,7 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.domain.repository.SportsLiveRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -254,7 +255,7 @@ class SportsLiveTeamViewModel internal constructor(
                     if (page.value.status == GameLoadStatus.READY) return@revealGatedLoad
                     when (val load = loadTeam(team.league, team.teamId)) {
                         is TeamPageLoad.Loaded -> {
-                            val held = heldFinals(load.data.recent)
+                            val held = heldFinalsOrNone(heldFinals, load.data.recent)
                             page.update { it.copy(data = load.data, stale = load.stale, status = GameLoadStatus.READY, retrying = false, held = held.keys) }
                             viewModelScope.launch {
                                 releaseHeldFinals(held, load.data.recent, heldFinals, now) { ids -> page.update { it.copy(held = ids) } }
@@ -334,10 +335,30 @@ internal suspend fun releaseHeldFinals(
     while (true) {
         val next = held.values.minOrNull() ?: return
         delay((next - now()).coerceAtLeast(1L))
-        // #649 L2: a failed read (F6 class) shows the finals, which are due by now, and ends the loop.
-        held = runCatching { heldFinals(events) }.getOrDefault(emptyMap())
+        // #649 L2/B2: a failed read (F6 class) releases only the finals due by now; later ones stay held to their own
+        // time (the cutoff is at least [next], so the loop always moves on). A cancel stays a cancel.
+        held = try {
+            heldFinals(events)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            val cutoff = maxOf(now(), next)
+            held.filterValues { it > cutoff }
+        }
         publish(held.keys)
     }
+}
+
+/** #649 B3: the first held-final read on a page; a failed read (F6 class) holds none instead of crashing the page. */
+internal suspend fun heldFinalsOrNone(
+    heldFinals: suspend (List<ScoreSnapshot>) -> Map<String, Long>,
+    events: List<ScoreSnapshot>
+): Map<String, Long> = try {
+    heldFinals(events)
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    emptyMap()
 }
 
 /**
