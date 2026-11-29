@@ -160,7 +160,9 @@ internal fun GameBody(
                     }
                     GameSection.STANDINGS -> standingsTab(
                         summary.standings,
-                        first,
+                        // #648: Up to the tabs belongs to the top row only; the entry row (the game's team) can sit lower.
+                        Modifier.focusRequester(entryFocus),
+                        Modifier.focusProperties { up = upFocus },
                         ranks = standingRanks + listOf(summary.home, summary.away).mapNotNull { team ->
                             val id = team.id ?: return@mapNotNull null
                             RankDisplay.rank(summary.league, team.rank)?.let { id to it }
@@ -609,6 +611,12 @@ internal data class StandingsEntry(val group: Int, val table: Int, val row: Int,
 internal const val STANDINGS_ROWS_ON_SCREEN = 5
 
 /**
+ * #648: only the first row of the first group sends Up to the tabs. The entry row (the game's team) can be lower;
+ * giving it that Up too made every row above it unreachable (Utah, Texas Tech above BYU).
+ */
+internal fun standingsRowGoesUpToTabs(groupIndex: Int, rowIndex: Int): Boolean = groupIndex == 0 && rowIndex == 0
+
+/**
  * [StandingsEntry] for [tables] laid out as [standingsTab] does (each group: one heads item, then one item per row):
  * the game's team highest in its table, in the first group that has one; the top when none is marked. The list
  * stays at the group's heads while that row is among its first [STANDINGS_ROWS_ON_SCREEN], else starts two rows
@@ -637,7 +645,8 @@ internal fun standingsEntry(tables: List<StandingsTable>): StandingsEntry {
  */
 private fun LazyListScope.standingsTab(
     tables: List<StandingsTable>,
-    first: Modifier,
+    entryFocus: Modifier,
+    topRow: Modifier,
     ranks: Map<String, Int> = emptyMap(),
     teamPage: (StandingsRow) -> (() -> Unit)? = { null }
 ) {
@@ -672,7 +681,8 @@ private fun LazyListScope.standingsTab(
                                 val rank = row.teamId?.let(ranks::get)
                                 SportsLivePageRow(
                                     height = PAGE_TABLE_ROW,
-                                    modifier = if (isEntry) first else Modifier,
+                                    modifier = (if (isEntry) entryFocus else Modifier)
+                                        .then(if (standingsRowGoesUpToTabs(groupIndex, rowIndex)) topRow else Modifier),
                                     onClick = teamPage(row) ?: {},
                                     container = if (row.inGame) Colors.SelectedTint else Colors.Row,
                                     lift = false
