@@ -48,7 +48,23 @@ class TeamDirectory(
 ) {
     private val keptPaths: Set<String> = kept.mapTo(HashSet()) { it.path }
 
-    private class Entry(val teams: List<DirectoryTeam>, val fetchedAt: Long, val keys: List<Set<String>>)
+    private class Entry(val teams: List<DirectoryTeam>, val fetchedAt: Long, val keys: List<Set<String>>) {
+        /**
+         * #628: each name key's team indexes, ascending, built once per list: a side's lookup ([candidates]) reads its few
+         * keys here instead of scanning every team's names. It runs while rows are drawn (codes, logos), on the main thread.
+         */
+        val byKey: Map<String, List<Int>> = HashMap<String, MutableList<Int>>().also { index ->
+            keys.forEachIndexed { team, names -> names.forEach { index.getOrPut(it) { ArrayList(1) }.add(team) } }
+        }
+
+        /** The indexes of the teams any of [names] names, ascending (as a scan in team order finds them). */
+        fun teamsNamed(names: Set<String>): List<Int> {
+            if (names.size == 1) return byKey[names.first()].orEmpty()
+            val found = java.util.TreeSet<Int>()
+            for (name in names) byKey[name]?.let(found::addAll)
+            return found.toList()
+        }
+    }
 
     private val leagues = LinkedHashMap<String, Entry>(16, 0.75f, true)
 
@@ -234,7 +250,7 @@ class TeamDirectory(
 
     /** The indexes of [entry]'s teams (of [league]) whose names include [cardSide], as [resolve] reads them. */
     private fun candidates(entry: Entry, league: EspnLeague, cardSide: String): List<Int> {
-        fun found(keys: Set<String>) = entry.teams.indices.filter { index -> entry.keys[index].any { it in keys } }
+        fun found(keys: Set<String>) = entry.teamsNamed(keys)
         // The names layer drops a trailing bracketed group ("Celtics [HD]"), which would read "Miami (OH)"
         // as "Miami": with the brackets opened first, a side naming a team that way finds that team only.
         val opened = cardSide.replace(BRACKETS, " ")

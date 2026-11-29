@@ -151,4 +151,29 @@ class TeamLogosTest {
         assertEquals("LEG", book.abbreviationAnywhere("Leganés"))
         assertNull(book.abbreviationAnywhere("Nowhere United"))
     }
+
+    @Test
+    fun `#628 - the name index follows every change - a renamed team, one dropped past the bound, a restart`() {
+        val book = TeamLogoBook(maxEntries = 2, active = true)
+        book.learn(EspnLeagueMap.NBA, team("1", "Seattle SuperSonics", "SEA", "$logo#sea", short = "SuperSonics"))
+        assertEquals("SEA", book.abbreviationAnywhere("SuperSonics"))
+        // The same team learned under new names: its old names no longer find it, its new ones do.
+        book.learn(EspnLeagueMap.NBA, team("1", "Oklahoma City Thunder", "OKC", "$logo#okc", short = "Thunder"))
+        assertNull(book.abbreviationAnywhere("SuperSonics"))
+        assertNull(book.resolve(EspnLeagueMap.NBA, "SuperSonics"))
+        assertEquals("OKC", book.abbreviationAnywhere("Thunder"))
+        assertEquals("$logo#okc", book.resolve(EspnLeagueMap.NBA, "Thunder")?.logo)
+        // Past the bound the least recently used goes, from the index too.
+        book.learn(EspnLeagueMap.NBA, pacers)
+        book.learn(EspnLeagueMap.NBA, team("2", "Boston Celtics", "BOS", "$logo#bos", short = "Celtics"))
+        assertEquals(2, book.size)
+        assertNull(book.abbreviationAnywhere("Thunder"))
+        assertNull(book.resolve(EspnLeagueMap.NBA, "Thunder"))
+        assertEquals("IND", book.abbreviationAnywhere("Pacers"))
+        // A restart's file: every loaded team answers by name.
+        val restarted = TeamLogoBook(active = true).apply { load(book.encode()) }
+        assertEquals("BOS", restarted.abbreviationAnywhere("Celtics"))
+        assertEquals("$logo#bos", restarted.resolve(EspnLeagueMap.NBA, "Boston Celtics")?.logo)
+        assertEquals(KnownTeam(logo, "IND"), restarted.resolve(EspnLeagueMap.NBA, "Indiana Pacers"))
+    }
 }

@@ -1683,6 +1683,19 @@ class SportsLiveViewModel internal constructor(
         }
     }
 
+    private val fullyDrawnLogged = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Debug timing (#628 stage A): the first frame drawn with Live now's [rows] since the section opened (this view model):
+     * `sportsOpen stage=fullyDrawn t=<ms since open>`, the cold open's "fully drawn" as the user sees it. Home's own is
+     * upstream's `ReportDrawnWhen` (logcat "Fully drawn"); the activity reports only one, so Live now logs its own.
+     */
+    fun onLiveNowFullyDrawn(rows: Int) {
+        if (!fullyDrawnLogged.compareAndSet(false, true)) return
+        val truthMode = liveNowTruthMode == true
+        SportsLiveDebugTiming.log { "sportsOpen stage=fullyDrawn t=${sinceOpenMs()} rows=$rows espnFirst=$truthMode" }
+    }
+
     /** [returning]: the section came back on screen (from the player, another screen, or the app in the background). */
     private fun restartAutoRefresh(returning: Boolean = false, settleMs: Long = 0L) {
         autoRefreshJob?.cancel()
@@ -1913,6 +1926,9 @@ class SportsLiveViewModel internal constructor(
             holdOver = selection.holdOver || holdPassed,
             savedAgeMs = bucketed.listAtMs?.let { now - it }
         ) || freshHolding
+        // #628 stage A: the first cold open's settle counts from the section's first build under the ESPN-first list (its
+        // loading rows, J1 included), not from its rows' first build: about 1 s from the open, then statuses fill in place.
+        if (truth != null && truthSettleSinceMs == null && !truthSettleDone) truthSettleSinceMs = now
         val tabs = bucketed.tabs.mapValues { (tab, allItems) ->
             if (tab == SportsLiveTab.LIVE_NOW && holdLiveNow) {
                 emptyList<SportsLiveItem>()
@@ -1931,7 +1947,7 @@ class SportsLiveViewModel internal constructor(
                     SportsLiveTruthLiveNow.rows(allItems, snapshot, inputs.scores, now, truthEndedSince).also { truthEndedSince = it.endedSince }
                 }
                 // First cold open (G5): while no key was pressed, the loading rows stay until the first covered answers land,
-                // at most SETTLE_MAX_MS; once per view model, never on the way back from the player.
+                // at most SETTLE_MAX_MS from the section's first build (#628); once per view model, never on the way back from the player.
                 if (fromTruth != null && !truthSettleDone && allItems.isNotEmpty()) {
                     val since = truthSettleSinceMs ?: now.also { truthSettleSinceMs = it }
                     if (SportsLiveTruthLiveNow.settleHolds(fromTruth.checking.size, keySinceOpen, since, now)) {
