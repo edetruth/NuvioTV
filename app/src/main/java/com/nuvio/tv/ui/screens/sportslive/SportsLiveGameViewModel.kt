@@ -438,7 +438,7 @@ class SportsLiveGameViewModel internal constructor(
                     is GameSummaryLoad.Loaded -> {
                         val wait = when {
                             !load.final || sawUnfinished -> delayMs()
-                            openedUnfinished -> heldFinalDue(event)?.let { (it - now()).coerceAtLeast(0L) } ?: 0L
+                            openedUnfinished -> runCatching { heldFinalDue(event) }.getOrNull()?.let { (it - now()).coerceAtLeast(0L) } ?: 0L
                             else -> 0L
                         }
                         if (!load.final) sawUnfinished = true

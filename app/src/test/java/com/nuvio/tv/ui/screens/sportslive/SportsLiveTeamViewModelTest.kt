@@ -38,6 +38,20 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SportsLiveTeamViewModelTest {
+    @Test
+    fun `a failed held-final re-check shows the finals and ends the loop instead of crashing (649 L2)`() = runTest {
+        val published = mutableListOf<Set<String>>()
+        val event = game
+        releaseHeldFinals(
+            first = mapOf(event.eventId to 1_000L),
+            events = listOf(event),
+            heldFinals = { error("settings read failed") },
+            now = { testScheduler.currentTime },
+            publish = { published += it }
+        )
+        assertEquals(listOf(emptySet<String>()), published)
+    }
+
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()

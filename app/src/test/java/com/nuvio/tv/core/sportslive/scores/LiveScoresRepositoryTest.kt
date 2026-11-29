@@ -1545,6 +1545,21 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `a final the warm copy shows counts as served at once for the held-final gate (649 L3)`() = runTest {
+        settings.value = ScoreSettings(delaySeconds = 30)
+        val final = pacers.copy(eventId = "warm-final", state = ScoreState.POST, isFinal = true)
+        provider.recent = { ScoreboardResult(listOf(game(ScoreState.IN, 40, 38), final), receivedAtMs = ms("2026-11-15T18:59:30Z")) }
+        provider.gate = CompletableDeferred()
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        // Before any network answer: served final at once (not after an in-play state), as the cards show it.
+        assertEquals(mapOf("warm-final" to LiveFinal(ms("2026-11-15T19:00:00Z"), afterUnfinished = false)), repo.finalsSeen(listOf(final.eventId, pacers.eventId)))
+        repo.untrack(SECTION)
+    }
+
+    @Test
     fun `matched sides' logos are learned, saved and prefetched scaled`() = runTest {
         provider.respond = { ScoreboardResult(nbaFixture) }
         val dir = java.nio.file.Files.createTempDirectory("logos").toFile()
@@ -2271,6 +2286,7 @@ class LiveScoresRepositoryTest {
 
         val live = item("Lens vs Lyon", "Ligue 1", "2026-11-20T15:30:00Z")
         repo.track(SECTION, listOf(upcoming, live))
+        repo.demandSpine(listOf(live)) // #649 L1: the ESPN-first hub is the reader of the status
         runCurrent()
         val first = provider.calls.size
         assertTrue(first > 0)
@@ -2306,6 +2322,7 @@ class LiveScoresRepositoryTest {
         collect(repo)
         val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
         repo.track(SECTION, listOf(card))
+        repo.demandSpine(listOf(card)) // #649 L1: the ESPN-first hub is the reader of the status
         runCurrent()
         assertTrue(repo.spineStatus.value.isEmpty())
         // Still scheduled: asked again every 2 min.
@@ -2323,6 +2340,25 @@ class LiveScoresRepositoryTest {
         val confirmed = fridayCalls()
         advanceTimeBy(10 * 60_000L); runCurrent()
         assertEquals(confirmed, fridayCalls())
+        repo.untrack(SECTION)
+        runCurrent()
+    }
+
+    @Test
+    fun `2c Scores Off under the classic list a card ESPN has not started is asked on the 15 min check, not every 2 min (649 L1)`() = runTest {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        provider.respond = { feed -> ScoreboardResult(if (feed.date == friday) listOf(ligue1(ScoreState.PRE, "2026-11-20T15:30:00Z")) else emptyList()) }
+        val repo = repository("2026-11-20T15:40:00Z")
+        collect(repo)
+        val card = item("Nice vs PSG", "Ligue 1", "2026-11-20T15:30:00Z")
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        val before = fridayCalls()
+        assertTrue(before > 0)
+        advanceTimeBy(SportsLiveOffStatus.CHECK_MS * 3); runCurrent()
+        assertEquals(before, fridayCalls())
+        advanceTimeBy(LiveScoresRepository.SCHEDULE_CHECK_MS); runCurrent()
+        assertEquals(before + 1, fridayCalls())
         repo.untrack(SECTION)
         runCurrent()
     }

@@ -334,7 +334,8 @@ internal suspend fun releaseHeldFinals(
     while (true) {
         val next = held.values.minOrNull() ?: return
         delay((next - now()).coerceAtLeast(1L))
-        held = heldFinals(events)
+        // #649 L2: a failed read (F6 class) shows the finals, which are due by now, and ends the loop.
+        held = runCatching { heldFinals(events) }.getOrDefault(emptyMap())
         publish(held.keys)
     }
 }

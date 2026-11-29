@@ -327,6 +327,25 @@ class SportsLiveGameViewModelTest {
     }
 
     @Test
+    fun `a failed held-final read on a page opened in play shows the final instead of crashing (649 L2)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(delaySeconds = 30)
+        nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
+        val vm = SportsLiveGameViewModel(
+            request = SportsLiveGameRequest(liveEvent()),
+            loadSummary = { _: EspnLeague, _: String -> nextLoad() },
+            settings = settings,
+            followedTeams = followed,
+            follow = {},
+            unfollow = {},
+            now = { testScheduler.currentTime },
+            heldFinalDue = { error("settings read failed") }
+        ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
+        vm.setVisible(true)
+        runCurrent()
+        assertSame(nbaSummary, vm.uiState.value.summary)
+    }
+
+    @Test
     fun `Reveal shows a final the score delay still holds (646)`() = runTest(mainDispatcherRule.dispatcher) {
         settings.value = ScoreSettings(mode = ScoresMode.SHOW, delaySeconds = 60)
         val vm = SportsLiveGameViewModel(

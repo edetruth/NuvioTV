@@ -829,13 +829,16 @@ class LiveScoresRepository internal constructor(
         val needed = LinkedHashSet<ScoreFeed>()
         val statusFeeds = HashSet<ScoreFeed>()
         val cards = ArrayList<Pair<TrackedCard, List<ScoreFeed>>>()
+        // #649 L1: only the ESPN-first truth hub reads the status ([spineStatus], [attachments]); under the classic Live Now
+        // (no spine demand) the 2 min status check would be traffic nobody reads, so the 15 min check stands.
+        val statusRead = tracked.value.containsKey(SCREEN_SPINE)
         for (entry in trackedUnion()) {
             if (entry.liveKeys.isEmpty() || entry.tennis) continue
             val cardFeeds = feedsOf(entry.leagues, (datesFor(entry.card) + laterDates(nowMs)).distinct())
             if (needed.size + cardFeeds.count { it !in needed } > MAX_FEEDS) continue
             needed += cardFeeds
             cards += entry to cardFeeds
-            if (lock.withLock { needsStatusLocked(entry, nowMs) }) statusFeeds += feedsOf(entry.leagues, (datesFor(entry.card) + laterDates(nowMs).first()).distinct())
+            if (statusRead && lock.withLock { needsStatusLocked(entry, nowMs) }) statusFeeds += feedsOf(entry.leagues, (datesFor(entry.card) + laterDates(nowMs).first()).distinct())
         }
         answered.entries.removeAll { (feed, answer) ->
             val age = nowMs - answer.first
@@ -874,7 +877,7 @@ class LiveScoresRepository internal constructor(
                 }
             }
             publishOffStatusLocked()
-            val statusDue = cards.any { (entry, _) -> needsStatusLocked(entry, afterMs) }
+            val statusDue = statusRead && cards.any { (entry, _) -> needsStatusLocked(entry, afterMs) }
             val base = if (statusDue) SportsLiveOffStatus.CHECK_MS else SCHEDULE_CHECK_MS
             offWakeAt?.let { minOf(base, maxOf(1_000L, it - afterMs)) } ?: base
         }
@@ -1075,6 +1078,8 @@ class LiveScoresRepository internal constructor(
             // Stamped when ESPN's copy arrived, not now: shown only while younger than RECENT_MS.
             state.lastSuccessAt = warm.receivedAtMs?.coerceAtMost(now()) ?: return
             state.events = warm.events
+            // #649 L3: a final the kept copy shows counts as served now, so the held-final gate agrees with Live now.
+            if (now() - state.lastSuccessAt!! < ScoreProvider.RECENT_MS) noteFinals(warm.events)
             refreshLocked(pollerScope, restartStopped = false)
         }
     }
