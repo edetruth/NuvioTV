@@ -475,7 +475,20 @@ class SportsLiveSettingsViewModelTest {
     }
 
     @Test
+    fun `in a release build the classic list switch is not offered and the logic stays classic`() = runTest {
+        prefs.liveNowPreferenceVisible = false
+        val viewModel = newViewModel()
+        backgroundScope.launch { viewModel.classicLiveNow.collect {} }
+        advanceUntilIdle()
+        viewModel.setSwitch(SportsLiveSetting.CLASSIC_LIVE_NOW, false)
+        advanceUntilIdle()
+        assertEquals(LiveNowLogic.CLASSIC, prefs.liveNowLogic.first())
+        assertTrue(viewModel.classicLiveNow.value)
+    }
+
+    @Test
     fun `the classic list switch writes the Live Now logic, the classic list by default`() = runTest {
+        prefs.liveNowPreferenceVisible = true
         val viewModel = newViewModel()
         backgroundScope.launch { viewModel.classicLiveNow.collect {} }
         advanceUntilIdle()
