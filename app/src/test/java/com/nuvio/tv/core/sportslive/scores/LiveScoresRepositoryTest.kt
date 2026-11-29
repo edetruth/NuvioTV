@@ -1709,6 +1709,32 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `the live scores note when each game is first served final, and whether it was served in play before (646)`() = runTest {
+        var state = ScoreState.IN
+        val firstFinal = pacers.copy(eventId = "first-final", state = ScoreState.POST, isFinal = true)
+        provider.respond = { ScoreboardResult(listOf(game(state, 50, 48), firstFinal)) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        val base = ms("2026-11-15T19:00:00Z")
+        // Served final at once: it showed at once on the cards.
+        assertEquals(mapOf("first-final" to LiveFinal(base, afterUnfinished = false)), repo.finalsSeen(listOf(pacers.eventId, "first-final")))
+        state = ScoreState.POST
+        // The next fetch of the feed (its cadence, jitter included).
+        val calls = provider.calls.size
+        var steps = 0
+        while (provider.calls.size == calls && steps++ < 600) { advanceTimeBy(1_000); runCurrent() }
+        assertTrue(provider.calls.size > calls)
+        val at = base + testScheduler.currentTime
+        assertEquals(LiveFinal(at, afterUnfinished = true), repo.finalsSeen(listOf(pacers.eventId))[pacers.eventId])
+        // Served final again later: the first time stays.
+        advanceTimeBy(ScoreCadence.LIVE_MS); runCurrent()
+        assertEquals(LiveFinal(at, afterUnfinished = true), repo.finalsSeen(listOf(pacers.eventId))[pacers.eventId])
+        repo.untrack(SECTION)
+    }
+
+    @Test
     fun `a followed team's live game polls its feed every 15 s, an unfollowed one every 30 s`() = runTest {
         var score = 50
         provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, score, 48))) }

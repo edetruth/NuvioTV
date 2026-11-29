@@ -152,7 +152,7 @@ data class SportsLiveGameUiState(
     val truthStatus: GameStatus? = null,
     /**
      * #632 B1: the game's final is one the score delay still holds back ([ResultsRepository.heldFinals], the gate of
-     * Results, the Team page and the Player card): nothing of the result shows until it is due, whatever Scores or Reveal.
+     * Results, the Team page and the Player card): nothing of the result shows until it is due or Reveal is pressed (#646).
      */
     val heldBack: Boolean = false
 ) {
@@ -179,7 +179,7 @@ data class SportsLiveGameUiState(
     val showsScore: Boolean
         get() = SpoilerPolicy.visibility(
             mode.takeIf { settled }, revealed,
-            SpoilerContext(SpoilerSurface.GAME, spoilerSafe = spoilerSafe, spoilerProtected = spoilerProtected || heldBack)
+            SpoilerContext(SpoilerSurface.GAME, spoilerSafe = spoilerSafe, spoilerProtected = spoilerProtected || (heldBack && !revealed))
         ).showsScore
 
     /** The summary as the page may show it: while the score is hidden the Preview has no form or head-to-head results (H5). */
@@ -250,7 +250,9 @@ class SportsLiveGameViewModel internal constructor(
     /** #632 B1: the finals the score delay still holds back, by event id with when each is due ([ResultsRepository.heldFinals]). */
     private val heldFinals: suspend (List<ScoreSnapshot>) -> Map<String, Long> = { emptyMap() },
     /** #643: the score delay now, as the live scores apply it ([LiveScoresRepository.currentDelayMs]: longer while video plays). */
-    private val delayOf: suspend (ScoreSettings) -> Long = { it.effectiveDelayMs }
+    private val delayOf: suspend (ScoreSettings) -> Long = { it.effectiveDelayMs },
+    /** #646: when the opened game's final is due by the held-final gate ([ResultsRepository.heldFinalDue]); null: not held. */
+    private val heldFinalDue: suspend (ScoreSnapshot) -> Long? = { null }
 ) : ViewModel() {
 
     @Inject
@@ -284,7 +286,8 @@ class SportsLiveGameViewModel internal constructor(
         truth = truthHub.liveNowTruth,
         truthAt = truthHub::at,
         heldFinals = results::heldFinals,
-        delayOf = liveScores::currentDelayMs
+        delayOf = liveScores::currentDelayMs,
+        heldFinalDue = results::heldFinalDue
     )
 
     private val ranks = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -379,9 +382,12 @@ class SportsLiveGameViewModel internal constructor(
 
     // A summary not yet final was fetched: the game may have ended while the page was open, so its
     // final is held for the delay too (a final that was already final when opened shows at once, unless the held-final
-    // gate holds it: [Page.heldBack]). Opened on a game not final (a Live now card the delay still shows in play), so is a
-    // final summary that arrives first (#632 B1).
-    private var sawUnfinished = request?.event?.isFinal == false
+    // gate holds it: [Page.heldBack]).
+    private var sawUnfinished = false
+
+    // Opened on a game not final (a Live now card the delay still shows in play): a final summary that arrives first
+    // waits until the held-final gate releases it, the same moment as on the cards (#632 B1, #646).
+    private val openedUnfinished = request?.event?.isFinal == false
 
     init {
         val event = request?.event
@@ -389,7 +395,8 @@ class SportsLiveGameViewModel internal constructor(
             // #632 B1: a just-ended final (opened from a Team page's held row, Results, a card) waits out the score delay
             // as on every other surface, then shows.
             viewModelScope.launch {
-                val held = heldFinals(listOf(event))
+                // F6 (#646): a failed read never leaves the page on its skeleton.
+                val held = runCatching { heldFinals(listOf(event)) }.getOrDefault(emptyMap())
                 page.update { it.copy(heldBack = event.eventId in held, heldChecked = true) }
                 releaseHeldFinals(held, listOf(event), heldFinals, now) { ids -> page.update { it.copy(heldBack = event.eventId in ids) } }
             }
@@ -429,9 +436,13 @@ class SportsLiveGameViewModel internal constructor(
             if (now() >= nextFetchAt) {
                 val live = when (val load = fetch(event.league, event.eventId)) {
                     is GameSummaryLoad.Loaded -> {
-                        val hold = !load.final || sawUnfinished
+                        val wait = when {
+                            !load.final || sawUnfinished -> delayMs()
+                            openedUnfinished -> heldFinalDue(event)?.let { (it - now()).coerceAtLeast(0L) } ?: 0L
+                            else -> 0L
+                        }
                         if (!load.final) sawUnfinished = true
-                        values.push(load.summary, now(), if (hold) delayMs() else 0L)
+                        values.push(load.summary, now(), wait)
                         // A retry that worked waits out the score delay on the skeleton, not on "Trying..." (review R5).
                         if (page.value.status == GameLoadStatus.FAILED) page.update { it.copy(status = GameLoadStatus.LOADING, retrying = false) }
                         !load.final && load.summary.isLive

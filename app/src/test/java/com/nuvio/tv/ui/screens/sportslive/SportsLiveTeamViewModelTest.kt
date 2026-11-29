@@ -167,6 +167,18 @@ class SportsLiveTeamViewModelTest {
     }
 
     @Test
+    fun `Reveal shows a last result the score delay still holds (646)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        val held = page.recent.first()
+        val vm = viewModel(inPlay = MutableStateFlow(setOf(held.eventId)))
+        vm.setVisible(true)
+        vm.reveal()
+        runCurrent()
+        assertTrue(vm.uiState.value.showsResult(held, emptySet()))
+        assertTrue(vm.uiState.value.showsRecordLine)
+    }
+
+    @Test
     fun `a focus dwell on a held row reveals nothing when the delay ends (#361)`() = runTest(mainDispatcherRule.dispatcher) {
         settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
         val held = page.recent.first()

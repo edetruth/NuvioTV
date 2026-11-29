@@ -95,7 +95,8 @@ data class SportsLivePlayerCardUiState(
     /** #632 B2: games the lists still serve as not final (#361), held as on the Team page. */
     val inPlay: Set<String> = emptySet()
 ) {
-    private fun heldBack(game: PlayerGame): Boolean = game.eventId in held || game.eventId in inPlay
+    /** [game]'s final is still held back, until the card's Reveal shows it (#646). */
+    private fun heldBack(game: PlayerGame): Boolean = (game.eventId in held || game.eventId in inPlay) && !revealed
 
     private val spoilers: SpoilerVisibility
         get() = SpoilerPolicy.visibility(mode, revealed, SpoilerContext(SpoilerSurface.PLAYER_CARD, spoilerSafe = spoilerSafe))

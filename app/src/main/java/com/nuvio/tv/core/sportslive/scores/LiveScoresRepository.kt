@@ -361,6 +361,10 @@ class LiveScoresRepository internal constructor(
     private val earlyFailureAt = HashMap<ScoreFeed, Long>()
     /** A soccer/all card's own league, learned from its match, polled instead next time (by card key). */
     private val remembered = HashMap<String, EspnLeague>()
+    /** #646: event id → when a fetched feed first served it final ([LiveFinal]). Guarded by [lock]. */
+    private val finalsSeen = HashMap<String, LiveFinal>()
+    /** #646: event id → when a fetched feed last served it not final. Guarded by [lock]. */
+    private val unfinishedSeen = HashMap<String, Long>()
     private var raw: Map<String, ScoreSnapshot> = emptyMap()
     /** The keys of [raw] matched as piggyback cards (#206), for [attachments]. */
     private var piggybackKeys: Set<String> = emptySet()
@@ -1102,9 +1106,36 @@ class LiveScoresRepository internal constructor(
             state.failures = 0
             state.retryAfterMs = null
             state.events = result.events
+            noteFinals(result.events)
             state.fetched = true
             state.lastSuccessAt = state.lastAttemptAt
         }
+    }
+
+    /**
+     * #646: notes when each game is first served final, and whether it was served not final before (as [ScoreDelay] holds
+     * a final that follows another state for the delay, and shows a game first seen final at once).
+     */
+    private fun noteFinals(events: List<ScoreSnapshot>) {
+        val nowMs = now()
+        if (finalsSeen.size >= MAX_REMEMBERED) finalsSeen.values.removeAll { nowMs - it.at > FINALS_KEEP_MS }
+        if (unfinishedSeen.size >= MAX_REMEMBERED) unfinishedSeen.values.removeAll { nowMs - it > FINALS_KEEP_MS }
+        for (event in events) {
+            if (!event.isFinal) {
+                unfinishedSeen[event.eventId] = nowMs
+            } else if (event.eventId !in finalsSeen) {
+                finalsSeen[event.eventId] = LiveFinal(nowMs, afterUnfinished = unfinishedSeen.remove(event.eventId) != null)
+            }
+        }
+    }
+
+    /**
+     * #646: when the live scores first served each of [eventIds] final ([LiveFinal]); absent when no fetched feed has.
+     * The held-final gate ([ResultsRepository.heldFinals]) starts from it, so a final Live now already shows is due
+     * everywhere, and one still held is due at the same moment as on the cards.
+     */
+    suspend fun finalsSeen(eventIds: Collection<String>): Map<String, LiveFinal> = lock.withLock {
+        eventIds.mapNotNull { id -> finalsSeen[id]?.let { id to it } }.toMap()
     }
 
     /** The matched games of followed teams' cards, by event id: their feeds poll at [ScoreCadence.FOLLOWED_LIVE_MS]. */
@@ -1841,6 +1872,8 @@ class LiveScoresRepository internal constructor(
          */
         internal const val MAX_FEEDS = 32
         private const val RETAIN_RETIRED_MS = 10 * 60_000L
+        /** #646: how long a game's first final (and last not-final) time is kept once the lists are full: past any hold. */
+        private const val FINALS_KEEP_MS = 36 * 60 * 60_000L
         private const val LOGO_WRITE_DELAY_MS = 2_000L
         /** The kept scores are written at most this often (live.23). */
         internal const val KEPT_WRITE_DELAY_MS = 10_000L

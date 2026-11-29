@@ -112,11 +112,14 @@ data class SportsLiveTeamUiState(
      */
     fun showsResult(event: ScoreSnapshot, focusRevealed: Set<String>): Boolean =
         TeamPageSpoilers.showsResult(
-            mode, revealed, event.eventId in focusRevealed, protection.protects(event) || event.eventId in inPlay, spoilerSafe
+            mode, revealed, event.eventId in focusRevealed, protection.protects(event) || held(event), spoilerSafe
         )
 
     /** One of the last results is spoiler-protected (#151): whatever sums it up would give it away. */
-    val hasProtectedResult: Boolean get() = data?.recent.orEmpty().any { protection.protects(it) || it.eventId in inPlay }
+    val hasProtectedResult: Boolean get() = data?.recent.orEmpty().any { protection.protects(it) || held(it) }
+
+    /** [event]'s final is still held back ([inPlay]), until the page's Reveal shows it (#646). */
+    private fun held(event: ScoreSnapshot): Boolean = event.eventId in inPlay && !revealed
 
     /**
      * The header's record · standing · streak line (G5): as [showsRecord], never while one of the last results is
