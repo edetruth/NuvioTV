@@ -38,9 +38,17 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.scores.BigGameText
 import com.nuvio.tv.core.sportslive.scores.PeriodLabel
+import com.nuvio.tv.core.sportslive.scores.ScoreChip
+import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreDetails
 import com.nuvio.tv.core.sportslive.scores.ScoreDetailsBuilder
 import com.nuvio.tv.core.sportslive.scores.ScoreDetailsStrings
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.scores.SpoilerContext
+import com.nuvio.tv.core.sportslive.scores.SpoilerPolicy
+import com.nuvio.tv.core.sportslive.scores.SpoilerSurface
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens.Colors
@@ -202,44 +210,65 @@ internal data class StageFacts(val ready: Boolean, val startedAtMs: Long?, val s
 
 /**
  * [row]'s facts on Live Now's stage: the start of a game in play when its time of day is known (ESPN's, else the
- * card's); [ready] as given. A channel has no start.
+ * card's); [ready] as given, except for the game playing ([watching]: the mini player's game or a copy of it,
+ * [com.nuvio.tv.core.sportslive.SportsLivePlayingGame.isSameGame]; or any row whose score Q18 withheld, [scoreWithheld]),
+ * which reads Watching on its row, never Stream ready (as [rowBadgeOf], #621 F1). [scoreWithheld] ([watchedScoreHidden])
+ * adds "Score on the video". A channel has no start.
  */
-internal fun sportsLiveStageFacts(row: ScoreboardRow, ready: Boolean, nowMs: Long, watching: Boolean = false): StageFacts {
+internal fun sportsLiveStageFacts(
+    row: ScoreboardRow,
+    ready: Boolean,
+    nowMs: Long,
+    watching: Boolean = false,
+    scoreWithheld: Boolean = false
+): StageFacts {
     val item = row.item
     val live = row.group == ScoreboardGroup.LIVE
     val start = row.art?.takeIf { it.hasTimeOfDay }?.startMs ?: item.startMs?.takeIf { item.startHasTimeOfDay }
     return StageFacts(
-        ready = ready,
+        ready = ready && !watching && !scoreWithheld,
         // #513: a game waiting for ESPN already reads "Started 7:30 PM" on its status line: said once.
         startedAtMs = start?.takeIf { live && !item.isChannel && it <= nowMs && !row.awaitingScore },
         // #616: the watched game's score and clock are withheld on purpose (Q18); the line says why, so it never reads as a bug.
-        scoreOnVideo = watchedScoreHidden(watching, item.isChannel)
+        scoreOnVideo = scoreWithheld && !item.isChannel
     )
 }
 
-/** #616: the watched game (not a channel) carries the "Score on the video" line; nothing else does. */
-internal fun watchedScoreHidden(watching: Boolean, isChannel: Boolean): Boolean = watching && !isChannel
+/**
+ * #616, #621 F2/F3: whether Q18 withheld [row]'s score, so "Score on the video" tells the truth: a game (not a channel)
+ * under LIVE whose strict ESPN match [snapshot] is served masked as watched ([ScoreSnapshot.watched], by event id, so an
+ * unmerged copy or a re-primaried merged card counts too), live or final, and whose score the row would show otherwise
+ * (the chip's spoiler rule: not under Scores Off, "Score hidden" or spoiler protection). Never for a row with no feed,
+ * Starting soon, Probably live or Probably ended. It only adds words: nothing is unmasked.
+ */
+internal fun watchedScoreHidden(row: ScoreboardRow, snapshot: ScoreSnapshot?, mode: ScoresMode?, revealed: Boolean): Boolean {
+    if (row.item.isChannel || row.group != ScoreboardGroup.LIVE) return false
+    // Y1: the row still reads "Score hidden" (its board is rebuilt off the main thread after a reveal): never both at once.
+    if (row.chip is ScoreChip.Hidden) return false
+    val event = ScoreChips.matchedEvent(row.item, snapshot)?.takeIf { it.watched } ?: return false
+    if (event.state != ScoreState.IN && event.state != ScoreState.POST) return false
+    val context = SpoilerContext(SpoilerSurface.SCORE_CHIP, eventState = event.state, spoilerProtected = event.spoilerProtected)
+    return SpoilerPolicy.visibility(mode, revealed, context).showsScore
+}
+
+/** The facts line's words after the pill (#621 F1): "Score on the video · Started 7:30 PM", one text; null for none. */
+internal fun stageFactsText(scoreOnVideo: String?, started: String?): String? =
+    listOfNotNull(scoreOnVideo, started).joinToString(" · ").takeIf { it.isNotEmpty() }
 
 /** The facts line, "▶ Stream ready · Started 7:30 PM" (research 6), one line; nothing when there is nothing to say. */
 @Composable
 internal fun SportsLiveStageFactsLine(facts: StageFacts, modifier: Modifier = Modifier) {
     if (facts.isEmpty) return
     val started = facts.startedAtMs?.let { stringResource(R.string.sports_live_stage_started, agendaTimeText(it)) }
+    val scoreOnVideo = if (facts.scoreOnVideo) stringResource(R.string.sports_live_score_on_video) else null
+    val text = stageFactsText(scoreOnVideo, started)
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         // The stage spells it out once, "Stream ready" (a bare "Ready" reads as "ready for what?"); rows keep "▶ Ready".
         if (facts.ready) SportsLiveReadyPill(stage = true)
-        if (facts.scoreOnVideo) {
+        // One text, so a long line ends in an ellipsis at 1.3x rather than clipping its second fact (#621 F1).
+        if (text != null) {
             Text(
-                text = stringResource(R.string.sports_live_score_on_video),
-                style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
-                color = Colors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (started != null) {
-            Text(
-                text = started,
+                text = text,
                 style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
                 color = Colors.TextSecondary,
                 maxLines = 1,
