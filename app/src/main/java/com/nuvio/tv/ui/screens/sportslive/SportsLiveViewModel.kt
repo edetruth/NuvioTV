@@ -85,6 +85,7 @@ import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -572,6 +573,9 @@ class SportsLiveViewModel internal constructor(
 
     // The saved list (live.20 B1), read once: shown while there is no load yet.
     private var savedRead = false
+
+    /** Whether the saved list was shown this visit (#669; debug timing's `snapshot=`). */
+    @Volatile private var snapshotUsed = false
     private var saved: SportsLiveListSnapshot? = null
 
     // When the section was opened (debug timing lines).
@@ -795,6 +799,7 @@ class SportsLiveViewModel internal constructor(
         val snapshot = saved ?: return null
         val startedAt = System.nanoTime()
         val tabs = SportsLiveListSnapshots.restore(snapshot, claimed, now) ?: return null
+        snapshotUsed = true
         SportsLiveDebugTiming.log {
             "sportsOpen stage=restored ms=${(System.nanoTime() - startedAt) / 1_000_000} t=${sinceOpenMs()} " +
                 "ageMin=${(now - snapshot.savedAtMs) / MINUTE_MS} live=${tabs[SportsLiveTab.LIVE_NOW].orEmpty().size}"
@@ -839,9 +844,9 @@ class SportsLiveViewModel internal constructor(
         val before = pinMemo
         val memo = HashMap<SportsLiveItem, SportsLiveInferredSport>()
         var inferredCount = 0
-        // #628 A2 (debug timing): what the pinning spends inferring and on the debug duplicate log, to tell them apart.
+        // #628 A2 (debug timing): what the pinning spends inferring.
         var inferNs = 0L
-        var dupesNs = 0L
+        val dupeRows = if (BuildConfig.IS_DEBUG_BUILD) LinkedHashMap<String, List<SportsLiveItem>>() else null
         fun inferred(item: SportsLiveItem): SportsLiveItem =
             memo.getOrPut(item) {
                 before[item]?.takeIf { it.holds() } ?: run {
@@ -860,24 +865,34 @@ class SportsLiveViewModel internal constructor(
                 if (tab == SportsLiveTab.CHANNELS) {
                     SportsLiveItemBucketer.markFollowed(items, followed)
                 } else {
-                    SportsLiveItemBucketer.pinFollowed(items, followed).also { rows ->
-                        // Debug builds: rows that look like one game but did not merge (live.18).
-                        if (BuildConfig.IS_DEBUG_BUILD) {
-                            val at = System.nanoTime()
-                            SportsLiveDupes.log(tab.name, rows, nowMs())
-                            dupesNs += System.nanoTime() - at
-                        }
-                    }
+                    SportsLiveItemBucketer.pinFollowed(items, followed).also { rows -> dupeRows?.put(tab.name, rows) }
                 }
             }
         ).also {
             pinMemo = memo
+            if (dupeRows != null) scheduleDupesLog(dupeRows)
             SportsLiveDebugTiming.log {
                 "sportsOpen stage=pinned ms=${(System.nanoTime() - startedAt) / 1_000_000} t=${sinceOpenMs()} " +
-                    "inferred=$inferredCount reused=${memo.size - inferredCount} inferMs=${inferNs / 1_000_000} dupesMs=${dupesNs / 1_000_000}"
+                    "inferred=$inferredCount reused=${memo.size - inferredCount} inferMs=${inferNs / 1_000_000}"
             }
         }
     }.flowOn(computeDispatcher)
+
+    private var dupesJob: Job? = null
+
+    /**
+     * Debug builds only (#669): rows that look like one game but did not merge (live.18), logged after the lists have
+     * settled and off the pinning path. A newer pinning replaces a pending one; the log dedupes per pair anyway.
+     */
+    private fun scheduleDupesLog(rows: Map<String, List<SportsLiveItem>>) {
+        dupesJob?.cancel()
+        dupesJob = viewModelScope.launch(Dispatchers.Default) {
+            delay(DUPES_LOG_DELAY_MS)
+            val at = System.nanoTime()
+            for ((tab, list) in rows) SportsLiveDupes.log(tab, list, nowMs())
+            SportsLiveDebugTiming.log { "sportsOpen stage=dupesLog ms=${(System.nanoTime() - at) / 1_000_000} off=pinning" }
+        }
+    }
 
     /** What one full state build read, and what it built (live.20): a focus move alone reuses it ([stateForFocus]). */
     private class StateBuild(
@@ -2329,7 +2344,8 @@ class SportsLiveViewModel internal constructor(
         ).also { state ->
             if (!state.isLoading && hasClaimed && firstStateLogged.compareAndSet(false, true)) {
                 SportsLiveDebugTiming.log {
-                    "sportsOpen stage=firstList t=${sinceOpenMs()} restored=${bucketed.listAtMs != null && selection.lastRefreshedMs == null} " +
+                    "sportsOpen stage=firstList t=${sinceOpenMs()} snapshot=${if (snapshotUsed) "used" else "none"} " +
+                        "beforeLoadCall=${bucketed.listAtMs != null && selection.lastRefreshedMs == null} " +
                         "visible=${state.visibleItems.size}"
                 }
             }
@@ -2339,6 +2355,9 @@ class SportsLiveViewModel internal constructor(
     private companion object {
         /** How long Live now's list shows before Upcoming is built ahead (#143): never during the opening rush. */
         const val PREWARM_DELAY_MS = 4_000L
+
+        /** Debug duplicate log (#669): waits this long after a pinning so it never competes with the open or a return. */
+        const val DUPES_LOG_DELAY_MS = 5_000L
 
         /** A built-ahead board's logo revision: no real build has it, so the board is only shown, never reused. */
         const val PREWARM_LOGO_REVISION = Int.MIN_VALUE
