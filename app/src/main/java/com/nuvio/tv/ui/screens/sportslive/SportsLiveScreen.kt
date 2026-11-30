@@ -226,6 +226,10 @@ fun SportsLiveScreen(
             if (scoredTab) ScoreDetailsBuilder.of(item, scores[item.streamKey], scoresMode, item.streamKey in revealed) else null
         }
     }
+    // #621 F2/F3: Q18 withheld this row's score (its game is being watched): the stage and More… say "Score on the video".
+    val scoreWithheldOf: (ScoreboardRow) -> Boolean = remember(scores, scoresMode, revealed, scoredTab) {
+        { row -> scoredTab && watchedScoreHidden(row, scores[row.item.streamKey], scoresMode, row.item.streamKey in revealed) }
+    }
     // The ESPN game behind a card, only for a strict match (as the chip needs): "Game stats" opens it.
     val gameOf: (SportsLiveItem) -> ScoreSnapshot? = remember(scores, scoredTab) {
         // An individual sport's match (a tennis score, #160) has no Game page.
@@ -444,6 +448,7 @@ fun SportsLiveScreen(
             chipOf = chipOf,
             artOf = artOf,
             detailsOf = detailsOf,
+            scoreWithheldOf = scoreWithheldOf,
             gameOf = gameOf,
             onOpenGame = { item, event ->
                 // A finished game carries its strict replay match (Watch replay), as from Results.
@@ -663,6 +668,8 @@ private fun SportsLiveContent(
     artOf: (SportsLiveItem) -> GameArt?,
     /** A card's score block for the details pane (Live now / Upcoming only, spoiler setting applied). */
     detailsOf: (SportsLiveItem) -> ScoreDetails?,
+    /** #621: Q18 withheld a row's score ([watchedScoreHidden]): the stage and More… say "Score on the video". */
+    scoreWithheldOf: (ScoreboardRow) -> Boolean,
     /** A card's strictly matched ESPN game (Live now / Upcoming only); null offers no "Game stats". */
     gameOf: (SportsLiveItem) -> ScoreSnapshot?,
     onOpenGame: (SportsLiveItem, ScoreSnapshot) -> Unit,
@@ -1473,11 +1480,13 @@ private fun SportsLiveContent(
         val whyProbably = uiState.truthStatuses?.takeIf { uiState.selectedTab == SportsLiveTab.LIVE_NOW }?.let { statuses ->
             sportsLiveWhyProbablyText(boardRowOf[item.listKey]?.status ?: statuses[item.streamKey], uiState.truthWhy[item.streamKey])
         }?.let { stringResource(R.string.sports_live_why_probably, stringResource(it)) }
+        // #621 F4: the watched game's sheet says why its score is missing, as its stage does; never over the why line.
+        val scoreOnVideo = boardRowOf[item.listKey]?.takeIf(scoreWithheldOf)?.let { stringResource(R.string.sports_live_score_on_video) }
         SportsLiveCardMenu(
             title = heading.title,
             status = heading.status,
             statusLive = heading.live,
-            note = whyProbably,
+            note = whyProbably ?: scoreOnVideo,
             sides = targets.map { it.label to it.isFollowed(followedTeams) },
             onWatchWith = if (watchWith) {
                 {
@@ -2605,7 +2614,14 @@ private fun SportsLiveContent(
                         noStream = noStreamKey == selected.listKey,
                         onWatch = stageWatch,
                         onMore = { menuCardKey = selected.listKey },
-                        facts = sportsLiveStageFacts(selectedRow, readyOf(selected), uiState.nowMs, watching = selected.listKey == nowPlaying?.listKey),
+                        facts = sportsLiveStageFacts(
+                            selectedRow,
+                            readyOf(selected),
+                            uiState.nowMs,
+                            // #621 F1/F3: a copy of the game playing is it (as OK on it and the strip), and a masked score says why.
+                            watching = nowPlaying != null && SportsLivePlayingGame.isSameGame(selected, nowPlaying),
+                            scoreWithheld = scoreWithheldOf(selectedRow)
+                        ),
                         modifier = Modifier
                             .padding(top = LIST_FOCUS_ROOM)
                             .onFocusChanged { paneHasFocus = it.hasFocus }
