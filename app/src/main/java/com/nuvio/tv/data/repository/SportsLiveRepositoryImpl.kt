@@ -251,7 +251,7 @@ class SportsLiveRepositoryImpl @Inject constructor(
             "sportsOpen stage=budget short=${short.size}${short.joinToString("") { " source=$it" }}"
         }
         val sources = toFetch.mapTo(HashSet()) { it.addon.baseUrl }.size
-        fun pendingSources(): Int = toFetch.filter { it.key !in answered }.mapTo(HashSet()) { it.addon.baseUrl }.size
+        fun pendingSources(): Int = toFetch.filter { !answered.containsKey(it.key) }.mapTo(HashSet()) { it.addon.baseUrl }.size
         val fetched = coroutineScope {
             // J1 (live.23): on the first load (nothing in memory to show), the list goes out once most catalogs have
             // answered, or every addon but one (#657), so one slow addon never holds the whole list; the rest follow
