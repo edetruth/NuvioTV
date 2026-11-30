@@ -24,7 +24,8 @@ com/nuvio/tv/ui/screens/sportslive/SportsLiveGameViewModel.kt	6
 com/nuvio/tv/ui/screens/sportslive/SportsLivePlay.kt	1
 com/nuvio/tv/ui/screens/sportslive/SportsLiveReadyKeeper.kt	1
 com/nuvio/tv/ui/screens/sportslive/SportsLiveReporter.kt	1
-com/nuvio/tv/ui/screens/sportslive/SportsLiveScreen.kt	4
+com/nuvio/tv/ui/screens/sportslive/SportsLiveScreen.kt	3
+com/nuvio/tv/ui/screens/sportslive/SportsLiveSectionMenu.kt	1
 com/nuvio/tv/ui/screens/sportslive/SportsLiveTeamScreen.kt	2
 com/nuvio/tv/ui/screens/sportslive/SportsLiveUiState.kt	4
 com/nuvio/tv/ui/screens/sportslive/SportsLiveUpcomingShown.kt	4
