@@ -9,6 +9,7 @@ import com.nuvio.tv.core.sportslive.debug.ShownGamesLog
 import com.nuvio.tv.core.sportslive.SportsLiveChannelRegions
 import com.nuvio.tv.core.sportslive.SportsLiveDebugTiming
 import com.nuvio.tv.core.sportslive.SportsLiveSharedBuckets
+import com.nuvio.tv.core.sportslive.SportsLiveSourceBudget
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.SportsLiveHomeLiveNow
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
@@ -65,11 +66,14 @@ class SportsLiveRepositoryImpl @Inject constructor(
     private companion object {
         const val CACHE_MS = 60_000L
         const val REBUCKET_DEBOUNCE_MS = 2_000L
-        const val CATALOG_TIMEOUT_MS = 15_000L
     }
 
     @VisibleForTesting
     internal var nowMs: () -> Long = { System.currentTimeMillis() }
+
+    /** #657: each addon's wait per catalog (15 s; shorter for an addon that keeps timing out). */
+    @VisibleForTesting
+    internal var sourceBudget = SportsLiveSourceBudget { nowMs() }
 
     /** The one sorting per load the section, Home and the player share (live.20). */
     @VisibleForTesting
@@ -163,8 +167,15 @@ class SportsLiveRepositoryImpl @Inject constructor(
             }
 
         SportsLiveDebugTiming.log { "sportsOpen stage=loadStart t=${elapsedMs()} catalogs=${claimed.size} carried=${carriedItems.size} force=$force" }
+        // #657: a catalog the early list described is not described again by the full load (the same answer, seconds
+        // later; a load is reused for CACHE_MS anyway). On the TV describing every catalog took 2-7 s after the last answer.
+        val describedOnce = java.util.concurrent.ConcurrentHashMap<String, Pair<NetworkResult<CatalogRow>, List<SportsLiveItem>>>()
         // The load's items, failures and stats from [fetched] (every catalog, or most of them for the early list).
-        suspend fun built(fetched: Map<String, NetworkResult<CatalogRow>>, partial: Boolean): Pair<SportsLiveLoad, Map<String, CatalogStats>> {
+        suspend fun built(
+            fetched: Map<String, NetworkResult<CatalogRow>>,
+            partial: Boolean,
+            lateCatalogKeys: Set<String> = emptySet()
+        ): Pair<SportsLiveLoad, Map<String, CatalogStats>> {
             val now = nowMs()
             val items = mutableListOf<SportsLiveItem>()
             val failures = mutableListOf<SportsLiveFailure>()
@@ -177,7 +188,9 @@ class SportsLiveRepositoryImpl @Inject constructor(
                     ensureActive()
                     val catalogItems = when (val result = fetched[catalog.key]) {
                         null -> carriedItems[catalog.key].orEmpty()
-                        is NetworkResult.Success -> SportsLiveItemBucketer.describeCatalog(result.data.items, catalog, now)
+                        is NetworkResult.Success -> describedOnce[catalog.key]?.takeIf { it.first === result }?.second
+                            ?: SportsLiveItemBucketer.describeCatalog(result.data.items, catalog, now)
+                                .also { describedOnce[catalog.key] = result to it }
                         is NetworkResult.Error -> {
                             failures += SportsLiveFailure(catalog, result.message)
                             continue
@@ -204,7 +217,8 @@ class SportsLiveRepositoryImpl @Inject constructor(
                 items, failures, loadedAtMs = now, claimedKeys = claimedKeys, catalogOptions = options,
                 fetchedSources = claimed.filter { it.key in fetched }.associate { it.addon.id to it.addon.displayName },
                 claimedSources = claimed.mapTo(HashSet()) { it.addon.id },
-                partial = partial
+                partial = partial,
+                lateCatalogKeys = lateCatalogKeys
             )
             return load to stats
         }
@@ -222,19 +236,36 @@ class SportsLiveRepositoryImpl @Inject constructor(
         // J1's early list of this load, while it is the one published: withdrawn if the claims change before the end.
         val statsBefore = _catalogStats.value
         var earlyPublished: SportsLiveLoad? = null
+        // #657: the catalogs the published early list held; the full load's others are its late ones.
+        var earlyKeys: Set<String> = emptySet()
 
         val toFetch = claimed.filterNot { it.key in carriedItems }
         val answered = java.util.concurrent.ConcurrentHashMap<String, NetworkResult<CatalogRow>>()
         val answeredCount = MutableStateFlow(0)
+        // #657: each addon's wait per catalog, read once per load; the catalogs that ran out of it.
+        val budgets = toFetch.associate { it.addon.baseUrl to sourceBudget.budgetMs(it.addon.baseUrl) }
+        val timedOut = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        SportsLiveDebugTiming.log {
+            val short = toFetch.filter { budgets.getValue(it.addon.baseUrl) < SportsLiveSourceBudget.FULL_MS }
+                .map { SportsLiveDebugTiming.label(it.addon.displayName) }.distinct()
+            "sportsOpen stage=budget short=${short.size}${short.joinToString("") { " source=$it" }}"
+        }
+        val sources = toFetch.mapTo(HashSet()) { it.addon.baseUrl }.size
+        fun pendingSources(): Int = toFetch.filter { it.key !in answered }.mapTo(HashSet()) { it.addon.baseUrl }.size
         val fetched = coroutineScope {
             // J1 (live.23): on the first load (nothing in memory to show), the list goes out once most catalogs have
-            // answered, so one slow addon never holds the whole list; the rest follow with the full load.
+            // answered, or every addon but one (#657), so one slow addon never holds the whole list; the rest follow
+            // with the full load.
             val early = if (cached == null && SportsLiveCalmOpen.offersEarlyList(toFetch.size)) {
                 launch {
-                    answeredCount.first { SportsLiveCalmOpen.mostAnswered(it, toFetch.size) }
-                    val (load, stats) = built(HashMap(answered), partial = true)
-                    SportsLiveDebugTiming.log { "sportsOpen stage=early t=${elapsedMs()} answered=${answered.size}/${toFetch.size}" }
-                    if (publish(load, stats)) earlyPublished = load
+                    answeredCount.first { SportsLiveCalmOpen.earlyListDue(it, toFetch.size, pendingSources(), sources) }
+                    val snapshot = HashMap(answered)
+                    val (load, stats) = built(snapshot, partial = true)
+                    SportsLiveDebugTiming.log { "sportsOpen stage=early t=${elapsedMs()} answered=${snapshot.size}/${toFetch.size}" }
+                    if (publish(load, stats)) {
+                        earlyPublished = load
+                        earlyKeys = snapshot.keys
+                    }
                 }
             } else {
                 null
@@ -243,7 +274,7 @@ class SportsLiveRepositoryImpl @Inject constructor(
                 .map { catalog ->
                     async(ioDispatcher) {
                         val fetchedAt = System.nanoTime()
-                        val result = fetchFirstPage(catalog)
+                        val result = fetchFirstPage(catalog, budgets.getValue(catalog.addon.baseUrl)) { timedOut += catalog.key }
                         SportsLiveDebugTiming.log {
                             val size = if (result is NetworkResult.Success) result.data.items.size else null
                             "sportsOpen stage=catalog ms=${(System.nanoTime() - fetchedAt) / 1_000_000} source=${SportsLiveDebugTiming.label(catalog.addon.displayName)} " +
@@ -259,8 +290,13 @@ class SportsLiveRepositoryImpl @Inject constructor(
             early?.cancel()
             results
         }.toMap()
-        SportsLiveDebugTiming.log { "sportsOpen stage=fetched t=${elapsedMs()}" }
-        val (load, stats) = built(fetched, partial = false)
+        SportsLiveDebugTiming.log { "sportsOpen stage=fetched t=${elapsedMs()} timedOut=${timedOut.size}" }
+        // #657: every addon asked tells its budget whether it ran out of time in this load.
+        toFetch.groupBy { it.addon.baseUrl }.forEach { (baseUrl, catalogs) ->
+            sourceBudget.noteLoad(baseUrl, timedOut = catalogs.any { it.key in timedOut })
+        }
+        val lateKeys = if (earlyPublished != null) toFetch.mapNotNullTo(HashSet()) { it.key.takeIf { key -> key !in earlyKeys } } else emptySet()
+        val (load, stats) = built(fetched, partial = false, lateCatalogKeys = lateKeys)
         SportsLiveDebugTiming.log { "sportsOpen stage=described t=${elapsedMs()} items=${load.items.size} failures=${load.failures.size}" }
         if (!publish(load, stats)) {
             // The profile, the overrides or a pin changed mid-load: no part of this load stays published, not even its
@@ -277,12 +313,15 @@ class SportsLiveRepositoryImpl @Inject constructor(
     private fun optionsOf(claimed: List<ClaimedCatalog>): Map<String, CatalogOption> =
         claimed.mapNotNull { catalog -> catalog.option?.let { catalog.key to it } }.toMap()
 
-    /** The catalog's first non-loading result; a timeout or exception becomes an [NetworkResult.Error]. */
-    private suspend fun fetchFirstPage(claimed: ClaimedCatalog): NetworkResult<CatalogRow> {
+    /**
+     * The catalog's first non-loading result within [timeoutMs]; a timeout (reported to [onTimeout]) or exception becomes
+     * an [NetworkResult.Error].
+     */
+    private suspend fun fetchFirstPage(claimed: ClaimedCatalog, timeoutMs: Long, onTimeout: () -> Unit): NetworkResult<CatalogRow> {
         val addon = claimed.addon
         val catalog = claimed.catalog
         return runCatching {
-            withTimeoutOrNull(CATALOG_TIMEOUT_MS) {
+            withTimeoutOrNull(timeoutMs) {
                 catalogRepository.getCatalog(
                     addonBaseUrl = addon.baseUrl,
                     addonId = addon.id,
@@ -294,7 +333,10 @@ class SportsLiveRepositoryImpl @Inject constructor(
                     extraArgs = claimed.option?.let { mapOf(it.extra to it.value) }.orEmpty(),
                     supportsSkip = false
                 ).filter { it !is NetworkResult.Loading }.first()
-            } ?: NetworkResult.Error("Timed out")
+            } ?: run {
+                onTimeout()
+                NetworkResult.Error("Timed out")
+            }
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             NetworkResult.Error(error.message ?: error::class.java.simpleName)

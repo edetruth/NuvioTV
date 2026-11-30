@@ -43,6 +43,12 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveStageInfo.kt
   - resource: notes:research-628-data-ready.md
   - resource: repo:app/src/test/java/com/nuvio/tv/core/sportslive/nightly/NightlySeries.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveSourceBudget.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveCalmOpen.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/data/repository/SportsLiveRepositoryImpl.kt
+  - resource: issue:#657
+  - resource: issue:#655
+  - resource: notes:tvqa-655.md
 ---
 
 # Purpose
@@ -128,6 +134,17 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   several addons merge into one row with a stream count.
 - Rows settle: the visible list keeps its order while it is stable, new live rows are announced rather than inserted
   under the focus (`SportsLiveSettledRows`).
+- **Slow addons** (#657, folds #655): the first load shows its early list once most catalogs (3 in 4) or every addon but
+  one have answered (`SportsLiveCalmOpen.earlyListDue`). When the slow addon's answer lands (the full load), its new live
+  rows join the list right away, each in its built place, but only below the focused (or last selected) row: nothing at
+  or above the focus moves. A late row whose place is above the focus, a Just ended row, or a merged card standing for a
+  row already shown waits behind "N new" as before; focus outside the list's rows (More live, another view) adds nothing.
+  Rows from any other load still wait behind "N new". Each catalog gets 15 s to answer; an addon that timed out in two
+  loads in a row (within 10 min of each other) gets 6 s for 10 min from its last timeout, then one full 15 s try; one load
+  where all its catalogs answer in time gives it 15 s back (`SportsLiveSourceBudget`, in memory, keyed by the addon's
+  address, never logged). The full load reuses the early list's described rows instead of describing them again.
+  Scores, LIVE and spoiler rules are unchanged: a late row goes through the same build as every other row.
+  Debug builds log `stage=budget short=N` and `stage=fetched ... timedOut=N`.
 - Hold OK works on a basic D-pad; no feature depends on Play/Pause, Info or colour keys.
 - **live.29 truth hub**: every row the Live now tab lists is handed to `SportsLiveTruthHub` as its LIVE_NOW demand.
   Under the classic list (the default; Settings > More > "Live Now: classic list", shown in every build since step 6)
@@ -262,8 +279,10 @@ States × events (lane = where the row is shown; status = what it reads):
 | any | classic list turned on or off | the other list | laid out afresh |
 | PROBABLY LIVE (confirmed in place) | OK on the "N confirmed" line, Refresh's "N new", a follow or My sports change, leaving and coming back | red | LIVE |
 | new row in a load | — | its status | behind "N new" while browsed, else its lane |
+| new row of a slow addon (full load after the early list, #657) | — | its status | joins in its built place below the focus; at or above it, behind "N new" |
 
 # Decisions
+- Slow addon: show Live now as soon as the other addons answer; add the slow addon's rows when they arrive, only below the focus; an addon that keeps timing out gets a shorter wait for a while; #655 folds in (owner 2026-11-30, #657)
 - Cold open speed (stage A2): settle counted from the section's open; other tabs' sorting and the first truth pass wait for Live now's first board, at most 2 s; target first board with rows <= 2 s, fully drawn <= 3 s on the onn (2026-11-29, #628)
 - ESPN-first first cold open: the list shows about 1 s after the section's first build with statuses filling in place, not after up to 3 s of loading rows (2026-11-29, #628 stage A)
 - Under the ESPN-first list, a game not started yet never shows a live or final score on any surface, only ESPN's pre-game details; a wrong score is worse than none (2026-11-27, #617)

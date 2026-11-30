@@ -344,6 +344,68 @@ class SportsLiveRepositoryImplTest {
     }
 
     @Test
+    fun `an addon that timed out in two loads in a row gets the short wait until it answers again (657)`() = runTest {
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
+        catalogRepository.hanging += "generic" to "chan"
+        val repository = newRepository()
+
+        var startedAt = testScheduler.currentTime
+        repository.load(force = true)
+        assertEquals(15_000L, testScheduler.currentTime - startedAt)
+        now += 60_000L
+        startedAt = testScheduler.currentTime
+        repository.load(force = true)
+        assertEquals(15_000L, testScheduler.currentTime - startedAt)
+        // Keeps timing out: the next load waits the short time for it, and the other addons' rows are all there.
+        now += 60_000L
+        startedAt = testScheduler.currentTime
+        val short = repository.load(force = true)
+        assertEquals(6_000L, testScheduler.currentTime - startedAt)
+        assertEquals(listOf("a"), short.items.map { it.id })
+        assertEquals("chan", short.failures.single().catalog.catalog.id)
+
+        // It answers in time: the full wait is back on the next load.
+        catalogRepository.hanging -= "generic" to "chan"
+        now += 60_000L
+        repository.load(force = true)
+        catalogRepository.hanging += "generic" to "chan"
+        now += 60_000L
+        startedAt = testScheduler.currentTime
+        repository.load(force = true)
+        assertEquals(15_000L, testScheduler.currentTime - startedAt)
+    }
+
+    @Test
+    fun `the first load shows once the other addons answered and the full load names the late catalogs (657)`() = runTest {
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
+        catalogRepository.results["sports" to "upcoming"] = success("sports", "upcoming", meta("b"))
+        catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("c", live = true))
+        val gate = CompletableDeferred<Unit>()
+        catalogRepository.gates["generic" to "chan"] = gate
+        val repository = newRepository()
+
+        val loading = async { repository.load() }
+        runCurrent()
+        // Two of three catalogs is not "most", but every addon but the slow one answered: the early list is out.
+        val early = checkNotNull(repository.latest.value)
+        assertTrue(early.partial)
+        assertEquals(setOf("a", "b"), early.items.map { it.id }.toSet())
+        assertTrue(early.lateCatalogKeys.isEmpty())
+
+        gate.complete(Unit)
+        val full = loading.await()
+        assertFalse(full.partial)
+        assertEquals(setOf("a", "b", "c"), full.items.map { it.id }.toSet())
+        assertEquals(setOf(SportsLiveCatalogPolicy.keyFor(genericAddon, channelsCatalog)), full.lateCatalogKeys)
+        // The early list's rows are not described a second time.
+        assertTrue(early.items.single { it.id == "a" } === full.items.single { it.id == "a" })
+
+        // A later load had no early list: nothing is late.
+        now += 60_000L
+        assertTrue(repository.load(force = true).lateCatalogKeys.isEmpty())
+    }
+
+    @Test
     fun `liveNow is empty when showHomeRow is false`() = runTest {
         catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
         val repository = newRepository()

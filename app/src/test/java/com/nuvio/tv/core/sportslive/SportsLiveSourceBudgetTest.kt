@@ -1,0 +1,85 @@
+package com.nuvio.tv.core.sportslive
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** #657: an addon that keeps timing out gets a shorter wait for a while, so it stops holding Live now's full list. */
+class SportsLiveSourceBudgetTest {
+    private var now = 1_700_000_000_000L
+    private val budget = SportsLiveSourceBudget { now }
+    private val slow = "https://slow.example.invalid"
+    private val fast = "https://fast.example.invalid"
+
+    @Test
+    fun `an addon starts with the full wait and keeps it after one timeout`() {
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(slow))
+        budget.noteLoad(slow, timedOut = true)
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(slow))
+    }
+
+    @Test
+    fun `two loads in a row with a timeout give the short wait, for that addon only`() {
+        budget.noteLoad(slow, timedOut = true)
+        now += 60_000L
+        budget.noteLoad(slow, timedOut = true)
+        assertEquals(SportsLiveSourceBudget.SHORT_MS, budget.budgetMs(slow))
+        // The same addon under another spelling of its url, and any other addon: unchanged.
+        assertEquals(SportsLiveSourceBudget.SHORT_MS, budget.budgetMs("$slow/"))
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(fast))
+    }
+
+    @Test
+    fun `the short wait ends after its time and the addon gets one full try`() {
+        budget.noteLoad(slow, timedOut = true)
+        budget.noteLoad(slow, timedOut = true)
+        now += SportsLiveSourceBudget.SHORT_FOR_MS - 1
+        assertEquals(SportsLiveSourceBudget.SHORT_MS, budget.budgetMs(slow))
+        now += 1
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(slow))
+        // Nothing runs meanwhile: the clock alone decides, and asking again changes nothing.
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(slow))
+    }
+
+    @Test
+    fun `a timeout under the short wait keeps it short for another while`() {
+        budget.noteLoad(slow, timedOut = true)
+        budget.noteLoad(slow, timedOut = true)
+        now += SportsLiveSourceBudget.SHORT_FOR_MS - 1_000L
+        budget.noteLoad(slow, timedOut = true)
+        now += SportsLiveSourceBudget.SHORT_FOR_MS - 1_000L
+        assertEquals(SportsLiveSourceBudget.SHORT_MS, budget.budgetMs(slow))
+    }
+
+    @Test
+    fun `an addon that answers in time gets its full wait back at once`() {
+        budget.noteLoad(slow, timedOut = true)
+        budget.noteLoad(slow, timedOut = true)
+        budget.noteLoad(slow, timedOut = false)
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(slow))
+        // And its count starts again: one more timeout is not yet "keeps timing out".
+        budget.noteLoad(slow, timedOut = true)
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(slow))
+    }
+
+    @Test
+    fun `timeouts far apart are not in a row`() {
+        budget.noteLoad(slow, timedOut = true)
+        now += SportsLiveSourceBudget.SHORT_FOR_MS + 1
+        budget.noteLoad(slow, timedOut = true)
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(slow))
+    }
+
+    @Test
+    fun `a blank url has the full wait and is never noted`() {
+        budget.noteLoad("", timedOut = true)
+        budget.noteLoad("", timedOut = true)
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(""))
+    }
+
+    @Test
+    fun `the short wait still lets the addons that answer normally answer`() {
+        // TV measurements (#655): every other addon answered within 5.6 s; the short wait must not cut them off.
+        assertEquals(true, SportsLiveSourceBudget.SHORT_MS >= 6_000L)
+        assertEquals(15_000L, SportsLiveSourceBudget.FULL_MS)
+    }
+}

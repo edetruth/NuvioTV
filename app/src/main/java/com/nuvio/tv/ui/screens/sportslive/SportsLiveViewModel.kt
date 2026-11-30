@@ -389,7 +389,9 @@ class SportsLiveViewModel internal constructor(
         /** live.24: games on Upcoming's sorted days waiting for All sports (a cheap count). */
         val upcomingWaiting: Int = 0,
         /** live.24: tabs still being sorted on the cold open (Live now went first): an empty one shows as loading. */
-        val sortingTabs: Set<SportsLiveTab> = emptySet()
+        val sortingTabs: Set<SportsLiveTab> = emptySet(),
+        /** #657: the load's catalogs that answered after its early list ([SportsLiveLoad.lateCatalogKeys]). */
+        val lateCatalogKeys: Set<String> = emptySet()
     )
 
     /** What Upcoming's working set was asked to hold (live.24): how many days, and every sport (All sports picked). */
@@ -728,7 +730,8 @@ class SportsLiveViewModel internal constructor(
                     Bucketed(
                         hasClaimed = claimed.isNotEmpty(), hasLoad = true, listAtMs = latest.loadedAtMs, fromLoad = true,
                         tabs = SportsLiveTab.entries.associateWith { tab -> if (tab == SportsLiveTab.LIVE_NOW) live else before[tab].orEmpty() },
-                        sortingTabs = SportsLiveTab.entries.filter { it != SportsLiveTab.LIVE_NOW && before[it].isNullOrEmpty() }.toSet()
+                        sortingTabs = SportsLiveTab.entries.filter { it != SportsLiveTab.LIVE_NOW && before[it].isNullOrEmpty() }.toSet(),
+                        lateCatalogKeys = latest.lateCatalogKeys
                     )
                 )
                 SportsLiveDebugTiming.log {
@@ -771,7 +774,8 @@ class SportsLiveViewModel internal constructor(
         scheduleKickoff(SportsLiveItemBucketer.nextClockChange(items, now))
         val done = Bucketed(
             hasClaimed = claimed.isNotEmpty(), hasLoad = true, tabs = tabs, listAtMs = latest.loadedAtMs, fromLoad = true,
-            upcomingPending = upcomingBucket?.pendingDates.orEmpty(), upcomingWaiting = upcomingBucket?.waitingBySport ?: 0
+            upcomingPending = upcomingBucket?.pendingDates.orEmpty(), upcomingWaiting = upcomingBucket?.waitingBySport ?: 0,
+            lateCatalogKeys = latest.lateCatalogKeys
         )
         lastSorted = done
         lastSortInputs = SortInputs(
@@ -1867,7 +1871,7 @@ class SportsLiveViewModel internal constructor(
         if (built != null) {
             val focusedId = selection.itemId.takeIf { selection.tab == SportsLiveTab.LIVE_NOW }
             // Same rule as the full build below (BUG7 freeze); any difference falls back to the full build.
-            val kept = keptLiveNow(selection, built, last.builtLiveCount, focusedId, thawed = false).items
+            val kept = keptLiveNow(selection, built, last.builtLiveCount, focusedId, thawed = false, lateCatalogKeys = pinned.lateCatalogKeys).items
                 .let { listed -> sportsLiveKeepFocused(shownLiveNow, listed, miniPlayingNow) }
             val shown = SportsLiveHiddenTitles.filter(kept, hiddenNow)
             val shownBefore = shownLiveNow
@@ -1885,6 +1889,8 @@ class SportsLiveViewModel internal constructor(
      * [liveCount]: [built]'s first rows that are live; calm keeps their order, but a game that ended (or came back) still
      * moves between the live rows and the Just ended strip, which comes last as built.
      * [overIds]: the cards ESPN confirms over (O, live.25): browsed, they leave their rows at once, for the strip as built.
+     * [lateCatalogKeys] (#657): the catalogs that answered after the early list; their new rows join below the focus
+     * ([sportsLiveLateRows]) instead of waiting for "N new".
      */
     private fun keptLiveNow(
         selection: Selection,
@@ -1892,17 +1898,27 @@ class SportsLiveViewModel internal constructor(
         liveCount: Int,
         focusedId: String?,
         thawed: Boolean,
-        overIds: Set<String> = emptySet()
+        overIds: Set<String> = emptySet(),
+        lateCatalogKeys: Set<String> = emptySet()
     ): SportsLiveFrozenList {
         if (!thawed) {
+            val lateIds = if (lateCatalogKeys.isEmpty()) {
+                emptySet()
+            } else {
+                built.filter { item -> item.catalogKey in lateCatalogKeys || item.alternates.any { it.catalogKey in lateCatalogKeys } }
+                    .mapTo(HashSet()) { it.id }
+            }
+            // The row the user is on (or last selected) on Live now; on another tab nothing of Live now is focused.
+            val anchorId = selection.itemId.takeIf { selection.tab == SportsLiveTab.LIVE_NOW }
+            fun withLate(list: SportsLiveFrozenList) = sportsLiveLateRows(list, built, liveCount, lateIds, anchorId)
             if (selection.tab == SportsLiveTab.LIVE_NOW && selection.browsing) {
                 val frozen = sportsLiveFreeze(shownLiveNow, built)
-                if (overIds.isEmpty()) return frozen
+                if (overIds.isEmpty()) return withLate(frozen)
                 // O (live.25): a game ESPN confirms final is never held in a live row (it was, until a tab switch).
                 val frozenIds = frozen.items.mapTo(HashSet()) { it.id }
                 val items = frozen.items.filter { it.id !in overIds } +
                     built.drop(liveCount).filter { it.id in overIds && it.id in frozenIds }
-                return frozen.copy(items = sportsLiveKeepFocused(shownLiveNow, items, focusedId))
+                return withLate(frozen.copy(items = sportsLiveKeepFocused(shownLiveNow, items, focusedId)))
             }
             // Calm on another tab too (#143): Live now's kept board is what shows on return, so its rows keep their order.
             if (liveNowShown) {
@@ -1911,7 +1927,7 @@ class SportsLiveViewModel internal constructor(
                 val calmIds = calm.items.mapTo(HashSet()) { it.id }
                 val items = calm.items.filter { it.id in liveIds } +
                     built.drop(liveCount).filter { it.id in calmIds && it.id !in liveIds }
-                return calm.copy(items = sportsLiveKeepFocused(shownLiveNow, items, focusedId))
+                return withLate(calm.copy(items = sportsLiveKeepFocused(shownLiveNow, items, focusedId)))
             }
         }
         return SportsLiveFrozenList(sportsLiveKeepFocused(shownLiveNow, built, focusedId), emptyList())
@@ -2152,7 +2168,7 @@ class SportsLiveViewModel internal constructor(
                 val overIds = (overKeys + streams.map { it.streamKey })
                     .let { keys -> allItems.filter { it.streamKey in keys }.mapTo(HashSet()) { it.id } }
                 val keptId = focusedId?.takeUnless { fresh || it in overIds }
-                val kept = keptLiveNow(selection, built, ranked.size, keptId, thawed, overIds).also { heldBack = it.heldBack }.items.let { listed ->
+                val kept = keptLiveNow(selection, built, ranked.size, keptId, thawed, overIds, bucketed.lateCatalogKeys).also { heldBack = it.heldBack }.items.let { listed ->
                     // The game playing in the mini player stays listed while it plays (BUG7: its row vanished); an Other
                     // stream is listed under More live's Other streams instead (#605).
                     sportsLiveKeepFocused(shownLiveNow, listed, miniPlayingNow?.takeUnless { it in overIds })

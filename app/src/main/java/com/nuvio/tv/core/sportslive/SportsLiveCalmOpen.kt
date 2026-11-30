@@ -9,7 +9,8 @@ import java.time.ZoneId
  * from opening, and then shows at once; what arrives later waits behind "N new" instead of moving rows.
  *
  * - The first load publishes an early list once [mostAnswered] (three in four catalogs), so one slow addon (up to its
- *   15 s timeout) never holds the whole list; the full load follows.
+ *   15 s timeout) never holds the whole list; the full load follows ([earlyListDue]: also once every addon but one
+ *   answered, #657). The rows the full load adds join below the focus (`sportsLiveLateRows`, #657).
  * - The saved list of an earlier visit shows only once [HOLD_MS] passed with no load of this visit yet.
  * - Once Live now has been shown this visit, every later build keeps its rows in place ([sportsLiveFreeze]): new rows
  *   wait behind "N new" whether or not the list holds focus.
@@ -31,6 +32,16 @@ object SportsLiveCalmOpen {
     /** True when [answered] of [total] catalogs is most of them, but not all (all: the full load is the list). */
     fun mostAnswered(answered: Int, total: Int): Boolean =
         offersEarlyList(total) && answered < total && answered * MOST_DENOMINATOR >= total * MOST_NUMERATOR
+
+    /**
+     * When a first load publishes its early list (#657, owner 2026-11-30: "show Live now as soon as the other add-ons
+     * answer"): once [mostAnswered], or once every addon but one has answered all its catalogs ([pendingSources] of
+     * [sources] addons still answering is 1, of 2 or more), so one slow addon never holds the list, even one that owns a
+     * quarter of the catalogs or more. [answered] of [total] catalogs answered.
+     */
+    fun earlyListDue(answered: Int, total: Int, pendingSources: Int, sources: Int): Boolean =
+        mostAnswered(answered, total) ||
+            (offersEarlyList(total) && answered < total && sources >= 2 && pendingSources == 1)
 
     /**
      * Whether Live now still shows its loading rows: no load of this visit has landed ([hasVisitLoad] is false) and

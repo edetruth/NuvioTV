@@ -22,7 +22,12 @@ data class SportsLiveLoad(
     /** Every claimed source's addon id (#170). */
     val claimedSources: Set<String> = emptySet(),
     /** J1 (live.23): the early list of a first load, published once most catalogs answered; the full load follows. */
-    val partial: Boolean = false
+    val partial: Boolean = false,
+    /**
+     * #657: on the full load that followed a published early list, the keys of the catalogs that list lacked (answered
+     * after it): their new rows join Live now below the focus. Empty on every other load.
+     */
+    val lateCatalogKeys: Set<String> = emptySet()
 )
 
 data class SportsLiveFailure(val catalog: ClaimedCatalog, val message: String)
