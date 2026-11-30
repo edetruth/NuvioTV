@@ -451,7 +451,9 @@ class SportsLiveTruthHub internal constructor(
         val heldUntil = passesHeldUntil
         if (heldUntil != 0L) {
             val judged = snapshotState.value.games
-            if (nowMs < heldUntil && rows.none { it.streamKey in judged }) {
+            // Review B1: bounded, so a wall clock stepped back (or forward) never keeps the hold: past FIRST_PASS_HOLD_MAX_MS
+            // ahead, or due, it is over.
+            if (heldUntil - nowMs in 1..FIRST_PASS_HOLD_MAX_MS && rows.none { it.streamKey in judged }) {
                 wakeAt.value = heldUntil
                 timing { "sportsOpen stage=truthHeld rows=${rows.size} untilInMs=${heldUntil - nowMs}" }
                 return
@@ -655,6 +657,9 @@ class SportsLiveTruthHub internal constructor(
     }
 
     companion object {
+        /** #628 A2 (review B1): the longest a first pass is ever held, whatever the wall clock does meanwhile. */
+        const val FIRST_PASS_HOLD_MAX_MS = 5_000L
+
         /** The optional bundled config (plan §2.5): a missing or bad file is the defaults. */
         const val CONFIG_ASSET = "sportslive/truth-config.json"
     }

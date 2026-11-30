@@ -356,6 +356,23 @@ class SportsLiveViewModelTruthTest {
     }
 
     @Test
+    fun `#628 A2 review B1 - a wall clock stepped back during the settle never keeps the loading rows`() = runTest {
+        nextLoad = load(listOf(nba))
+        val viewModel = newViewModel(flowOf(TruthSnapshot.warming(NOW, 1)))
+        advanceTimeBy(500)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.firstLoadPending)
+
+        // The box's clock steps back 10 min (NTP at boot); the settle's wake still comes 1 s after the open.
+        viewModel.nowMs = { NOW - 600_000 + testScheduler.currentTime }
+        advanceTimeBy(600)
+        runCurrent()
+        val state = viewModel.uiState.value
+        assertFalse(state.firstLoadPending)
+        assertEquals(listOf("nba"), state.visibleItems.map { it.id })
+    }
+
+    @Test
     fun `first cold open - a key press shows the list at once`() = runTest {
         nextLoad = load(listOf(nba))
         val viewModel = newViewModel(flowOf(TruthSnapshot.warming(NOW, 1)))
