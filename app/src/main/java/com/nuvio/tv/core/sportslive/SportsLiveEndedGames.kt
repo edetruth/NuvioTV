@@ -482,6 +482,16 @@ class SportsLiveEndedGames {
         fun postponedKeys(items: List<SportsLiveItem>, scores: Map<String, ScoreSnapshot>): Set<String> =
             items.filter { isPostponed(it, scores[it.streamKey]) }.mapTo(HashSet()) { it.streamKey }
 
+        /**
+         * #659 (review): the card keys of [items] whose strictly matched game ESPN has not started ([scores], by card key):
+         * their row reads ESPN's start under Starting soon, so no classic live count counts them (Live now's tab and chips,
+         * Results' line, Home's "N live", the panel's chips), as Live now's LIVE header and the Your teams strip do not.
+         * Still listed and zapped to. Never a channel.
+         */
+        fun notStartedKeys(items: List<SportsLiveItem>, scores: Map<String, ScoreSnapshot>): Set<String> =
+            items.filter { !it.isChannel && ScoreChips.matchedEvent(it, scores[it.streamKey])?.state == ScoreState.PRE }
+                .mapTo(HashSet()) { it.streamKey }
+
         fun isFinalWithScore(event: ScoreSnapshot): Boolean =
             event.state == ScoreState.POST && event.isFinal && event.homeScore != null && event.awayScore != null
 

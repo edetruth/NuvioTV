@@ -689,7 +689,8 @@ class SportsLiveZapViewModel internal constructor(
                 panelList, rows, scoresMode, boardScores, ended, revealed, nowMs, loaded, finished, favorites, awaiting,
                 // live.29 step 7b (§1.7): probably live, waiting or not-started games are listed and zapped to, never counted
                 // live on the chips: their count is Live now's.
-                uncounted = fromTruth?.let { panelTruthUncounted(panelList.all, it) }.orEmpty(),
+                // #659 (review): classic, a game whose ESPN match has not started reads its start: listed, never counted live.
+                uncounted = fromTruth?.let { panelTruthUncounted(panelList.all, it) } ?: SportsLiveEndedGames.notStartedKeys(panelList.all, scores),
                 truth = truthStatuses
             )
         }.flowOn(computeDispatcher)

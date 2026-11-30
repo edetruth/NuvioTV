@@ -1962,6 +1962,7 @@ class SportsLiveViewModel internal constructor(
         var awaitingScore = emptySet<String>()
         var finals = emptySet<String>()
         var postponed = emptySet<String>()
+        var notStarted = emptySet<String>()
         excitementHistory.observe(inputs.scores.values, now)
         var whyTags = emptyMap<String, WhyTag>()
         var otherEvents = emptyList<SportsLiveItem>()
@@ -2061,6 +2062,8 @@ class SportsLiveViewModel internal constructor(
                     finals = split.finals.keys
                     // #357: a game ESPN has postponed or cancelled (not one that may resume) is no live game to count.
                     postponed = SportsLiveEndedGames.postponedKeys(split.live, scores)
+                    // #659 (review): one whose ESPN game has not started reads its start: no live count counts it.
+                    notStarted = SportsLiveEndedGames.notStartedKeys(split.live, scores)
                     // Live far longer than its sport runs: moved to the strip, never hidden (a time estimate
                     // never hides a game), unless links were found lately or ESPN shows it in play.
                     // #275: one past its estimate whose every lookup found no stream has no link to check: "Probably ended" too.
@@ -2224,8 +2227,8 @@ class SportsLiveViewModel internal constructor(
             .let { if (mySportsScoped && !onLiveNow) it + (SportsLiveUiState.ALL_SPORTS_FILTER to counted(fullItems).size + waiting) else it }
         // #470: the numbers leave out games still waiting for ESPN, as the LIVE header does; a chip still shows meanwhile
         // ([shownCounts]), so none appears or goes for a 10 s wait.
-        val counts = if (onLiveNow && awaitingScore.isNotEmpty()) {
-            sportsLiveFilterCounts(counted(scopedItems).filter { it.streamKey !in awaitingScore }, filterOf, myTeams = true)
+        val counts = if (onLiveNow && (awaitingScore.isNotEmpty() || notStarted.isNotEmpty())) {
+            sportsLiveFilterCounts(counted(scopedItems).filter { it.streamKey !in awaitingScore && it.streamKey !in notStarted }, filterOf, myTeams = true)
         } else {
             shownCounts
         }
@@ -2312,6 +2315,7 @@ class SportsLiveViewModel internal constructor(
             noStreams = noStreams,
             awaitingScore = awaitingScore,
             postponed = postponed,
+            notStarted = notStarted,
             nowMs = now,
             whyTags = whyTags,
             // Stale-while-revalidate (live.20 B1): a list over 5 minutes old shown while the refresh runs says when it is from.
