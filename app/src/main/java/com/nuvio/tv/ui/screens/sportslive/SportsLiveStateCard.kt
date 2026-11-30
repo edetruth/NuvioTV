@@ -106,13 +106,16 @@ internal fun SportsLiveSkeletonRows(
 ) {
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.StageGap)) {
         Column(modifier = Modifier.width(SportsLiveTokens.Size.ListWidth), verticalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.RowGap)) {
-            repeat(count) {
+            repeat(count) { index ->
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(SportsLiveTokens.Size.RowLive)
                         .background(SportsLiveTokens.State.Skeleton, SportsLiveTokens.Radius.RowShape)
-                )
+                ) {
+                    // #115 S1: an invisible row and stage composed while the rows load, so the first real row frame is cheaper.
+                    if (index == 0) SportsLiveRowWarmUp()
+                }
             }
         }
         if (stage) {
