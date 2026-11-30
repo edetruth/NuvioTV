@@ -70,6 +70,14 @@ class SportsLiveTeamViewModelTest {
     }
 
     @Test
+    fun `a cancelled first held-final read stays a cancel, never read as none held (654)`() = runTest {
+        val thrown = runCatching {
+            heldFinalsOrNone({ throw kotlinx.coroutines.CancellationException("left") }, emptyList())
+        }.exceptionOrNull()
+        assertTrue(thrown is kotlinx.coroutines.CancellationException)
+    }
+
+    @Test
     fun `a failed first held-final read loads the Team page instead of crashing (649 B3)`() = runTest(mainDispatcherRule.dispatcher) {
         settings.value = ScoreSettings(mode = ScoresMode.SHOW)
         val vm = SportsLiveTeamViewModel(

@@ -129,12 +129,13 @@ class LiveScoresRepositoryTest {
         prewarm: Boolean = false,
         protection: kotlinx.coroutines.flow.Flow<SpoilerProtection> = kotlinx.coroutines.flow.flowOf(SpoilerProtection()),
         profile: kotlinx.coroutines.flow.Flow<Int?> = kotlinx.coroutines.flow.flowOf(null),
-        noEspnGames: SportsLiveNoEspnGames = SportsLiveNoEspnGames()
+        noEspnGames: SportsLiveNoEspnGames = SportsLiveNoEspnGames(),
+        scoreSettings: kotlinx.coroutines.flow.Flow<ScoreSettings> = settings
     ): LiveScoresRepository {
         val base = ms(start)
         return LiveScoresRepository(
             provider = provider,
-            settings = settings,
+            settings = scoreSettings,
             mySports = mySports,
             scope = backgroundScope,
             now = { base + testScheduler.currentTime },
@@ -324,6 +325,25 @@ class LiveScoresRepositoryTest {
         runCurrent()
         assertEquals(setOf(today, nba15), provider.calls.toSet())
         assertEquals(2, provider.calls.size)
+    }
+
+    @Test
+    fun `retry now skips the retry when the settings read fails instead of crashing (654)`() = runTest {
+        val base = ms("2026-11-16T12:00:00Z")
+        val health = EspnFeedHealth { base + testScheduler.currentTime }
+        failure(health, nba15)
+        // The first read (the logo gate at start) works; the retry's read fails.
+        var reads = 0
+        val repo = repository(
+            "2026-11-16T12:00:00Z", health = health,
+            scoreSettings = kotlinx.coroutines.flow.flow {
+                if (reads++ > 0) throw java.io.IOException("settings read failed")
+                emit(ScoreSettings())
+            }
+        )
+        advanceTimeBy(31_000L)
+        repo.retryNow(); runCurrent()
+        assertTrue(provider.calls.isEmpty())
     }
 
     @Test

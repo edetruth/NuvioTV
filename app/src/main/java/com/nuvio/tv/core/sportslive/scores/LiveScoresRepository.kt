@@ -1038,7 +1038,15 @@ class LiveScoresRepository internal constructor(
      * Nothing while Scores is Off.
      */
     fun retryNow(): Job = scope.launch {
-        if (settings.first().mode == ScoresMode.OFF) return@launch
+        // #654: a failed settings read (F6 class) skips this retry instead of crashing the app.
+        val mode = try {
+            settings.first().mode
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return@launch
+        }
+        if (mode == ScoresMode.OFF) return@launch
         val requests = lock.withLock {
             val at = now()
             if (lastRetryAt?.let { at - it < RETRY_MIN_INTERVAL_MS } == true) return@withLock emptyList()

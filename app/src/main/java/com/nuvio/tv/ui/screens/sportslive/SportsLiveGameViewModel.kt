@@ -396,8 +396,8 @@ class SportsLiveGameViewModel internal constructor(
             // #632 B1: a just-ended final (opened from a Team page's held row, Results, a card) waits out the score delay
             // as on every other surface, then shows.
             viewModelScope.launch {
-                // F6 (#646): a failed read never leaves the page on its skeleton.
-                val held = runCatching { heldFinals(listOf(event)) }.getOrDefault(emptyMap())
+                // F6 (#646): a failed read never leaves the page on its skeleton; #654: a cancel stays a cancel.
+                val held = heldFinalsOrNone(heldFinals, listOf(event))
                 page.update { it.copy(heldBack = event.eventId in held, heldChecked = true) }
                 releaseHeldFinals(held, listOf(event), heldFinals, now) { ids -> page.update { it.copy(heldBack = event.eventId in ids) } }
             }
