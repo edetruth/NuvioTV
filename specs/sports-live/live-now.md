@@ -43,6 +43,8 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveStageInfo.kt
   - resource: notes:research-628-data-ready.md
   - resource: repo:app/src/test/java/com/nuvio/tv/core/sportslive/nightly/NightlySeries.kt
+  - resource: issue:#659
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/ScoreMatcher.kt
 ---
 
 # Purpose
@@ -124,6 +126,7 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
 - **ESPN unreachable**: a card whose leagues all fail skips the 10 s wait; see Scores modes.
 - "A wrong score is worse than none"; "Listed live" shows for games the feeds confirmed they do not have, Scores on only.
 - Under Off a game turns LIVE when ESPN says started and ends only by the clock; no estimate gate, no wait.
+- **No-sport card listed live hours early** (#659, owner decision 2026-11-30): a card that names no sport (no feed of its own, #206; "Other Sports" listings whose clock was 5-6 h early) is given the pair's game ESPN has later on the boards already polled for other cards (none is asked for it), found again on every refresh and never kept: while ESPN has it scheduled the row reads ESPN's start under STARTING SOON (classic and ESPN-first), and it turns LIVE when ESPN says in play. The card is not moved: it stays on Live now as listed, so tracking, alerts and its listing's keys are unchanged (`LiveScoresRepository.slippedMatch`). Only when the game can be told to be the card's, else the row stays as listed (classic LIVE, ESPN-first Probably live): no source names any sport (not even "Handball"), not two nations, the team lists don't hold the pair in two sports, across every board at hand of every sport and day the pair meets once, both names exact, 3-14 h after the listed start, the competition is surely not a women's or youth one (a word in any language such as "Vrouwen", "Frauen", "Femminile", "Liga F", "NWSL", "U-17", or soccer/all naming no competition: uncertain), and its league has a board at hand for each of the card's own days. A senior side never takes a youth game (the 2026-11-30 TV card "México vs Argentina" vs ESPN's U17 game stays Probably live; #666). Under Scores Off nothing is served, so such a card stays as listed.
 - Live now and Home share one bucketing and importance order (followed first, then My sports tiers); copies of one game from
   several addons merge into one row with a stream count.
 - Rows settle: the visible list keeps its order while it is stable, new live rows are announced rather than inserted
