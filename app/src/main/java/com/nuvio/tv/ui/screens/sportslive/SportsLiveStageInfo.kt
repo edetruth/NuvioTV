@@ -38,6 +38,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.scores.BigGameText
 import com.nuvio.tv.core.sportslive.scores.PeriodLabel
+import com.nuvio.tv.core.sportslive.scores.ScoreChip
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreDetails
 import com.nuvio.tv.core.sportslive.scores.ScoreDetailsBuilder
@@ -242,6 +243,8 @@ internal fun sportsLiveStageFacts(
  */
 internal fun watchedScoreHidden(row: ScoreboardRow, snapshot: ScoreSnapshot?, mode: ScoresMode?, revealed: Boolean): Boolean {
     if (row.item.isChannel || row.group != ScoreboardGroup.LIVE) return false
+    // Y1: the row still reads "Score hidden" (its board is rebuilt off the main thread after a reveal): never both at once.
+    if (row.chip is ScoreChip.Hidden) return false
     val event = ScoreChips.matchedEvent(row.item, snapshot)?.takeIf { it.watched } ?: return false
     if (event.state != ScoreState.IN && event.state != ScoreState.POST) return false
     val context = SpoilerContext(SpoilerSurface.SCORE_CHIP, eventState = event.state, spoilerProtected = event.spoilerProtected)

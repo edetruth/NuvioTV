@@ -8,6 +8,7 @@ import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.GameArt
 import com.nuvio.tv.core.sportslive.scores.GameArtTeam
 import com.nuvio.tv.core.sportslive.scores.PeriodLabel
+import com.nuvio.tv.core.sportslive.scores.ScoreChip
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreDetails
 import com.nuvio.tv.core.sportslive.scores.ScoreDetailsBuilder
@@ -145,6 +146,10 @@ class SportsLiveStageInfoTest {
         assertFalse(watchedScoreHidden(live, WATCHED, null, revealed = false))
         assertFalse(watchedScoreHidden(live, WATCHED, ScoresMode.HIDE_UNTIL_FOCUSED, revealed = false))
         assertTrue(watchedScoreHidden(live, WATCHED, ScoresMode.HIDE_UNTIL_FOCUSED, revealed = true))
+        // Y1: just revealed, but the row's board (built off the main thread) still reads "Score hidden": no line until it lands.
+        val stillHidden = live.copy(chip = ScoreChips.of(game, WATCHED, ScoresMode.HIDE_UNTIL_FOCUSED, revealed = false))
+        assertEquals(ScoreChip.Hidden, stillHidden.chip)
+        assertFalse(watchedScoreHidden(stillHidden, WATCHED, ScoresMode.HIDE_UNTIL_FOCUSED, revealed = true))
         assertFalse(watchedScoreHidden(live, WATCHED.copy(spoilerProtected = true), ScoresMode.SHOW, revealed = false))
         // Played into the mini player while Starting soon, Probably live / Probably ended, Just ended or Not playing.
         for (group in ScoreboardGroup.entries - ScoreboardGroup.LIVE) {

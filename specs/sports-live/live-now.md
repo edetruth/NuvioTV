@@ -78,7 +78,7 @@ Live now / Upcoming / Channels / Replays / Results. Reached from Home, the secti
   - "Score on the video" (#616, #621, `watchedScoreHidden`): only where Q18 withheld a score: a game (not a channel)
     under LIVE whose strict ESPN match is served masked as watched (by event id, so an unmerged copy or a merged card whose
     primary changed counts too), in play or final, and whose score would show otherwise. Never under Scores Off, "Score
-    hidden", spoiler protection, with no score feed, Starting soon, Probably live / Probably ended, Just ended or Not
+    hidden" (also while the row still reads it, just after a reveal), spoiler protection, with no score feed, Starting soon, Probably live / Probably ended, Just ended or Not
     playing; never for a delayed or suspended game. It only adds words: no score or clock is unmasked.
 - **Empty states** (`SportsLiveEmptyKind`): LOADING = skeleton rows (never an empty card; also while Live now's board is
   still being built for rows the list already has, e.g. right after the first cold open's hold, #597); FILTER_EMPTY "Show all";
@@ -272,6 +272,7 @@ States × events (lane = where the row is shown; status = what it reads):
 - My sports' compact line for bare league streams (user 2026-11-24, #367 D6; built #578)
 - The Your teams strip card shows "Watching" for the game in the mini player, the same label as the list row (2026-11-25, #551 #555)
 - The watched game keeps its score and clock hidden (Q18) and its stage (also reached by focusing its strip card) carries one line, "Score on the video", so the gap never reads as a bug; the 75 dp row status column has no room for it and keeps "Watching" (2026-11-27, #616). The More… sheet carries the same line as its note (2026-11-29, #621)
+- Recommendation, pending the owner's OK: no "Score on the video" on the list row or the Your teams strip card; both already read "Watching" for the game playing and are too narrow at 1.3x text; the stage and the More… sheet carry it (2026-11-29, #621)
 - Home and the player panel also hold back LIVE while waiting for ESPN; probably-ended games are labelled, not hidden (2026-11-24, #375)
 - ESPN-covered games show the start time / "Checking score" until ESPN answers; uncovered games show as before; ESPN down falls back to today's behaviour (2026-11-24, #366)
 - Unverifiable "live" games get their own lane, worded "Probably live", right under LIVE; Home shows confirmed first, then My sports "Probably live"; the red "LIVE - No score yet" is retired for unconfirmed games (2026-11-24, #487)
