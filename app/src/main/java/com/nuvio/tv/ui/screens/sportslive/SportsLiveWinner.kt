@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -10,6 +13,9 @@ import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.DMSansFamily
 import com.nuvio.tv.ui.theme.InterFamily
 import com.nuvio.tv.ui.theme.OpenSansFamily
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A Results side is bold when it won: only while its result shows (a hidden score never tells who won). */
 internal fun sportsLiveWinnerBold(showScore: Boolean, mine: Int?, theirs: Int?): Boolean =
@@ -38,3 +44,34 @@ private val BOLD_FAMILIES: Map<FontFamily, FontFamily> by lazy {
         OpenSansFamily to weightedBold(R.font.opensans_variable)
     )
 }
+
+/**
+ * #115 S1: the rows' fonts ([family], the theme's, and its [sportsLiveBold] family) loaded off the main thread while the
+ * loading rows show, so the first row frame finds their typefaces in the resolver's cache instead of creating them
+ * ("Typeface creation" in the slow-frame samples). Once per family and process; a failure here leaves the fonts to load
+ * where they are used, as before.
+ */
+@Composable
+internal fun PreloadSportsLiveRowFonts(family: FontFamily?) {
+    if (family == null) return
+    val resolver = LocalFontFamilyResolver.current
+    LaunchedEffect(family, resolver) {
+        if (family in preloadedRowFonts) return@LaunchedEffect
+        val bold = BOLD_FAMILIES[family]
+        val loaded = withContext(Dispatchers.Default) {
+            try {
+                resolver.preload(family)
+                if (bold != null) resolver.preload(bold)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+        }
+        if (loaded) preloadedRowFonts += family
+    }
+}
+
+/** The families [PreloadSportsLiveRowFonts] loaded in this process (main thread only). */
+private val preloadedRowFonts = mutableSetOf<FontFamily>()

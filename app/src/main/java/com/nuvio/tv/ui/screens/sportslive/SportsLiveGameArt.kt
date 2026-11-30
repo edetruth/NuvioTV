@@ -60,24 +60,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
-/** The chip's words from string resources. */
-@Composable
-internal fun rememberScoreChipStrings(): ScoreChipStrings {
-    val score = stringResource(R.string.sports_live_chip_score)
-    val live = stringResource(R.string.sports_live_chip_live)
-    val final = stringResource(R.string.sports_live_chip_final)
-    val finalNote = stringResource(R.string.sports_live_chip_final_note)
-    val postponed = stringResource(R.string.sports_live_chip_postponed)
-    val hidden = stringResource(R.string.sports_live_results_score_hidden)
-    val cancelled = stringResource(R.string.sports_live_chip_cancelled)
-    val suspended = stringResource(R.string.sports_live_chip_suspended)
-    val delayed = stringResource(R.string.sports_live_chip_delayed)
-    val abandoned = stringResource(R.string.sports_live_chip_abandoned)
-    return remember(score, live, final, finalNote, postponed, hidden, cancelled, suspended, delayed, abandoned) {
-        ScoreChipStrings(score, live, final, finalNote, postponed, hidden, cancelled, suspended, delayed, abandoned)
-    }
-}
-
 /** A card's score chip: a red dot while live, then the clock and score ("Q3 4:12 · 88–80", "FT 3–1"). */
 @Composable
 internal fun SportsLiveScoreChip(chip: ScoreChip, modifier: Modifier = Modifier, halves: Boolean = false) {
