@@ -1,12 +1,26 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import com.nuvio.tv.core.sportslive.EndedGame
+import com.nuvio.tv.core.sportslive.EndedSignal
+import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.SportsLivePlayingGame
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
+import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.scores.EspnFixtures
+import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.GameArt
 import com.nuvio.tv.core.sportslive.scores.GameArtTeam
 import com.nuvio.tv.core.sportslive.scores.PeriodLabel
+import com.nuvio.tv.core.sportslive.scores.ScoreChip
+import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreDetails
+import com.nuvio.tv.core.sportslive.scores.ScoreDetailsBuilder
 import com.nuvio.tv.core.sportslive.scores.ScoreDetailsSide
 import com.nuvio.tv.core.sportslive.scores.ScoreDetailsStrings
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.ScoreWatch
+import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
@@ -87,16 +101,111 @@ class SportsLiveStageInfoTest {
         assertFalse(facts.isEmpty)
     }
 
+    // ---- "Score on the video" (#616, #621) ----
+
     @Test
-    fun `the watched game says its score is on the video and no other row does`() {
-        val game = item("g", startMs = NOW - HOUR, timed = true)
-        val watched = sportsLiveStageFacts(row(game, art = ART), ready = false, nowMs = NOW, watching = true)
+    fun `the watched game says its score is on the video and reads no Stream ready`() {
+        val start = NOW - HOUR
+        val game = row(game("Indiana Pacers at Philadelphia 76ers", startMs = start, timed = true), art = ART)
+        assertTrue(watchedScoreHidden(game, WATCHED, ScoresMode.SHOW, revealed = false))
+        val facts = sportsLiveStageFacts(game, ready = true, nowMs = NOW, watching = true, scoreWithheld = true)
+        // F1: Watching on its row, so the stage drops Stream ready (as rowBadgeOf) and keeps the two text facts.
+        assertEquals(StageFacts(ready = false, startedAtMs = start, scoreOnVideo = true), facts)
+        // The same game's row, nothing withheld: Stream ready and no line.
+        assertEquals(StageFacts(ready = true, startedAtMs = start), sportsLiveStageFacts(game, ready = true, nowMs = NOW))
+    }
+
+    @Test
+    fun `an untimed watched game still has a facts line, an untimed other game none`() {
+        // F5: no start time, so the line is the only fact (the old test passed on its start alone).
+        val untimed = row(game("Indiana Pacers at Philadelphia 76ers"), art = ART)
+        val watched = sportsLiveStageFacts(untimed, ready = false, nowMs = NOW, watching = true, scoreWithheld = true)
+        assertNull(watched.startedAtMs)
         assertTrue(watched.scoreOnVideo)
         assertFalse(watched.isEmpty)
-        assertFalse(sportsLiveStageFacts(row(game, art = ART), ready = false, nowMs = NOW).scoreOnVideo)
-        assertTrue(watchedScoreHidden(watching = true, isChannel = false))
-        assertFalse(watchedScoreHidden(watching = true, isChannel = true))
-        assertFalse(watchedScoreHidden(watching = false, isChannel = false))
+        assertTrue(sportsLiveStageFacts(untimed, ready = false, nowMs = NOW).isEmpty)
+    }
+
+    @Test
+    fun `a channel never says Score on the video, through the facts or the rule`() {
+        val channel = row(item("c", channel = true, startMs = NOW - HOUR, timed = true), group = ScoreboardGroup.CHANNELS)
+        val facts = sportsLiveStageFacts(channel, ready = false, nowMs = NOW, watching = true, scoreWithheld = true)
+        assertFalse(facts.scoreOnVideo)
+        assertTrue(facts.isEmpty)
+        assertFalse(watchedScoreHidden(channel, WATCHED, ScoresMode.SHOW, revealed = false))
+        // A channel listed live, under LIVE.
+        assertFalse(watchedScoreHidden(row(item("c2", channel = true)), WATCHED, ScoresMode.SHOW, revealed = false))
+    }
+
+    @Test
+    fun `the line shows only where Q18 withheld a score`() {
+        val game = game("Indiana Pacers at Philadelphia 76ers")
+        val live = row(game, art = ART)
+        // F2: a score that is not masked (not watched), and no feed at all ("No live score feed for this league").
+        assertFalse(watchedScoreHidden(live, LIVE, ScoresMode.SHOW, revealed = false))
+        assertFalse(watchedScoreHidden(live, null, ScoresMode.SHOW, revealed = false))
+        // Scores Off, and "Score hidden" (until revealed) or spoiler protection: no score was going to show.
+        assertFalse(watchedScoreHidden(live, WATCHED, ScoresMode.OFF, revealed = false))
+        assertFalse(watchedScoreHidden(live, WATCHED, null, revealed = false))
+        assertFalse(watchedScoreHidden(live, WATCHED, ScoresMode.HIDE_UNTIL_FOCUSED, revealed = false))
+        assertTrue(watchedScoreHidden(live, WATCHED, ScoresMode.HIDE_UNTIL_FOCUSED, revealed = true))
+        // Y1: just revealed, but the row's board (built off the main thread) still reads "Score hidden": no line until it lands.
+        val stillHidden = live.copy(chip = ScoreChips.of(game, WATCHED, ScoresMode.HIDE_UNTIL_FOCUSED, revealed = false))
+        assertEquals(ScoreChip.Hidden, stillHidden.chip)
+        assertFalse(watchedScoreHidden(stillHidden, WATCHED, ScoresMode.HIDE_UNTIL_FOCUSED, revealed = true))
+        assertFalse(watchedScoreHidden(live, WATCHED.copy(spoilerProtected = true), ScoresMode.SHOW, revealed = false))
+        // Played into the mini player while Starting soon, Probably live / Probably ended, Just ended or Not playing.
+        for (group in ScoreboardGroup.entries - ScoreboardGroup.LIVE) {
+            assertFalse(group.name, watchedScoreHidden(row(game, group = group, art = ART), WATCHED, ScoresMode.SHOW, revealed = false))
+        }
+        // Delayed or suspended (ESPN's word, no score to hide), and a game not started, as their rows read them: no line.
+        for (state in listOf(ScoreState.OFF, ScoreState.PRE)) {
+            val served = WATCHED.copy(state = state, mayResume = true)
+            val reading = live.copy(status = GameStatus.of(game, served, ended = null, nowMs = NOW, listedLive = false))
+            assertFalse(state.name, watchedScoreHidden(reading, served, ScoresMode.SHOW, revealed = false))
+        }
+        // A final in place under LIVE while it plays on: its result is withheld too, however the row words it.
+        val over = WATCHED.copy(state = ScoreState.POST, isFinal = true)
+        val ended = EndedGame(EndedSignal.FINAL, NOW, over, graced = false)
+        for (status in listOf(GameStatus.Final(over), GameStatus.JustEnded(ended))) {
+            assertTrue(watchedScoreHidden(live.copy(status = status), over, ScoresMode.SHOW, revealed = false))
+        }
+        // Probably ended is our estimate, never a final: no line, even in place under LIVE.
+        val estimate = live.copy(status = GameStatus.JustEnded(EndedGame(EndedSignal.ESTIMATE, NOW)), probablyEnded = true)
+        assertFalse(watchedScoreHidden(estimate, WATCHED, ScoresMode.SHOW, revealed = false))
+        // Another game's snapshot under this card (its sides are not on it): never.
+        assertFalse(watchedScoreHidden(row(game("Lakers vs Celtics"), art = ART), WATCHED, ScoresMode.SHOW, revealed = false))
+    }
+
+    @Test
+    fun `an unmerged copy of the watched game reads as the watched game`() {
+        // F3: another addon's listing of the game playing, a different list key; its score is masked by event id.
+        val playing = game("Indiana Pacers at Philadelphia 76ers", addon = "a")
+        val copy = game("Pacers @ 76ers", addon = "b")
+        assertFalse(copy.listKey == playing.listKey)
+        assertTrue(SportsLivePlayingGame.isSameGame(copy, playing))
+        assertTrue(watchedScoreHidden(row(copy, art = ART), WATCHED, ScoresMode.SHOW, revealed = false))
+        val facts = sportsLiveStageFacts(row(copy, art = ART), ready = true, nowMs = NOW, watching = true, scoreWithheld = true)
+        assertTrue(facts.scoreOnVideo)
+        assertFalse(facts.ready)
+    }
+
+    @Test
+    fun `the watched game's stage gets no score and no clock`() {
+        // Brief #616: the stage's score block and the chip read the masked snapshot; the same game unmasked shows both.
+        val game = game("Indiana Pacers at Philadelphia 76ers")
+        assertNull(ScoreDetailsBuilder.of(game, WATCHED, ScoresMode.SHOW, revealed = false))
+        assertNull(ScoreChips.of(game, WATCHED, ScoresMode.SHOW, revealed = false))
+        assertNull(ScoreDetailsBuilder.of(game, WATCHED, ScoresMode.SHOW, revealed = true))
+        assertTrue(ScoreDetailsBuilder.of(game, LIVE, ScoresMode.SHOW, revealed = false) is ScoreDetails.Shown)
+    }
+
+    @Test
+    fun `the text facts are one text joined by a middot`() {
+        assertEquals("Score on the video · Started 7:30 PM", stageFactsText("Score on the video", "Started 7:30 PM"))
+        assertEquals("Score on the video", stageFactsText("Score on the video", null))
+        assertEquals("Started 7:30 PM", stageFactsText(null, "Started 7:30 PM"))
+        assertNull(stageFactsText(null, null))
     }
 
     @Test
@@ -270,9 +379,10 @@ class SportsLiveStageInfoTest {
         item: SportsLiveItem,
         group: ScoreboardGroup = ScoreboardGroup.LIVE,
         art: GameArt? = null,
-        twoSided: Boolean = art != null
+        twoSided: Boolean = art != null,
+        status: GameStatus = if (group == ScoreboardGroup.LIVE) GameStatus.Live(null) else GameStatus.Channel
     ) = ScoreboardRow(
-        item = item, group = group, chip = null, art = art,
+        item = item, group = group, chip = null, art = art, status = status,
         firstFollowed = false, secondFollowed = false, probablyEnded = false, twoSided = twoSided
     )
 
@@ -298,7 +408,19 @@ class SportsLiveStageInfoTest {
         return base.copy(alternates = (1..alternates).map { base.copy(addonId = "alt$it") })
     }
 
+    /** A two-sided basketball listing whose sides ESPN's fixture game (Pacers at 76ers) matches. */
+    private fun game(name: String, addon: String = "x", startMs: Long? = null, timed: Boolean = false): SportsLiveItem =
+        item(name, startMs = startMs, timed = timed).copy(addonId = addon, sport = "Basketball", teams = SportsLiveTeams.parse(name))
+
     private companion object {
+        // IND @ PHI from the NBA fixture, in play; WATCHED is how Q18 serves it while it plays (no score, no clock).
+        val LIVE: ScoreSnapshot = EspnFixtures.events(EspnFixtures.NBA_20261115, EspnLeagueMap.NBA).first { it.eventId == "401909985" }.let { event ->
+            event.copy(
+                state = ScoreState.IN, isFinal = false, clockText = "Q3 4:12",
+                home = event.home.copy(score = 88), away = event.away.copy(score = 80)
+            )
+        }
+        val WATCHED: ScoreSnapshot = ScoreWatch.masked(LIVE)
         const val NOW = 1_800_000_000_000L
         const val MINUTE = 60_000L
         const val HOUR = 60 * MINUTE
