@@ -165,7 +165,8 @@ internal object SportsLiveTruthLiveNow {
      * first ESPN-first build, its loading rows included: #628), so the list paints once in the right lanes when ESPN is quick.
      */
     fun settleHolds(checking: Int, keyPressed: Boolean, firstBuildAtMs: Long, nowMs: Long): Boolean =
-        checking > 0 && !keyPressed && nowMs - firstBuildAtMs < SETTLE_MAX_MS
+        // Review B1 (#628 A2): bounded both ways, so a wall clock stepped back never keeps the loading rows.
+        checking > 0 && !keyPressed && nowMs - firstBuildAtMs in 0 until SETTLE_MAX_MS
 
     /** Rows in the PROBABLY LIVE lane that ESPN has confirmed since it was laid out: the "N confirmed" line's count. */
     fun confirmedInPlace(rows: List<ScoreboardRow>?): Int =

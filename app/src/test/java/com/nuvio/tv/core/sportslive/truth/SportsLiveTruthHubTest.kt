@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive.truth
 
+import org.junit.Assert.assertNotNull
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveEspnStarts
@@ -110,6 +111,9 @@ class SportsLiveTruthHubTest {
     }
     private var passes = 0
     private val errors = mutableListOf<String>()
+
+    /** The wall clock's step (review B1): added to the rig's clock. */
+    private var clockShift = 0L
     private val config = SportsLiveTruthConfig.DEFAULT
 
     private val pacers = EspnFixtures.events(EspnFixtures.NBA_20261115, EspnLeagueMap.NBA).first { it.eventId == "401909985" } // IND @ PHI, 18:00Z
@@ -154,7 +158,7 @@ class SportsLiveTruthHubTest {
         placement: Flow<Long> = MutableStateFlow(0L)
     ): Rig {
         val base = ms(start)
-        val clock = { base + testScheduler.currentTime }
+        val clock = { base + testScheduler.currentTime + clockShift }
         val health = EspnFeedHealth(clock)
         provider.health = health
         val repo = LiveScoresRepository(
@@ -215,6 +219,61 @@ class SportsLiveTruthHubTest {
     /** The harness's Home projection: the Home row's status for a row, from the same snapshot (step 7a draws it). */
     private fun home(snapshot: TruthSnapshot, row: SportsLiveItem, nowMs: Long): GameStatus? =
         snapshot.games[row.streamKey]?.let { GameStatus.of(it, nowMs) }
+
+    @Test
+    fun `#628 A2 - a held first pass waits for the release while the boards are asked at once`() = runTest {
+        provider.respond = pacersOnly { ScoreState.IN }
+        val rig = rig("2026-11-15T19:00:00Z")
+        screen(rig.repo)
+        rig.hub.holdFirstPass(ms("2026-11-15T19:00:00Z") + 2_000)
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(pacersCard))
+        runCurrent()
+        // ESPN is asked at once; only the pass waits, so the row stays unjudged (the screen's Checking), never red early.
+        assertTrue(provider.calls.isNotEmpty())
+        assertNull(rig.status(pacersCard))
+        // Live now's first board is built: the pass runs.
+        rig.hub.releaseFirstPass()
+        runCurrent()
+        assertEquals(TruthStatus.Confirmed.Live, rig.status(pacersCard))
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `#628 A2 review B1 - a wall clock stepped back never keeps the first pass held`() = runTest {
+        provider.respond = pacersOnly { ScoreState.IN }
+        val rig = rig("2026-11-15T19:00:00Z")
+        screen(rig.repo)
+        rig.hub.holdFirstPass(ms("2026-11-15T19:00:00Z") + 2_000)
+        // The box's clock steps back 10 min (an NTP correction at boot) before the first pass.
+        clockShift = -600_000L
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(pacersCard))
+        runCurrent()
+        // The hold now reads 10 min ahead: over at once, the row is judged (not Checking for 10 min).
+        assertEquals(TruthStatus.Confirmed.Live, rig.status(pacersCard))
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun `#628 A2 - a held first pass runs at its cap without a release, and a hold never delays a judged row`() = runTest {
+        provider.respond = pacersOnly { ScoreState.IN }
+        val rig = rig("2026-11-15T19:00:00Z")
+        screen(rig.repo)
+        val start = ms("2026-11-15T19:00:00Z")
+        rig.hub.holdFirstPass(start + 2_000)
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(pacersCard))
+        runCurrent()
+        assertNull(rig.status(pacersCard))
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(TruthStatus.Confirmed.Live, rig.status(pacersCard))
+        // A later section open while a row is judged: no hold, the new row is judged at once.
+        rig.hub.holdFirstPass(start + 60_000)
+        rig.hub.demand(DemandScope.LIVE_NOW, listOf(pacersCard, lakersCard))
+        runCurrent()
+        assertNotNull(rig.status(lakersCard))
+        assertEquals(TruthStatus.Confirmed.Live, rig.status(pacersCard))
+        assertTrue(errors.isEmpty())
+    }
 
     @Test
     fun `under the classic list the hub stays idle - no spine demand, no pass - and the switch turns it on and off`() = runTest {

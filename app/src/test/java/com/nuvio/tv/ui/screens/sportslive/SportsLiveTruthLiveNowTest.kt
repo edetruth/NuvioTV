@@ -342,6 +342,9 @@ class SportsLiveTruthLiveNowTest {
         assertTrue(SportsLiveTruthLiveNow.settleHolds(checking = 2, keyPressed = false, firstBuildAtMs = first, nowMs = first + 999))
         assertFalse(SportsLiveTruthLiveNow.settleHolds(checking = 2, keyPressed = false, firstBuildAtMs = first, nowMs = first + 1_000))
         assertFalse(SportsLiveTruthLiveNow.settleHolds(checking = 2, keyPressed = false, firstBuildAtMs = first, nowMs = first + 3_000))
+        // #628 A2 review B1: a wall clock stepped back never holds (it would until the clock caught up).
+        assertFalse(SportsLiveTruthLiveNow.settleHolds(checking = 2, keyPressed = false, firstBuildAtMs = first, nowMs = first - 600_000))
+        assertFalse(SportsLiveTruthLiveNow.settleHolds(checking = 2, keyPressed = false, firstBuildAtMs = first, nowMs = first - 1))
         assertFalse(SportsLiveTruthLiveNow.settleHolds(checking = 0, keyPressed = false, firstBuildAtMs = first, nowMs = first))
         assertFalse(SportsLiveTruthLiveNow.settleHolds(checking = 2, keyPressed = true, firstBuildAtMs = first, nowMs = first))
     }
