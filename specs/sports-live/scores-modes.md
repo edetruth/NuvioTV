@@ -14,6 +14,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/LiveScoresRepository.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/CoveredLeagues.kt
   - resource: issue:#536
+  - resource: issue:#654
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/GameStatus.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruth.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruthHub.kt
@@ -149,6 +150,10 @@ event (Team page rows, Standings rows).
   list is not loaded is never vetoed. College and women's fallbacks count (a misfiled women's game stays covered through its
   women's league), but a card on a fallback alone is matched with both sides STRONG, and on a women's league only to its game near
   the card's start, as the fallback always was (#629). When a scoreboard teaches a league new teams, or a list loads, vetoed cards are routed again.
+- Held-final gate fails closed (#654): when the gate (`ResultsRepository.heldFinals`, used by Results, the Team page, the
+  Player card and the Game page) cannot read the score settings, it holds a just-ended final by the longest Score delay
+  (90 s, longer while video plays), never by none. A failed read in Settings > Scores status > Retry now skips that retry
+  instead of crashing.
 
 # Decisions
 - My teams' games stay protected 48 h after their start; Watch later 7 days after saving (2026-11-25, #550)
