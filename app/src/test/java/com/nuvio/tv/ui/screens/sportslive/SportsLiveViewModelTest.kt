@@ -1302,6 +1302,36 @@ class SportsLiveViewModelTest {
     }
 
     @Test
+    fun `a slow addon's rows join below the focused row when its answer lands, rows above wait (657)`() = runTest {
+        val items = listOf("a", "c", "e").map { item(it, isLive = true, sport = "Soccer", name = it.uppercase()) }
+        nextLoad = load(items)
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+        viewModel.setBrowsing(true)
+        viewModel.selectItem("c")
+        runCurrent()
+        assertEquals(listOf("a", "c", "e"), viewModel.uiState.value.visibleItems.map { it.id })
+
+        // The full load after the early list: "b" sorts above the focused "C", "d" below it.
+        val late = listOf("b", "d").map { item(it, isLive = true, sport = "Soccer", name = it.uppercase()) }
+        latestFlow.value = load(items + late).copy(lateCatalogKeys = setOf(CLAIMED.key))
+        runCurrent()
+        assertEquals(listOf("a", "c", "d", "e"), viewModel.uiState.value.visibleItems.map { it.id })
+        assertEquals("c", viewModel.uiState.value.selectedItemId)
+        assertEquals(1, viewModel.uiState.value.newLiveRows)
+
+        // Any other load's new rows still wait behind "N new", below the focus too.
+        val other = item("f", isLive = true, sport = "Soccer", name = "F")
+        latestFlow.value = load(items + late + other)
+        runCurrent()
+        assertEquals(listOf("a", "c", "d", "e"), viewModel.uiState.value.visibleItems.map { it.id })
+        assertEquals(2, viewModel.uiState.value.newLiveRows)
+        viewModel.selectItem(null)
+        viewModel.setBrowsing(false)
+        runCurrent()
+    }
+
+    @Test
     fun `the game playing in the mini player stays on Live now when a load drops it (BUG7)`() = runTest {
         val items = listOf("a", "b").map { item(it, isLive = true, sport = "Soccer", name = it.uppercase()) }
         nextLoad = load(items)

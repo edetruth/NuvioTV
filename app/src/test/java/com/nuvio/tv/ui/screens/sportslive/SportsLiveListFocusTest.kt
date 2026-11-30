@@ -91,6 +91,58 @@ class SportsLiveListFocusTest {
         assertEquals(updated.reversed(), sportsLiveFreeze(before, updated).items)
     }
 
+    @Test
+    fun `a late addon's rows join below the focused row in their built place, never above it (657)`() {
+        val shown = cards("a", "c", "e", "g")
+        val built = cards("a", "b", "c", "d", "e", "f", "g")
+        val frozen = sportsLiveFreeze(shown, built)
+        assertEquals(listOf("b", "d", "f"), ids(frozen.heldBack))
+
+        val joined = sportsLiveLateRows(frozen, built, liveCount = built.size, lateIds = setOf("b", "d", "f"), anchorId = "c")
+        // Rows down to the focused one never move; "b" belongs above it and waits for "N new".
+        assertEquals(listOf("a", "c", "d", "e", "f", "g"), ids(joined.items))
+        assertEquals(listOf("b"), ids(joined.heldBack))
+    }
+
+    @Test
+    fun `with nothing focused in the list a late row joins anywhere, and a focus out of the list keeps it waiting (657)`() {
+        val shown = cards("a", "c")
+        val built = cards("new", "a", "b", "c")
+        val frozen = sportsLiveFreeze(shown, built)
+        val free = sportsLiveLateRows(frozen, built, built.size, setOf("new", "b"), anchorId = null)
+        assertEquals(listOf("new", "a", "b", "c"), ids(free.items))
+        assertTrue(free.heldBack.isEmpty())
+        // Focus on a row this list does not hold (More live, another view): its place is unknown, nothing joins.
+        assertEquals(frozen, sportsLiveLateRows(frozen, built, built.size, setOf("new", "b"), anchorId = "elsewhere"))
+        // Focus on the first row: only rows below it join.
+        val below = sportsLiveLateRows(frozen, built, built.size, setOf("new", "b"), anchorId = "a")
+        assertEquals(listOf("a", "b", "c"), ids(below.items))
+        assertEquals(listOf("new"), ids(below.heldBack))
+    }
+
+    @Test
+    fun `only late rows join, never other new rows, ended rows or a merged card standing for a shown row (657)`() {
+        val shown = cards("a", "b")
+        val merged = cards("m").single().copy(alternates = cards("b"))
+        val built = cards("a") + merged + cards("other", "late") + cards("ended")
+        val frozen = sportsLiveFreeze(shown, built)
+        val joined = sportsLiveLateRows(
+            frozen, built, liveCount = built.size - 1, lateIds = setOf("m", "late", "ended"), anchorId = "a"
+        )
+        // "other" is new but not from a late addon: it waits as before; "ended" is past the live rows: it waits too.
+        // "late" goes right after the nearest built row before it that is shown ("a"; "b" is kept though the load dropped it).
+        assertEquals(listOf("a", "late", "b"), ids(joined.items))
+        assertEquals(listOf("m", "other", "ended"), ids(joined.heldBack))
+    }
+
+    @Test
+    fun `no late rows or nothing waiting leaves the list as it is (657)`() {
+        val frozen = sportsLiveFreeze(cards("a"), cards("a", "b"))
+        assertTrue(frozen === sportsLiveLateRows(frozen, cards("a", "b"), 2, emptySet(), null))
+        val settled = sportsLiveFreeze(cards("a", "b"), cards("a", "b"))
+        assertTrue(settled === sportsLiveLateRows(settled, cards("a", "b"), 2, setOf("b"), null))
+    }
+
     private fun ids(items: List<SportsLiveItem>) = items.map { it.id }
 
     private fun cards(vararg ids: String) = ids.map { id ->

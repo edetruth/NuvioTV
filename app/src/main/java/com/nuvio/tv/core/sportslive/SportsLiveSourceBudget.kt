@@ -1,0 +1,60 @@
+package com.nuvio.tv.core.sportslive
+
+/**
+ * How long a Live now load waits for one addon's catalog (#657). An addon is given [FULL_MS], unless it timed out in
+ * [STRIKES] loads in a row (each within [SHORT_FOR_MS] of the one before): then [SHORT_MS], for [SHORT_FOR_MS] from its
+ * last timeout, so one slow addon stops holding the full list. Past that time it gets one full try again. A load where
+ * every catalog of it answered in time gives it its full wait back at once; a timeout under the short wait keeps it
+ * short for another [SHORT_FOR_MS].
+ *
+ * Why these numbers (TV QA #655, onn, 19 addons, 48 catalogs): every other addon answered within 5.6 s (most under 2 s);
+ * the slow one took 4.5 s median when it answered, and hit the 15 s limit in 17 of 60 fetches. 6 s keeps every normal
+ * answer and the slow addon's usual one, and caps what its bad spells cost.
+ *
+ * An addon is keyed by its transport base url ([SportsLiveSourceCooldown.keyOf]), held in memory only, never logged.
+ * No timer runs: the clock ([nowMs]) is read when a load asks.
+ */
+class SportsLiveSourceBudget(internal val nowMs: () -> Long = { System.currentTimeMillis() }) {
+    companion object {
+        /** A catalog's usual wait (the per-catalog timeout before #657). */
+        const val FULL_MS = 15_000L
+
+        /** The wait of an addon that keeps timing out. */
+        const val SHORT_MS = 6_000L
+
+        /** Loads in a row with a timeout that make "keeps timing out". */
+        const val STRIKES = 2
+
+        /** How long the short wait lasts from the last timeout; also how close two timeouts must be to be in a row. */
+        const val SHORT_FOR_MS = 10 * 60_000L
+    }
+
+    private class Entry(val strikes: Int, val lastTimeoutAtMs: Long, val shortUntilMs: Long)
+
+    private val entries = HashMap<String, Entry>()
+
+    /** The wait for each catalog of the addon at [baseUrl] now. */
+    fun budgetMs(baseUrl: String): Long {
+        if (baseUrl.isBlank()) return FULL_MS
+        val shortUntil = synchronized(this) { entries[SportsLiveSourceCooldown.keyOf(baseUrl)]?.shortUntilMs ?: 0L }
+        return if (shortUntil > nowMs()) SHORT_MS else FULL_MS
+    }
+
+    /** One finished load's answer from the addon at [baseUrl]: whether any of its catalogs [timedOut]. */
+    fun noteLoad(baseUrl: String, timedOut: Boolean) {
+        if (baseUrl.isBlank()) return
+        val key = SportsLiveSourceCooldown.keyOf(baseUrl)
+        val now = nowMs()
+        synchronized(this) {
+            if (!timedOut) {
+                entries.remove(key)
+                return
+            }
+            val before = entries[key]?.takeIf { now - it.lastTimeoutAtMs <= SHORT_FOR_MS }
+            val strikes = (before?.strikes ?: 0) + 1
+            val wasShort = (before?.shortUntilMs ?: 0L) > now
+            val shortUntil = if (wasShort || strikes >= STRIKES) now + SHORT_FOR_MS else 0L
+            entries[key] = Entry(strikes, now, shortUntil)
+        }
+    }
+}

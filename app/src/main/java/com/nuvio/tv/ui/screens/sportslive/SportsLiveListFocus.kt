@@ -61,6 +61,44 @@ fun sportsLiveCalm(previous: List<SportsLiveItem>, current: List<SportsLiveItem>
     return SportsLiveFrozenList(kept, current.filter { it.id !in shownIds })
 }
 
+/**
+ * #657 (owner 2026-11-30): the rows of the addons that answered after Live now's early list ([lateIds]: new rows of the
+ * full load that followed it) join [list] as they arrive, but only below the focused row [anchorId], never above it, so
+ * no row at or above the focus moves. Each goes right after the nearest row before it in [built] that is shown (first
+ * when none). It keeps waiting in [SportsLiveFrozenList.heldBack] for "N new" when its place is at or above the focus,
+ * when it is no live row ([built]'s first [liveCount] rows are), or when it is a merged card standing for a row already
+ * shown (one of its [SportsLiveItem.alternates] is listed). [anchorId] null: nothing is focused in the list, every late
+ * row joins; [anchorId] not in the list (focus somewhere else on the screen): its place is unknown, none joins.
+ */
+fun sportsLiveLateRows(
+    list: SportsLiveFrozenList,
+    built: List<SportsLiveItem>,
+    liveCount: Int,
+    lateIds: Set<String>,
+    anchorId: String?
+): SportsLiveFrozenList {
+    if (lateIds.isEmpty() || list.heldBack.isEmpty()) return list
+    if (anchorId != null && list.items.none { it.id == anchorId }) return list
+    val items = list.items.toMutableList()
+    val listed = items.mapTo(HashSet()) { it.id }
+    val waiting = list.heldBack.mapTo(HashSet()) { it.id }
+    val joined = HashSet<String>()
+    val live = built.subList(0, liveCount.coerceIn(0, built.size))
+    live.forEachIndexed { index, item ->
+        if (item.id !in lateIds || item.id !in waiting || item.id in listed) return@forEachIndexed
+        if (item.alternates.any { it.id in listed }) return@forEachIndexed
+        val before = live.subList(0, index).lastOrNull { it.id in listed }
+        val at = if (before == null) 0 else items.indexOfFirst { it.id == before.id } + 1
+        val anchorAt = anchorId?.let { id -> items.indexOfFirst { it.id == id } } ?: -1
+        if (at <= anchorAt) return@forEachIndexed
+        items.add(at, item)
+        listed += item.id
+        joined += item.id
+    }
+    if (joined.isEmpty()) return list
+    return SportsLiveFrozenList(items, list.heldBack.filter { it.id !in joined })
+}
+
 /** Live now frozen while browsed: the [items] shown, and the new rows [heldBack] until the user asks for them. */
 data class SportsLiveFrozenList(val items: List<SportsLiveItem>, val heldBack: List<SportsLiveItem>)
 
