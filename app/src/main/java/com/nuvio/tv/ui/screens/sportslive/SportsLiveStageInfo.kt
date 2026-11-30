@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.scores.BigGameText
 import com.nuvio.tv.core.sportslive.scores.PeriodLabel
@@ -44,7 +45,6 @@ import com.nuvio.tv.core.sportslive.scores.ScoreDetails
 import com.nuvio.tv.core.sportslive.scores.ScoreDetailsBuilder
 import com.nuvio.tv.core.sportslive.scores.ScoreDetailsStrings
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
-import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerContext
 import com.nuvio.tv.core.sportslive.scores.SpoilerPolicy
@@ -237,16 +237,18 @@ internal fun sportsLiveStageFacts(
 /**
  * #616, #621 F2/F3: whether Q18 withheld [row]'s score, so "Score on the video" tells the truth: a game (not a channel)
  * under LIVE whose strict ESPN match [snapshot] is served masked as watched ([ScoreSnapshot.watched], by event id, so an
- * unmerged copy or a re-primaried merged card counts too), live or final, and whose score the row would show otherwise
- * (the chip's spoiler rule: not under Scores Off, "Score hidden" or spoiler protection). Never for a row with no feed,
- * Starting soon, Probably live or Probably ended. It only adds words: nothing is unmasked.
+ * unmerged copy or a re-primaried merged card counts too), and whose score the row would show otherwise (the chip's
+ * spoiler rule: not under Scores Off, "Score hidden" or spoiler protection). In play or final is the row's own
+ * [ScoreboardRow.status] (live, or a final in place, [endedInPlace]), never read from the snapshot, so the line agrees
+ * with the row: not for "Delayed". Never for a row with no feed, Starting soon, Probably live or Probably ended. It only
+ * adds words: nothing is unmasked.
  */
 internal fun watchedScoreHidden(row: ScoreboardRow, snapshot: ScoreSnapshot?, mode: ScoresMode?, revealed: Boolean): Boolean {
     if (row.item.isChannel || row.group != ScoreboardGroup.LIVE) return false
     // Y1: the row still reads "Score hidden" (its board is rebuilt off the main thread after a reveal): never both at once.
     if (row.chip is ScoreChip.Hidden) return false
+    if (row.status !is GameStatus.Live && !(row.endedInPlace && !row.probablyEnded)) return false
     val event = ScoreChips.matchedEvent(row.item, snapshot)?.takeIf { it.watched } ?: return false
-    if (event.state != ScoreState.IN && event.state != ScoreState.POST) return false
     val context = SpoilerContext(SpoilerSurface.SCORE_CHIP, eventState = event.state, spoilerProtected = event.spoilerProtected)
     return SpoilerPolicy.visibility(mode, revealed, context).showsScore
 }

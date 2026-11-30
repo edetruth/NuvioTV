@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import com.nuvio.tv.core.sportslive.EndedGame
+import com.nuvio.tv.core.sportslive.EndedSignal
+import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLivePlayingGame
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
@@ -155,11 +158,21 @@ class SportsLiveStageInfoTest {
         for (group in ScoreboardGroup.entries - ScoreboardGroup.LIVE) {
             assertFalse(group.name, watchedScoreHidden(row(game, group = group, art = ART), WATCHED, ScoresMode.SHOW, revealed = false))
         }
-        // Delayed or suspended (ESPN's word, no score to hide), and a game not started: no line.
-        assertFalse(watchedScoreHidden(live, WATCHED.copy(state = ScoreState.OFF), ScoresMode.SHOW, revealed = false))
-        assertFalse(watchedScoreHidden(live, WATCHED.copy(state = ScoreState.PRE), ScoresMode.SHOW, revealed = false))
-        // A final in place under LIVE while it plays on: its result is withheld too.
-        assertTrue(watchedScoreHidden(live, WATCHED.copy(state = ScoreState.POST, isFinal = true), ScoresMode.SHOW, revealed = false))
+        // Delayed or suspended (ESPN's word, no score to hide), and a game not started, as their rows read them: no line.
+        for (state in listOf(ScoreState.OFF, ScoreState.PRE)) {
+            val served = WATCHED.copy(state = state, mayResume = true)
+            val reading = live.copy(status = GameStatus.of(game, served, ended = null, nowMs = NOW, listedLive = false))
+            assertFalse(state.name, watchedScoreHidden(reading, served, ScoresMode.SHOW, revealed = false))
+        }
+        // A final in place under LIVE while it plays on: its result is withheld too, however the row words it.
+        val over = WATCHED.copy(state = ScoreState.POST, isFinal = true)
+        val ended = EndedGame(EndedSignal.FINAL, NOW, over, graced = false)
+        for (status in listOf(GameStatus.Final(over), GameStatus.JustEnded(ended))) {
+            assertTrue(watchedScoreHidden(live.copy(status = status), over, ScoresMode.SHOW, revealed = false))
+        }
+        // Probably ended is our estimate, never a final: no line, even in place under LIVE.
+        val estimate = live.copy(status = GameStatus.JustEnded(EndedGame(EndedSignal.ESTIMATE, NOW)), probablyEnded = true)
+        assertFalse(watchedScoreHidden(estimate, WATCHED, ScoresMode.SHOW, revealed = false))
         // Another game's snapshot under this card (its sides are not on it): never.
         assertFalse(watchedScoreHidden(row(game("Lakers vs Celtics"), art = ART), WATCHED, ScoresMode.SHOW, revealed = false))
     }
@@ -366,9 +379,10 @@ class SportsLiveStageInfoTest {
         item: SportsLiveItem,
         group: ScoreboardGroup = ScoreboardGroup.LIVE,
         art: GameArt? = null,
-        twoSided: Boolean = art != null
+        twoSided: Boolean = art != null,
+        status: GameStatus = if (group == ScoreboardGroup.LIVE) GameStatus.Live(null) else GameStatus.Channel
     ) = ScoreboardRow(
-        item = item, group = group, chip = null, art = art,
+        item = item, group = group, chip = null, art = art, status = status,
         firstFollowed = false, secondFollowed = false, probablyEnded = false, twoSided = twoSided
     )
 
