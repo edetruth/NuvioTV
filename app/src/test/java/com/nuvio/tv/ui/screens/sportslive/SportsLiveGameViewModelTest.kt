@@ -345,7 +345,9 @@ class SportsLiveGameViewModelTest {
         runCurrent()
         // B1: not at once (that could run ahead of the cards); the full score delay, the safe side.
         assertNull(vm.uiState.value.summary)
-        advanceTimeBy(30_001L); runCurrent()
+        advanceTimeBy(29_999L); runCurrent()
+        assertNull(vm.uiState.value.summary)
+        advanceTimeBy(2L); runCurrent()
         assertSame(nbaSummary, vm.uiState.value.summary)
     }
 
@@ -354,6 +356,8 @@ class SportsLiveGameViewModelTest {
         settings.value = ScoreSettings(delaySeconds = 30)
         nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
         val pending = CompletableDeferred<Long?>()
+        // #654 F1: a swallowed cancel would fall back to the delay; the cancel path never asks for it.
+        var delayAsked = 0
         val vm = SportsLiveGameViewModel(
             request = SportsLiveGameRequest(liveEvent()),
             loadSummary = { _: EspnLeague, _: String -> nextLoad() },
@@ -362,7 +366,8 @@ class SportsLiveGameViewModelTest {
             follow = {},
             unfollow = {},
             now = { testScheduler.currentTime },
-            heldFinalDue = { pending.await() }
+            heldFinalDue = { pending.await() },
+            delayOf = { delayAsked++; it.effectiveDelayMs }
         ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
         vm.setVisible(true)
         runCurrent()
@@ -373,6 +378,7 @@ class SportsLiveGameViewModelTest {
         assertNull(vm.uiState.value.summary)
         advanceTimeBy(1_000L); runCurrent()
         assertNull(vm.uiState.value.summary)
+        assertEquals(0, delayAsked)
     }
 
     @Test

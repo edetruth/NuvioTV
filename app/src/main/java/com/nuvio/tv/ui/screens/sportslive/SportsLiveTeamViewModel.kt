@@ -349,7 +349,7 @@ internal suspend fun releaseHeldFinals(
     }
 }
 
-/** #649 B3: the first held-final read on a page; a failed read (F6 class) holds none instead of crashing the page. */
+/** #649 B3: the first held-final read on a page; a failed read holds none instead of crashing the page (#654: the gate's own settings read already fails closed). */
 internal suspend fun heldFinalsOrNone(
     heldFinals: suspend (List<ScoreSnapshot>) -> Map<String, Long>,
     events: List<ScoreSnapshot>
