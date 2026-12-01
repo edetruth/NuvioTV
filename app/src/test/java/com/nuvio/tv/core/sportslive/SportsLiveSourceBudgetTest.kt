@@ -41,12 +41,36 @@ class SportsLiveSourceBudgetTest {
     }
 
     @Test
-    fun `a timeout under the short wait keeps it short for another while`() {
+    fun `a timeout under the short wait does not push the end of the short wait out`() {
         budget.noteLoad(slow, timedOut = true)
         budget.noteLoad(slow, timedOut = true)
         now += SportsLiveSourceBudget.SHORT_FOR_MS - 1_000L
         budget.noteLoad(slow, timedOut = true)
-        now += SportsLiveSourceBudget.SHORT_FOR_MS - 1_000L
+        now += 1_000L
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(slow))
+    }
+
+    @Test
+    fun `#687 reloads every 3 min that time out at 6 s still end with one full try after 10 min`() {
+        budget.noteLoad(slow, timedOut = true)
+        budget.noteLoad(slow, timedOut = true)
+        repeat(3) {
+            now += 3 * 60_000L
+            assertEquals(SportsLiveSourceBudget.SHORT_MS, budget.budgetMs(slow))
+            budget.noteLoad(slow, timedOut = true)
+        }
+        now += 3 * 60_000L // 12 min after the short wait began
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(slow))
+        budget.noteLoad(slow, timedOut = false) // answered in 8 s within the full wait
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(slow))
+    }
+
+    @Test
+    fun `a full try after the short wait that times out starts the short wait again`() {
+        budget.noteLoad(slow, timedOut = true)
+        budget.noteLoad(slow, timedOut = true)
+        now += SportsLiveSourceBudget.SHORT_FOR_MS
+        budget.noteLoad(slow, timedOut = true)
         assertEquals(SportsLiveSourceBudget.SHORT_MS, budget.budgetMs(slow))
     }
 

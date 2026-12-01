@@ -2,10 +2,10 @@ package com.nuvio.tv.core.sportslive
 
 /**
  * How long a Live now load waits for one addon's catalog (#657). An addon is given [FULL_MS], unless it timed out in
- * [STRIKES] loads in a row (each within [SHORT_FOR_MS] of the one before): then [SHORT_MS], for [SHORT_FOR_MS] from its
- * last timeout, so one slow addon stops holding the full list. Past that time it gets one full try again. A load where
- * every catalog of it answered in time gives it its full wait back at once; a timeout under the short wait keeps it
- * short for another [SHORT_FOR_MS].
+ * [STRIKES] loads in a row (each within [SHORT_FOR_MS] of the one before): then [SHORT_MS], for [SHORT_FOR_MS] from the
+ * timeout that began it, so one slow addon stops holding the full list. Past that time it gets one full try again. A load where
+ * every catalog of it answered in time gives it its full wait back at once; a timeout under the short wait does not
+ * extend it (#687): after [SHORT_FOR_MS] it gets one full try, and only a timeout of that try starts the short wait again.
  *
  * Why these numbers (TV QA #655, onn, 19 addons, 48 catalogs): every other addon answered within 5.6 s (most under 2 s);
  * the slow one took 4.5 s median when it answered, and hit the 15 s limit in 17 of 60 fetches. 6 s keeps every normal
@@ -50,9 +50,14 @@ class SportsLiveSourceBudget(internal val nowMs: () -> Long = { System.currentTi
                 entries.remove(key)
                 return
             }
-            val before = entries[key]?.takeIf { now - it.lastTimeoutAtMs <= SHORT_FOR_MS }
+            val current = entries[key]
+            // Under the short wait a timeout changes nothing: the short wait ends [SHORT_FOR_MS] after it began, then
+            // one full try runs whatever happened meanwhile (#687).
+            if (current != null && current.shortUntilMs > now) return
+            // A full try right after a short wait that times out starts the short wait again.
+            val wasShort = current != null && current.shortUntilMs > 0L && now - current.shortUntilMs <= SHORT_FOR_MS
+            val before = current?.takeIf { now - it.lastTimeoutAtMs <= SHORT_FOR_MS }
             val strikes = (before?.strikes ?: 0) + 1
-            val wasShort = (before?.shortUntilMs ?: 0L) > now
             val shortUntil = if (wasShort || strikes >= STRIKES) now + SHORT_FOR_MS else 0L
             entries[key] = Entry(strikes, now, shortUntil)
         }
