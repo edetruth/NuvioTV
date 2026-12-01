@@ -305,7 +305,7 @@ class SportsLiveRepositoryImpl @Inject constructor(
         SportsLiveDebugTiming.log { "sportsOpen stage=fetched t=${elapsedMs()} timedOut=${timedOut.size}" }
         // #657: every addon asked tells its budget whether it ran out of time in this load.
         toFetch.groupBy { it.addon.baseUrl }.forEach { (baseUrl, catalogs) ->
-            sourceBudget.noteLoad(baseUrl, timedOut = catalogs.any { it.key in timedOut })
+            sourceBudget.noteLoad(baseUrl, timedOut = catalogs.any { it.key in timedOut }, waitedMs = budgets.getValue(baseUrl))
         }
         val lateKeys = if (earlyPublished != null) toFetch.mapNotNullTo(HashSet()) { it.key.takeIf { key -> key !in earlyKeys } } else emptySet()
         val (load, stats) = built(fetched, partial = false, lateCatalogKeys = lateKeys)
