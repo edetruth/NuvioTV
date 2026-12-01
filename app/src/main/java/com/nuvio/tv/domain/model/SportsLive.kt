@@ -91,7 +91,12 @@ data class SportsLiveItem(
      * its own): live from its start for the live window. The lists re-read it at each build (SportsLiveItemBucketer.reclock),
      * so a game moves from Upcoming to Live now at tip-off without waiting for a catalog refresh.
      */
-    val liveByClock: Boolean = false
+    val liveByClock: Boolean = false,
+    /**
+     * #683: the start its addon listed, when it has a time of day, kept as is when the lists correct [startMs] (ESPN's start,
+     * a source's learned clock offset: SportsLiveSourceClock), so a correction is worked out from the listing every time.
+     */
+    val listedStartMs: Long? = startMs.takeIf { startHasTimeOfDay }
 ) {
     val id: String get() = meta.id
     val apiType: String get() = meta.apiType

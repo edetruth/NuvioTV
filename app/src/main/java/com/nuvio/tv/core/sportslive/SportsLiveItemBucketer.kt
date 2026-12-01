@@ -365,7 +365,8 @@ object SportsLiveItemBucketer {
      */
     private fun withEspnStart(item: SportsLiveItem, nowMs: Long, starts: SportsLiveEspnStarts = SportsLiveEspnStarts.shared): SportsLiveItem {
         if (item.isChannel || item.kind == SportsLiveKind.REPLAY) return item
-        val start = starts.startOf(item.streamKey, nowMs) ?: return item
+        // #683: else its source's learned clock offset, for a listing ESPN cannot match (SportsLiveSourceClock).
+        val start = starts.startOf(item.streamKey, nowMs) ?: SportsLiveSourceClock.shared.shiftedStart(item, nowMs) ?: return item
         if (item.startMs == start && item.startHasTimeOfDay && item.liveByClock) return item
         return item.copy(startMs = start, startHasTimeOfDay = true, liveByClock = true, isLive = liveByClockAt(start, nowMs))
     }

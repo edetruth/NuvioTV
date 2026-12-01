@@ -4,6 +4,8 @@ import android.content.Context
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveEspnStarts
+import com.nuvio.tv.core.sportslive.SportsLiveSourceClock
+import com.nuvio.tv.core.sportslive.SportsLiveSourceReliability
 import com.nuvio.tv.core.sportslive.SportsLiveNations
 import com.nuvio.tv.core.sportslive.SportsLiveNoEspnGames
 import com.nuvio.tv.core.sportslive.SportsLiveSportInference
@@ -137,7 +139,9 @@ class LiveScoresRepository internal constructor(
     /** The active profile's id: kept scores belong to it, and its spoiler settings are read again on a switch (live.23). */
     private val profile: Flow<Int?> = flowOf(null),
     /** Where live listings ESPN has no game for go (live.27, [SportsLiveOtherStreams]): team channels, replays, passes. */
-    private val noEspnGames: SportsLiveNoEspnGames = SportsLiveNoEspnGames.shared
+    private val noEspnGames: SportsLiveNoEspnGames = SportsLiveNoEspnGames.shared,
+    /** #683: where each match's listed start against ESPN's goes, to learn a source's clock offset. */
+    private val sourceClock: SportsLiveSourceClock = SportsLiveSourceClock.shared
 ) : LiveScoreTracking {
     @Inject
     constructor(
@@ -325,7 +329,9 @@ class LiveScoresRepository internal constructor(
          * matched with both sides STRONG, the pro feed's as usual. Also a card on its college or women's fallback alone, every
          * routed league vetoed (#629; a women's league only for its game near the card's start). Null for every other card.
          */
-        val strictLeague: EspnLeague? = null
+        val strictLeague: EspnLeague? = null,
+        /** #683: the card's sources with a timed listing of their own: each match is a sample of their clocks ([sourceClock]). */
+        val listings: List<SportsLiveSourceClock.Listing> = emptyList()
     )
 
     private class FeedState {
@@ -604,12 +610,16 @@ class LiveScoresRepository internal constructor(
             val card = ScoreCard.from(item) ?: return@mapNotNull null
             val live = item.isLive && !item.isChannel
             val sources = listOf(item) + item.alternates
+            val listings = sources.mapNotNull { source ->
+                source.listedStartMs?.takeIf { !source.isChannel }
+                    ?.let { SportsLiveSourceClock.Listing(SportsLiveSourceReliability.keyOf(source), source.streamKey, it) }
+            }
             // #536: the leagues the loaded lists leave covered; a card routed only to vetoed leagues is uncovered, as every reader says.
             val routed = sources.asSequence().map { it to CoveredLeagues.ofSource(it, logos.directory, compute) }.firstOrNull { it.second.isNotEmpty() }
             if (routed == null) {
                 // A tennis match (#160): its tour's feeds, matched by the players' surnames.
                 val tennis = sources.asSequence().map(EspnLeagueMap::tennisLeaguesFor).firstOrNull { it.isNotEmpty() }
-                if (tennis != null) return@mapNotNull TrackedCard(card, tennis, item.followed, live, fallback = null, tennis = true)
+                if (tennis != null) return@mapNotNull TrackedCard(card, tennis, item.followed, live, fallback = null, tennis = true, listings = listings)
                 // No sport anywhere on the card (#206): only the feeds already polled for others.
                 if (item.isChannel || item.teams == null || sources.any { SportsLiveSportKind.tagOf(it) != null }) return@mapNotNull null
                 val liveKeys = if (item.isLive) sources.filter { !it.isChannel }.map { it.streamKey } else emptyList()
@@ -617,7 +627,7 @@ class LiveScoresRepository internal constructor(
                 val slips = namesNoSport(item) && !SportsLiveNations.isNationalPair(card.teams.home, card.teams.away)
                 return@mapNotNull TrackedCard(
                     card, emptyList(), item.followed, live, fallback = null, liveKeys = liveKeys, piggyback = true, piggybackSports = sports,
-                    slips = slips
+                    slips = slips, listings = listings
                 )
             }
             val (source, leagues) = routed
@@ -637,16 +647,16 @@ class LiveScoresRepository internal constructor(
                 (unvetoed == listOf(EspnLeagueMap.SOCCER_ALL) && college == EspnLeagueMap.COLLEGE_FOOTBALL &&
                     schoolsOnly(EspnLeagueMap.COLLEGE_FOOTBALL, null, card.teams))
             if (bothOwn && college != null) {
-                return@mapNotNull TrackedCard(card, (leagues + college).distinct(), item.followed, live, fallback = null, liveKeys = liveKeys, strictLeague = college)
+                return@mapNotNull TrackedCard(card, (leagues + college).distinct(), item.followed, live, fallback = null, liveKeys = liveKeys, strictLeague = college, listings = listings)
             }
             // #629: every routed league vetoed, the card is on its college or women's counterpart alone: held to both sides
             // STRONG there (and the women's league to its game near the card's start), as that fallback always is.
             if (leagues.none { it in unvetoed }) {
-                return@mapNotNull TrackedCard(card, leagues, item.followed, live, fallback = null, liveKeys = liveKeys, strictLeague = leagues.first())
+                return@mapNotNull TrackedCard(card, leagues, item.followed, live, fallback = null, liveKeys = liveKeys, strictLeague = leagues.first(), listings = listings)
             }
             // A bare sport word's college feed (#66), else a men's soccer league's women's counterpart (live.23).
             val fallback = CoveredLeagues.fallbackFor(source, logos.directory, compute)?.takeIf { it !in leagues }
-            TrackedCard(card, leagues, item.followed, live, fallback, liveKeys = liveKeys)
+            TrackedCard(card, leagues, item.followed, live, fallback, liveKeys = liveKeys, listings = listings)
         }.distinctBy { it.card.key }
         return entries
     }
@@ -882,6 +892,12 @@ class LiveScoresRepository internal constructor(
                         ?.takeIf { !EspnLeagueMap.isWomenFallback(strictLeague) || nearCardStart(entry.card, it) }
                 val later = if (match != null) SportsLiveEspnStarts.laterStart(match, afterMs) else matcher.laterMeeting(entry.card, events, afterMs)?.startMs
                 if (match != null && later == null && match.state == ScoreState.POST && entry.card.startMs != null) offEnded += entry.card.key
+                if (match != null) {
+                    noteClock(entry, match, afterMs)
+                } else if (later == null && entry.card.startMs != null && cardFeeds.all { it in answered }) {
+                    // Every league's board on the card's days answered without it.
+                    sourceClock.noteUnmatched(entry.listings, afterMs)
+                }
                 if (match != null && later == null) {
                     SportsLiveOffStatus.merge(offSeen[entry.card.key], SportsLiveOffStatus.observe(match, afterMs))?.let { offSeen[entry.card.key] = it }
                 }
@@ -1264,6 +1280,7 @@ class LiveScoresRepository internal constructor(
                     cardFeeds.all { feed -> feeds[feed]?.let { it.fetched && !it.paused && it.isFresh(nowMs) } == true }
                 ) {
                     markUnmatched(card.key)
+                    if (!entry.tennis) sourceClock.noteUnmatched(entry.listings, nowMs)
                     noteNoGame(entry, cardFeeds, nowMs)
                 } else if (card.key !in partial && cardFeeds.none { feed -> feeds[feed]?.let { it.failures > 0 || it.paused } == true }) {
                     awaiting += card.key
@@ -1271,6 +1288,7 @@ class LiveScoresRepository internal constructor(
                 return
             }
             if (entry.liveKeys.isNotEmpty()) noEspnGames.forget(entry.liveKeys)
+            noteClock(entry, match, nowMs)
             unmatchedKeys -= card.key
             learnLogos(match)
             // Matched: only the feeds holding the game (and any not fetched yet) keep polling, so a
@@ -1450,6 +1468,7 @@ class LiveScoresRepository internal constructor(
             val match = near ?: slippedMatch(entry, fresh) ?: continue
             // #659: a slipped listing's game is served as ESPN has it, found again each refresh; its start is never kept.
             if (near != null) noteStart(entry, emptyList(), match)
+            noteClock(entry, match, nowMs)
             unmatchedKeys -= entry.card.key
             learnLogos(match)
             matched[entry.card.key] = match
@@ -1603,6 +1622,11 @@ class LiveScoresRepository internal constructor(
                 file.write(logos.encode())
             }
         }
+    }
+
+    /** #683: [entry]'s sources' listed starts against [match]'s, for their clocks ([SportsLiveSourceClock]); a tennis tour's order of play is no clock. */
+    private fun noteClock(entry: TrackedCard, match: ScoreSnapshot, nowMs: Long) {
+        if (!entry.tennis) sourceClock.note(entry.listings, match, nowMs)
     }
 
     /**

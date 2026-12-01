@@ -55,4 +55,19 @@ class SportsLiveNoSourceNamesTest {
             assertFalse(key, strings.getValue(key).contains("source", ignoreCase = true))
         }
     }
+    @Test
+    fun `the source-failing toast string have no place for a source name`() {
+        val strings = sportsLiveStrings()
+        assertFalse(Regex("""%\d*\$?s""").containsMatchIn(strings.getValue("sports_live_source_still_failing")))
+        // The sources sheet (#680) is a list the viewer opens to inspect sources: it keeps names.
+        assertTrue(strings.getValue("sports_live_source_silent_since").startsWith("%1"))
+    }
+
+    @Test
+    fun `the Live cards and the toast never print an add-on name`() {
+        fun src(n: String) = listOf("app/src/main/java/com/nuvio/tv/ui/screens/sportslive/$n", "src/main/java/com/nuvio/tv/ui/screens/sportslive/$n")
+            .map(::File).first { it.exists() }.readText()
+        assertFalse(src("SportsLiveCards.kt").contains("item.addonName"))
+        assertFalse(src("SportsLiveSectionHeader.kt").contains("sports_live_source_still_failing, "))
+    }
 }
