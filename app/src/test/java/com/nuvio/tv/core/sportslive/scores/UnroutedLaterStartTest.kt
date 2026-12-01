@@ -51,10 +51,11 @@ import kotlin.coroutines.EmptyCoroutineContext
 @OptIn(ExperimentalCoroutinesApi::class)
 class UnroutedLaterStartTest {
 
-    private class Provider(private val boards: Map<ScoreFeed, List<ScoreSnapshot>>) : ScoreProvider {
+    private class Provider(private val boards: Map<ScoreFeed, List<ScoreSnapshot>>, private val failing: Set<ScoreFeed> = emptySet()) : ScoreProvider {
         val calls = mutableListOf<ScoreFeed>()
         override suspend fun scoreboard(league: EspnLeague, date: LocalDate): ScoreboardResult {
             calls += ScoreFeed(league, date)
+            if (ScoreFeed(league, date) in failing) return ScoreboardResult(emptyList(), failed = true)
             return ScoreboardResult(boards[ScoreFeed(league, date)].orEmpty())
         }
         override suspend fun recentScoreboard(league: EspnLeague, date: LocalDate): ScoreboardResult? = null
@@ -102,9 +103,10 @@ class UnroutedLaterStartTest {
         boards: Map<ScoreFeed, List<ScoreSnapshot>>,
         settings: ScoreSettings = ScoreSettings(),
         logos: TeamLogoBook = TeamLogoBook(),
-        at: Long = base
+        at: Long = base,
+        failing: Set<ScoreFeed> = emptySet()
     ): Pair<LiveScoresRepository, Provider> {
-        val provider = Provider(boards)
+        val provider = Provider(boards, failing)
         val repo = LiveScoresRepository(
             provider = provider,
             settings = MutableStateFlow(settings),
@@ -191,7 +193,7 @@ class UnroutedLaterStartTest {
         }
         val live = SportsLiveItemBucketer.bucketTab(listOf(simba, maniema, auxerre), SportsLiveTab.LIVE_NOW, now, listOf("a"))
         assertEquals(3, live.size)
-        // No feed is asked for the no-sport cards: soccer/all is the routed card's.
+        // Only soccer/all is asked: the routed card's, and the no-sport cards' own days.
         assertTrue(provider.calls.all { it.league == EspnLeagueMap.SOCCER_ALL })
     }
 
@@ -216,12 +218,33 @@ class UnroutedLaterStartTest {
     }
 
     @Test
-    fun `a no-sport card alone asks for no feed and stays as listed`() = runTest {
+    fun `a no-sport card alone asks for soccer-all on its own days itself and shows ESPN's start`() = runTest {
         val (repo, provider) = repository(soccerBoard())
         repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(simba))
         runCurrent()
-        assertTrue(provider.calls.isEmpty())
-        assertAsListed(repo, simba, base + testScheduler.currentTime)
+        assertEquals(setOf(ScoreFeed(EspnLeagueMap.SOCCER_ALL, day)), provider.calls.toSet())
+        val now = base + testScheduler.currentTime
+        assertEquals(ScoreboardGroup.STARTING_SOON, classic(repo, simba, now).second)
+        assertEquals(ScoreboardGroup.STARTING_SOON, espnFirst(repo, simba, now).second)
+    }
+
+    @Test
+    fun `the row stays on ESPN's start when the other card whose board it shared leaves, section and Home (verifier flip case)`() = runTest {
+        val (repo, _) = repository(soccerBoard())
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(valencia, simba))
+        runCurrent()
+        assertEquals(ScoreState.PRE, repo.scores.value[simba.streamKey]?.state)
+        // The routed card leaves the tracked set (its game ended, or Home lists only the no-sport card).
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(simba))
+        runCurrent()
+        val now = base + testScheduler.currentTime
+        assertEquals(ScoreState.PRE, repo.scores.value[simba.streamKey]?.state)
+        assertEquals(ScoreboardGroup.STARTING_SOON, classic(repo, simba, now).second)
+        repo.untrack(LiveScoresRepository.SCREEN_SECTION)
+        repo.track(LiveScoresRepository.SCREEN_HOME, listOf(simba))
+        runCurrent()
+        assertEquals(ScoreState.PRE, repo.scores.value[simba.streamKey]?.state)
+        assertEquals(ScoreboardGroup.STARTING_SOON, espnFirst(repo, simba, base + testScheduler.currentTime).second)
     }
 
     @Test
@@ -299,16 +322,20 @@ class UnroutedLaterStartTest {
     }
 
     @Test
-    fun `a no-sport card stays as listed while a board of its own day is missing`() = runTest {
-        // Listed live at 01:00 Eastern: its game may be on yesterday's Eastern board, which no card polls; today's has the
-        // pair's game 7 h later (a back-to-back or a series): not taken.
+    fun `a late-night no-sport card asks for yesterday's board too and stays as listed while it fails`() = runTest {
+        // Listed live at 01:00 Eastern: its game may be on yesterday's Eastern board; today's has the pair's game 7 h later.
         val lateNight = listing("late", "🔴 LIVE: | Simba vs Orlando Pirates", "Nov 29, 00:00", "2026-11-29T06:00:00.000Z", "🏅 Other Sports", "Other Sports")
-        val feyenoord = listing("feyenoord", "Feyenoord vs Ajax", "Nov 29, 07:30", "2026-11-29T13:30:00.000Z", "⚽ Soccer", "Soccer")
-        val (repo, provider) = repository(soccerBoard())
-        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(feyenoord, lateNight))
+        val yesterday = ScoreFeed(EspnLeagueMap.SOCCER_ALL, day.minusDays(1))
+        val (repo, provider) = repository(soccerBoard(), failing = setOf(yesterday))
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(lateNight))
         runCurrent()
-        assertTrue(provider.calls.toString(), provider.calls.none { it.date != day })
-        assertNull(repo.scores.value[lateNight.streamKey])
+        assertTrue(provider.calls.toString(), yesterday in provider.calls)
+        assertAsListed(repo, lateNight, base + testScheduler.currentTime)
+        // Yesterday's board answered without the pair: today's game is its own (the clock slipped).
+        val (answered, _) = repository(soccerBoard())
+        answered.track(LiveScoresRepository.SCREEN_SECTION, listOf(lateNight))
+        runCurrent()
+        assertEquals(SIMBA, answered.scores.value[lateNight.streamKey]?.eventId)
     }
 
     @Test
