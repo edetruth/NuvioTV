@@ -1,0 +1,209 @@
+package com.nuvio.tv.core.sportslive
+
+import com.nuvio.tv.domain.model.SportsLiveItem
+import java.text.Normalizer
+
+/**
+ * #683 item 2: the one place that reads which squad a name stands for: a women's side ([WOMEN]), a youth side by age
+ * ("u17"; [YOUTH] when no age is written), a reserve side ([RESERVES]; "res3" for a third team), or the senior side (no
+ * qualifier). Every matcher, merger and router asks here instead of keeping its own word list (five copies had drifted:
+ * #165, #527 F1, #668 F1, #671). A qualifier is one or more of those parts, sorted and joined by a space ("u17 w").
+ * Two names are one squad only when their qualifiers are identical ([ScoreMatcher], [SportsLiveTeams.mergeMatch]).
+ *
+ * - [split]: a side's own marker, written after its name ("Arsenal Women", "Bayern München Frauen", "Roma Femminile",
+ *   "Ajax Vrouwen", "Benfica Feminino", "Brisbane Heat W", "(W)"; "U21", "U-21", "Under 21", "Sub-17", "(U21)", "U21s",
+ *   "Youth" = under-19 as ESPN's UEFA Youth League, "Primavera", "Juvenil"; "II", "B", "Reserves", "Castilla", "Atlètic")
+ *   or "Jong" before it ("Jong Ajax"). A lone "W" or "B" counts only as a last word after a name, never inside one.
+ * - [ofCompetition]: a competition or listing text's squad ("Frauen-Bundesliga", "Serie A Femminile", "Liga F", "NWSL",
+ *   "Vrouwen Eredivisie", "UEFA Youth League", "Men's U-21 Friendly"); a text that says men's and women's both is no
+ *   women's one.
+ *
+ * Plain string work, kept per text (#152): no regex.
+ */
+object SportsLiveSquad {
+    const val WOMEN = "w"
+    const val RESERVES = "res"
+    const val YOUTH = "youth"
+
+    /** A side's name without its squad marker ([base], as written, trimmed) and the marker's qualifier (null: senior). */
+    data class Split(val base: String, val qualifier: String?)
+
+    /** [name] split into its name and its squad qualifier; see the object note. */
+    fun split(name: String): Split = splits(name)
+
+    /** The squad a competition or listing [text] names ("Frauen-Bundesliga" → "w", "UEFA Youth League" → "u19"); null when none. */
+    fun ofCompetition(text: String): String? = competitions(text)
+
+    /**
+     * The squad [item]'s listing names for its game: its sport, genres and catalog, and every merged copy's
+     * ([ofCompetition] of each copy's texts together, so a copy that says men's and women's says neither), joined.
+     */
+    fun ofListing(item: SportsLiveItem): String? {
+        var qualifier: String? = null
+        for (copy in listOf(item) + item.alternates) {
+            val text = (listOfNotNull(copy.sport, copy.catalogName) + copy.meta.genres).joinToString(" | ")
+            qualifier = union(qualifier, ofCompetition(text))
+        }
+        return qualifier
+    }
+
+    /** True when [qualifier] includes the women's part. */
+    fun isWomen(qualifier: String?): Boolean = qualifier != null && WOMEN in parts(qualifier)
+
+    /** [qualifier] without its women's part (on a women's feed every team is women's); null when nothing else is left. */
+    fun withoutWomen(qualifier: String?): String? =
+        qualifier?.let { q -> parts(q).filter { it != WOMEN }.takeIf { it.isNotEmpty() }?.joinToString(" ") }
+
+    /** [a] and [b] together (a side's own marker and its listing's competition), as one qualifier. */
+    fun union(a: String?, b: String?): String? = when {
+        a == null -> b
+        b == null -> a
+        else -> join(parts(a) + parts(b))
+    }
+
+    /**
+     * The words a side's squad marker may be (folded, lowercase), for rules that must never read one as anything else
+     * ([com.nuvio.tv.core.sportslive.scores.ScoreMatcher.cityTail]: "Roma Primavera" is no club "Roma" from a city
+     * "Primavera").
+     */
+    val SIDE_WORDS: Set<String> by lazy {
+        WOMEN_SIDE_WORDS + RESERVE_WORDS.keys + YOUTH_WORDS + setOf("youth", "jong", "u19", "u21", "u23", "sub", "under")
+    }
+
+    // A women's side, written after its name (folded, apostrophes dropped): English, German, Spanish/Catalan, Portuguese,
+    // French, Italian, Dutch, Nordic, Polish, Czech, Turkish. Not "Lady" (US college teams' own names: "Lady Vols").
+    private val WOMEN_SIDE_WORDS = setOf(
+        "w", "women", "womens", "ladies", "frauen", "damen", "dames", "damer", "femenino", "femenina", "femenil", "femeni",
+        "feminino", "feminina", "feminin", "feminine", "feminines", "femminile", "vrouwen", "kvinner", "kvinnor", "kvinder",
+        "naiset", "kobiety", "zeny", "kadin", "fem"
+    )
+
+    // A reserve side, written after its name. Not "A" (cricket's A sides are their own rule), not "Juniors" ("Boca Juniors"
+    // and "Argentinos Juniors" are senior clubs), not "Academy" or "Atletico" (senior clubs' own names), not "Reserve"
+    // ("Case Western Reserve" is a college).
+    private val RESERVE_WORDS = mapOf(
+        "ii" to RESERVES, "b" to RESERVES, "reserves" to RESERVES, "res" to RESERVES,
+        "castilla" to RESERVES, "atletic" to RESERVES, "promesas" to RESERVES, "mestalla" to RESERVES,
+        "amateure" to RESERVES, "futuro" to RESERVES, "iii" to "res3"
+    )
+
+    // Senior clubs whose own name ends in a marker (feed-lab 2026-11-30: "Willem II vs Excelsior"), folded.
+    private val SENIOR_NAMES = setOf("willem ii")
+
+    // A youth side with no age written.
+    private val YOUTH_WORDS = setOf("primavera", "juvenil", "juveniles", "giovanili", "espoirs")
+
+    // A women's competition (whole words of a folded text, apostrophes dropped): the side words but the lone "w", the
+    // women's leagues known by their short names, and the bucketer's and router's former lists (#174, live.18, #659).
+    private val WOMEN_COMPETITION_WORDS = (WOMEN_SIDE_WORDS - "w") + setOf(
+        "woman", "female", "damallsvenskan", "kvinnoallsvenskan", "nwsl", "wsl", "awsl", "uwcl", "ncaaw", "wbb", "wcbb",
+        "wnba", "wbbl"
+    )
+    // Two-word women's competitions: "Liga F", "W-League", "WE League".
+    private val WOMEN_COMPETITION_PAIRS = setOf("liga f", "w league", "we league")
+    private val MEN_WORDS = setOf("men", "mens", "ncaam", "mbb")
+    // A youth competition with no age written ("World Junior Championship"); "Youth" alone is under-19 (UEFA Youth League).
+    private val YOUTH_COMPETITION_WORDS = YOUTH_WORDS + setOf("junior", "juniors")
+    private val AGE_PREFIXES = setOf("u", "under", "sub")
+
+    private val splits = Memo(8_192) { name: String -> splitUncached(name) }
+    private val competitions = Memo(4_096) { text: String -> competitionUncached(text) }
+
+    private fun parts(qualifier: String): List<String> = qualifier.split(' ').filter { it.isNotEmpty() }
+
+    private fun join(parts: Collection<String>): String? = parts.toSortedSet().takeIf { it.isNotEmpty() }?.joinToString(" ")
+
+    /** [text] lowercase, accents and marks dropped, apostrophes removed ("Women's" → "womens", "Atlètic" → "atletic"). */
+    private fun fold(text: String): String {
+        val lower = text.lowercase().replace("'", "").replace("’", "")
+        if (lower.all { it.code < 128 }) return lower
+        val decomposed = Normalizer.normalize(lower, Normalizer.Form.NFD)
+        return buildString(decomposed.length) {
+            for (c in decomposed) if (Character.getType(c) != Character.NON_SPACING_MARK.toInt()) append(c)
+        }
+    }
+
+    // A written token ("U-21", "(W)", "[U21]", "Women's") as its plain word ("u-21", "w", "u21", "womens").
+    private fun core(token: String): String = fold(token).trim('(', ')', '[', ']', '.', ',')
+
+    /** "u21", "u-21", "sub-17", "under-21", "u21s" → 21; null otherwise. */
+    private fun age(word: String): String? {
+        for (prefix in AGE_PREFIXES) {
+            if (!word.startsWith(prefix)) continue
+            val rest = word.substring(prefix.length).removePrefix("-")
+            digits(rest)?.let { return it }
+        }
+        return null
+    }
+
+    // "17", "21s" → the age; null otherwise.
+    private fun digits(word: String): String? {
+        val number = word.removeSuffix("s")
+        return number.takeIf { it.length in 1..2 && it.all(Char::isDigit) }
+    }
+
+    private fun splitUncached(name: String): Split {
+        val tokens = name.trim().split(' ', '\t').filter { it.isNotEmpty() }.toMutableList()
+        val found = ArrayList<String>(2)
+        if (tokens.joinToString(" ") { core(it) } in SENIOR_NAMES) return Split(name.trim(), null)
+        while (tokens.size > 1) {
+            val last = core(tokens.last())
+            val before = core(tokens[tokens.size - 2])
+            // "Under 21", "Sub 17", "U 21": the age and its word, both after a name.
+            if (tokens.size > 2 && before in AGE_PREFIXES && digits(last) != null) {
+                found += "u${digits(last)}"
+                tokens.removeAt(tokens.lastIndex)
+                tokens.removeAt(tokens.lastIndex)
+                continue
+            }
+            val part = when {
+                last in WOMEN_SIDE_WORDS -> WOMEN
+                age(last) != null -> "u${age(last)}"
+                last == "youth" -> "u19"
+                last in YOUTH_WORDS -> YOUTH
+                else -> RESERVE_WORDS[last]
+            } ?: break
+            found += part
+            tokens.removeAt(tokens.lastIndex)
+        }
+        // "Jong Ajax": the Dutch reserve side, named before the club.
+        if (tokens.size > 1 && core(tokens.first()) == "jong") {
+            found += RESERVES
+            tokens.removeAt(0)
+        }
+        if (found.isEmpty()) return Split(name.trim(), null)
+        return Split(tokens.joinToString(" "), join(found))
+    }
+
+    private fun competitionUncached(text: String): String? {
+        val words = ArrayList<String>()
+        val word = StringBuilder()
+        for (c in fold(text) + " ") {
+            if (c.isLetterOrDigit()) {
+                word.append(c)
+            } else if (word.isNotEmpty()) {
+                words += word.toString()
+                word.setLength(0)
+            }
+        }
+        val found = HashSet<String>()
+        var women = false
+        var men = false
+        for ((index, w) in words.withIndex()) {
+            val next = words.getOrNull(index + 1)
+            when {
+                w in WOMEN_COMPETITION_WORDS || w.startsWith("kvinn") -> women = true
+                next != null && "$w $next" in WOMEN_COMPETITION_PAIRS -> women = true
+                w in MEN_WORDS -> men = true
+            }
+            age(w)?.let { found += "u$it" }
+            if (w in AGE_PREFIXES && next != null) digits(next)?.let { found += "u$it" }
+            if (w == "youth") found += "u19"
+            if (w in YOUTH_COMPETITION_WORDS) found += YOUTH
+        }
+        if (women && !men) found += WOMEN
+        // An age says more than a bare youth word ("U19 Juniors" is under-19).
+        if (found.any { it.startsWith("u") }) found.remove(YOUTH)
+        return join(found)
+    }
+}

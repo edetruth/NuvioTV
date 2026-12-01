@@ -30,9 +30,6 @@ object SportsLiveCricket {
         "bahrain", "saudi arabia", "italy", "germany", "denmark", "jersey", "vanuatu", "bermuda", "cayman islands"
     )
 
-    // A women's side: "Women", "(W)", a trailing "W".
-    private val WOMEN = Regex("""\s*(\(w\)|\bwomen\b|\bw\b)\s*$""")
-
     /** True when [teams] can only be a cricket game; see the class doc. */
     fun isCricketGame(teams: TeamPair?): Boolean {
         teams ?: return false
@@ -44,7 +41,8 @@ object SportsLiveCricket {
         return (aSideA != null || aSideB != null) && (aSideA ?: nation(a)) != null && (aSideB ?: nation(b)) != null
     }
 
-    private fun side(name: String): String = SportsLiveTeams.normalise(name).replace(WOMEN, "").trim()
+    // A side without its squad marker ([SportsLiveSquad]: "Women", "(W)", a trailing "W", "U19").
+    private fun side(name: String): String = SportsLiveSquad.split(SportsLiveTeams.normalise(name)).base.trim()
 
     // "bangladesh a" -> "bangladesh" when that is a cricket nation.
     private fun aSide(side: String): String? =
