@@ -32,6 +32,8 @@ jobs:
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false  # default only writes cache on the default branch
 
       - name: Dummy local properties and CI signing (no secrets)
         run: |
