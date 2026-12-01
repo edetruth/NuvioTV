@@ -18,6 +18,8 @@ sources:
   - resource: issue:#583
   - resource: issue:#524
   - resource: issue:#581
+  - resource: issue:#286
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveSourceNames.kt
 ---
 
 # Purpose
@@ -84,6 +86,10 @@ Back and Hold OK have their own rules here (the generic Hold OK sheet is never o
 - A game dual screen plays full screen (OK, Back, Close this side, the decoder fallback) always gets its zap session
   (`SportsLiveZapSession.forPlay`), put first when dual's list lacks it (a panel list that had left the game playing out,
   a picker wider than the list), so its player keeps the guide, CH± and the player menu (#583).
+- **No source name on the way out** (#286): the full player (and Stream screen route) dual screen opens, by OK, Full
+  screen, Back, Close this side or the decoder fallback, shows no "Playing from <source>" toast, and the starting card of
+  that game leaves the source out ("Link N of M - 0:07") until another screen opens the game again. Lists the viewer opens
+  to pick a stream (Stream screen, Sources, stream info) are as everywhere else.
 - Dual screen's players live only while the screen is on (stopped on Home, Back or another screen) and are recreated on resume.
 - **ESPN-first list** (live.29 step 7b, #524; classic stays the default): the picker's rows read the truth pass through
   Live now's one producer (`dualPickerBoards` with the snapshot): a game reads the same status as on Live now, Home and the
