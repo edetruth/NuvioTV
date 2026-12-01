@@ -28,7 +28,8 @@ object EspnLeagueMap {
     private val inferableTexts = Memo(CARD_CACHE_SIZE) { (sport, hints, routing): CardTexts ->
         val own = (listOfNotNull(sport) + hints).map(::fold)
         val texts = own + routing.map(::fold)
-        own.none { EXCLUDED.containsMatchIn(it) || WOMEN_MARK.containsMatchIn(it) } && texts.none { COLLEGE.containsMatchIn(it) }
+        own.none { EXCLUDED.containsMatchIn(it) || WOMEN_MARK.containsMatchIn(it) || saysWomenWord(it) } &&
+            texts.none { COLLEGE.containsMatchIn(it) }
     }
     private val genders = Memo(CARD_CACHE_SIZE) { (sport, hints, routing): CardTexts ->
         genderOf((listOfNotNull(sport) + hints + routing).map(::fold))

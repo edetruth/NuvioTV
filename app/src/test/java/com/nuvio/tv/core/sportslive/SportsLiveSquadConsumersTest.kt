@@ -138,6 +138,11 @@ class SportsLiveSquadConsumersTest {
         assertFalse(EspnLeague("soccer", "ita.1") in EspnLeagueMap.leaguesFor(sport = "Serie A Femminile", hints = listOf("Roma vs Lazio")))
         assertTrue(EspnLeagueMap.saysWomen(item("Bayern vs Wolfsburg", sport = "Frauen-Bundesliga")))
         assertFalse(EspnLeagueMap.saysWomen(item("Bayern vs Wolfsburg", sport = "Bundesliga")))
+        // Never inferred from its teams (#132 P4): the router's every reader of women's words, the inference gate too.
+        for (genre in listOf("Women's", "Frauen", "Femminile", "Liga F")) {
+            assertFalse(genre, EspnLeagueMap.inferable(item("Devils v Canadiens", sport = null, genres = listOf(genre))))
+        }
+        assertTrue(EspnLeagueMap.inferable(item("Devils v Canadiens", sport = null)))
     }
 
     @Test
