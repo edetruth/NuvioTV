@@ -166,6 +166,8 @@ object SportsLiveTeamAliases {
             // Report #24: the Spanish club addons write in full, ESPN as "Racing Santander". Never plain "Racing Club" (Argentina).
             "racing santander" to listOf("real racing club", "real racing club de santander", "racing de santander"),
             "lyon" to listOf("olympique lyonnais", "olympique lyon", "ol lyon"),
+            // #659 (nightly 2026-11-29): an addon's "Olympique Marseille", ESPN's "Marseille".
+            "marseille" to listOf("olympique marseille", "olympique de marseille"),
             "lille" to listOf("losc lille", "losc"),
             "brest" to listOf("stade brestois", "stade brestois 29"),
             "bochum" to listOf("bochum 1848"),

@@ -71,6 +71,8 @@ data class SportsLiveUiState(
     val awaitingScore: Set<String> = emptySet(),
     /** L5 (#357): Live now games ESPN has postponed or cancelled, by card key: never counted or offered as live. */
     val postponed: Set<String> = emptySet(),
+    /** #659 (review): classic Live now games whose ESPN match is not started yet (they read its start): never counted live. */
+    val notStarted: Set<String> = emptySet(),
     /** The view model's clock when this state was built (it ticks while the list is watched). */
     val nowMs: Long = 0L,
     /** Live now's excitement badges (#43, V2) by card key, with scores shown only; empty otherwise. */
@@ -185,7 +187,7 @@ data class SportsLiveUiState(
     // list (never one not started, waiting or probably live); classic as before.
     private fun SportsLiveItem.counted(): Boolean =
         if (truthStatuses != null) streamKey in truthCounted
-        else streamKey !in justEnded && streamKey !in postponed && streamKey !in awaitingScore
+        else streamKey !in justEnded && streamKey !in postponed && streamKey !in awaitingScore && streamKey !in notStarted
 
     companion object {
         /** The "★ My teams" filter: followed teams' games only. Not a sport or group name. */

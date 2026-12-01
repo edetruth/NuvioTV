@@ -197,4 +197,32 @@ class SportsLiveHomeLiveTruthTest {
         val classic = SportsLiveHomeRow.starts(listOf(uncovered), emptyMap(), "Starts %1\$s", "Tomorrow %1\$s", nowMs, ZoneOffset.UTC, Locale.US, probablyLive = setOf(uncovered.streamKey))
         assertTrue(classic.isEmpty())
     }
+
+    @Test
+    fun `#659 - a live-listed card whose ESPN game is still scheduled stays listed but no live count counts it, classic`() {
+        // A card listed live (start passed) that ESPN has scheduled hours later: its row reads ESPN's start under Starting
+        // soon, so Home's "N live", Live now's tab count, Results' line and the panel's chips leave it out.
+        val scheduled = EspnFixtures.events(EspnFixtures.NBA_20261115, EspnLeagueMap.NBA).first { it.eventId == "401909985" }
+            .copy(state = ScoreState.PRE, isFinal = false, clockText = null, startMs = nowMs + 5 * hour,
+                home = EspnFixtures.events(EspnFixtures.NBA_20261115, EspnLeagueMap.NBA).first { it.eventId == "401909985" }.home.copy(score = null),
+                away = EspnFixtures.events(EspnFixtures.NBA_20261115, EspnLeagueMap.NBA).first { it.eventId == "401909985" }.away.copy(score = null))
+        val row = listOf(covered, uncovered)
+        val scores = mapOf(covered.streamKey to scheduled)
+        assertEquals(setOf(covered.streamKey), SportsLiveEndedGames().split(row, scores, nowMs).notStarted)
+        val work = homeLiveWork(row, row, scores, ScoresMode.SHOW, emptySet(), nowMs, nowMs, SportsLiveScoreWait(), SportsLiveEndedGames(), hasRecentLinks = { false })
+        assertEquals(setOf(covered.streamKey), work.notStarted)
+        // Still on Home's row (not over, not ended): only the count leaves it out.
+        assertTrue(covered.streamKey !in work.over && covered.streamKey !in work.ended)
+        assertEquals(1, homeLiveGameCount(row, work.over, row, work.truth.awaiting, work.seen, notStarted = work.notStarted))
+        // In play: counted again.
+        val inPlay = scheduled.copy(state = ScoreState.IN, startMs = nowMs - hour)
+        assertTrue(SportsLiveEndedGames().split(row, mapOf(covered.streamKey to inPlay), nowMs).notStarted.isEmpty())
+        // Live now's own counts (tab, Results' line) read the same set.
+        val state = com.nuvio.tv.ui.screens.sportslive.SportsLiveUiState(
+            tabs = mapOf(com.nuvio.tv.domain.model.SportsLiveTab.LIVE_NOW to row), notStarted = work.notStarted
+        )
+        assertEquals(1, state.liveGameCount)
+        assertEquals(1, state.countOf(com.nuvio.tv.domain.model.SportsLiveTab.LIVE_NOW))
+        assertEquals(2, com.nuvio.tv.ui.screens.sportslive.SportsLiveUiState(tabs = mapOf(com.nuvio.tv.domain.model.SportsLiveTab.LIVE_NOW to row)).liveGameCount)
+    }
 }

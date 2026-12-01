@@ -229,11 +229,29 @@ class ScoreMatcher(
      * women's-feed game never takes a card that names no women's side. Null otherwise.
      */
     fun laterMeeting(card: ScoreCard, events: List<ScoreSnapshot>, nowMs: Long): ScoreSnapshot? {
+        val only = onlyMeeting(card, events) ?: return null
+        val start = only.startMs!!
+        if (only.state != ScoreState.PRE || !only.timeValid || start <= nowMs + LATER_LEAD_MS || start > nowMs + LATER_MAX_MS) return null
+        return only
+    }
+
+    /**
+     * #659: the pair's only meeting among [events] (as [laterMeeting], whatever its state) that ESPN starts more than
+     * [aheadMs] and at most [OFFSET_WINDOW_MS] after [card]'s timed start: a listing whose clock is hours early. [events]
+     * are every board at hand, of every sport, so the same two names meeting there twice (another sport, another day) give
+     * none; a women's or youth side never stands for a senior one (the qualifier rule).
+     */
+    fun slippedMeeting(card: ScoreCard, events: List<ScoreSnapshot>, aheadMs: Long): ScoreSnapshot? {
+        val start = card.startMs?.takeIf { card.hasTimeOfDay } ?: return null
+        val only = onlyMeeting(card, events) ?: return null
+        return only.takeIf { it.timeValid && it.startMs!! - start > aheadMs && it.startMs - start <= OFFSET_WINDOW_MS }
+    }
+
+    /** The pair's only meeting among [events], both sides STRONG; a women's-feed game only for a card naming a women's side. */
+    private fun onlyMeeting(card: ScoreCard, events: List<ScoreSnapshot>): ScoreSnapshot? {
         val home = side(card.teams.home)
         val away = side(card.teams.away)
         val only = events.filter { it.startMs != null && score(home, away, it) != null }.distinctBy { it.eventId }.singleOrNull() ?: return null
-        val start = only.startMs!!
-        if (only.state != ScoreState.PRE || !only.timeValid || start <= nowMs + LATER_LEAD_MS || start > nowMs + LATER_MAX_MS) return null
         if (isWomenFeed(only) && home.qualifier != "w" && away.qualifier != "w") return null
         if ((score(home, away, only) ?: 0) < bothStrong) return null
         return only
@@ -794,6 +812,24 @@ class ScoreMatcher(
                     else -> YOUTH_NAME.find(competition)?.let { "u${it.groupValues[1]}" }
                 }
             }
+
+        /**
+         * #659: true when [event]'s competition may be a women's or youth one: its qualifier says so ([leagueQualifier]), or
+         * its name has such a word in a language that check does not read ("Vrouwen", "Frauen", "Femminile", "Liga F",
+         * "NWSL", "Primavera"), or a mixed board (soccer/all) names no competition. Then a card with plain names can't be
+         * told to be its game: a listing is never moved by it.
+         */
+        fun uncertainCompetition(event: ScoreSnapshot): Boolean {
+            if (leagueQualifier(event.leagueSlug, event.leagueName) != null) return true
+            val name = event.leagueName ?: return event.league.league == "all"
+            return MAYBE_WOMEN_OR_YOUTH.containsMatchIn(Normalizer.normalize(name, Normalizer.Form.NFD).replace(MARKS, ""))
+        }
+
+        private val MAYBE_WOMEN_OR_YOUTH = Regex(
+            """\b(?:wom[ae]n'?s?|ladies|female|femenil|femenin[oa]|feminin[oae]?|femminile|frauen|damen|dames|damallsvenskan|""" +
+                """kvinn\w*|vrouwen|nwsl|liga f|w-?league|wsl|youth|juniors?|juvenil|sub-?\d{1,2}|u-?\d{1,2}|under-? ?\d{1,2}|primavera)\b""",
+            RegexOption.IGNORE_CASE
+        )
 
         private fun slugQualifier(slug: String): String? = when {
             WOMEN_SLUG.containsMatchIn(slug) -> "w"

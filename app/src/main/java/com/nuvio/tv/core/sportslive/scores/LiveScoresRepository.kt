@@ -2,7 +2,9 @@ package com.nuvio.tv.core.sportslive.scores
 
 import android.content.Context
 import com.nuvio.tv.R
+import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveEspnStarts
+import com.nuvio.tv.core.sportslive.SportsLiveNations
 import com.nuvio.tv.core.sportslive.SportsLiveNoEspnGames
 import com.nuvio.tv.core.sportslive.SportsLiveSportInference
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
@@ -313,6 +315,11 @@ class LiveScoresRepository internal constructor(
         /** A [piggyback] card's ESPN sports when a source names one no feed covers; null: told by its teams. */
         val piggybackSports: Set<String>? = null,
         /**
+         * #659: a [piggyback] card no source names any sport on ([namesNoSport]) and not two nations: the only kind the
+         * pair's game hours after its listed start may be matched to ([slippedMatch]).
+         */
+        val slips: Boolean = false,
+        /**
          * The college feed that is one of a generic card's own feeds (live.24, TV report #18): a card whose only sport is
          * "American Football", or a "Basketball" card whose two teams the loaded lists name as schools. Its games are
          * matched with both sides STRONG, the pro feed's as usual. Also a card on its college or women's fallback alone, every
@@ -601,8 +608,10 @@ class LiveScoresRepository internal constructor(
                 if (item.isChannel || item.teams == null || sources.any { SportsLiveSportKind.tagOf(it) != null }) return@mapNotNull null
                 val liveKeys = if (item.isLive) sources.filter { !it.isChannel }.map { it.streamKey } else emptyList()
                 val sports = sources.firstNotNullOfOrNull { source -> SportsLiveTeams.knownSport(source)?.let(EspnLeagueMap::espnSportsOf) }
+                val slips = namesNoSport(item) && !SportsLiveNations.isNationalPair(card.teams.home, card.teams.away)
                 return@mapNotNull TrackedCard(
-                    card, emptyList(), item.followed, live, fallback = null, liveKeys = liveKeys, piggyback = true, piggybackSports = sports
+                    card, emptyList(), item.followed, live, fallback = null, liveKeys = liveKeys, piggyback = true, piggybackSports = sports,
+                    slips = slips
                 )
             }
             val (source, leagues) = routed
@@ -640,7 +649,8 @@ class LiveScoresRepository internal constructor(
         val x = a[i]
         val y = b[i]
         x.card == y.card && x.leagues == y.leagues && x.fallback == y.fallback && x.strictLeague == y.strictLeague &&
-            x.piggyback == y.piggyback && x.tennis == y.tennis && x.followed == y.followed && x.live == y.live
+            x.piggyback == y.piggyback && x.tennis == y.tennis && x.followed == y.followed && x.live == y.live &&
+            x.slips == y.slips
     }
 
     /**
@@ -1422,9 +1432,18 @@ class LiveScoresRepository internal constructor(
         }
         // Cards that name no sport (#206): the polled feeds' games, both sides STRONG; no feed is asked for them.
         val polled = needed.toList()
+        // #659 (verifier): a live-listed no-sport card asks for ESPN's soccer/all on its own days itself (after every card's
+        // own feeds, within the budget), so whether it reads ESPN's later start never hangs on other cards' boards: no
+        // LIVE <-> Starts flip when they leave the tracked set (Home vs the section, a sibling game ending). Read only by
+        // [slippedMatch]; the near match above keeps to the boards polled for others (#206).
+        for (entry in piggybacks) slipFeeds(entry)?.let { own -> if (fits(own)) needed += own }
+        // #659 (review): with the board's last good answer while a retry is due or failing, up to [SLIP_STALE_MS] ([slipBoard]).
+        val fresh by lazy { needed.toList().mapNotNull { feed -> feeds[feed]?.let { slipBoard(feed, it, nowMs) } } }
         for (entry in piggybacks) {
-            val match = piggybackMatch(entry, polled) ?: continue
-            noteStart(entry, emptyList(), match)
+            val near = piggybackMatch(entry, polled)
+            val match = near ?: slippedMatch(entry, fresh) ?: continue
+            // #659: a slipped listing's game is served as ESPN has it, found again each refresh; its start is never kept.
+            if (near != null) noteStart(entry, emptyList(), match)
             unmatchedKeys -= entry.card.key
             learnLogos(match)
             matched[entry.card.key] = match
@@ -1656,6 +1675,67 @@ class LiveScoresRepository internal constructor(
         }
     }
 
+    /**
+     * #659 (owner decision 2026-11-30, the simpler design): a live-listed no-sport card ([TrackedCard.slips]) whose clock is
+     * hours early ("Simba vs Orlando Pirates" LIVE at 08:00Z, ESPN's kick-off 13:00Z) is served the pair's game ESPN has
+     * later, as any matched card: Starting soon at ESPN's start while ESPN has it scheduled, LIVE once in play. Found again
+     * on every refresh and never kept ([espnStarts] untouched), so the card stays listed as it is (Live now, tracked) and
+     * its alerts and keys are its listing's. Only when the game can be told to be the card's; otherwise none (classic LIVE,
+     * ESPN-first Probably live):
+     * - the loaded team lists do not hold the pair in two sports (a multi-sport club);
+     * - among every board at hand ([boards]: the card's own soccer/all days, [slipFeeds], and the feeds polled for other
+     *   cards, answered afresh), of every sport and day, the pair meets once, both sides STRONG, more than [PIGGYBACK_NEAR_MS] and at most 14 h after the listed start
+     *   ([ScoreMatcher.slippedMeeting]); nearer, [piggybackMatch] decides;
+     * - its competition is surely not a women's or youth one ([ScoreMatcher.uncertainCompetition]);
+     * - the game is on the card's own boards, every one of them answered afresh ([slipFeeds]: it asks for them itself), so
+     *   the answer never depends on which other cards are tracked; another sport's or day's board can only veto it.
+     */
+    private fun slippedMatch(entry: TrackedCard, boards: List<SlipBoard>): ScoreSnapshot? {
+        val card = entry.card
+        val ownFeeds = slipFeeds(entry) ?: return null
+        if (boards.isEmpty()) return null
+        if (logos.directory.leaguesHolding(card.teams.home, card.teams.away).distinctBy { it.sport }.size > 1) return null
+        val meeting = matcher.slippedMeeting(card, boards.flatMap { it.events }, PIGGYBACK_NEAR_MS) ?: return null
+        // Only from the card's own boards ([slipFeeds], every one answered), whatever other cards poll: the answer never
+        // hangs on them (other boards at hand can only veto, as a second meeting).
+        val held = boards.associateBy { it.feed }
+        if (ownFeeds.any { it !in held }) return null
+        val board = ownFeeds.firstNotNullOfOrNull { feed -> held[feed]?.takeIf { b -> b.events.any { it.eventId == meeting.eventId } } } ?: return null
+        val own = board.events.first { it.eventId == meeting.eventId }
+        if (ScoreMatcher.uncertainCompetition(own)) return null
+        // A board's held-over answer ([SlipBoard.fresh] false) stands only for a game not started: never a stale score.
+        if (!board.fresh && own.state != ScoreState.PRE) return null
+        return own
+    }
+
+    /** #659: a board [slippedMatch] reads: its [events], and whether they are [fresh] (else its last good answer, held over). */
+    private class SlipBoard(val feed: ScoreFeed, val events: List<ScoreSnapshot>, val fresh: Boolean)
+
+    /**
+     * #659 (review): [feed]'s board for [slippedMatch]: fresh as for any card, or, while a retry is due or failing (not
+     * paused), its last good answer for [SLIP_STALE_MS] after it landed, so one slow or failed fetch never flips a row from
+     * Starting soon back to LIVE. Past that, or paused, none: the card is shown as listed until the board answers again.
+     */
+    private fun slipBoard(feed: ScoreFeed, state: FeedState, nowMs: Long): SlipBoard? {
+        if (!state.fetched || state.paused) return null
+        if (state.isFresh(nowMs)) return SlipBoard(feed, state.events, fresh = true)
+        val success = state.lastSuccessAt ?: return null
+        return SlipBoard(feed, state.events, fresh = false).takeIf { nowMs - success <= SLIP_STALE_MS }
+    }
+
+    /**
+     * #659: the boards a live-listed no-sport card ([TrackedCard.slips]) with a timed start asks for itself: ESPN's soccer/all
+     * on each ESPN (Eastern) day from the matcher's window before its start to 14 h after it. Null for any other card.
+     */
+    private fun slipFeeds(entry: TrackedCard): List<ScoreFeed>? {
+        val card = entry.card
+        if (!entry.slips || entry.liveKeys.isEmpty() || !card.hasTimeOfDay) return null
+        val start = card.startMs ?: return null
+        val first = Instant.ofEpochMilli(start - WINDOW_MS).atZone(EASTERN).toLocalDate()
+        val last = Instant.ofEpochMilli(start + SLIP_AHEAD_MS).atZone(EASTERN).toLocalDate()
+        return generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.map { ScoreFeed(EspnLeagueMap.SOCCER_ALL, it) }.toList()
+    }
+
     /** True when [match] starts within [WOMEN_FALLBACK_NEAR_MS] of [card]'s timed start (none: false). */
     private fun nearCardStart(card: ScoreCard, match: ScoreSnapshot): Boolean {
         val start = card.startMs?.takeIf { card.hasTimeOfDay } ?: return false
@@ -1850,6 +1930,17 @@ class LiveScoresRepository internal constructor(
 
     companion object {
         /**
+         * #659: no source of [item] names a sport, not even one with no ESPN feed ("Handball", "Futsal"): its sport words
+         * are none or generic ("Other Sports" with or without a symbol), and neither its title, genres, description nor
+         * catalog names another sport ([SportsLiveSportKind.namesOtherSport]).
+         */
+        internal fun namesNoSport(item: SportsLiveItem): Boolean = (listOf(item) + item.alternates).all { source ->
+            SportsLiveTeams.knownSport(source).let { it == null || SportsLiveTeams.isGenericSport(SportsLiveDisplayText.label(it) ?: it) } &&
+                (listOf(source.sport, source.meta.name, source.meta.description, source.catalogName) + source.meta.genres)
+                    .none { SportsLiveSportKind.namesOtherSport(it) }
+        }
+
+        /**
          * Whether [track] would follow [item] for a score at all (live.25 #226): a game a feed covers by its league, a
          * tennis match, or two sides with no sport anywhere (#206). False for a race, a fight card or any sport with no
          * score feed, which therefore never gets a score: it reads just "Live", never "Live · No score yet". Mirrors
@@ -1905,6 +1996,10 @@ class LiveScoresRepository internal constructor(
 
         /** How far from a feed-less card's start its game may start ([piggybackMatch]): the matcher's own window. */
         internal const val PIGGYBACK_NEAR_MS = 3 * 60 * 60_000L
+        /** #659: how far after a no-sport card's listed start its slipped game may be ([ScoreMatcher.slippedMeeting]'s window). */
+        private const val SLIP_AHEAD_MS = 14 * 60 * 60_000L
+        /** #659 (review): how long a no-sport card's board's last good answer stands while its fetches fail ([slipBoard]). */
+        internal const val SLIP_STALE_MS = 30 * 60_000L
         private val SLUG = Regex("""[a-z0-9._-]+""")
 
         /**

@@ -246,8 +246,12 @@ internal fun sportsLiveHome(viewModel: HomeViewModel, uiState: HomeUiState, nav:
     // #509: no count until Home's first pass has landed (See all alone), never one that counts the waiting games.
     val waitingNow = truth.awaiting.value
     val seenNow = truth.seen.value
-    val liveGameCount = remember(uiState.liveNowItems, liveNowOver, waitingNow, seenNow, liveScoresMode) {
-        homeLiveGameCount(viewModel.liveNowAllItems, liveNowOver, uiState.liveNowItems, waitingNow, seenNow, scoresOff = liveScoresMode == ScoresMode.OFF)
+    val notStartedNow = truth.notStarted.value
+    val liveGameCount = remember(uiState.liveNowItems, liveNowOver, waitingNow, seenNow, liveScoresMode, notStartedNow) {
+        homeLiveGameCount(
+            viewModel.liveNowAllItems, liveNowOver, uiState.liveNowItems, waitingNow, seenNow, scoresOff = liveScoresMode == ScoresMode.OFF,
+            notStarted = notStartedNow
+        )
     }
     // live.29 step 7a: under the ESPN-first list, Live now's own count (confirmed in play only, §1.7: never "0 live").
     val shownCount = truth.liveCount.value ?: liveGameCount
@@ -388,6 +392,7 @@ private fun SportsLiveHomeScores(
         truth.awaiting.value = homeTruth.awaiting
         truth.probablyEnded.value = homeTruth.probablyEnded
         truth.seen.value = work?.seen
+        truth.notStarted.value = work?.notStarted.orEmpty()
         truth.statuses.value = truthWork?.statuses
         truth.probablyLive.value = probablyLive
         truth.liveCount.value = truthWork?.liveCount
@@ -452,7 +457,9 @@ internal data class HomeLiveWork(
     val ended: Set<String>,
     val over: Set<String>,
     /** #509: the row cards this pass judged; null (G6) while the Scores setting is still loading: nothing judged. */
-    val seen: Set<String>? = null
+    val seen: Set<String>? = null,
+    /** #659 (review): classic, live games whose ESPN match has not started (they read its start): not in the "N live" count. */
+    val notStarted: Set<String> = emptySet()
 )
 
 /** G7: Home's last [HomeLiveWork] with whose it is: the profile, the Scores setting it was made under, when. */
@@ -502,11 +509,12 @@ internal fun homeLiveGameCount(
     rowItems: List<SportsLiveItem>,
     awaiting: Set<String>,
     seen: Set<String>?,
-    scoresOff: Boolean = false
+    scoresOff: Boolean = false,
+    notStarted: Set<String> = emptySet()
 ): Int? {
     if (seen == null) return null
     val waiting = rowItems.filter { homeCardWaits(it, awaiting, seen, scoresOff) }.mapTo(HashSet(awaiting)) { it.streamKey }
-    return sportsLiveHomeLiveGames(allItems, over).count { !it.isChannel && it.streamKey !in waiting }
+    return sportsLiveHomeLiveGames(allItems, over).count { !it.isChannel && it.streamKey !in waiting && it.streamKey !in notStarted }
 }
 
 /** #465: [HomeLiveWork] for the row [items] and every live game [allItems]; [clockMs] the 30 s clock, [nowMs] the wait's. */
@@ -528,7 +536,10 @@ internal fun homeLiveWork(
     val over = endedGames.confirmedEndedKeys(allItems, scores, clockMs) + truth.probablyEnded +
         // L5: a game ESPN has postponed or cancelled is no live game in the count or the zap list either.
         SportsLiveEndedGames.postponedKeys(allItems, scores)
-    return HomeLiveWork(truth, ended, over, seen = if (mode == null) null else items.mapTo(HashSet()) { it.streamKey })
+    return HomeLiveWork(
+        truth, ended, over, seen = if (mode == null) null else items.mapTo(HashSet()) { it.streamKey },
+        notStarted = endedGames.split(allItems, scores, clockMs).notStarted
+    )
 }
 
 /** #469: every source key (a merged card's alternates too) of the cards of [items] whose card key is in [overKeys]. */
@@ -570,6 +581,8 @@ internal class SportsLiveHomeTruth(classic: HomeLiveWork? = null, lastTruth: Hom
     val probablyEnded: MutableState<Set<String>> = mutableStateOf(last?.truth?.probablyEnded.orEmpty())
     /** #509: the row cards the last pass judged; null before any pass ([homeCardWaits]). */
     val seen: MutableState<Set<String>?> = mutableStateOf(last?.seen)
+    /** #659 (review): classic, the live games whose ESPN match has not started ([HomeLiveWork.notStarted]). */
+    val notStarted: MutableState<Set<String>> = mutableStateOf(last?.notStarted.orEmpty())
     /**
      * live.29 step 7a: each card's status from the truth pass under the ESPN-first list ([homeTruthWork]); null under the
      * classic list, whose cards keep their classic rules.
