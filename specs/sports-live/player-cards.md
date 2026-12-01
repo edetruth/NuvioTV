@@ -10,6 +10,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveGameEnd.kt
   - resource: issue:#524
   - resource: issue:#581
+  - resource: issue:#286
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveStartingCard.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveWaitingCard.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLivePlayerErrorCard.kt
@@ -35,7 +36,8 @@ end card, waiting, starting, pause screen; the others wait and return. Dual scre
 
 # What it shows
 - **Starting:** spinner, "Starting <game>", then "Link N of M - source - 0:07" (time after 3 s). Buttons **Try next link** (primary,
-  hidden when M is 1) and **Sources**. The "Playing from" toast is hidden while it shows.
+  hidden when M is 1) and **Sources**. The "Playing from" toast is hidden while it shows. A game opened from dual screen
+  shows neither the source here nor that toast (#286, [Dual screen](/sports-live/dual-screen.md)).
 - **Waiting** (`SportsLiveKickoffWait`): "Waiting for the stream to start..." with game, "Starts <time>", "Checking every 30 s". Buttons **Sources**
   and, with a zap session, **Next live game**. Only within 30 min of a timed start or while ESPN shows it not started; never once in play or
   over. It goes by itself when a link plays.

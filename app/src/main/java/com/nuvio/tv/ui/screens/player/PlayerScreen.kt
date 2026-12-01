@@ -1528,7 +1528,7 @@ fun PlayerScreen(
                 game = uiState.title,
                 linkNumber = starting.linkNumber,
                 linkCount = linkCount,
-                sourceName = starting.sourceName,
+                sourceName = com.nuvio.tv.ui.screens.sportslive.SportsLiveSourceNames.shown(viewModel.controller.contentId, starting.sourceName),
                 startedAtMs = starting.startedAtMs,
                 onAction = { action ->
                     when (action) {
