@@ -245,14 +245,14 @@ internal fun SportsLiveListCard(
                     // The addon's quality marker, cut from the name (#100), as a badge.
                     SportsLiveDisplayText.of(item.meta.name).quality?.let { SportsLiveBadge(it) }
                 }
-                // A merged game names its primary addon and how many addons carry it.
+                // A merged game says how many sources carry it, never one by name (#680).
                 val sources = if (item.alternates.isEmpty()) {
                     null
                 } else {
                     pluralStringResource(R.plurals.sports_live_sources_count, item.sourceCount, item.sourceCount)
                 }
                 Text(
-                    text = listOfNotNull(item.sport ?: item.catalogName, item.addonName, sources).joinToString(" · "),
+                    text = listOfNotNull(item.sport ?: item.catalogName, sources).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = NuvioTheme.colors.TextSecondary,
                     maxLines = 1,
@@ -339,7 +339,6 @@ internal fun SportsLiveDetailsPane(
                 text = listOfNotNull(
                     item.sport,
                     stateLabel,
-                    item.addonName,
                     item.alternates.takeIf { it.isNotEmpty() }?.let {
                         pluralStringResource(R.plurals.sports_live_sources_count, item.sourceCount, item.sourceCount)
                     }
