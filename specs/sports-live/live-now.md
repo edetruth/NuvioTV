@@ -38,6 +38,8 @@ sources:
   - resource: issue:#579
   - resource: issue:#563
   - resource: issue:#628
+  - resource: issue:#666
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveStreamStart.kt
   - resource: issue:#616
   - resource: issue:#621
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveStageInfo.kt
@@ -122,6 +124,10 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
 - The first entry takes focus (never a toggle, #601); the menu never re-orders under focus; the OK that opened it is swallowed until a fresh press.
 - Note under the status line: "Why “probably”? ..." (below), else, on Live now, "Score on the video" for a row whose score
   Q18 withheld (the stage's rule, #621); never both.
+- **Choose stream sheet, start from the stream** (#666 b): when every link (a source's notices not counted) names an explicitly
+  zoned date and time (UTC, GMT, Z, ET/CT/MT/PT, EST/CST/..., +01:00), all later than now and within 15 min of each other, the
+  sheet shows one muted line "Starts <local time> (from the stream)" under the count (`SportsLiveStreamStart`). A link
+  without one, one already past, or links that disagree show nothing. Display only: the card, Home and the panel keep their status.
 - Channels: favorites, Choose stream, Watch with another game, Details, Report. Replays: Game stats and Team pages from the
   replay's strict game, no Follow.
 
@@ -285,6 +291,7 @@ States × events (lane = where the row is shown; status = what it reads):
 | new row of a slow addon (full load after the early list, #657) | — | its status | joins in its built place below the focus; at or above it, behind "N new" |
 
 # Decisions
+- Stream picker shows "Starts <time> (from the stream)" when every link names a later zoned time; list status unchanged; a source that labels a game LIVE early is accepted as a data error (2026-12-01, #666)
 - Slow addon: show Live now as soon as the other addons answer; add the slow addon's rows when they arrive, only below the focus; an addon that keeps timing out gets a shorter wait for a while; #655 folds in (owner 2026-11-30, #657)
 - Cold open speed (stage A2): settle counted from the section's open; other tabs' sorting and the first truth pass wait for Live now's first board, at most 2 s; target first board with rows <= 2 s, fully drawn <= 3 s on the onn (2026-11-29, #628)
 - ESPN-first first cold open: the list shows about 1 s after the section's first build with statuses filling in place, not after up to 3 s of loading rows (2026-11-29, #628 stage A)
