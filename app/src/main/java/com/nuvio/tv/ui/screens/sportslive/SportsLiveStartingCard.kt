@@ -43,10 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
-import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveStreamThresholds
-import com.nuvio.tv.core.sportslive.SportsLiveToastKind
-import com.nuvio.tv.core.sportslive.SportsLiveToasts
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveButton
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveButtonRole
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveFocus
@@ -64,9 +61,13 @@ internal fun sportsLiveStartingElapsed(elapsedMs: Long): String? {
     return "%d:%02d".format(seconds / 60, seconds % 60)
 }
 
+/** "Link 2 of 3 · 0:07": the card's second line (#676: never a source's name). */
+internal fun sportsLiveStartingLine(link: String, elapsed: String?, separator: String): String =
+    listOfNotNull(link, elapsed).joinToString(separator)
+
 /**
  * The card shown while a sports link starts (#138, V2 `Player.dc.html` 7): no modal, no white slab. A spinner
- * and "Starting ‹game›", then "Link N of M · source · 0:07" (the elapsed time after a few seconds), then
+ * and "Starting ‹game›", then "Link N of M · 0:07" (the elapsed time after a few seconds), then
  * **Try next link** (PRIMARY) and **Sources**. Its owner places it (the full player: bottom left).
  *
  * With [selected] null the buttons are real, focusable buttons side by side and Try next link takes focus
@@ -79,7 +80,6 @@ fun SportsLiveStartingCard(
     game: String?,
     linkNumber: Int,
     linkCount: Int,
-    sourceName: String?,
     startedAtMs: Long,
     onAction: (SportsLiveStartingAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -100,20 +100,7 @@ fun SportsLiveStartingCard(
     } else {
         stringResource(R.string.sports_live_starting_link_short, linkNumber)
     }
-    // The source by its clean name: no emoji or symbols (V2).
-    val source = sourceName?.let { SportsLiveDisplayText.label(it) }
-    // #220: the full player's card names the link's source, so the "Playing from ‹source›" toast would only repeat it
-    // over the card: it goes while the card shows.
-    if (selected == null && sourceName != null) {
-        val playingFrom = stringResource(R.string.sports_live_playing_from, source ?: sourceName).trim()
-        LaunchedEffect(playingFrom) {
-            SportsLiveToasts.shared.current.collect { toast ->
-                if (toast?.kind == SportsLiveToastKind.INFO && toast.title == playingFrom) SportsLiveToasts.shared.dismiss(toast.id)
-            }
-        }
-    }
-    val line = listOfNotNull(link, source, sportsLiveStartingElapsed(now - startedAtMs))
-        .joinToString(stringResource(R.string.sports_live_game_info_separator))
+    val line = sportsLiveStartingLine(link, sportsLiveStartingElapsed(now - startedAtMs), stringResource(R.string.sports_live_game_info_separator))
     val shape = RoundedCornerShape(SportsLiveTokens.Alert.Radius)
     Column(
         verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),

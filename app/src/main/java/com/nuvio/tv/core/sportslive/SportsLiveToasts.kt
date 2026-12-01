@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * What a Sports & Live toast's icon says (V2 #134, decision 7): its colour carries the meaning. A blue bell is
  * a reminder, a gold ★ your team, an amber ⚠ a problem, "FT" a final; [INFO] (a muted ▶) only reports
- * what just happened ("Playing from Source A").
+ * what just happened.
  */
 enum class SportsLiveToastKind { REMINDER, FOLLOWED, PROBLEM, FINAL, INFO }
 
