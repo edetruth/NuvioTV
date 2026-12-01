@@ -1437,7 +1437,8 @@ class LiveScoresRepository internal constructor(
         // LIVE <-> Starts flip when they leave the tracked set (Home vs the section, a sibling game ending). Read only by
         // [slippedMatch]; the near match above keeps to the boards polled for others (#206).
         for (entry in piggybacks) slipFeeds(entry)?.let { own -> if (fits(own)) needed += own }
-        val fresh by lazy { needed.toList().mapNotNull { feed -> feeds[feed]?.takeIf { it.fetched && !it.paused && it.isFresh(nowMs) }?.let { feed to it.events } } }
+        // #659 (review): with the board's last good answer while a retry is due or failing, up to [SLIP_STALE_MS] ([slipBoard]).
+        val fresh by lazy { needed.toList().mapNotNull { feed -> feeds[feed]?.let { slipBoard(feed, it, nowMs) } } }
         for (entry in piggybacks) {
             val near = piggybackMatch(entry, polled)
             val match = near ?: slippedMatch(entry, fresh) ?: continue
@@ -1689,19 +1690,37 @@ class LiveScoresRepository internal constructor(
      * - the game is on the card's own boards, every one of them answered afresh ([slipFeeds]: it asks for them itself), so
      *   the answer never depends on which other cards are tracked; another sport's or day's board can only veto it.
      */
-    private fun slippedMatch(entry: TrackedCard, boards: List<Pair<ScoreFeed, List<ScoreSnapshot>>>): ScoreSnapshot? {
+    private fun slippedMatch(entry: TrackedCard, boards: List<SlipBoard>): ScoreSnapshot? {
         val card = entry.card
         val ownFeeds = slipFeeds(entry) ?: return null
         if (boards.isEmpty()) return null
         if (logos.directory.leaguesHolding(card.teams.home, card.teams.away).distinctBy { it.sport }.size > 1) return null
-        val meeting = matcher.slippedMeeting(card, boards.flatMap { it.second }, PIGGYBACK_NEAR_MS) ?: return null
-        // Only from the card's own boards ([slipFeeds], every one answered afresh), whatever other cards poll: the answer
-        // never hangs on them (other boards at hand can only veto, as a second meeting).
-        val held = boards.toMap()
+        val meeting = matcher.slippedMeeting(card, boards.flatMap { it.events }, PIGGYBACK_NEAR_MS) ?: return null
+        // Only from the card's own boards ([slipFeeds], every one answered), whatever other cards poll: the answer never
+        // hangs on them (other boards at hand can only veto, as a second meeting).
+        val held = boards.associateBy { it.feed }
         if (ownFeeds.any { it !in held }) return null
-        val own = ownFeeds.firstNotNullOfOrNull { feed -> held[feed]?.firstOrNull { it.eventId == meeting.eventId } } ?: return null
+        val board = ownFeeds.firstNotNullOfOrNull { feed -> held[feed]?.takeIf { b -> b.events.any { it.eventId == meeting.eventId } } } ?: return null
+        val own = board.events.first { it.eventId == meeting.eventId }
         if (ScoreMatcher.uncertainCompetition(own)) return null
+        // A board's held-over answer ([SlipBoard.fresh] false) stands only for a game not started: never a stale score.
+        if (!board.fresh && own.state != ScoreState.PRE) return null
         return own
+    }
+
+    /** #659: a board [slippedMatch] reads: its [events], and whether they are [fresh] (else its last good answer, held over). */
+    private class SlipBoard(val feed: ScoreFeed, val events: List<ScoreSnapshot>, val fresh: Boolean)
+
+    /**
+     * #659 (review): [feed]'s board for [slippedMatch]: fresh as for any card, or, while a retry is due or failing (not
+     * paused), its last good answer for [SLIP_STALE_MS] after it landed, so one slow or failed fetch never flips a row from
+     * Starting soon back to LIVE. Past that, or paused, none: the card is shown as listed until the board answers again.
+     */
+    private fun slipBoard(feed: ScoreFeed, state: FeedState, nowMs: Long): SlipBoard? {
+        if (!state.fetched || state.paused) return null
+        if (state.isFresh(nowMs)) return SlipBoard(feed, state.events, fresh = true)
+        val success = state.lastSuccessAt ?: return null
+        return SlipBoard(feed, state.events, fresh = false).takeIf { nowMs - success <= SLIP_STALE_MS }
     }
 
     /**
@@ -1979,6 +1998,8 @@ class LiveScoresRepository internal constructor(
         internal const val PIGGYBACK_NEAR_MS = 3 * 60 * 60_000L
         /** #659: how far after a no-sport card's listed start its slipped game may be ([ScoreMatcher.slippedMeeting]'s window). */
         private const val SLIP_AHEAD_MS = 14 * 60 * 60_000L
+        /** #659 (review): how long a no-sport card's board's last good answer stands while its fetches fail ([slipBoard]). */
+        internal const val SLIP_STALE_MS = 30 * 60_000L
         private val SLUG = Regex("""[a-z0-9._-]+""")
 
         /**

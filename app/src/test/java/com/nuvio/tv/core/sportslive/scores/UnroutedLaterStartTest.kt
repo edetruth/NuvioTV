@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -53,9 +54,15 @@ class UnroutedLaterStartTest {
 
     private class Provider(private val boards: Map<ScoreFeed, List<ScoreSnapshot>>, private val failing: Set<ScoreFeed> = emptySet()) : ScoreProvider {
         val calls = mutableListOf<ScoreFeed>()
+        /** Every fetch from now on fails (ESPN down or slow). */
+        var down = false
+        val failures = mutableListOf<ScoreFeed>()
         override suspend fun scoreboard(league: EspnLeague, date: LocalDate): ScoreboardResult {
             calls += ScoreFeed(league, date)
-            if (ScoreFeed(league, date) in failing) return ScoreboardResult(emptyList(), failed = true)
+            if (down || ScoreFeed(league, date) in failing) {
+                failures += ScoreFeed(league, date)
+                return ScoreboardResult(emptyList(), failed = true)
+            }
             return ScoreboardResult(boards[ScoreFeed(league, date)].orEmpty())
         }
         override suspend fun recentScoreboard(league: EspnLeague, date: LocalDate): ScoreboardResult? = null
@@ -319,6 +326,39 @@ class UnroutedLaterStartTest {
         repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(valencia, england))
         runCurrent()
         assertAsListed(repo, england, base + testScheduler.currentTime)
+    }
+
+    @Test
+    fun `a failed fetch of the card's own board keeps ESPN's start, an outage past the limit shows it as listed, no flip back`() = runTest {
+        val (repo, provider) = repository(soccerBoard())
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(simba))
+        runCurrent()
+        assertEquals(ScoreState.PRE, repo.scores.value[simba.streamKey]?.state)
+        val lastGood = base + testScheduler.currentTime
+        provider.down = true
+        // Up to the first failed fetch of its board.
+        var steps = 0
+        while (provider.failures.isEmpty() && steps++ < 2 * 60 * 6) advanceTimeBy(10_000L).also { runCurrent() }
+        assertTrue("no fetch was tried", provider.failures.isNotEmpty())
+        // One failed (or slow) fetch: the row stays on ESPN's start, classic and ESPN-first.
+        val now = base + testScheduler.currentTime
+        assertEquals(ScoreState.PRE, repo.scores.value[simba.streamKey]?.state)
+        assertEquals(ScoreboardGroup.STARTING_SOON, classic(repo, simba, now).second)
+        assertEquals(ScoreboardGroup.STARTING_SOON, espnFirst(repo, simba, now).second)
+        // The outage goes on: once the row shows as listed it stays so (no flip back), and it does by the limit at the latest.
+        var asListed = false
+        while (base + testScheduler.currentTime < lastGood + LiveScoresRepository.SLIP_STALE_MS + 30 * 60_000L) {
+            advanceTimeBy(30_000L)
+            runCurrent()
+            val served = repo.scores.value[simba.streamKey]
+            if (served == null) asListed = true
+            else assertTrue("flipped back to ESPN's start after showing as listed", !asListed && served.state == ScoreState.PRE)
+            if (base + testScheduler.currentTime > lastGood + LiveScoresRepository.SLIP_STALE_MS + 60_000L) {
+                assertTrue("still on ESPN's start past the limit", asListed)
+            }
+        }
+        assertAsListed(repo, simba, base + testScheduler.currentTime)
+        repo.untrack(LiveScoresRepository.SCREEN_SECTION)
     }
 
     @Test
