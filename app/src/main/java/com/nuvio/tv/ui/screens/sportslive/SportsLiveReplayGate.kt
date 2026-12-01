@@ -253,6 +253,15 @@ fun sportsLiveCardPreview(item: MetaPreview): MetaPreview {
     )
 }
 
+/**
+ * The titles Search suggests (its strip and the keyboard's bar) for [items], its add-ons' results: a hidden replay's
+ * score-masked as its card shows it ([sportsLiveCardPreview]); any other as the add-on gives it.
+ */
+fun sportsLiveSuggestionNames(items: List<MetaPreview>): List<String> = items.map { sportsLiveCardPreview(it).name }
+
+/** [items], the Home hero's slides (title, logo, blurb, backdrop), each as its card shows it ([sportsLiveCardPreview]). */
+fun sportsLiveHeroItems(items: List<MetaPreview>): List<MetaPreview> = items.map(::sportsLiveCardPreview)
+
 /** [item], a Continue Watching card, as it shows: a hidden replay's (or its episode's) masked as [sportsLiveCardPreview]. */
 fun sportsLiveContinueWatchingItem(item: ContinueWatchingItem): ContinueWatchingItem = when (item) {
     is ContinueWatchingItem.InProgress -> {

@@ -246,6 +246,34 @@ class SportsLiveReplayGateTest {
     }
 
     @Test
+    fun `Search suggestions show a seen hidden replay's title with no score, other titles as they are`() {
+        SportsLiveReplayGate.remember(listOf(replay))
+        SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED))
+        val results = listOf(preview("replay", "Team A 3-1 Team B"), preview("tt0111161", "Team A 3 Story"))
+        assertEquals(listOf("Team A – Team B", "Team A 3 Story"), sportsLiveSuggestionNames(results))
+        // A title never listed in Sports & Live keeps its name even with a score in it.
+        assertEquals(listOf("Team C 2-0 Team D"), sportsLiveSuggestionNames(listOf(preview("other", "Team C 2-0 Team D"))))
+        // Show: as the add-on gives it.
+        SportsLiveReplayGate.onRule(rule(ScoresMode.SHOW))
+        assertEquals(listOf("Team A 3-1 Team B", "Team A 3 Story"), sportsLiveSuggestionNames(results))
+    }
+
+    @Test
+    fun `the Home hero shows a seen hidden replay's slide with no score, art or blurb, other slides untouched`() {
+        SportsLiveReplayGate.remember(listOf(replay))
+        SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED))
+        val film = preview("tt0111161", "Some Film 2")
+        val slides = sportsLiveHeroItems(listOf(preview("replay", "Team A 3-1 Team B"), film))
+        assertEquals("Team A – Team B", slides[0].name)
+        assertNull(slides[0].logo)
+        assertNull(slides[0].background)
+        assertNull(slides[0].description)
+        assertSame(film, slides[1])
+        SportsLiveReplayGate.onRule(rule(ScoresMode.SHOW))
+        assertEquals("Team A 3-1 Team B", sportsLiveHeroItems(listOf(preview("replay", "Team A 3-1 Team B")))[0].name)
+    }
+
+    @Test
     fun `a Continue Watching card of a seen hidden replay shows no score, art or episode text`() {
         SportsLiveReplayGate.remember(listOf(folderItem))
         SportsLiveReplayGate.onRule(rule(ScoresMode.OFF))

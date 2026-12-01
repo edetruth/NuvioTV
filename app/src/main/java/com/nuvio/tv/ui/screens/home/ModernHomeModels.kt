@@ -492,6 +492,7 @@ internal fun buildCatalogItem(
     previousCachedItem: ModernCarouselItem? = null
 ): ModernCarouselItem {
     @Suppress("NAME_SHADOWING") val item = com.nuvio.tv.ui.screens.sportslive.sportsLiveCardPreview(item) // Fork #117: a hidden sports replay's card
+    @Suppress("NAME_SHADOWING") val previousCachedItem = previousCachedItem.takeUnless { com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(item.id) } // Fork #117: no art carried from before
     // Carry forward the frozen URLs from the previous cache entry so that
     // TMDB enrichment never changes the image shown on landscape cards,
     // even after the composable remember-state is lost (e.g. navigation).
