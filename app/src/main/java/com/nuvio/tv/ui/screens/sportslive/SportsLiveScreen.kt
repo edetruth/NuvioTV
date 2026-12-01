@@ -1,7 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive
 
 import android.os.SystemClock
-import kotlinx.coroutines.withTimeoutOrNull
 import com.nuvio.tv.core.sportslive.SportsLiveChannelBrowse
 import com.nuvio.tv.core.sportslive.SportsLiveChannelBrowseKind
 import com.nuvio.tv.core.sportslive.SportsLiveChannelSummary
@@ -18,10 +17,6 @@ import com.nuvio.tv.core.sportslive.displayName
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -43,10 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -60,7 +52,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveGameReadiness
@@ -80,7 +71,6 @@ import com.nuvio.tv.core.sportslive.scores.ScoreSide
 import com.nuvio.tv.core.sportslive.scores.CatchUpItem
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
-import com.nuvio.tv.core.sportslive.scores.TeamFollows
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.domain.model.FollowedTeam
@@ -93,24 +83,17 @@ import com.nuvio.tv.ui.screens.sportslive.dual.SportsLiveDualSession
 import com.nuvio.tv.ui.screens.sportslive.dual.SportsLiveDualSessions
 import com.nuvio.tv.ui.screens.sportslive.dual.sportsLiveSavedForLater
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniGeometry
-import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniDock
-import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniFocus
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniPlacement
-import com.nuvio.tv.ui.screens.sportslive.mini.rememberSportsLiveMiniDock
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniPlayers
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniSpot
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniState
-import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniStop
-import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveNowPlayingCard
 import com.nuvio.tv.ui.screens.sportslive.dual.SportsLiveDualPick
 import com.nuvio.tv.ui.screens.sportslive.dual.SportsLiveDualPickerDialog
 import com.nuvio.tv.ui.screens.sportslive.dual.rememberDualPickerBoards
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewPlayer
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewState
 import com.nuvio.tv.ui.screens.sportslive.preview.previewKey
-import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun SportsLiveScreen(
@@ -861,7 +844,7 @@ private fun SportsLiveContent(
     val channelSummary = shownBoard?.channels
     val channelBarShown = channelViewKey != null && channelBrowse != null
     val channelBarFocusRequester = remember { FocusRequester() }
-    var channelBarHasFocus by remember { mutableStateOf(false) }
+    val channelBarHasFocusState = remember { mutableStateOf(false) }
     // Once per list (#143): a new list each composition made every browse row's key handler new.
     val channelLetters = remember(channelBarShown, channelBrowse?.kind, items, boardRowOf) {
         if (channelBarShown && channelBrowse?.kind != SportsLiveChannelBrowseKind.POPULAR) {
@@ -872,21 +855,26 @@ private fun SportsLiveContent(
     }
     // The rows' keys, once per list (#143).
     val itemKeys = remember(items) { items.map { it.listKey } }
-    var countriesOpen by remember { mutableStateOf(false) }
-    var findOpen by remember { mutableStateOf(false) }
+    val countriesOpenState = remember { mutableStateOf(false) }
+    var countriesOpen by countriesOpenState
+    val findOpenState = remember { mutableStateOf(false) }
+    var findOpen by findOpenState
     // Opening or leaving the browse view puts focus on the new list's first row once its board is drawn.
-    var channelFocusPending by remember { mutableStateOf(false) }
+    val channelFocusPendingState = remember { mutableStateOf(false) }
+    var channelFocusPending by channelFocusPendingState
     val openChannelBrowse: (SportsLiveChannelBrowseKind) -> Unit = { kind ->
         channelFocusPending = true
         channelActions.onOpenBrowse(kind)
     }
     // The tab and filter the list was last opened on: until the change below resets [focusedCardKey], it names a row
     // of the list before.
-    var listedFilterKey by rememberSaveable { mutableStateOf(filterKey) }
+    val listedFilterKeyState = rememberSaveable { mutableStateOf(filterKey) }
+    val listedFilterKey by listedFilterKeyState
     // The mini player's game (playing, else the one last stopped), which the stage falls back to (F23).
     val stageMiniState by SportsLiveMiniPlayers.controller.state.collectAsStateWithLifecycle()
     val playingKey = (stageMiniState as? SportsLiveMiniState.Playing)?.item?.listKey
-    var lastMiniKey by remember { mutableStateOf<String?>(null) }
+    val lastMiniKeyState = remember { mutableStateOf<String?>(null) }
+    var lastMiniKey by lastMiniKeyState
     LaunchedEffect(playingKey) { if (playingKey != null) lastMiniKey = playingKey }
     // F23: the focused row, else the mini player's game, else the first row (the first live game); never the view
     // model's selection alone, which a tab focus once reset to the addon's first item.
@@ -920,7 +908,8 @@ private fun SportsLiveContent(
     }
     // Where a move into the list lands: the focused card while on screen, else the first card on
     // screen. Read from the layout, so Down never aims at a card scrolled away (which traps focus).
-    val currentItemKeys by rememberUpdatedState(itemKeys)
+    val currentItemKeysState = rememberUpdatedState(itemKeys)
+    val currentItemKeys by currentItemKeysState
     val currentAgenda by rememberUpdatedState(agenda)
     val entryKey by remember(listState) {
         derivedStateOf {
@@ -986,7 +975,8 @@ private fun SportsLiveContent(
     }
     // Back from another screen with focus last on a strip card: it takes focus again once the strip lists it (BUG9),
     // unless the user moved first or it does not come back within a few seconds.
-    var stripReturnPending by remember { mutableStateOf(stripStageKey != null) }
+    val stripReturnPendingState = remember { mutableStateOf(stripStageKey != null) }
+    var stripReturnPending by stripReturnPendingState
     LaunchedEffect(stripReturnPending) {
         if (!stripReturnPending) return@LaunchedEffect
         delay(STRIP_RETURN_WAIT_MS)
@@ -994,33 +984,16 @@ private fun SportsLiveContent(
     }
     val stripStage = YourTeams.stageFor(yourTeams, stripStageKey)?.takeIf { it !is YourTeamsStage.ListRow }
     val catchUpMenuKeyState = remember { mutableStateOf<String?>(null) }
-    var catchUpMenuKey by catchUpMenuKeyState
-    catchUpItems.firstOrNull { it.key == catchUpMenuKey }?.let { item ->
-        SportsLiveCatchUpMenu(
-            item = item,
-            onOpenGame = {
-                catchUpMenuKey = null
-                onOpenCatchUpGame(item)
-            },
-            onMarkWatched = {
-                catchUpMenuKey = null
-                onMarkCatchUpWatched(item)
-            },
-            onDismiss = { catchUpMenuKey = null },
-            fromYourTeams = true,
-            kept = item.key in keptReplays,
-            onToggleKeep = {
-                catchUpMenuKey = null
-                onToggleKeep(item, item.key in keptReplays)
-            },
-            onStartOver = if (item.key in replayResume) {
-                {
-                    catchUpMenuKey = null
-                    onStartOverCatchUp(item)
-                }
-            } else null
-        )
-    }
+    SportsLiveSectionCatchUpMenuHost(
+        catchUpItems = catchUpItems,
+        keptReplays = keptReplays,
+        replayResume = replayResume,
+        catchUpMenuKeyState = catchUpMenuKeyState,
+        onOpenCatchUpGame = onOpenCatchUpGame,
+        onMarkCatchUpWatched = onMarkCatchUpWatched,
+        onToggleKeep = onToggleKeep,
+        onStartOverCatchUp = onStartOverCatchUp
+    )
     // The strip held focus and has emptied (its last game watched): focus goes to the games, else the tab.
     val catchUpHoldsFocusState = remember { mutableStateOf(false) }
     var catchUpHoldsFocus by catchUpHoldsFocusState
@@ -1107,98 +1080,26 @@ private fun SportsLiveContent(
         LiveNowEntry.LIST -> dayBarFocusRequester ?: entryCardFocusRequester
         LiveNowEntry.EMPTY -> emptyStateFocusRequester.takeIf { selected == null && uiState.selectedTab != SportsLiveTab.RESULTS && !uiState.firstLoadPending }
     }
-    // Results' "N games live now →" (#170): once Live now is the composed tab and its rows are drawn, focus goes
-    // to its list (the column rule), else to its tab.
+    // Results' "N games live now →" (#170) moves focus to Live now's list ([SportsLiveSectionFocusEffects]).
     // Saved: the section's content can be composed again as Live now's board arrives, and the move must survive it.
-    var focusLiveNowList by rememberSaveable { mutableStateOf(false) }
+    val focusLiveNowListState = rememberSaveable { mutableStateOf(false) }
     // Read live: a filter change on arrival (Live now drops a sport filter) gives the list a new state.
-    val currentListState by rememberUpdatedState(listState)
-    LaunchedEffect(focusLiveNowList, uiState.selectedTab, boardPending) {
-        if (!focusLiveNowList) return@LaunchedEffect
-        if (uiState.selectedTab != SportsLiveTab.LIVE_NOW) {
-            if (uiState.selectedTab != SportsLiveTab.RESULTS) focusLiveNowList = false
-            return@LaunchedEffect
-        }
-        if (boardPending) return@LaunchedEffect
-        // The Resume row when shown, else Your teams' first card (#155, live.20 1c), else the list's first row,
-        // scrolled in.
-        if (liveNowEntry == LiveNowEntry.RESUME || liveNowEntry == LiveNowEntry.STRIP || items.isEmpty()) {
-            withFrameNanos { }
-            focusLiveNowList = false
-            runCatching { (contentEntryFocusRequester ?: activeTabFocusRequester).requestFocus() }
-            return@LaunchedEffect
-        }
-        // The board can still be rebuilt in the first frames (games re-sorted, rows added above): the list then
-        // keeps the focused row and scrolls with it. So the move follows the current first row for a moment, and
-        // stops as soon as the user moves elsewhere. The flag (a key) is cleared last, so it never cancels this.
-        var asked: String? = null
-        val until = SystemClock.uptimeMillis() + LIVE_NOW_FOCUS_MS
-        while (SystemClock.uptimeMillis() < until) {
-            val first = currentItemKeys.firstOrNull()
-            if (asked != null && focusedCardKey != asked && focusedCardKey != first) {
-                focusLiveNowList = false
-                return@LaunchedEffect
-            }
-            if (first != null && (focusedCardKey != first || !listHasFocus)) {
-                withTimeoutOrNull(LIVE_NOW_SCROLL_MS) { currentListState.scrollToItem(0) }
-                withFrameNanos { }
-                asked = first
-                runCatching { cardFocusRequesters[first]?.requestFocus() }
-            }
-            withFrameNanos { }
-        }
-        focusLiveNowList = false
-    }
-    // Entry focus (live.24, audit A7): when the section opens on Live now, focus lands in the content, never left on the
-    // side rail with no ring: the first live "Your teams" card when one exists (one press to watch my team), else the
-    // list's first row. Once per visit (saved, so a return from the player keeps its own focus).
-    var entryFocusDone by rememberSaveable { mutableStateOf(false) }
-    val entryTarget = when {
-        uiState.selectedTab != SportsLiveTab.LIVE_NOW || boardPending -> null
-        YourTeams.opensOnStrip(yourTeams) -> catchUpFocusRequester
-        else -> entryCardFocusRequester
-    }
-    // Not keyed on the flag: setting it must not cancel the move it marks.
-    LaunchedEffect(entryTarget != null, uiState.selectedTab) {
-        if (entryFocusDone) return@LaunchedEffect
-        // Opened on (or moved to) another tab first: the header keeps focus, and Live now never takes it later.
-        if (uiState.selectedTab != SportsLiveTab.LIVE_NOW) {
-            entryFocusDone = true
-            return@LaunchedEffect
-        }
-        if (entryTarget == null) return@LaunchedEffect
-        repeat(2) { withFrameNanos { } }
-        runCatching { entryTarget.requestFocus() }
-        entryFocusDone = true
-    }
+    val currentListStateState = rememberUpdatedState(listState)
+    // Entry focus (live.24, audit A7), once per visit ([SportsLiveSectionFocusEffects]): saved, so a return from the
+    // player keeps its own focus.
+    val entryFocusDoneState = rememberSaveable { mutableStateOf(false) }
     // On the Results tab: the day in the title (P4), and where the header's Down lands in its content.
     val resultsDateFocusRequester = remember { FocusRequester() }
     val resultsTopFocusRequester = remember { FocusRequester() }
     val resultsStageFocusRequester = remember { FocusRequester() }
     val showingResults = uiState.selectedTab == SportsLiveTab.RESULTS
-    // The tab's filter (V2): one focus stop in the header. Upcoming inline; Channels' regions, Replays' sports
-    // and Results' sports as one dropdown each (P4).
-    // Results' Jump to ▾ (results redesign): whenever a day has loaded, so Other sports is always reachable.
-    val resultsFilterShown = showingResults && results.status == ResultsStatus.READY
-    // #146: while My sports hides games, All sports is offered (on Live now too, as its only option).
-    val allSportsOffered = SportsLiveUiState.ALL_SPORTS_FILTER in uiState.filters
-    // Live now (More live replaced All sports there): "My sports ▾" while My sports scopes it, with ★ My teams when a
-    // followed team plays.
-    val liveNowChoice = uiState.selectedTab == SportsLiveTab.LIVE_NOW &&
-        (uiState.mySportsScoped || SportsLiveUiState.MY_TEAMS_FILTER in uiState.filters)
-    // Channels phase 2: no region dropdown; the browse view's Countries panel filters instead.
-    val filterShown = if (showingResults) {
-        resultsFilterShown
-    } else {
-        uiState.selectedTab != SportsLiveTab.CHANNELS && sportsLiveHeaderFilterShown(uiState.selectedTab, uiState.filters.size, allSportsOffered || liveNowChoice)
-    }
     val filterFocusRequester = remember { FocusRequester() }
     // The columns (#170, [sportsLiveColumnTarget]): Up from the list column's top goes to the selected tab, on
     // every tab, never to the control above it on the right.
     val aboveContentFocusRequester = activeTabFocusRequester
     // The stage column's Up lands on the first header control over it; the controls' Down on the stage's primary.
     val controlsFocusRequester = remember { FocusRequester() }
-    var resultsStageShown by remember { mutableStateOf(false) }
+    val resultsStageShownState = remember { mutableStateOf(false) }
     val aboveListFocusRequester = when {
         channelBarShown -> channelBarFocusRequester
         catchUpShown -> catchUpFocusRequester
@@ -1219,16 +1120,6 @@ private fun SportsLiveContent(
             modifier = modifier
         )
     }
-    val myTeamsLabel = stringResource(R.string.sports_live_filter_my_teams_star)
-    val allLabel = stringResource(
-        when {
-            // #146: All is My sports' games while it scopes the tab; All sports is its own option.
-            uiState.mySportsScoped -> R.string.sports_live_filter_my_sports
-            uiState.selectedTab == SportsLiveTab.CHANNELS -> R.string.sports_live_filter_all_regions
-            uiState.selectedTab == SportsLiveTab.REPLAYS -> R.string.sports_live_filter_all_sports
-            else -> R.string.sports_live_filter_all
-        }
-    )
     val allSportsLabel = stringResource(R.string.sports_live_filter_all_sports)
     // Short sport names (V2 P3): "Football", "Soccer"; a channel region by its code or name (P4).
     val otherRegionLabel = stringResource(R.string.sports_live_region_other)
@@ -1239,21 +1130,12 @@ private fun SportsLiveContent(
             else -> sportFilterLabel(value)
         }
     }
-    // Live now has no sport filter (V2): ★ My teams and My sports (More live replaced All sports there).
-    val headerFilters = if (uiState.selectedTab == SportsLiveTab.LIVE_NOW) uiState.filters.filter { it == SportsLiveUiState.MY_TEAMS_FILTER } else uiState.filters
-    val filterOptions = remember(filterShown, showingResults, headerFilters, myTeamsLabel, allLabel, filterLabels) {
-        when {
-            !filterShown -> null
-            // Jump to ▾ draws its own menu (results redesign).
-            showingResults -> emptyList()
-            else -> sportsLiveFilterOptions(headerFilters, myTeamsLabel, allLabel) { filterLabels[it] ?: it }
-        }
-    }
     // More live's view takes focus once drawn (its first row, or [moreLiveFocusGroup]'s first game).
-    var moreLiveFocusPending by remember { mutableStateOf(false) }
-    var moreLiveFocusGroup by remember { mutableStateOf<String?>(null) }
+    val moreLiveFocusPendingState = remember { mutableStateOf(false) }
+    var moreLiveFocusPending by moreLiveFocusPendingState
+    val moreLiveFocusGroupState = remember { mutableStateOf<String?>(null) }
     // D6 (#578): the "Other streams for your sports" line lands on the first of its streams in More live's view.
-    var moreLiveFocusKey by remember { mutableStateOf<String?>(null) }
+    val moreLiveFocusKeyState = remember { mutableStateOf<String?>(null) }
     // D6 (settled screens): while the settled list is browsed the line neither comes nor goes; its number changes in place.
     var leagueLineHeld by remember { mutableStateOf(0) }
     var leagueLineEpoch by remember { mutableStateOf(uiState.liveNowEpoch) }
@@ -1268,90 +1150,18 @@ private fun SportsLiveContent(
     }
     val leagueLineSport = uiState.selectedFilter?.let { filterLabels[it] ?: it }
     // The view that focus waits for (gemini review #5): on a slow box the old list's board stays a while.
-    var moreLiveFocusOpen by remember { mutableStateOf(false) }
-    var moreLiveFocusAll by remember { mutableStateOf(false) }
+    val moreLiveFocusOpenState = remember { mutableStateOf(false) }
+    var moreLiveFocusOpen by moreLiveFocusOpenState
+    val moreLiveFocusAllState = remember { mutableStateOf(false) }
+    var moreLiveFocusAll by moreLiveFocusAllState
     fun focusMoreLiveView(open: Boolean, all: Boolean = false) {
         moreLiveFocusOpen = open
         moreLiveFocusAll = all
         moreLiveFocusPending = true
     }
-    // live.26 (#223, A5): My sports ▾ keeps My sports and adds All sports, then each other sport with its game count
-    // (the More live row's own groups); OK opens More live's view on that sport.
-    val allSportsEntries = if (uiState.selectedTab == SportsLiveTab.LIVE_NOW) sportsLiveAllSportsEntries(uiState.allSports) else emptyList()
-    val allSportsActions = allSportsEntries.map { entry ->
-        val label = entry.group?.let { stringResource(R.string.sports_live_all_sports_entry, moreLiveGroupLabel(it), entry.count ?: 0) } ?: allSportsLabel
-        label to {
-            moreLiveFocusGroup = entry.group
-            focusMoreLiveView(open = true, all = true)
-            onOpenAllSports()
-        }
-    }
-    val filterDropdown = when (uiState.selectedTab) {
-        // The pill and menu say which view shows (gemini review #4): All sports, More live, else the picked option.
-        SportsLiveTab.LIVE_NOW -> SportsLiveHeaderDropdown(
-            stringResource(R.string.sports_live_filter_title_sport),
-            actions = allSportsActions,
-            viewLabel = when {
-                !uiState.moreLiveOpen -> null
-                uiState.moreLiveAll -> allSportsLabel
-                else -> stringResource(R.string.sports_live_more_live_title)
-            }
-        )
-        // F16: Upcoming's sports as one dropdown too; the inline strip clipped its last option ("G…").
-        SportsLiveTab.UPCOMING -> SportsLiveHeaderDropdown(stringResource(R.string.sports_live_filter_title_sport))
-        SportsLiveTab.CHANNELS -> SportsLiveHeaderDropdown(stringResource(R.string.sports_live_filter_title_region))
-        SportsLiveTab.REPLAYS -> SportsLiveHeaderDropdown(stringResource(R.string.sports_live_filter_title_sport))
-        // "Edit my sports" closes the menu (F7: no chip runs under it any more).
-        SportsLiveTab.RESULTS -> resultsJumpDropdown(results, resultsActions, onEditMySports)
-        else -> null
-    }
-    // Results' day in the title: OK on ‹ older, on › newer (#153).
-    val resultsDay = results.dates.firstOrNull { it.daysAgo == results.daysAgo }
-    val resultsDate = if (showingResults && resultsDay != null) {
-        SportsLiveHeaderDate(
-            label = resultsDayText(resultsDay),
-            canOlder = resultsDayStep(results.dates, results.daysAgo, newer = false) != null,
-            canNewer = resultsDayStep(results.dates, results.daysAgo, newer = true) != null,
-            onStep = { newer -> resultsDayStep(results.dates, results.daysAgo, newer)?.let(onSelectResultsDay) }
-        )
-    } else {
-        null
-    }
-    // Live now has no sport filter (V2): a filter left from earlier falls back to All; ★ My teams stays.
-    LaunchedEffect(uiState.selectedTab, uiState.selectedFilter) {
-        val filter = uiState.selectedFilter
-        if (uiState.selectedTab == SportsLiveTab.LIVE_NOW && filter != null && filter != SportsLiveUiState.MY_TEAMS_FILTER) onSelectFilter(null)
-    }
-    // #170: a one-off miss says nothing; a source failing on shows a dot on Refresh, whose Hold OK opens the sheet.
-    val sourcesNowMs = uiState.nowMs.takeIf { it > 0L } ?: System.currentTimeMillis()
-    val sourceBadge = uiState.sources.badge(sourcesNowMs)
-    // A refresh the user asked for (Refresh, Retry): when a flagged source still fails, a toast says so (#170).
-    var refreshedFrom by remember { mutableStateOf<SportsLiveSources?>(null) }
-    val userRefresh: () -> Unit = {
-        refreshedFrom = uiState.sources
-        onRefresh()
-    }
-    LaunchedEffect(uiState.sources) {
-        val before = refreshedFrom ?: return@LaunchedEffect
-        if (before == uiState.sources) return@LaunchedEffect
-        refreshedFrom = null
-        uiState.sources.stillFailing(before)?.let { source ->
-            SportsLiveToasts.show(
-                SportsLiveToastKind.INFO,
-                context.getString(R.string.sports_live_source_still_failing, source.name),
-                context.getString(R.string.sports_live_source_still_failing_hint)
-            )
-        }
-    }
-    var failuresOpen by remember { mutableStateOf(false) }
-    if (failuresOpen && sourceBadge != SportsLiveSourceBadge.NONE) {
-        SportsLiveSourcesSheet(
-            flagged = uiState.sources.flagged(),
-            onRetry = userRefresh,
-            onOpenSources = onOpenAddons,
-            onDismiss = { failuresOpen = false }
-        )
-    }
+    // The header's refresh asked for and its sources sheet (#170, [SportsLiveSectionHeaderHost]).
+    val refreshedFromState = remember { mutableStateOf<SportsLiveSources?>(null) }
+    val failuresOpenState = remember { mutableStateOf(false) }
     // Replay "series" items are team folders; the detail page lists their videos.
     val open: (SportsLiveItem) -> Unit = { item ->
         if (item.kind == SportsLiveKind.REPLAY && item.apiType == "series") onOpenDetail(item) else onPlay(item)
@@ -1401,9 +1211,6 @@ private fun SportsLiveContent(
     }
     // OK on a card (list card or Scoreboard row).
     fun cardClick(item: SportsLiveItem) = openCard(item)
-    // Results' Watch replay names the player after ESPN's matchup, never the addon's title.
-    fun resultsReplayTitle(row: ResultRow): String =
-        context.getString(R.string.sports_live_results_menu_title, row.event.away.catchUpName, row.event.home.catchUpName)
     // "Remind me" (#44) on a game not started yet; the bell on its card while reminded.
     fun remindable(item: SportsLiveItem) = GameReminders.canRemind(item, uiState.nowMs)
     fun remindedCard(item: SportsLiveItem) = remindable(item) && reminders.isReminded(item)
@@ -1490,67 +1297,6 @@ private fun SportsLiveContent(
             modifier = modifier
         )
     }
-    BackHandler(enabled = listHasFocus) {
-        runCatching { activeTabFocusRequester.requestFocus() }
-    }
-    // More live: Back from its view goes back to Live now's list (composed later, so it wins over the list's own Back);
-    // from the stage's buttons too (gemini final review #8), never out of the section.
-    BackHandler(enabled = uiState.moreLiveOpen && uiState.selectedTab == SportsLiveTab.LIVE_NOW && (listHasFocus || paneHasFocus)) {
-        focusMoreLiveView(open = false)
-        onCloseMoreLive()
-    }
-    LaunchedEffect(moreLiveFocusPending, shownBoard) {
-        if (!moreLiveFocusPending || shownBoard == null) return@LaunchedEffect
-        // The view asked for, not the list still shown while its board is built (runs again as it comes).
-        if (moreLiveShown != moreLiveFocusOpen || shownBoard.moreLiveAll != moreLiveFocusAll) return@LaunchedEffect
-        repeat(2) { withFrameNanos { } }
-        // live.26 (#223): a sport picked in My sports ▾ lands on its first game in More live's view, once that view shows
-        // (this runs again as its board comes).
-        if ((moreLiveFocusGroup != null || moreLiveFocusKey != null) && !moreLiveShown) return@LaunchedEffect
-        val group = moreLiveFocusGroup
-        moreLiveFocusGroup = null
-        val streamKey = moreLiveFocusKey
-        moreLiveFocusKey = null
-        val first = streamKey?.let { key -> items.firstOrNull { it.streamKey == key } }
-            ?: sportsLiveMoreLiveFocusTarget(items, uiState.moreLiveGroupOf, group)
-        // All sports picked again while its view is scrolled down: its first row is brought back on screen too (gemini
-        // final review #8); scrollToCard leaves a row already on screen alone.
-        if (first != null) {
-            scrollToCard(first.listKey, items.indexOf(first))
-            withFrameNanos { }
-        }
-        runCatching { (if (first != null) cardFocusRequester(first) else activeTabFocusRequester).requestFocus() }
-        // TV F3: the list's jump to the top and the menu closing can still move focus after this request (a row below the
-        // first took it); it is asked again until it has stayed on the row for a few frames.
-        if (first != null) {
-            var steady = 0
-            var frames = 0
-            while (steady < MORE_LIVE_FOCUS_STEADY_FRAMES && frames < MORE_LIVE_FOCUS_MAX_FRAMES) {
-                withFrameNanos { }
-                frames++
-                if (focusedCardKey == first.listKey && listHasFocus) {
-                    steady++
-                } else {
-                    steady = 0
-                    scrollToCard(first.listKey, items.indexOf(first))
-                    runCatching { cardFocusRequester(first).requestFocus() }
-                }
-            }
-        }
-        moreLiveFocusPending = false
-    }
-    // Channels phase 2: Back from the browse view goes back to the tab's sections (composed later, so it wins).
-    BackHandler(enabled = channelBarShown && (listHasFocus || channelBarHasFocus)) {
-        channelFocusPending = true
-        channelActions.onCloseBrowse()
-    }
-    LaunchedEffect(channelFocusPending, shownBoard) {
-        if (!channelFocusPending || shownBoard == null) return@LaunchedEffect
-        repeat(2) { withFrameNanos { } }
-        val first = items.firstOrNull()
-        runCatching { (if (first != null) cardFocusRequester(first) else if (channelBarShown) channelBarFocusRequester else activeTabFocusRequester).requestFocus() }
-        channelFocusPending = false
-    }
     if (countriesOpen && channelSummary != null) {
         SportsLiveCountriesSheet(summary = channelSummary, onSave = channelActions.onCountries, onDismiss = { countriesOpen = false })
     }
@@ -1581,554 +1327,227 @@ private fun SportsLiveContent(
     LaunchedEffect(previewItem?.listKey) { currentOnPreviewFocus(previewItem) }
     DisposableEffect(Unit) { onDispose { currentOnPreviewFocus(null) } }
 
-    // Back from another screen: put the list back on the game last played, else the card that had focus, once its
-    // board is ready (it may be built again on return), wherever it sits ([sportsLiveReturnTarget]).
-    var returnHandled by remember { mutableStateOf(false) }
+    // Back from another screen ([SportsLiveSectionFocusEffects]): the return runs once per visit.
+    val returnHandledState = remember { mutableStateOf(false) }
     // The list's rows as the user left this screen (BUG-E): a watched game gone from it hands focus to its nearest row.
-    var leftKeys by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    val leftKeysState = rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    val leftKeys by leftKeysState
     val keysBeforeReturn = remember { leftKeys }
-    LaunchedEffect(boardPending) {
-        if (boardPending || returnHandled) return@LaunchedEffect
-        returnHandled = true
-        // Back to a Your teams card the user left from (BUG9): the strip's own return below takes it.
-        if (stripStageKey?.let { key -> yourTeams.any { it.key == key } } == true) return@LaunchedEffect
-        // Not listed (any more): the list takes focus, and the strip does not take it later.
-        stripReturnPending = false
-        // The game last played (BUG9, BUG-E): playing on in the mini player, else the one Resume offers.
-        val mini = SportsLiveMiniPlayers.controller
-        val watchedKey = (mini.state.value as? SportsLiveMiniState.Playing)?.item?.listKey ?: mini.resume.value?.item?.listKey
-        val keys = items.map { it.listKey }
-        val liveNow = uiState.selectedTab == SportsLiveTab.LIVE_NOW && scoreboard
-        val target = sportsLiveReturnTarget(keys, keysBeforeReturn, focusedCardKey, watchedKey)
-            ?: return@LaunchedEffect
-        val index = keys.indexOf(target)
-        if (index < 0) return@LaunchedEffect
-        // Live now shows its top (the LIVE group) while the row returned to is in the first screenful.
-        if (liveNow && index < RETURN_ROWS_ON_SCREEN) listState.scrollToItem(0) else scrollToCard(target, index, onlyIfHidden = false)
-        // The stage (and its Watch) shows the row returned to at once, never the card focused before (BUG-E).
-        if (target != focusedCardKey) {
-            focusedCardKey = target
-            onSelectItem(items[index].id)
-        }
-        repeat(2) { withFrameNanos { } }
-        // Back from the player the card gets focus, not the stage's Watch it was played from (N3): asked
-        // again for a few frames until the target row itself holds it. The list's focus restorer answers the
-        // first request with the row played from, so the list holding focus is not enough (M3, live.26).
-        sportsLiveFocusReturnRow(
-            target = target,
-            attempts = RETURN_FOCUS_FRAMES,
-            focusedKey = { focusedCardKey.takeIf { listHasFocus } },
-            request = { runCatching { cardFocusRequesters[target]?.requestFocus() } },
-            awaitFrame = { withFrameNanos { } }
-        )
-    }
-
-    LaunchedEffect(boardPending, items) {
-        if (!boardPending) leftKeys = items.map { it.listKey }
-    }
-
-    // A refresh or an ended verdict can drop the focused card. The selection (and with it the pane
-    // and preview) moves to the card that took its place, never staying on a card no longer listed,
-    // and focus follows when it was in the list, instead of falling onto the filter chips.
-    var shownListing by remember { mutableStateOf(filterKey to itemKeys) }
+    // A refresh or an ended verdict can drop the focused card ([SportsLiveSectionFocusEffects]): the list last shown.
+    val shownListingState = remember { mutableStateOf(filterKey to itemKeys) }
     // Read while composing the change, before the removed card's focus is gone.
     val listFocusedAtChange = remember(itemKeys) { listHasFocus }
-    LaunchedEffect(filterKey, itemKeys) {
-        val (shownFilterKey, shownKeys) = shownListing
-        shownListing = filterKey to itemKeys
-        // A tab or filter change is not a removal; a follow refocus handles its own card.
-        if (shownFilterKey != filterKey || followedCardKey != null) return@LaunchedEffect
-        val key = focusedCardKey ?: return@LaunchedEffect
-        if (key in itemKeys) {
-            // Moved (into the Just ended strip, #60): keep the focused card in view.
-            val index = itemKeys.indexOf(key)
-            if (listFocusedAtChange && shownKeys.indexOf(key) != index) {
-                scrollToCard(key, index)
-                repeat(2) { withFrameNanos { } }
-                runCatching { cardFocusRequesters[key]?.requestFocus() }
-            }
-            return@LaunchedEffect
-        }
-        val nextKey = sportsLiveKeyAfterRemoval(shownKeys, itemKeys, key)
-        val next = items.firstOrNull { it.listKey == nextKey }
-        focusedCardKey = nextKey
-        onSelectItem(next?.id)
-        if (!listFocusedAtChange) return@LaunchedEffect
-        if (next == null) {
-            runCatching { activeTabFocusRequester.requestFocus() }
-            return@LaunchedEffect
-        }
-        scrollToCard(next.listKey, items.indexOf(next))
-        repeat(2) { withFrameNanos { } }
-        runCatching { cardFocusRequester(next).requestFocus() }
-    }
+    SportsLiveSectionFocusEffects(
+        uiState = uiState,
+        shownBoard = shownBoard,
+        items = items,
+        itemKeys = itemKeys,
+        boardPending = boardPending,
+        scoreboard = scoreboard,
+        moreLiveShown = moreLiveShown,
+        channelBarShown = channelBarShown,
+        yourTeams = yourTeams,
+        filterKey = filterKey,
+        listState = listState,
+        keysBeforeReturn = keysBeforeReturn,
+        listFocusedAtChange = listFocusedAtChange,
+        liveNowEntry = liveNowEntry,
+        cardFocusRequesters = cardFocusRequesters,
+        activeTabFocusRequester = activeTabFocusRequester,
+        contentEntryFocusRequester = contentEntryFocusRequester,
+        entryCardFocusRequester = entryCardFocusRequester,
+        catchUpFocusRequester = catchUpFocusRequester,
+        selectedCardFocusRequester = selectedCardFocusRequester,
+        channelBarFocusRequester = channelBarFocusRequester,
+        channelActions = channelActions,
+        focusLiveNowListState = focusLiveNowListState,
+        currentItemKeysState = currentItemKeysState,
+        currentListStateState = currentListStateState,
+        entryFocusDoneState = entryFocusDoneState,
+        focusedCardKeyState = focusedCardKeyState,
+        listHasFocusState = listHasFocusState,
+        paneHasFocusState = paneHasFocusState,
+        moreLiveFocusPendingState = moreLiveFocusPendingState,
+        moreLiveFocusOpenState = moreLiveFocusOpenState,
+        moreLiveFocusAllState = moreLiveFocusAllState,
+        moreLiveFocusGroupState = moreLiveFocusGroupState,
+        moreLiveFocusKeyState = moreLiveFocusKeyState,
+        channelBarHasFocusState = channelBarHasFocusState,
+        channelFocusPendingState = channelFocusPendingState,
+        returnHandledState = returnHandledState,
+        stripStageKeyState = stripStageKeyState,
+        stripReturnPendingState = stripReturnPendingState,
+        leftKeysState = leftKeysState,
+        shownListingState = shownListingState,
+        followedCardKeyState = followedCardKeyState,
+        listedFilterKeyState = listedFilterKeyState,
+        lastMiniKeyState = lastMiniKeyState,
+        scrollToCard = ::scrollToCard,
+        cardFocusRequester = ::cardFocusRequester,
+        focusMoreLiveView = ::focusMoreLiveView,
+        onCloseMoreLive = onCloseMoreLive,
+        onSelectItem = onSelectItem
+    )
 
-    // Rows that arrive while the list has no focus (a slower addon's games) land above the first row shown:
-    // the list keeps its top, so the LIVE group stays in view instead of anchoring on the old first row.
-    LaunchedEffect(itemKeys) {
-        if (scoreboard && !listHasFocus && !paneHasFocus && focusedCardKey == null && listState.firstVisibleItemIndex > 0) {
-            listState.scrollToItem(0)
-        }
-    }
-
-    // Only a real tab or filter change scrolls to the top; the saved value survives navigation.
-    LaunchedEffect(filterKey) {
-        if (filterKey == listedFilterKey) return@LaunchedEffect
-        listedFilterKey = filterKey
-        // A stopped mini player's game is the stage's fallback only on the list it was stopped on (F23).
-        lastMiniKey = null
-        // A follow refocus still pending means the change came from the unfollow itself (it cleared
-        // "★ My teams"), not from a chip, so focus goes to the new list's first card.
-        val refocus = followedCardKey != null
-        followedCardKey = null
-        // The new list starts at its first card: nothing restores the old list's card or scroll.
-        focusedCardKey = null
-        listState.scrollToItem(0)
-        if (refocus) {
-            repeat(2) { withFrameNanos { } }
-            runCatching { selectedCardFocusRequester?.requestFocus() }
-        }
-    }
-
-    // The list's actions (#115, #143): set as the section composes, read when a row is pressed or focused, so the rows'
-    // own lambdas stay the same across focus moves and score polls.
-    listActions.onClick = { item -> cardClick(item) }
-    listActions.onLongClick = { item -> cardLongClick(item) }
-    listActions.onFocus = { item -> cardFocused(item) }
-    listActions.onListFocus = { focused ->
-        listHasFocus = focused
-        if (!focused) onCardFocus(null)
-    }
-    listActions.onJump = { target ->
-        items.getOrNull(target)?.let { targetItem ->
-            liveNowScope.launch {
-                scrollToCard(targetItem.listKey, target, onlyIfHidden = false)
-                withFrameNanos { }
-                runCatching { cardFocusRequester(targetItem).requestFocus() }
-            }
-        }
-    }
-    listActions.onOpenBrowse = openChannelBrowse
-    listActions.onShowAllSports = { onSelectFilter(SportsLiveUiState.ALL_SPORTS_FILTER) }
-    // The add-sport card: Add says so in a toast.
     val addSportName = uiState.addSportPrompt?.let { mySportLabel(it) }
-    val addedText = addSportName?.let { stringResource(R.string.sports_live_add_sport_added, it) }
-    listActions.onAddSport = {
-        onAddSport()
-        addedText?.let { SportsLiveToasts.show(SportsLiveToastKind.INFO, it) }
-    }
-    listActions.onDeclineSport = onDeclineSport
-    listActions.onOpenMoreLive = {
-        focusMoreLiveView(open = true)
-        onOpenMoreLive()
-    }
-    listActions.onOpenLeagueStreams = {
-        moreLiveFocusKey = uiState.leagueStreams.firstOrNull()?.streamKey
-        focusMoreLiveView(open = true)
-        onOpenMoreLive()
-    }
-    // "N new" (live.25 M): OK adds the games that waited; focus goes to the list's first row, as the line leaves.
-    listActions.onShowNewRows = {
-        focusMoreLiveView(open = false)
-        onShowNewRows()
-    }
-    val currentSelectedFilterEmpty by rememberUpdatedState(uiState.selectedFilterEmpty)
-    val currentOnPreviewKey by rememberUpdatedState(onPreviewKey)
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SportsLiveTokens.Colors.Background)
-            // #79: a selected filter whose games have gone stays shown until the user moves; the first key
-            // falls back to All (the filter control keeps focus).
-            .onPreviewKeyEvent { event ->
-                if (event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_DOWN) {
-                    currentOnPreviewKey()
-                    if (currentSelectedFilterEmpty) onUserMoved()
-                }
-                false
-            }
-            .padding(
-                start = SportsLiveTokens.Size.SafeStart,
-                // live.20 (the user's TV photos): the tab labels sit on the 5 % safe line, not below it.
-                top = SportsLiveTokens.Size.HeaderTop,
-                end = SportsLiveTokens.Size.SafeEnd,
-                bottom = SportsLiveTokens.Size.SafeBottom
-            )
-    ) {
-        // #551: OK on a tab whose state is still being built stays on the tab, never in the old tab's list.
-        // Review F2: on Results, its first stop (Results has no list card of its own).
-        val openList: () -> Unit = {
-            tabSwitch.okTarget(resultsTop = resultsTopFocusRequester, listEntry = entryCardFocusRequester)
-                ?.let { target -> runCatching { target.requestFocus() } }
-        }
-        val miniPlayer = SportsLiveMiniPlayers.controller
-        val miniState by miniPlayer.state.collectAsStateWithLifecycle()
-        val nowPlaying = (miniState as? SportsLiveMiniState.Playing)?.item
-        // The stage's header with the mini player docked (#157): Selected, or merged on its own game, where Watch expands it.
-        val stageHeader = sportsLiveStageHeader(nowPlaying?.listKey, selected?.listKey)
-        val stageWatch: () -> Unit = {
-            if (stageHeader == SportsLiveStageHeader.MERGED) miniPlayer.requestExpand() else selected?.let(openCard)
-        }
-        val miniDock = rememberSportsLiveMiniDock()
-        val miniDocked = nowPlaying != null && miniDock is SportsLiveMiniDock.Docked
-        // #170: Up from the docked mini player goes to the header controls over the stage.
-        SideEffect { SportsLiveMiniFocus.up = controlsFocusRequester.takeIf { miniDocked } }
-        DisposableEffect(Unit) {
-            onDispose {
-                SportsLiveMiniFocus.up = null
-                SportsLiveMiniFocus.back = null
-            }
-        }
-        // A card that goes away (idle timeout, profile switch) while focused hands focus to the active tab.
-        var nowPlayingHasFocus by remember { mutableStateOf(false) }
-        LaunchedEffect(nowPlaying == null) {
-            if (nowPlaying != null || !nowPlayingHasFocus) return@LaunchedEffect
-            nowPlayingHasFocus = false
-            withFrameNanos { }
-            runCatching { activeTabFocusRequester.requestFocus() }
-        }
-        // On the Scoreboard the Live Now / Channels stage shows (V2).
-        val stageShown = scoreboard && !showingResults && uiState.selectedTab != SportsLiveTab.REPLAYS && selected != null && boardRowOf[selected.listKey] != null
-        // The stage column is drawn (#170): Live now, Channels, Upcoming and Replays with a selected row.
-        val stageColumnShown = !showingResults && selected != null && boardRowOf[selected.listKey] != null && (scoreboard || agenda != null)
-        // F23: Back on the docked mini player stops it and gives focus back to the stage's Watch it was reached from.
-        SideEffect { SportsLiveMiniFocus.back = watchFocusRequester.takeIf { miniDocked && stageColumnShown } }
-        // Docked in a stage (every tab's, #157) the mini player needs no card; only in the corner (a tab with no
-        // stage, after the hold) does it show, so a tab switch never flashes it.
-        if (nowPlaying != null && miniDock == SportsLiveMiniDock.Corner) {
-            SportsLiveNowPlayingCard(
-                name = nowPlaying.displayName,
-                onExpand = { miniPlayer.requestExpand() },
-                onStop = {
-                    runCatching { activeTabFocusRequester.requestFocus() }
-                    miniPlayer.stop(SportsLiveMiniStop.USER_STOP)
-                },
-                modifier = Modifier
-                    .padding(bottom = NuvioTheme.spacing.xs)
-                    // Losing focus because the card is being removed keeps the flag.
-                    .onFocusChanged { if (it.hasFocus || miniPlayer.isActive) nowPlayingHasFocus = it.hasFocus }
-            )
-        }
-        SportsLiveHeader(
-            tabs = shownTabs,
-            selectedTab = sportsLiveActiveTab(chosenTab, shownTabs),
-            tabFocusRequesters = tabFocusRequesters,
-            // Review F1: while pending Down stays (Cancel), never a free search onto the docked mini player.
-            downFocusRequester = tabSwitch.downTarget(
-                cancel = FocusRequester.Cancel,
-                resultsTop = resultsTopFocusRequester,
-                contentEntry = contentEntryFocusRequester
-            ),
-            onSelectTab = { tab ->
-                // TV QA BUG8 / Q12: focus on the tab row shows the list's own first game (or the mini player's), never
-                // the strip card or row focused last, whose stage (a Remind me) was one stray OK from a toggle.
-                stripStageKey = null
-                if (tab == uiState.selectedTab) focusedCardKey = null
-                onSelectTab(tab)
-            },
-            onOpenTab = openList,
-            // Review F4: the previous tab's filter, day and "Updated" line leave with it; the chosen tab's come with its state.
-            filterOptions = filterOptions.takeUnless { tabSwitch.pending },
-            filterFocusRequester = filterFocusRequester,
-            selectedFilter = uiState.selectedFilter,
-            onSelectFilter = onSelectFilter,
-            filterDropdown = filterDropdown,
-            date = resultsDate.takeUnless { tabSwitch.pending },
-            dateFocusRequester = resultsDateFocusRequester,
-            sourceBadge = sourceBadge,
-            controlsFocusRequester = controlsFocusRequester,
-            controlsDownFocusRequester = when {
-                tabSwitch.pending -> FocusRequester.Cancel
-                showingResults -> resultsStageFocusRequester.takeIf { resultsStageShown }
-                stageColumnShown -> watchFocusRequester
-                else -> null
-            },
-            onShowFailures = { failuresOpen = true },
-            // "N new" (Q5) is the list's first line (live.25 M), never on Refresh.
-            onRefresh = {
-                // A refresh asked for shows its result as it lands, until the user moves into the list again.
-                onBrowsing(false)
-                userRefresh()
-            },
-            modifier = Modifier.onFocusChanged { if (it.hasFocus) followedCardKey = null },
-            updatedAtMs = uiState.staleListAtMs.takeIf { !showingResults && !tabSwitch.pending }
-        )
-        // #551: the chosen tab's state is still being built: loading rows at once, never the old tab's content.
-        if (tabSwitch.pending) {
-            // Review F6: at the content's own top gap, where the rows will be.
-            SportsLiveSkeletonRows(modifier = Modifier.padding(top = SportsLiveTokens.Size.HeaderBottomGap))
-            return@Column
-        }
-        if (showingResults) {
-            SportsLiveResultsView(
-                state = results,
-                tabFocusRequester = activeTabFocusRequester,
-                headerFocusRequester = aboveContentFocusRequester,
-                topFocusRequester = resultsTopFocusRequester,
-                controlsFocusRequester = controlsFocusRequester,
-                stageFocusRequester = resultsStageFocusRequester,
-                onStageShown = { resultsStageShown = it },
-                onSelectDay = onSelectResultsDay,
-                // Today's "N games live now →": the Live Now tab, focus on its list once drawn (#170's columns).
-                onOpenLiveNow = {
-                    // Never focus the Live Now tab straight away: until the header recomposes, the tab row's
-                    // onEnter still sends focus to the Results tab, which selects Results again (the line then
-                    // seemed to do nothing). The move waits for the new tab, below.
-                    onSelectTab(SportsLiveTab.LIVE_NOW)
-                    // No card to return to: the list's first row takes focus, not the card it last had.
-                    focusedCardKey = null
-                    focusLiveNowList = true
-                },
-                onExpandGroup = onExpandResultsGroup,
-                onRowFocus = onResultFocus,
-                onOpen = { row -> onOpenResult(row, null) },
-                actions = resultsActions,
-                onWatchReplay = { row, replay ->
-                    onWatchReplay(replay, resultsReplayTitle(row))
-                },
-                isFollowed = { row, side ->
-                    TeamFollows.followersOf(followedTeams, row.event, if (side == ScoreSide.HOME) row.event.home else row.event.away).isNotEmpty()
-                },
-                onToggleFollow = onToggleResultFollow,
-                onOpenTeam = { ref -> onOpenTeam(SportsLiveTeamRequest(ref)) },
-                liveGames = uiState.liveGameCount,
-                onEditMySports = onEditMySports,
-                onSaveForLater = onSaveForLater,
-                onReport = onReport,
-                modifier = Modifier.padding(top = SportsLiveTokens.Size.HeaderBottomGap)
-            )
-            return@Column
-        }
-        // With the stage shown the row and the strip sit at the top of the list's column (the stage keeps its place).
-        if (!stageShown && !staleLiveNow) resumeRow(Modifier.padding(top = NuvioTheme.spacing.sm))
-        if (catchUpShown && !stageShown && !staleLiveNow) {
-            yourTeamsStrip(false, Modifier.padding(top = NuvioTheme.spacing.sm))
-        }
-        Spacer(modifier = Modifier.height(SportsLiveTokens.Size.HeaderBottomGap))
-        if (channelBarShown && channelBrowse != null) {
-            SportsLiveChannelBrowseBar(
-                browse = channelBrowse,
-                summary = channelSummary,
-                shownCount = items.size,
-                firstFocus = channelBarFocusRequester,
-                upFocus = activeTabFocusRequester,
-                downFocus = entryCardFocusRequester,
-                onCountries = { countriesOpen = true },
-                onKind = { kind ->
-                    channelFocusPending = true
-                    channelActions.onBrowseKind(kind)
-                },
-                onFind = { findOpen = true },
-                modifier = Modifier.onFocusChanged { channelBarHasFocus = it.hasFocus }
-            )
-            if (!boardPending && items.isEmpty()) {
-                Text(
-                    text = if (channelBrowse.query.isBlank()) {
-                        stringResource(R.string.sports_live_state_no_channels)
-                    } else {
-                        stringResource(R.string.sports_live_channels_no_match, channelBrowse.query.trim())
-                    },
-                    style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
-                    color = SportsLiveTokens.Colors.TextMuted
-                )
-                return@Column
-            }
-        }
-
-        // The board is being built (#71): nothing to draw for a moment, and never "nothing here". Before the section's
-        // first board (live.26 TV, settled screens) its loading rows stay until the list shows, never a blank list area.
-        if (boardPending && (uiState.visibleItems.isNotEmpty() || staleLiveNow)) {
-            // #551 (review F6): loading rows go on from the tab switch's until the board lands, never a blank gap between.
-            SportsLiveSkeletonRows()
-            return@Column
-        }
-        if (selected == null || selectedCardFocusRequester == null) {
-            // One empty card (#134) that always offers the next step.
-            SportsLiveEmptyCard(
-                empty = sportsLiveEmptyState(uiState, uiState.nowMs.takeIf { it > 0L } ?: System.currentTimeMillis()),
-                nowMs = uiState.nowMs.takeIf { it > 0L } ?: System.currentTimeMillis(),
-                reminders = reminders,
-                onSelectTab = onSelectTab,
-                onShowAll = {
-                    // Live now has no All sports (user 2026-11-21): its More live view instead.
-                    if (uiState.selectedTab == SportsLiveTab.LIVE_NOW && uiState.moreLive.isNotEmpty()) {
-                        focusMoreLiveView(open = true)
-                        onOpenMoreLive()
-                    } else {
-                        onSelectFilter(if (uiState.selectedFilter == null && uiState.mySportsScoped) SportsLiveUiState.ALL_SPORTS_FILTER else null)
-                    }
-                },
-                onRetry = onRefresh,
-                onOpenAddons = onOpenAddons,
-                onToggleReminder = onToggleReminder,
-                primaryModifier = Modifier
-                    .focusRequester(emptyStateFocusRequester)
-                    .focusProperties { up = aboveListFocusRequester }
-            )
-            return@Column
-        }
-
-        val selectedPreview = preview?.takeIf { it.item.listKey == selected.listKey }
-        val selectedRow = boardRowOf[selected.listKey]
-        val agendaRow = selectedRow
-        if (uiState.selectedTab == SportsLiveTab.REPLAYS && agenda != null && selectedRow != null) {
-            SportsLiveReplaysBody(
-                uiState = uiState,
-                agenda = agenda,
-                selected = selected,
-                selectedRow = selectedRow,
-                boardRowOf = boardRowOf,
-                replayMatches = replayMatches,
-                filterKey = filterKey,
-                listState = listState,
-                liveNowScope = liveNowScope,
-                paneHasFocusState = paneHasFocusState,
-                listHasFocusState = listHasFocusState,
-                menuCardKeyState = menuCardKeyState,
-                entryCardFocusRequester = entryCardFocusRequester,
-                selectedCardFocusRequester = selectedCardFocusRequester,
-                aboveListFocusRequester = aboveListFocusRequester,
-                watchFocusRequester = watchFocusRequester,
-                controlsFocusRequester = controlsFocusRequester,
-                miniDocked = miniDocked,
-                nowPlaying = nowPlaying,
-                cardFocusRequester = ::cardFocusRequester,
-                cardLongClick = ::cardLongClick,
-                cardFocused = ::cardFocused,
-                onCardFocus = onCardFocus,
-                onOpenDetail = onOpenDetail,
-                onWatchReplay = onWatchReplay
-            )
-            return@Column
-        }
-        if (agenda != null && agendaRow != null) {
-            SportsLiveUpcomingBody(
-                uiState = uiState,
-                agenda = agenda,
-                agendaRow = agendaRow,
-                selected = selected,
-                selectedPreview = selectedPreview,
-                previewPlayer = previewPlayer,
-                noStreamKey = noStreamKey,
-                reminders = reminders,
-                nowPlaying = nowPlaying,
-                miniDocked = miniDocked,
-                stageHeader = stageHeader,
-                filterKey = filterKey,
-                listState = listState,
-                liveNowScope = liveNowScope,
-                focusedCardKeyState = focusedCardKeyState,
-                awaitedAgendaDateState = awaitedAgendaDateState,
-                paneHasFocusState = paneHasFocusState,
-                dayBarHasFocusState = dayBarHasFocusState,
-                listHasFocusState = listHasFocusState,
-                menuCardKeyState = menuCardKeyState,
-                currentAgendaDay = currentAgendaDay,
-                currentAgendaGame = currentAgendaGame,
-                dayRequester = ::dayRequester,
-                dayBarFocusRequester = dayBarFocusRequester,
-                aboveContentFocusRequester = aboveContentFocusRequester,
-                aboveListFocusRequester = aboveListFocusRequester,
-                entryCardFocusRequester = entryCardFocusRequester,
-                selectedCardFocusRequester = selectedCardFocusRequester,
-                watchFocusRequester = watchFocusRequester,
-                controlsFocusRequester = controlsFocusRequester,
-                cardFocusRequester = ::cardFocusRequester,
-                pickFocusRequester = ::pickFocusRequester,
-                cardClick = ::cardClick,
-                cardLongClick = ::cardLongClick,
-                cardFocused = ::cardFocused,
-                remindable = ::remindable,
-                remindedCard = ::remindedCard,
-                rowReadyOf = rowReadyOf,
-                readyOf = readyOf,
-                stageWatch = stageWatch,
-                onToggleReminder = onToggleReminder,
-                onSelectItem = onSelectItem,
-                onUpcomingDay = onUpcomingDay,
-                onCardFocus = onCardFocus
-            )
-            return@Column
-        }
-
-        if (scoreboard && selectedRow != null) {
-            SportsLiveLiveNowBody(
-                uiState = uiState,
-                shownBoard = shownBoard,
-                items = items,
-                boardRowOf = boardRowOf,
-                selected = selected,
-                selectedRow = selectedRow,
-                selectedPreview = selectedPreview,
-                previewPlayer = previewPlayer,
-                noStreamKey = noStreamKey,
-                channelBrowse = channelBrowse,
-                channelSummary = channelSummary,
-                channelLetters = channelLetters,
-                otherRegionLabel = otherRegionLabel,
-                moreLiveShown = moreLiveShown,
-                addSportName = addSportName,
-                leagueLineCount = leagueLineCount,
-                leagueLineSport = leagueLineSport,
-                reminders = reminders,
-                replayKeys = replayKeys,
-                replayResume = replayResume,
-                yourTeams = yourTeams,
-                stripStage = stripStage,
-                catchUpShown = catchUpShown,
-                nowPlaying = nowPlaying,
-                miniDocked = miniDocked,
-                stageHeader = stageHeader,
-                filterKey = filterKey,
-                listState = listState,
-                listActions = listActions,
-                listHasFocus = listHasFocus,
-                focusedCardKey = focusedCardKey,
-                stripStageKey = stripStageKey,
-                paneHasFocusState = paneHasFocusState,
-                menuCardKeyState = menuCardKeyState,
-                catchUpMenuKeyState = catchUpMenuKeyState,
-                entryCardFocusRequester = entryCardFocusRequester,
-                selectedCardFocusRequester = selectedCardFocusRequester,
-                aboveListFocusRequester = aboveListFocusRequester,
-                watchFocusRequester = watchFocusRequester,
-                controlsFocusRequester = controlsFocusRequester,
-                stripRequesterOf = stripRequesterOf,
-                remindedCard = ::remindedCard,
-                rowReadyOf = rowReadyOf,
-                readyOf = readyOf,
-                detailsOf = detailsOf,
-                situationOf = situationOf,
-                scoreWithheldOf = scoreWithheldOf,
-                open = open,
-                stageWatch = stageWatch,
-                onToggleReminder = onToggleReminder,
-                onPlayCatchUp = onPlayCatchUp,
-                resumeRow = resumeRow,
-                yourTeamsStrip = yourTeamsStrip
-            )
-            return@Column
-        }
-    }
+    SportsLiveSectionListActions(
+        uiState = uiState,
+        items = items,
+        listActions = listActions,
+        liveNowScope = liveNowScope,
+        addSportName = addSportName,
+        listHasFocusState = listHasFocusState,
+        moreLiveFocusKeyState = moreLiveFocusKeyState,
+        openChannelBrowse = openChannelBrowse,
+        scrollToCard = ::scrollToCard,
+        cardFocusRequester = ::cardFocusRequester,
+        cardClick = ::cardClick,
+        cardLongClick = ::cardLongClick,
+        cardFocused = ::cardFocused,
+        focusMoreLiveView = ::focusMoreLiveView,
+        onCardFocus = onCardFocus,
+        onSelectFilter = onSelectFilter,
+        onAddSport = onAddSport,
+        onDeclineSport = onDeclineSport,
+        onOpenMoreLive = onOpenMoreLive,
+        onShowNewRows = onShowNewRows
+    )
+    val currentSelectedFilterEmptyState = rememberUpdatedState(uiState.selectedFilterEmpty)
+    val currentOnPreviewKeyState = rememberUpdatedState(onPreviewKey)
+    SportsLiveSectionColumn(
+        uiState = uiState,
+        chosenTab = chosenTab,
+        followedTeams = followedTeams,
+        shownBoard = shownBoard,
+        items = items,
+        boardRowOf = boardRowOf,
+        agenda = agenda,
+        selected = selected,
+        preview = preview,
+        previewPlayer = previewPlayer,
+        noStreamKey = noStreamKey,
+        results = results,
+        resultsActions = resultsActions,
+        replayMatches = replayMatches,
+        reminders = reminders,
+        replayResume = replayResume,
+        replayKeys = replayKeys,
+        channelBrowse = channelBrowse,
+        channelSummary = channelSummary,
+        channelLetters = channelLetters,
+        channelActions = channelActions,
+        yourTeams = yourTeams,
+        stripStage = stripStage,
+        tabSwitch = tabSwitch,
+        shownTabs = shownTabs,
+        tabFocusRequesters = tabFocusRequesters,
+        liveNowScope = liveNowScope,
+        listActions = listActions,
+        listState = listState,
+        filterKey = filterKey,
+        staleLiveNow = staleLiveNow,
+        moreLiveShown = moreLiveShown,
+        boardPending = boardPending,
+        scoreboard = scoreboard,
+        showingResults = showingResults,
+        channelBarShown = channelBarShown,
+        catchUpShown = catchUpShown,
+        currentAgendaDay = currentAgendaDay,
+        currentAgendaGame = currentAgendaGame,
+        otherRegionLabel = otherRegionLabel,
+        allSportsLabel = allSportsLabel,
+        filterLabels = filterLabels,
+        leagueLineCount = leagueLineCount,
+        leagueLineSport = leagueLineSport,
+        addSportName = addSportName,
+        context = context,
+        activeTabFocusRequester = activeTabFocusRequester,
+        watchFocusRequester = watchFocusRequester,
+        channelBarFocusRequester = channelBarFocusRequester,
+        selectedCardFocusRequester = selectedCardFocusRequester,
+        entryCardFocusRequester = entryCardFocusRequester,
+        emptyStateFocusRequester = emptyStateFocusRequester,
+        dayBarFocusRequester = dayBarFocusRequester,
+        contentEntryFocusRequester = contentEntryFocusRequester,
+        resultsDateFocusRequester = resultsDateFocusRequester,
+        resultsTopFocusRequester = resultsTopFocusRequester,
+        resultsStageFocusRequester = resultsStageFocusRequester,
+        filterFocusRequester = filterFocusRequester,
+        aboveContentFocusRequester = aboveContentFocusRequester,
+        controlsFocusRequester = controlsFocusRequester,
+        aboveListFocusRequester = aboveListFocusRequester,
+        listHasFocusState = listHasFocusState,
+        paneHasFocusState = paneHasFocusState,
+        focusedCardKeyState = focusedCardKeyState,
+        stripStageKeyState = stripStageKeyState,
+        channelBarHasFocusState = channelBarHasFocusState,
+        countriesOpenState = countriesOpenState,
+        findOpenState = findOpenState,
+        channelFocusPendingState = channelFocusPendingState,
+        catchUpMenuKeyState = catchUpMenuKeyState,
+        dayBarHasFocusState = dayBarHasFocusState,
+        awaitedAgendaDateState = awaitedAgendaDateState,
+        focusLiveNowListState = focusLiveNowListState,
+        resultsStageShownState = resultsStageShownState,
+        menuCardKeyState = menuCardKeyState,
+        followedCardKeyState = followedCardKeyState,
+        moreLiveFocusGroupState = moreLiveFocusGroupState,
+        refreshedFromState = refreshedFromState,
+        failuresOpenState = failuresOpenState,
+        currentSelectedFilterEmptyState = currentSelectedFilterEmptyState,
+        currentOnPreviewKeyState = currentOnPreviewKeyState,
+        resumeRow = resumeRow,
+        yourTeamsStrip = yourTeamsStrip,
+        cardFocusRequester = ::cardFocusRequester,
+        pickFocusRequester = ::pickFocusRequester,
+        stripRequesterOf = stripRequesterOf,
+        dayRequester = ::dayRequester,
+        readyOf = readyOf,
+        rowReadyOf = rowReadyOf,
+        remindable = ::remindable,
+        remindedCard = ::remindedCard,
+        situationOf = situationOf,
+        detailsOf = detailsOf,
+        scoreWithheldOf = scoreWithheldOf,
+        open = open,
+        openCard = openCard,
+        cardClick = ::cardClick,
+        cardLongClick = ::cardLongClick,
+        cardFocused = ::cardFocused,
+        focusMoreLiveView = ::focusMoreLiveView,
+        onCardFocus = onCardFocus,
+        onSelectTab = onSelectTab,
+        onSelectFilter = onSelectFilter,
+        onUserMoved = onUserMoved,
+        onSelectItem = onSelectItem,
+        onRefresh = onRefresh,
+        onOpenDetail = onOpenDetail,
+        onSelectResultsDay = onSelectResultsDay,
+        onExpandResultsGroup = onExpandResultsGroup,
+        onEditMySports = onEditMySports,
+        onResultFocus = onResultFocus,
+        onOpenResult = onOpenResult,
+        onToggleResultFollow = onToggleResultFollow,
+        onWatchReplay = onWatchReplay,
+        onOpenTeam = onOpenTeam,
+        onToggleReminder = onToggleReminder,
+        onPlayCatchUp = onPlayCatchUp,
+        onOpenAddons = onOpenAddons,
+        onReport = onReport,
+        onSaveForLater = onSaveForLater,
+        onBrowsing = onBrowsing,
+        onOpenMoreLive = onOpenMoreLive,
+        onOpenAllSports = onOpenAllSports,
+        onUpcomingDay = onUpcomingDay
+    )
 }
 
 private const val FOLLOW_REFOCUS_WINDOW_MS = 1_500L
 
-private const val RETURN_FOCUS_FRAMES = 10
+internal const val RETURN_FOCUS_FRAMES = 10
 
 /** How long Back's return waits for the strip card it left from to be listed again (BUG9). */
 private const val STRIP_RETURN_WAIT_MS = 3_000L
-
-/** How long Results' "N games live now" keeps focus on Live now's first row while its board settles. */
-private const val LIVE_NOW_FOCUS_MS = 3_000L
-private const val LIVE_NOW_SCROLL_MS = 300L
-
-/** More live / All sports picked from the menu: focus must stay on its first row this many frames (of at most the second number). */
-private const val MORE_LIVE_FOCUS_STEADY_FRAMES = 5
-private const val MORE_LIVE_FOCUS_MAX_FRAMES = 45
-
-/** On return to Live Now the list shows its top while the row returned to is among this many first rows. */
-private const val RETURN_ROWS_ON_SCREEN = 4
 
 /** The Your teams strip's own room round its cards ([SportsLiveYourTeamsStrip]'s FOCUS_ROOM). */
 internal val YOUR_TEAMS_FOCUS_ROOM = 4.dp

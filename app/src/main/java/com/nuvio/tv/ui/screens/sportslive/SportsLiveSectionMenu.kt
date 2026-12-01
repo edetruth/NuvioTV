@@ -15,6 +15,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveToasts
 import com.nuvio.tv.core.sportslive.SportsLiveUnidentified
 import com.nuvio.tv.core.sportslive.alerts.GameReminders
 import com.nuvio.tv.core.sportslive.alerts.RemindersState
+import com.nuvio.tv.core.sportslive.scores.CatchUpItem
 import com.nuvio.tv.core.sportslive.scores.FollowTarget
 import com.nuvio.tv.core.sportslive.scores.FollowTargets
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
@@ -254,4 +255,46 @@ internal fun SportsLiveCardMenuHost(
             null
         }
     )
+}
+
+/** The Your teams strip's replay menu (#155, #58), moved out of [SportsLiveContent] as it was (#115 S2b). */
+@NonSkippableComposable
+@Composable
+internal fun SportsLiveSectionCatchUpMenuHost(
+    catchUpItems: List<CatchUpItem>,
+    keptReplays: Set<String>,
+    replayResume: Map<String, Long>,
+    catchUpMenuKeyState: MutableState<String?>,
+    onOpenCatchUpGame: (CatchUpItem) -> Unit,
+    onMarkCatchUpWatched: (CatchUpItem) -> Unit,
+    onToggleKeep: (CatchUpItem, Boolean) -> Unit,
+    onStartOverCatchUp: (CatchUpItem) -> Unit
+) {
+    var catchUpMenuKey by catchUpMenuKeyState
+    catchUpItems.firstOrNull { it.key == catchUpMenuKey }?.let { item ->
+        SportsLiveCatchUpMenu(
+            item = item,
+            onOpenGame = {
+                catchUpMenuKey = null
+                onOpenCatchUpGame(item)
+            },
+            onMarkWatched = {
+                catchUpMenuKey = null
+                onMarkCatchUpWatched(item)
+            },
+            onDismiss = { catchUpMenuKey = null },
+            fromYourTeams = true,
+            kept = item.key in keptReplays,
+            onToggleKeep = {
+                catchUpMenuKey = null
+                onToggleKeep(item, item.key in keptReplays)
+            },
+            onStartOver = if (item.key in replayResume) {
+                {
+                    catchUpMenuKey = null
+                    onStartOverCatchUp(item)
+                }
+            } else null
+        )
+    }
 }
