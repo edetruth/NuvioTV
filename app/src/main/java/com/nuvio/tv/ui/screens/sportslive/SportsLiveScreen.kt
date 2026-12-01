@@ -1353,10 +1353,10 @@ private fun SportsLiveContent(
         val before = refreshedFrom ?: return@LaunchedEffect
         if (before == uiState.sources) return@LaunchedEffect
         refreshedFrom = null
-        uiState.sources.stillFailing(before)?.let { source ->
+        uiState.sources.stillFailing(before)?.let {
             SportsLiveToasts.show(
                 SportsLiveToastKind.INFO,
-                context.getString(R.string.sports_live_source_still_failing, source.name),
+                context.getString(R.string.sports_live_source_still_failing),
                 context.getString(R.string.sports_live_source_still_failing_hint)
             )
         }
