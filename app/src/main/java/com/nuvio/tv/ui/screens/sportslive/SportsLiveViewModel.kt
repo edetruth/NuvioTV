@@ -662,7 +662,11 @@ class SportsLiveViewModel internal constructor(
     // #628 A2: the section's open was noted (the first sorting's clock): read and written by the sorting only.
     private var openNoted = false
 
-    private val bucketed = combineTransform(repo.claimedCatalogs, repo.latest, rebucket, kickoffs, upcomingInputs) { claimed, latest, _, _, upcoming ->
+    private val bucketed = combineTransform(repo.claimedCatalogs, repo.latest, rebucket, kickoffs, upcomingInputs) { claimed, loaded, _, _, upcoming ->
+        // #256: the profile this sorting is for, read before it starts: a switch while it runs never files it as the new one's.
+        val owner = listCache.owner()
+        // Never another install's list (a profile switch with its own address for the same addon).
+        val latest = loaded?.takeIf { it.servesInstallsOf(claimed) }
         // Only items of catalogs claimed right now: the cache may still hold another profile's load.
         val claimedKeys = claimed.mapTo(HashSet()) { it.key }
         // Claimed catalogs come in the user's addon order, which picks a merged game's primary.
@@ -766,7 +770,7 @@ class SportsLiveViewModel internal constructor(
                 if (!latest.partial) listCache.save(
                     SportsLiveListSnapshot(
                         savedAtMs = latest.loadedAtMs, tabs = tabs, load = latest, claimedKeys = claimedKeys,
-                        addonOrder = addonOrder, directoryStamp = stamp, builtAtMs = now
+                        addonOrder = addonOrder, directoryStamp = stamp, builtAtMs = now, profile = owner
                     )
                 )
             }

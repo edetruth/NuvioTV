@@ -130,7 +130,8 @@ class LiveScoresRepositoryTest {
         protection: kotlinx.coroutines.flow.Flow<SpoilerProtection> = kotlinx.coroutines.flow.flowOf(SpoilerProtection()),
         profile: kotlinx.coroutines.flow.Flow<Int?> = kotlinx.coroutines.flow.flowOf(null),
         noEspnGames: SportsLiveNoEspnGames = SportsLiveNoEspnGames(),
-        scoreSettings: kotlinx.coroutines.flow.Flow<ScoreSettings> = settings
+        scoreSettings: kotlinx.coroutines.flow.Flow<ScoreSettings> = settings,
+        io: kotlin.coroutines.CoroutineContext = EmptyCoroutineContext
     ): LiveScoresRepository {
         val base = ms(start)
         return LiveScoresRepository(
@@ -143,7 +144,7 @@ class LiveScoresRepositoryTest {
             jitter = { 0L },
             logoFile = logoFile,
             prefetch = prefetch,
-            io = EmptyCoroutineContext,
+            io = io,
             health = health ?: EspnFeedHealth { base + testScheduler.currentTime },
             notifyOutage = notifyOutage,
             logos = logos,
@@ -1970,6 +1971,42 @@ class LiveScoresRepositoryTest {
         repo.track(SECTION, listOf(pacersCard, item("Los Angeles Lakers at Phoenix Suns", "Basketball", "2026-11-15T20:30:00Z")))
         runCurrent()
         assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+    }
+
+    /** Runs its work at once, or (#256) holds it while [holding] until [release]: a file read in progress. */
+    private class HoldableDispatcher : kotlinx.coroutines.CoroutineDispatcher() {
+        var holding = false
+        private val held = ArrayList<Runnable>()
+        override fun isDispatchNeeded(context: kotlin.coroutines.CoroutineContext): Boolean = holding
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+            held += block
+        }
+        fun release() {
+            holding = false
+            val blocks = held.toList()
+            held.clear()
+            blocks.forEach { it.run() }
+        }
+    }
+
+    @Test
+    fun `a profile switch drops the old profile's scores before the kept file is read (256 C2)`() = runTest {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48, "Q3 4:12"))) }
+        val io = HoldableDispatcher()
+        val profile = MutableStateFlow<Int?>(1)
+        val repo = repository("2026-11-15T19:00:00Z", keptFile = keptFile(), profile = profile, io = io)
+        collect(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+
+        // The switch's kept-file read is still running: profile 1's scores are gone already.
+        io.holding = true
+        profile.value = 2
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+        io.release()
+        runCurrent()
     }
 
     @Test

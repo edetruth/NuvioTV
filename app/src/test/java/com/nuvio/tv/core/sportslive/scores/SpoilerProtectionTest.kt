@@ -21,7 +21,9 @@ import com.nuvio.tv.ui.screens.sportslive.ResultSpoilerReveal
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveResultsUiState
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -222,6 +224,43 @@ class SpoilerProtectionTest {
         val after = prefs.spoilerProtection.first()
         assertFalse(after.protects(final))
         assertTrue(after.saved.isEmpty())
+    }
+
+    @Test
+    fun `a game watched live ends protection for the profile that watched it, even after a switch mid-write (256 H7)`() = runTest {
+        val one = TestPreferencesStore()
+        val two = TestPreferencesStore()
+        // Profile 1's settings are slow to read: the switch to profile 2 lands meanwhile.
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val slowOne = object : androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> by one {
+            override val data = kotlinx.coroutines.flow.flow {
+                gate.await()
+                emitAll(one.data)
+            }
+        }
+        val active = MutableStateFlow(1)
+        val factory = mockk<ProfileDataStoreFactory> {
+            every { get(1, SportsLivePreferencesDataStore.FEATURE) } returns slowOne
+            every { get(2, SportsLivePreferencesDataStore.FEATURE) } returns two
+        }
+        val profiles = mockk<ProfileManager> { every { activeProfileId } returns active }
+        val prefs = SportsLivePreferencesDataStore(factory, profiles).also { it.nowMs = { now } }
+        val store = SpoilerProtectionStore(prefs, SportsLivePlayedTime { 0L }, { now }, backgroundScope)
+        // Profile 2 saved the game for later.
+        active.value = 2
+        store.saveForLater(final)
+        active.value = 1
+
+        val watched = async { store.onWatchedLive(listOf(final)) }
+        runCurrent()
+        active.value = 2
+        gate.complete(Unit)
+        watched.await()
+
+        // Profile 2's Watch later is untouched; profile 1 has the game as watched.
+        assertTrue(prefs.spoilerProtection.first().protects(final))
+        active.value = 1
+        assertEquals(listOf(final.eventId), prefs.spoilerProtection.first().games.filter { it.endedAtMs != null }.map { it.eventId })
     }
 
     @Test

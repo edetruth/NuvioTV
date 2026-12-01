@@ -72,6 +72,11 @@ class SportsLiveKickoffHolds(
         held[SportsLiveAlertEngine.gameKey(alert.item)] = Held(alert.copy(again = true, noStreamYet = false), sinceMs = now, nextAtMs = now + REMIND_LATER_MS, last = true)
     }
 
+    /** Every hold goes (#256: a profile switch; they were the profile before's). */
+    fun clear() {
+        held.clear()
+    }
+
     /** [item]'s game no longer needs a probe (it plays, or the viewer opened it). */
     fun drop(item: SportsLiveItem) {
         held.remove(SportsLiveAlertEngine.gameKey(item))

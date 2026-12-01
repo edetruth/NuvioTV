@@ -234,6 +234,22 @@ class SportsLiveAlertCardsTest {
     }
 
     @Test
+    fun `a profile switch drops the profile before's held kickoffs and alert memory (256 C7)`() = kotlinx.coroutines.test.runTest {
+        val alerts = SportsLiveAlerts(mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        alerts.onProfile(1)
+        alerts.holdKickoff(SportsLiveAlert.Kickoff(pacers, null))
+        val engineBefore = alerts.engine
+        alerts.onProfile(2)
+        // Profile 1's held kickoff never fires for profile 2, nor does its engine's memory (answered, Later) carry over.
+        assertTrue(alerts.dueHolds().second.isEmpty())
+        assertFalse(engineBefore === alerts.engine)
+        // The same profile read again keeps its holds.
+        alerts.holdKickoff(SportsLiveAlert.Kickoff(lakers, null))
+        alerts.onProfile(2)
+        assertEquals(listOf(lakers), alerts.dueHolds().second.map { it.alert.item })
+    }
+
+    @Test
     fun `a card taken away for the Scores setting or a profile switch is cut, with no exit fade showing its score (review R9)`() {
         val alerts = SportsLiveAlerts(mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
         val now = System.currentTimeMillis()

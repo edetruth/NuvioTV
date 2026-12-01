@@ -69,6 +69,8 @@ class SportsLiveListSnapshotStore internal constructor(
 
     override fun peek(): SportsLiveListSnapshot? = memory[profileId()]
 
+    override fun owner(): Int = profileId()
+
     override suspend fun read(): SportsLiveListSnapshot? {
         val profile = profileId()
         memory[profile]?.let { return it }
@@ -78,7 +80,7 @@ class SportsLiveListSnapshotStore internal constructor(
     }
 
     override fun save(snapshot: SportsLiveListSnapshot) {
-        val profile = profileId()
+        val profile = snapshot.profile ?: profileId()
         memory[profile] = snapshot
         pending.trySend(profile to snapshot)
     }

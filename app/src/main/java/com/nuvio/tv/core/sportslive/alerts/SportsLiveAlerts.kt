@@ -61,6 +61,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import java.util.concurrent.atomic.AtomicInteger
 
 /** How an overlay was closed. */
 enum class AlertAnswer { WATCH, LATER, DISMISS, TIMEOUT }
@@ -87,14 +88,16 @@ class SportsLiveAlerts @Inject constructor(
     /** live.29 step 8 (#533): the truth pass under "Live Now: ESPN-first"; null (tests): the classic list. */
     truthLink: SportsLiveAlertHubTruth? = null
 ) {
+    /** Guarded by [lock]; a profile switch starts a new one (#256 C7). */
     @VisibleForTesting
-    internal val engine = SportsLiveAlertEngine()
+    internal var engine = SportsLiveAlertEngine()
+        private set
 
     /** The truth pass the alerts read under ESPN-first and demand their games from (#533); null: always classic. */
     @VisibleForTesting
     internal var truth: SportsLiveAlertTruth? = truthLink
     /** Crunch-time alerts' limits (#137); guarded by [lock]. */
-    private val crunch = CrunchAlerts()
+    private var crunch = CrunchAlerts()
     private val lock = Any()
 
     /** Kickoff prompts waiting for a live link (#162); guarded by [holdsLock], probed while holding it. */
@@ -115,6 +118,12 @@ class SportsLiveAlerts @Inject constructor(
     @Volatile
     private var debugNotLiveUntilMs = 0L
     private val holdsLock = Mutex()
+
+    /** Moves on at each profile switch (#256 C7): holds and held prompts of the profile before never fire. */
+    private val profileEpoch = AtomicInteger()
+
+    /** The [profileEpoch] [holds] belong to; guarded by [holdsLock]. */
+    private var holdsEpoch = 0
     private val holdsScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Waiting overlays with when they were raised; guarded by [lock]. */
@@ -289,13 +298,7 @@ class SportsLiveAlerts @Inject constructor(
             // Kickoff prompts held for a live link (#162): probed when due, outside the alerts' lock.
             launch {
                 while (true) {
-                    val events = holdsLock.withLock {
-                        if (holds.isEmpty) {
-                            emptyList()
-                        } else {
-                            holds.tick { alert -> SportsLiveAlertEngine.isPlaying(alert.item, watching.value, alert.snapshot) }
-                        }
-                    }
+                    val (epoch, events) = dueHolds()
                     for (event in events) {
                         val alert = when (event) {
                             is SportsLiveKickoffHolds.Event.Fire -> event.alert
@@ -304,7 +307,7 @@ class SportsLiveAlerts @Inject constructor(
                             // Your teams, and the card follows once a stream is up.
                             is SportsLiveKickoffHolds.Event.HeadsUp -> null
                         }
-                        if (alert != null) enqueue(listOf(alert), System.currentTimeMillis())
+                        if (alert != null && epoch == profileEpoch.get()) enqueue(listOf(alert), System.currentTimeMillis())
                     }
                     delay(TICK_MS)
                 }
@@ -414,7 +417,10 @@ class SportsLiveAlerts @Inject constructor(
         if (raised.isNotEmpty()) {
             // A first kickoff prompt waits for a live link (#162); a re-ask after Later shows as it comes.
             val (held, shown) = raised.partition { it is SportsLiveAlert.Kickoff && SportsLiveAlerts.holdsFirst(it) }
-            if (held.isNotEmpty()) holdsScope.launch { holdsLock.withLock { held.forEach { holds.hold(it as SportsLiveAlert.Kickoff) } } }
+            if (held.isNotEmpty()) {
+                val epoch = profileEpoch.get()
+                holdsScope.launch { withHolds(epoch) { held.forEach { hold(it as SportsLiveAlert.Kickoff) } } }
+            }
             if (shown.isNotEmpty()) enqueue(shown, nowMs)
         }
         return games.mapNotNull { game ->
@@ -516,11 +522,47 @@ class SportsLiveAlerts @Inject constructor(
         if (lastProfile != null && lastProfile != profileId) {
             queue.clear()
             liveScoreShown.clear()
+            // #256 C7: the profile before's kickoff holds and Remind me later, its prompts answered or asked again later,
+            // its crunch-time limits and its ended games: none of it acts for this profile.
+            profileEpoch.incrementAndGet()
+            engine = SportsLiveAlertEngine()
+            crunch = CrunchAlerts()
+            endedGames.clear()
             // The card up belongs to the profile before too (live.24 RC3 review L1).
             currentFlow.value?.let { cutFlow.value = it.id }
             currentFlow.value = null
         }
         lastProfile = profileId
+    }
+
+    /** Holds [alert] for a live link (#162) for the active profile. */
+    @VisibleForTesting
+    internal suspend fun holdKickoff(alert: SportsLiveAlert.Kickoff) = withHolds(profileEpoch.get()) { hold(alert) }
+
+    /** [block] on [holds] when they belong to the profile [epoch] was read under (#256 C7); else nothing. */
+    private suspend fun withHolds(epoch: Int, block: SportsLiveKickoffHolds.() -> Unit) = holdsLock.withLock {
+        syncHoldsLocked()
+        if (epoch == holdsEpoch) holds.block()
+    }
+
+    /** The held kickoffs due now, with the [profileEpoch] they belong to. */
+    @VisibleForTesting
+    internal suspend fun dueHolds(): Pair<Int, List<SportsLiveKickoffHolds.Event>> = holdsLock.withLock {
+        syncHoldsLocked()
+        holdsEpoch to if (holds.isEmpty) {
+            emptyList()
+        } else {
+            holds.tick { alert -> SportsLiveAlertEngine.isPlaying(alert.item, watching.value, alert.snapshot) }
+        }
+    }
+
+    /** Under [holdsLock]: holds of a profile before the active one go. */
+    private fun syncHoldsLocked() {
+        val epoch = profileEpoch.get()
+        if (holdsEpoch != epoch) {
+            holds.clear()
+            holdsEpoch = epoch
+        }
     }
 
     @VisibleForTesting
@@ -545,7 +587,10 @@ class SportsLiveAlerts @Inject constructor(
         } else if (alert is SportsLiveAlert.Kickoff && alert.noStreamYet) {
             // The note (#162): Remind me in 10 min probes once more then; anything else, done.
             engine.answered(alert.item)
-            if (answer == AlertAnswer.LATER) holdsScope.launch { holdsLock.withLock { holds.remindLater(alert) } }
+            if (answer == AlertAnswer.LATER) {
+                val epoch = profileEpoch.get()
+                holdsScope.launch { withHolds(epoch) { remindLater(alert) } }
+            }
         } else if (alert is SportsLiveAlert.Kickoff) {
             when (answer) {
                 // The kickoff toast timing out is answered too (research Q17: one alert per game; the game stays
@@ -701,7 +746,7 @@ class SportsLiveAlerts @Inject constructor(
         val alert = SportsLiveAlert.Kickoff(card, null)
         android.util.Log.d("SportsLiveAlerts", "debugKickoffHold: held, not live for ${notLiveMs / 1000} s")
         if (giveUp) enqueue(listOf(alert.copy(noStreamYet = true)), System.currentTimeMillis())
-        else holdsLock.withLock { holds.hold(alert) }
+        else holdKickoff(alert)
     }
 
     /**
@@ -842,7 +887,8 @@ class SportsLiveAlerts @Inject constructor(
          * since is still here), merged and marked followed as the section shows them.
          */
         fun candidates(load: SportsLiveLoad?, claimed: List<ClaimedCatalog>, followed: List<FollowedTeam>): List<SportsLiveItem> {
-            if (load == null) return emptyList()
+            // #256: never another install's list (a profile switch with its own address for the same addon).
+            if (load == null || !load.servesInstallsOf(claimed)) return emptyList()
             val keys = claimed.mapTo(HashSet()) { it.key }
             val items = load.items.filter { it.catalogKey in keys }
             if (items.isEmpty()) return emptyList()

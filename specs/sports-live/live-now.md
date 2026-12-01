@@ -50,6 +50,7 @@ sources:
   - resource: issue:#655
   - resource: notes:tvqa-655.md
   - resource: issue:#659
+  - resource: issue:#256
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/ScoreMatcher.kt
 ---
 
@@ -182,6 +183,8 @@ overdue and link ends, the score wait, the VM's own link checks). The board, sta
   before the next build); a reveal shows at the next build. Classic keeps the screen's own copy (1 s coalesced).
 - **The build's profile** (#579): a build hands its rows to the hub as the demand of the profile it took its inputs
   under (`SportsLiveTruthHub.Seam.profile`), so one finishing after a profile switch never feeds the new profile.
+  Its list is kept on the device as the profile it started for (#256), and a list loaded from another install of the
+  same addon (another profile's own address for it) is never sorted or reused.
 - **Red only from ESPN**: the red dot, clock, score, progress bar and the word LIVE only for `Confirmed.Live`. Every
   other row has no score and no dot (a stale ESPN snapshot of a probably-live row is not drawn). A row not started yet
   (Upcoming, Starting soon) keeps only ESPN's pre-game snapshot (logos, records, ranks), never a live or final score
@@ -285,6 +288,8 @@ States × events (lane = where the row is shown; status = what it reads):
 | new row of a slow addon (full load after the early list, #657) | — | its status | joins in its built place below the focus; at or above it, behind "N new" |
 
 # Decisions
+- Profile switch (#256): small targeted fixes (another install's list never served; scores, list, protection writes and
+  alerts stay with their profile), not an "atomic swap" framework; Results' reveals are already rebuilt on a switch (2026-12-01, #256)
 - Slow addon: show Live now as soon as the other addons answer; add the slow addon's rows when they arrive, only below the focus; an addon that keeps timing out gets a shorter wait for a while; #655 folds in (owner 2026-11-30, #657)
 - Cold open speed (stage A2): settle counted from the section's open; other tabs' sorting and the first truth pass wait for Live now's first board, at most 2 s; target first board with rows <= 2 s, fully drawn <= 3 s on the onn (2026-11-29, #628)
 - ESPN-first first cold open: the list shows about 1 s after the section's first build with statuses filling in place, not after up to 3 s of loading rows (2026-11-29, #628 stage A)

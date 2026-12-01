@@ -140,9 +140,20 @@ class SportsLiveRepositoryImpl @Inject constructor(
         val claimed = claimedCatalogs.first()
         val claimedKeys = claimed.map { it.key }.toSet()
         val options = optionsOf(claimed)
-        val cached = _latest.value
+        val baseUrls = baseUrlsOf(claimed)
+        // #256: a claimed addon is now another install of it (a profile switch to a profile with its own address for the
+        // same addon): the list in memory is the other install's, so it goes at once, not after this load.
+        val cached = _latest.value?.let { load ->
+            if (load.servesInstallsOf(claimed)) {
+                load
+            } else {
+                _latest.value = null
+                _catalogStats.value = emptyMap()
+                null
+            }
+        }
         if (!force && cached != null && !cached.partial && nowMs() - cached.loadedAtMs < CACHE_MS &&
-            cached.claimedKeys == claimedKeys && cached.catalogOptions == options
+            cached.claimedKeys == claimedKeys && cached.catalogOptions == options && cached.catalogBaseUrls == baseUrls
         ) {
             return@withLock cached
         }
@@ -218,14 +229,15 @@ class SportsLiveRepositoryImpl @Inject constructor(
                 fetchedSources = claimed.filter { it.key in fetched }.associate { it.addon.id to it.addon.displayName },
                 claimedSources = claimed.mapTo(HashSet()) { it.addon.id },
                 partial = partial,
-                lateCatalogKeys = lateCatalogKeys
+                lateCatalogKeys = lateCatalogKeys,
+                catalogBaseUrls = baseUrls
             )
             return load to stats
         }
 
         suspend fun publish(load: SportsLiveLoad, stats: Map<String, CatalogStats>): Boolean {
             val claimedNow = claimedCatalogs.first()
-            if (claimedNow.map { it.key }.toSet() == claimedKeys && optionsOf(claimedNow) == options) {
+            if (claimedNow.map { it.key }.toSet() == claimedKeys && optionsOf(claimedNow) == options && baseUrlsOf(claimedNow) == baseUrls) {
                 _latest.value = load
                 _catalogStats.value = stats
                 return true
@@ -313,6 +325,10 @@ class SportsLiveRepositoryImpl @Inject constructor(
     private fun optionsOf(claimed: List<ClaimedCatalog>): Map<String, CatalogOption> =
         claimed.mapNotNull { catalog -> catalog.option?.let { catalog.key to it } }.toMap()
 
+    /** #256: each claimed catalog's addon address; with the keys and options, which list a load is. */
+    private fun baseUrlsOf(claimed: List<ClaimedCatalog>): Map<String, String> =
+        claimed.associate { it.key to it.addon.baseUrl }
+
     /**
      * The catalog's first non-loading result within [timeoutMs]; a timeout (reported to [onTimeout]) or exception becomes
      * an [NetworkResult.Error].
@@ -380,7 +396,8 @@ class SportsLiveRepositoryImpl @Inject constructor(
             // A team list landing merges copies of one game by their teams (live.18): the row is built again.
             combine(followedTeams, prefs.mySports, prefs.hiddenTitles, directoryChanges) { followed, mySports, hidden, _ -> Triple(followed, mySports, hidden) }
         ) { load, shown, claimed, ended, (followed, mySports, hidden) ->
-            if (load == null || !shown) {
+            // #256: never another install's list (a profile switch), before this profile's own load replaces it.
+            if (load == null || !shown || !load.servesInstallsOf(claimed)) {
                 emptyList()
             } else {
                 val keys = claimed.mapTo(HashSet()) { it.key }
