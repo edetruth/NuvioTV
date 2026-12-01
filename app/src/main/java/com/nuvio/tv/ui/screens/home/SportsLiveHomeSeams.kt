@@ -538,7 +538,7 @@ internal fun homeLiveWork(
         SportsLiveEndedGames.postponedKeys(allItems, scores)
     return HomeLiveWork(
         truth, ended, over, seen = if (mode == null) null else items.mapTo(HashSet()) { it.streamKey },
-        notStarted = SportsLiveEndedGames.notStartedKeys(allItems, scores)
+        notStarted = endedGames.split(allItems, scores, clockMs).notStarted
     )
 }
 

@@ -2063,7 +2063,7 @@ class SportsLiveViewModel internal constructor(
                     // #357: a game ESPN has postponed or cancelled (not one that may resume) is no live game to count.
                     postponed = SportsLiveEndedGames.postponedKeys(split.live, scores)
                     // #659 (review): one whose ESPN game has not started reads its start: no live count counts it.
-                    notStarted = SportsLiveEndedGames.notStartedKeys(split.live, scores)
+                    notStarted = split.notStarted
                     // Live far longer than its sport runs: moved to the strip, never hidden (a time estimate
                     // never hides a game), unless links were found lately or ESPN shows it in play.
                     // #275: one past its estimate whose every lookup found no stream has no link to check: "Probably ended" too.

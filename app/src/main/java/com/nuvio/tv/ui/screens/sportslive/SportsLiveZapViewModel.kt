@@ -630,7 +630,8 @@ class SportsLiveZapViewModel internal constructor(
                     justEnded = split.justEnded,
                     ended = split.ended,
                     finished = allSplit.overKeys(panelList.all) + SportsLiveEndedGames.postponedKeys(panelList.all, scores),
-                    scores = split.scoresWithFinals(scores)
+                    scores = split.scoresWithFinals(scores),
+                    notStarted = allSplit.notStarted
                 )
             }
             val splitFinished = panelSplit.finished
@@ -690,7 +691,7 @@ class SportsLiveZapViewModel internal constructor(
                 // live.29 step 7b (§1.7): probably live, waiting or not-started games are listed and zapped to, never counted
                 // live on the chips: their count is Live now's.
                 // #659 (review): classic, a game whose ESPN match has not started reads its start: listed, never counted live.
-                uncounted = fromTruth?.let { panelTruthUncounted(panelList.all, it) } ?: SportsLiveEndedGames.notStartedKeys(panelList.all, scores),
+                uncounted = fromTruth?.let { panelTruthUncounted(panelList.all, it) } ?: panelSplit.notStarted,
                 truth = truthStatuses
             )
         }.flowOn(computeDispatcher)

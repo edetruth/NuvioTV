@@ -14,7 +14,9 @@ internal data class PanelSplit(
     val justEnded: List<SportsLiveItem>,
     val ended: Map<String, EndedGame>,
     val finished: Set<String>,
-    val scores: Map<String, ScoreSnapshot>
+    val scores: Map<String, ScoreSnapshot>,
+    /** #659 (review): classic, games whose ESPN match has not started ([LiveNowSplit.notStarted]): listed, never counted live. */
+    val notStarted: Set<String> = emptySet()
 )
 
 /**
