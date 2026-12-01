@@ -40,8 +40,12 @@ class SportsLiveSourceBudget(internal val nowMs: () -> Long = { System.currentTi
         return if (shortUntil > nowMs()) SHORT_MS else FULL_MS
     }
 
-    /** One finished load's answer from the addon at [baseUrl]: whether any of its catalogs [timedOut]. */
-    fun noteLoad(baseUrl: String, timedOut: Boolean) {
+    /**
+     * One finished load's answer from the addon at [baseUrl]: whether any of its catalogs [timedOut], and the wait
+     * [waitedMs] the load was given (from [budgetMs] when it started). A timeout of a load that ran under the short
+     * wait is ignored even if it finishes after the short wait ended, so it cannot skip the full try (#687).
+     */
+    fun noteLoad(baseUrl: String, timedOut: Boolean, waitedMs: Long = FULL_MS) {
         if (baseUrl.isBlank()) return
         val key = SportsLiveSourceCooldown.keyOf(baseUrl)
         val now = nowMs()
@@ -50,6 +54,7 @@ class SportsLiveSourceBudget(internal val nowMs: () -> Long = { System.currentTi
                 entries.remove(key)
                 return
             }
+            if (waitedMs < FULL_MS) return
             val current = entries[key]
             // Under the short wait a timeout changes nothing: the short wait ends [SHORT_FOR_MS] after it began, then
             // one full try runs whatever happened meanwhile (#687).

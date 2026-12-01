@@ -69,9 +69,22 @@ class SportsLiveSourceBudgetTest {
     fun `a full try after the short wait that times out starts the short wait again`() {
         budget.noteLoad(slow, timedOut = true)
         budget.noteLoad(slow, timedOut = true)
-        now += SportsLiveSourceBudget.SHORT_FOR_MS
+        // A real full try ends at least FULL_MS after the short wait: the old timeouts are out of the window.
+        now += SportsLiveSourceBudget.SHORT_FOR_MS + SportsLiveSourceBudget.FULL_MS
         budget.noteLoad(slow, timedOut = true)
         assertEquals(SportsLiveSourceBudget.SHORT_MS, budget.budgetMs(slow))
+    }
+
+    @Test
+    fun `a load that began under the short wait and ends after it does not skip the full try`() {
+        budget.noteLoad(slow, timedOut = true)
+        budget.noteLoad(slow, timedOut = true)
+        now += SportsLiveSourceBudget.SHORT_FOR_MS - 4_000L
+        val given = budget.budgetMs(slow)
+        assertEquals(SportsLiveSourceBudget.SHORT_MS, given)
+        now += 6_000L // finishes 2 s after the short wait ended
+        budget.noteLoad(slow, timedOut = true, waitedMs = given)
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(slow))
     }
 
     @Test
