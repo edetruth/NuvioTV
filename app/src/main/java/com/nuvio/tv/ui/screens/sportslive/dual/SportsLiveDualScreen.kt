@@ -298,8 +298,7 @@ fun SportsLiveDualScreen(
             handOverPlayers(target.item)
             viewModel.startZapSession(target.item, returnToDual = !backPlayed)
             onPlayTarget(target)
-        },
-        hideSourceNames = true
+        }
     )
 
     // Back from dual screen (user, 2026-11-21) plays the game with sound full screen, in place of dual
@@ -927,7 +926,6 @@ private fun BoxScope.PaneStatusOverlay(
             game = pane.item.displayName,
             linkNumber = pane.linkNumber,
             linkCount = pane.linkCount,
-            sourceName = pane.stream?.addonName,
             startedAtMs = startedAtMs,
             onAction = {},
             selected = startingSelection,

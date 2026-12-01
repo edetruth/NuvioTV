@@ -550,7 +550,6 @@ internal fun PlayerRuntimeController.scheduleSportsStartupTimeout() {
         it.copy(
             sportsStarting = SportsLiveStartingInfo(
                 linkNumber = number.coerceAtLeast(1),
-                sourceName = currentAddonName?.takeIf(String::isNotBlank) ?: it.currentStreamName,
                 startedAtMs = System.currentTimeMillis()
             )
         )
