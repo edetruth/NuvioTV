@@ -905,19 +905,15 @@ object SportsLiveItemBucketer {
         return first == SportsLiveTeams.MergeMatch.FULL || second == SportsLiveTeams.MergeMatch.FULL || sportsKnown
     }
 
-    // A women's competition, as a whole word of a copy's sport, genres or catalog (#174). Not its title: there
-    // "Women" or "W" is a side's marker, which [SportsLiveTeams.mergeMatch] already compares.
-    private val WOMEN_COMPETITION_WORDS = setOf(
-        "women", "womens", "ladies", "uwcl", "nwsl", "wsl", "awsl", "ncaaw", "wbb", "wcbb", "wnba", "wbbl",
-        "frauen", "femenina", "feminino", "feminine", "femminile"
-    )
+    // A women's competition in a copy's sport, genres or catalog (#174; words of [SportsLiveSquad.ofCompetition], #683). Not
+    // its title: there "Women" or "W" is a side's marker, which [SportsLiveTeams.mergeMatch] already compares.
+    private fun saysWomenWords(text: String?): Boolean = text != null && SportsLiveSquad.isWomen(SportsLiveSquad.ofCompetition(text))
 
     // A men's game, as a whole word anywhere on a copy, its title included.
     private val MEN_WORDS = setOf("men", "mens", "ncaam", "mbb")
 
     private fun saysWomenCompetition(item: SportsLiveItem): Boolean =
-        says(item.sport, WOMEN_COMPETITION_WORDS) || says(item.catalogName, WOMEN_COMPETITION_WORDS) ||
-            item.meta.genres.any { says(it, WOMEN_COMPETITION_WORDS) }
+        saysWomenWords(item.sport) || saysWomenWords(item.catalogName) || item.meta.genres.any(::saysWomenWords)
 
     private fun saysMen(item: SportsLiveItem): Boolean =
         says(item.meta.name, MEN_WORDS) || says(item.sport, MEN_WORDS) || says(item.catalogName, MEN_WORDS) ||

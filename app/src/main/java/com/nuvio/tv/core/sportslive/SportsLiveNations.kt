@@ -26,12 +26,10 @@ object SportsLiveNations {
     fun key(name: String): String = SportsLiveTeams.canonicalise(name)
 
     private fun isNationUncached(name: String): Boolean {
-        val base = QUALIFIER.replace(SportsLiveTeams.canonicalise(name), "").trim()
+        // Its squad marker aside ([SportsLiveSquad]: "Mexico Sub-17", "Brazil Feminino" are nations' sides).
+        val base = SportsLiveSquad.split(SportsLiveTeams.canonicalise(name)).base.trim()
         return base.isNotEmpty() && (base in NAMES || SportsLiveTeamAliases.canonical(base)?.let { it in NAMES } == true)
     }
-
-    // A trailing women's or youth note, as [SportsLiveTeams.normalise] leaves it: "women", "w", "(w)", "u17".
-    private val QUALIFIER = Regex("""(\s+(women|womens|w|\(w\)|\(women\)|\(?u\d{1,2}\)?|\[u\d{1,2}]))+$""")
 
     // The four home nations and other sides that are no ISO country, and common short forms.
     private val EXTRA = listOf(

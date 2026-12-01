@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sportslive.scores
 
 import androidx.annotation.VisibleForTesting
 import com.nuvio.tv.core.sportslive.Memo
+import com.nuvio.tv.core.sportslive.SportsLiveSquad
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.domain.model.SportsLiveItem
 import java.text.Normalizer
@@ -221,17 +222,20 @@ object EspnLeagueMap {
     /** Whose game a card is (#163), when it says. */
     private enum class Gender { WOMEN, MEN }
 
-    // "Women's", "WBB", "NCAAW", "WNBA", "NWSL", or a "(W)" / " W" side ("Purdue W vs Florida State W").
-    private val WOMEN_MARK = Regex(
-        """\bwomen'?s?\b|\bwbb\b|\bwcbb\b|\bncaaw\b|\bwnba\b|\bnwsl\b|\buwcl\b|\(w\)|\bw(?=\s+(?:vs?\.?|at|@|x)\s)|\sw$"""
-    )
-    // The word itself: a card that says "Women's" and has no women's feed gets none, as before #163.
-    private val WOMEN_WORD = Regex("""\bwomen'?s?\b""")
+    // A "(W)" / " W" side ("Purdue W vs Florida State W"); the women's words are [SportsLiveSquad]'s ([saysWomenWord]).
+    private val WOMEN_MARK = Regex("""\(w\)|\bw(?=\s+(?:vs?\.?|at|@|x)\s)|\sw$""")
+
+    /**
+     * A women's competition or side word in any language ("Women's", "WBB", "NCAAW", "WNBA", "NWSL", "Frauen", "Femminile",
+     * "Liga F", "Vrouwen"; #683 item 2, #671): a card that says one and has no women's feed gets none, as before #163.
+     */
+    private fun saysWomenWord(text: String): Boolean = SportsLiveSquad.isWomen(SportsLiveSquad.ofCompetition(text))
+
     private val MEN_MARK = Regex("""\bmen'?s\b|\bncaam\b|\bmbb\b|\bnba\b""")
 
     // Both or neither said: unknown.
     private fun genderOf(texts: List<String>): Gender? {
-        val women = texts.any { WOMEN_MARK.containsMatchIn(it) }
+        val women = texts.any { WOMEN_MARK.containsMatchIn(it) || saysWomenWord(it) }
         val men = texts.any { MEN_MARK.containsMatchIn(it) }
         return when {
             women && !men -> Gender.WOMEN
@@ -327,7 +331,7 @@ object EspnLeagueMap {
         val sportRule = firstSport(texts)
         // A competition ESPN's league index names comes after the known ones, before the bare sport word (#169).
         val named = firstCompetition(texts) ?: indexedLeague(texts, sportRule) ?: sportRule
-        val leagues = forGender(named.orEmpty(), gender, saysWomen = own.any { WOMEN_WORD.containsMatchIn(it) })
+        val leagues = forGender(named.orEmpty(), gender, saysWomen = own.any(::saysWomenWord))
         val college = texts.any { COLLEGE.containsMatchIn(it) }
         return when {
             // NCAA volleyball is the only volleyball ESPN lists: a pro volleyball card gets none.

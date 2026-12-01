@@ -296,19 +296,13 @@ object SportsLiveTeams {
 
     private val mergeForms = Memo(8_192) { team: String -> mergeFormUncached(team) }
 
-    private val WOMEN_WORDS = setOf("w", "women", "womens", "(w)", "(women)")
-
     private fun mergeFormUncached(team: String): MergeForm {
         // "Panamá" and "Panama" are one side when copies are merged (#165).
         val normalised = normalise(foldAccents(team))
-        val words = normalised.split(' ').filter { it.isNotEmpty() }.toMutableList()
-        val last = words.lastOrNull()?.trim('(', ')', '[', ']')
-        val qualifier = when {
-            words.size > 1 && words.last() in WOMEN_WORDS -> "w"
-            words.size > 1 && last != null && last.length > 1 && last[0] == 'u' && last.drop(1).all(Char::isDigit) -> last
-            else -> null
-        }
-        if (qualifier != null) words.removeAt(words.lastIndex)
+        // #683 item 2: the squad marker as every reader sees it ("Frauen", "II", "Jong", "Sub-17"...), set aside.
+        val split = SportsLiveSquad.split(normalised)
+        val qualifier = split.qualifier
+        val words = split.base.split(' ').filter { it.isNotEmpty() }.toMutableList()
         // A club suffix before the marker ("Arsenal FC W", #174) goes as it does before "(W)".
         while (words.size > 1 && words.last() in CLUB_SUFFIXES) words.removeAt(words.lastIndex)
         // A last "St" is State, as ESPN shortens schools ("Oklahoma St" is "Oklahoma State Cowboys", user TV report);
@@ -431,7 +425,7 @@ object SportsLiveTeams {
      * its stored ESPN feed is a women's one (WSL, NWSL, WNBA...), or its sport word routes only to women's feeds ("NWSL").
      */
     fun followsWomen(team: FollowedTeam): Boolean {
-        if (mergeForms(team.name).qualifier == "w") return true
+        if (SportsLiveSquad.isWomen(mergeForms(team.name).qualifier)) return true
         val stored = team.league?.split('/')?.takeIf { it.size == 2 }?.let { EspnLeague(it[0], it[1]) }
         if (stored != null && isWomenLeague(stored)) return true
         val feeds = team.sport?.let { EspnLeagueMap.leaguesFor(sport = it, hints = emptyList()) }.orEmpty()

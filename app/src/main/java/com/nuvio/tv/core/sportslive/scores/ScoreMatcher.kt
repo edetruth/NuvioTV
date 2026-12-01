@@ -3,6 +3,7 @@ package com.nuvio.tv.core.sportslive.scores
 import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.sportslive.Memo
+import com.nuvio.tv.core.sportslive.SportsLiveSquad
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.TeamPair
 import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthConfig
@@ -21,7 +22,13 @@ data class ScoreCard(
     val teams: TeamPair,
     val startMs: Long?,
     /** False when [startMs] is a bare date (midnight UTC), which is matched by day, not ±3 h. */
-    val hasTimeOfDay: Boolean
+    val hasTimeOfDay: Boolean,
+    /**
+     * #683 item 2: the squad the listing's competition names (its sport, genres or catalog, any merged copy's:
+     * "Frauen-Bundesliga" → "w", "Mundial Sub-17" → "u17"; [SportsLiveSquad.ofListing]), standing in for a side that
+     * carries no marker of its own. Null: the listing says none.
+     */
+    val qualifier: String? = null
 ) {
     companion object {
         /**
@@ -34,7 +41,7 @@ data class ScoreCard(
             } else {
                 item.teams ?: SportsLiveTeams.parse(item.meta.name)
             } ?: return null
-            return ScoreCard(item.streamKey, teams, item.startMs, item.startHasTimeOfDay)
+            return ScoreCard(item.streamKey, teams, item.startMs, item.startHasTimeOfDay, SportsLiveSquad.ofListing(item))
         }
     }
 }
@@ -49,8 +56,9 @@ data class ScoreCard(
  *   [SportsLiveTeams.matches] suffix rule ("Raiders" ↔ "Las Vegas Raiders"). The total must be at least
  *   5, so one side must match STRONG. A card side's "Sport: League:" heading is no part of its name, and a full name
  *   with one stray inner word ("Minnesota Lynx Timberwolves") still matches STRONG (nightly 2026-11-23).
- * - A (W)/Women or U21-style qualifier must agree: the card's against the competitor's names or, when
- *   they carry none, the event's league slug (`eng.w.1`, `fifa.friendly_u21`).
+ * - A women's, youth or reserve qualifier ([SportsLiveSquad]: "(W)", "Frauen", "U21", "Sub-17", "II", "Jong"...) must be
+ *   identical: the card's (its side's own, else its listing's competition) against the competitor's names or, when they
+ *   carry none, the event's league slug (`eng.w.1`, `fifa.friendly_u21`) or competition name ("Frauen-Bundesliga").
  * - Time: within ±3 h of a timed card's start; with no game there at all, the pair's one meeting within ±14 h when
  *   both sides match STRONG and the pair meets no other time within ±38 h (#181, a timezone slip). A card with a
  *   bare date is matched on that day first, ranked by distance from mid-day, and on the day before only when that
@@ -106,8 +114,8 @@ class ScoreMatcher(
         val zoneId = zone()
         val start = card.startMs
         val timed = start != null && card.hasTimeOfDay
-        val home = side(card.teams.home)
-        val away = side(card.teams.away)
+        val home = side(card.teams.home, card.qualifier)
+        val away = side(card.teams.away, card.qualifier)
         // No start: never cached, so a later poll that brings today's meeting replaces yesterday's.
         if (start == null) return undated(home, away, events, Instant.ofEpochMilli(nowMs).atZone(EASTERN).toLocalDate())
         val day = when {
@@ -176,7 +184,7 @@ class ScoreMatcher(
             .distinctBy { it.eventId }
         val only = meetings.singleOrNull() ?: return null
         if (abs(only.startMs!! - start) > OFFSET_WINDOW_MS) return null
-        if (isWomenFeed(only) && home.qualifier != "w" && away.qualifier != "w") return null
+        if (isWomenFeed(only) && !SportsLiveSquad.isWomen(home.qualifier) && !SportsLiveSquad.isWomen(away.qualifier)) return null
         if ((score(home, away, only) ?: 0) < bothStrong) return null
         if (BuildConfig.IS_DEBUG_BUILD) Log.d(TAG, "time-off match: ${home.base} / ${away.base}")
         return Pick(only)
@@ -187,8 +195,8 @@ class ScoreMatcher(
      * pairing today keeps the card off its women's counterpart).
      */
     fun meets(card: ScoreCard, events: List<ScoreSnapshot>): Boolean {
-        val home = side(card.teams.home)
-        val away = side(card.teams.away)
+        val home = side(card.teams.home, card.qualifier)
+        val away = side(card.teams.away, card.qualifier)
         return events.any { score(home, away, it) != null }
     }
 
@@ -199,8 +207,8 @@ class ScoreMatcher(
      */
     fun meetsInSeveralSports(card: ScoreCard, events: List<ScoreSnapshot>): Boolean {
         val start = card.startMs?.takeIf { card.hasTimeOfDay } ?: return false
-        val home = side(card.teams.home)
-        val away = side(card.teams.away)
+        val home = side(card.teams.home, card.qualifier)
+        val away = side(card.teams.away, card.qualifier)
         return events.asSequence()
             .filter { event -> event.startMs != null && abs(event.startMs - start) <= windowMs && score(home, away, event) != null }
             .map { it.league.sport }
@@ -249,10 +257,10 @@ class ScoreMatcher(
 
     /** The pair's only meeting among [events], both sides STRONG; a women's-feed game only for a card naming a women's side. */
     private fun onlyMeeting(card: ScoreCard, events: List<ScoreSnapshot>): ScoreSnapshot? {
-        val home = side(card.teams.home)
-        val away = side(card.teams.away)
+        val home = side(card.teams.home, card.qualifier)
+        val away = side(card.teams.away, card.qualifier)
         val only = events.filter { it.startMs != null && score(home, away, it) != null }.distinctBy { it.eventId }.singleOrNull() ?: return null
-        if (isWomenFeed(only) && home.qualifier != "w" && away.qualifier != "w") return null
+        if (isWomenFeed(only) && !SportsLiveSquad.isWomen(home.qualifier) && !SportsLiveSquad.isWomen(away.qualifier)) return null
         if ((score(home, away, only) ?: 0) < bothStrong) return null
         return only
     }
@@ -356,9 +364,27 @@ class ScoreMatcher(
         val codes: Set<String> = emptySet(),
         /** live.29 step 3: [cityTail] of the name, for a soccer team's one-word name ("Sabah Baku" is Sabah). */
         val cityTail: String? = null
-    )
+    ) {
+        fun withQualifier(other: String?): Side = Side(base, keys, other, collegeKeys, looseKeys, exact, codes, cityTail)
+    }
 
     private fun side(name: String): Side = sideOf(name)
+
+    /**
+     * #683 item 2: [name]'s side with its [listing]'s squad when the name carries no marker of its own ("Bayern Munich" on
+     * a "Frauen-Bundesliga" listing is Bayern's women); a side's own youth or reserve marker stays, and a women's listing
+     * adds its women's part ("Brazil U17" on a women's listing is the women's under-17s).
+     */
+    private fun side(name: String, listing: String?): Side {
+        val side = sideOf(name)
+        val qualifier = when {
+            listing == null -> return side
+            side.qualifier == null -> listing
+            SportsLiveSquad.isWomen(listing) -> SportsLiveSquad.union(side.qualifier, SportsLiveSquad.WOMEN)
+            else -> side.qualifier
+        }
+        return if (qualifier == side.qualifier) side else side.withQualifier(qualifier)
+    }
 
     /**
      * Best total over both orientations, or null unless both sides match and the total is at least 5.
@@ -485,8 +511,9 @@ class ScoreMatcher(
         }
 
         // On a women's feed every team is women's: a "W" on either name adds nothing (live.23: "Chelsea Women" in the WSL).
+        // Otherwise identical squads only (#683 item 2): "u17 w" is neither "w" nor "u17".
         private fun sameQualifier(side: Side, womenFeed: Boolean): Boolean =
-            (if (womenFeed && side.qualifier == "w") null else side.qualifier) == (if (womenFeed && qualifier == "w") null else qualifier)
+            if (womenFeed) SportsLiveSquad.withoutWomen(side.qualifier) == SportsLiveSquad.withoutWomen(qualifier) else side.qualifier == qualifier
     }
 
     companion object {
@@ -515,14 +542,6 @@ class ScoreMatcher(
         private val EASTERN: ZoneId = EspnDay.ZONE
 
         private val MARKS = Regex("""\p{Mn}+""")
-
-        // Trailing qualifiers that tell a team apart: "(W)", "Women", "Women's", " W"; "U21", "(U21)", "[U21]".
-        private val WOMEN = Regex("""\s*(\((w|women)\)|\bwomen'?s?|\s+w)\s*$""", RegexOption.IGNORE_CASE)
-        // "U21", "U-21", "Under 21", "Under-21", "U21s", "Sub-17", "Sub 17" (#165), bracketed or not.
-        private val YOUTH = Regex(
-            """\s*([\[(](?:u|under|sub)[- ]?(\d{1,2})s?[\])]|\b(?:u|under|sub)[- ]?(\d{1,2})s?)\s*$""",
-            RegexOption.IGNORE_CASE
-        )
 
         // League slugs of women's competitions, an explicit list checked against ESPN: "eng.w.1",
         // "can.w.nsl", "usa.w.usl.1", "usa.nwsl", "uefa.wchampions", "fifa.wwc", "uefa.weuro",
@@ -598,14 +617,13 @@ class ScoreMatcher(
             "state", "st", "tech", "college", "university", "univ"
         )
 
-        // Second words that are part of a club's name or tell its squads apart, never a city added after it.
-        private val NOT_A_CITY = setOf(
-            "reserves", "res", "women", "ladies", "youth", "academy", "juniors", "futuro", "castilla", "atletic", "state",
-            "city", "united", "town", "county", "rovers", "wanderers", "athletic", "albion", "hotspur", "forest", "villa",
-            "palace", "rangers", "celtic", "fc", "sc", "club", "fk", "if", "sk", "bk",
-            // Review #527 F1: reserve and youth squads written after the club ("Roma Primavera", "Sevilla Atletico").
-            "primavera", "atletico", "promesas", "mestalla", "deportivo", "jong", "amateur", "amateure", "amateurs",
-            "espoirs", "juvenil", "juveniles", "dev", "sub", "b", "ii", "iii", "u19", "u21", "u23", "academia", "giovanili"
+        // Second words that are part of a club's name or tell its squads apart, never a city added after it: every squad
+        // marker ([SportsLiveSquad.SIDE_WORDS], #683 item 2) and the club words that may name a squad or a club alike.
+        private val NOT_A_CITY = SportsLiveSquad.SIDE_WORDS + setOf(
+            "academy", "juniors", "state", "city", "united", "town", "county", "rovers", "wanderers", "athletic", "albion",
+            "hotspur", "forest", "villa", "palace", "rangers", "celtic", "fc", "sc", "club", "fk", "if", "sk", "bk",
+            // Review #527 F1: squads written after the club ("Sevilla Atletico") that are also clubs' own names.
+            "atletico", "deportivo", "amateur", "amateurs", "dev", "academia"
         )
 
         /** [key] without club tags at either end ([CLUB_TAGS]); null when it has none, or nothing but filler would remain. */
@@ -773,20 +791,11 @@ class ScoreMatcher(
         private fun fold(text: String): String =
             Normalizer.normalize(text.replace('’', '\''), Normalizer.Form.NFD).replace(MARKS, "").trim()
 
-        /** "Namibia (W)" → ("Namibia", "w"); "England U21" → ("England", "u21"); "Arsenal" → ("Arsenal", null). */
+        /** "Namibia (W)" → ("Namibia", "w"); "England U21" → ("England", "u21"); "Arsenal" → ("Arsenal", null) ([SportsLiveSquad]). */
         private fun splitQualifier(name: String): Pair<String, String?> {
-            WOMEN.find(name)?.let { return name.substring(0, it.range.first).trim() to "w" }
-            YOUTH.find(name)?.let { m ->
-                val age = m.groupValues[2].ifEmpty { m.groupValues[3] }
-                return name.substring(0, m.range.first).trim() to "u$age"
-            }
-            return name to null
+            val split = SportsLiveSquad.split(name)
+            return split.base to split.qualifier
         }
-
-        // Competition names of women's and youth games, for a soccer/all event whose slug is unknown:
-        // "Women's International Friendly", "NCAAW Soccer", "Men's U-21 Friendly", "EURO U-21 Qualifying".
-        private val WOMEN_NAME = Regex("""\bwomen'?s?\b|\bncaaw\b|femenin|feminin""", RegexOption.IGNORE_CASE)
-        private val YOUTH_NAME = Regex("""\b(?:u|under)[- ]?(\d{1,2})\b""", RegexOption.IGNORE_CASE)
 
         /**
          * A game on a women's feed (NCAAW, WNBA, NWSL; #163): its teams carry no women's marker, and a card's
@@ -799,19 +808,18 @@ class ScoreMatcher(
          * True when [event] is a women's game (live.23): on a women's feed (NCAAW, WNBA, NWSL, a women's competition of the
          * league index such as the WSL), or a mixed-feed game whose league slug or competition says women's.
          */
-        fun isWomenGame(event: ScoreSnapshot): Boolean = isWomenFeed(event) || leagueQualifier(event.leagueSlug, event.leagueName) == "w"
+        fun isWomenGame(event: ScoreSnapshot): Boolean =
+            isWomenFeed(event) || SportsLiveSquad.isWomen(leagueQualifier(event.leagueSlug, event.leagueName))
 
         private fun eventQualifier(event: ScoreSnapshot): String? =
             if (isWomenFeed(event)) null else leagueQualifier(event.leagueSlug, event.leagueName)
 
-        /** The women's / youth qualifier of an event's league: from its slug, else its competition name. */
+        /**
+         * The women's / youth qualifier of an event's league: from its slug, else its competition name in any language
+         * ([SportsLiveSquad.ofCompetition]: "Frauen-Bundesliga", "Serie A Femminile", "UEFA Youth League", #671, #668 F1).
+         */
         internal fun leagueQualifier(slug: String, name: String?): String? =
-            slugQualifier(slug) ?: name?.let { competition ->
-                when {
-                    WOMEN_NAME.containsMatchIn(competition) -> "w"
-                    else -> YOUTH_NAME.find(competition)?.let { "u${it.groupValues[1]}" }
-                }
-            }
+            slugQualifier(slug) ?: name?.let(SportsLiveSquad::ofCompetition)
 
         /**
          * #659: true when [event]'s competition may be a women's or youth one: its qualifier says so ([leagueQualifier]), or
@@ -821,15 +829,8 @@ class ScoreMatcher(
          */
         fun uncertainCompetition(event: ScoreSnapshot): Boolean {
             if (leagueQualifier(event.leagueSlug, event.leagueName) != null) return true
-            val name = event.leagueName ?: return event.league.league == "all"
-            return MAYBE_WOMEN_OR_YOUTH.containsMatchIn(Normalizer.normalize(name, Normalizer.Form.NFD).replace(MARKS, ""))
+            return event.leagueName == null && event.league.league == "all"
         }
-
-        private val MAYBE_WOMEN_OR_YOUTH = Regex(
-            """\b(?:wom[ae]n'?s?|ladies|female|femenil|femenin[oa]|feminin[oae]?|femminile|frauen|damen|dames|damallsvenskan|""" +
-                """kvinn\w*|vrouwen|nwsl|liga f|w-?league|wsl|youth|juniors?|juvenil|sub-?\d{1,2}|u-?\d{1,2}|under-? ?\d{1,2}|primavera)\b""",
-            RegexOption.IGNORE_CASE
-        )
 
         private fun slugQualifier(slug: String): String? = when {
             WOMEN_SLUG.containsMatchIn(slug) -> "w"
