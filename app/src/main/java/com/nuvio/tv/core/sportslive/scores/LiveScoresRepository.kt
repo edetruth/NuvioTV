@@ -483,6 +483,12 @@ class LiveScoresRepository internal constructor(
                 .flatMapLatest { pid -> protectionOrDefaults(protectionSource).map<SpoilerProtection, SpoilerProtection?> { it }.onStart { emit(null) }.map { pid to it } }
                 .collect { (pid, latest) ->
                     if (latest == null) {
+                        // #256 C2: the profile before's scores go before the file is read, not after it.
+                        lock.withLock {
+                            protectionLoaded = false
+                            output.value = emptyMap()
+                            watchedOutput.value = emptyMap()
+                        }
                         val read = keptFile?.let { file -> withContext(io) { file.read() }?.let { KeptScores.decode(it, now()) } }
                         lock.withLock {
                             protectionLoaded = false

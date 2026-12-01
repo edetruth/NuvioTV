@@ -11,12 +11,15 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveLinkGroups
+import com.nuvio.tv.core.sportslive.SportsLiveStreamStart
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
+import java.time.ZoneId
+import java.util.Locale
 
 /**
  * Choose stream… (stream picker cleanup, docs/design/stream-picker-cleanup.md): the V2 sheet with the player's Sources
@@ -59,13 +62,25 @@ internal fun SportsLiveStreamPickerDialog(
         pluralStringResource(R.plurals.sports_live_picker_links, links, links),
         pluralStringResource(R.plurals.sports_live_sources_count, sources, sources)
     )
+    // #666: every link names the same zoned start, still ahead: one muted line; the card's own status is unchanged.
+    val startsNote = remember(streams, notices) {
+        val nowMs = System.currentTimeMillis()
+        SportsLiveStreamStart.startMs(streams.filterNot { it in notices }, nowMs)?.let { startMs ->
+            val tomorrow = context.getString(R.string.sports_live_tomorrow)
+            context.getString(
+                R.string.sports_live_stream_starts,
+                SportsLiveStreamStart.label(startMs, nowMs, ZoneId.systemDefault(), Locale.getDefault()) { String.format(tomorrow, it) }
+            )
+        }
+    }
     SportsLiveSheet(
         title = title,
         status = status,
         statusLive = false,
         onDismiss = onDismiss,
         onBack = null,
-        width = SportsLiveTokens.Sheet.PickerWidth
+        width = SportsLiveTokens.Sheet.PickerWidth,
+        note = startsNote
     ) { first ->
         ordered.forEachIndexed { index, stream ->
             val header = headers[index]

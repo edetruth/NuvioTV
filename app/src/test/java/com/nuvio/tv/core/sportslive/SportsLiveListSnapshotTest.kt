@@ -178,6 +178,26 @@ class SportsLiveListSnapshotTest {
         }
     }
 
+    @Test
+    fun `a list built for one profile is kept as that profile's after a switch mid-build (256)`() {
+        val dir = Files.createTempDirectory("sports_lists").toFile()
+        try {
+            var profile = 1
+            val store = SportsLiveListSnapshotStore(dir, moshi, { profile }, Dispatchers.Unconfined, writeDelayMs = Long.MAX_VALUE)
+            // The build starts for profile 1 ...
+            val owner = store.owner()
+            // ... and profile 2 is active by the time it is kept.
+            profile = 2
+            val built = snapshot(item("1")).copy(profile = owner)
+            store.save(built)
+            assertNull(store.peek())
+            profile = 1
+            assertEquals(built, store.peek())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     private fun claimed(id: String, baseUrl: String): ClaimedCatalog {
         val catalog = CatalogDescriptor(type = ContentType.fromString("tv"), rawType = "tv", id = "games", name = "Games")
         val addon = Addon(

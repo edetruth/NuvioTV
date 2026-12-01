@@ -28,6 +28,7 @@ sources:
   - resource: issue:#550
   - resource: issue:#244
   - resource: issue:#459
+  - resource: issue:#256
 ---
 
 # Purpose
@@ -74,6 +75,9 @@ the row shows at once and the protection ends for good on every surface (`Spoile
 |---|---|---|---|
 | Watch later (no spoilers) | when saved | 7 days after it was saved (`PROTECT_MS`) | Reveal result (Results More…, a card menu, Game page, Player card); its replay played to the end |
 | Your teams ("Hide scores of my teams' games", or "Hide my teams' results" for finals only) | the game's start | 48 h after the game's start (`MY_TEAMS_PROTECT_MS`) | Reveal result as above; the game watched live |
+
+A profile switch (#256) drops the profile before's scores before anything of the new one is read, and an automatic end
+of protection (a game watched live) is written to the profile that watched it, even when the profile changes meanwhile.
 
 An ended entry is kept 8 days (`KEEP_ENDED_MS`) so it syncs to the profile's other TVs and the my-teams rule does not
 hide the game again, then dropped. Why 48 h for your teams: a replay is listed only 36 h after the start

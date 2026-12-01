@@ -24,6 +24,7 @@ sources:
   - resource: issue:#498
   - resource: issue:#91
   - resource: issue:#268
+  - resource: issue:#256
   - resource: notes:docs/design/notifications-research-2026-11-25.md
   - resource: notes:docs/design/research-alert-cadence-20261123-2126-gemini.md
 ---
@@ -101,7 +102,9 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   (`SportsLiveHoldOk`). A held OK that a card held back is replayed to the screens, so the player menu or Hold OK sheet
   opens as without a card.
 - **Profile or Scores change**: a card shown or queued is cut at once, without its fade, so a score never carries over to
-  another profile or a stricter Scores setting.
+  another profile or a stricter Scores setting. A profile switch also drops everything else the profile before left
+  behind (#256): kickoffs held for a link or for Remind me in 10 min, which prompts it answered or put off, its
+  close-finish limits and the games it saw end; the new profile's alerts follow its own settings only.
 - Settings that change this: see [Settings](/sports-live/settings.md) (Remind my teams, Score alerts level, Full time,
   Close finish, At tip-off).
 - Scores under Hide / Off follow [Scores modes](/sports-live/scores-modes.md); an alert that waited in the queue is

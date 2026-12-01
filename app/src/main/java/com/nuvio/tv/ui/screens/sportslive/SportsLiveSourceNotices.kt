@@ -105,8 +105,12 @@ internal fun SportsLiveSourceNoticeRow(stream: Stream, modifier: Modifier = Modi
 
 private const val NOTICE_ROW_ALPHA = 0.5f
 
+/** The cool-down toast's title for [sourceCount] sources: it counts them, never names one (#676, principle 9). */
+internal fun sportsLiveCooldownTitleRes(sourceCount: Int): Int =
+    if (sourceCount == 1) R.string.sports_live_source_busy else R.string.sports_live_sources_busy
+
 /**
- * Shows each rate-limit cool-down once, while the screen is started: "‹source› is rate-limited, try
+ * Shows each rate-limit cool-down once, while the screen is started: "A source is busy, try
  * again in N min" ([SportsLiveSourceCooldown.announcements]); several sources share one toast.
  */
 @Composable
@@ -116,11 +120,7 @@ internal fun SportsLiveCooldownToasts(cooldown: SportsLiveSourceCooldown = Sport
     LaunchedEffect(cooldown, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             cooldown.announcements.collect { notice ->
-                val title = if (notice.sources.size == 1) {
-                    context.getString(R.string.sports_live_source_busy, notice.sources.single())
-                } else {
-                    context.getString(R.string.sports_live_sources_busy, notice.sources.joinToString(", "))
-                }
+                val title = context.getString(sportsLiveCooldownTitleRes(notice.sources.size))
                 SportsLiveToasts.show(
                     SportsLiveToastKind.PROBLEM,
                     title,

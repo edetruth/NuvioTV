@@ -508,6 +508,57 @@ class SportsLiveRepositoryImplTest {
     }
 
     @Test
+    fun `another profile's install of the same addon within 60 seconds gets its own list, never the cached one (256)`() = runTest {
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
+        val repository = newRepository()
+        repository.load()
+        assertEquals(3, catalogRepository.calls)
+
+        // Profile B has the same addon installed under its own address: the same catalog keys.
+        val otherInstall = "https://sports-b.example.test"
+        addons.value = listOf(sportsAddon.copy(baseUrl = otherInstall), genericAddon, disabledAddon)
+        // Nothing of A's list shows for B, even before B's own load.
+        assertEquals(emptyList<Any>(), repository.liveNow().first())
+
+        now += 10_000
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("b", live = true))
+        val gate = CompletableDeferred<Unit>()
+        catalogRepository.gates["sports" to "live"] = gate
+        val load = async { repository.load() }
+        runCurrent()
+        // Refetched, not the cache; A's list is gone while B's loads (at most B's own early list shows).
+        val during = repository.latest.value
+        assertTrue(during == null || during.catalogBaseUrls[SportsLiveCatalogPolicy.keyFor(sportsAddon, liveCatalog)] == otherInstall)
+        assertFalse(during?.items.orEmpty().any { it.id == "a" })
+        gate.complete(Unit)
+        val loaded = load.await()
+
+        assertEquals(6, catalogRepository.calls)
+        val sports = loaded.items.filter { it.addonId == "sports" }
+        assertEquals(listOf("b"), sports.map { it.id })
+        assertTrue(sports.all { it.addonBaseUrl == otherInstall })
+        assertEquals(loaded, repository.latest.value)
+        assertEquals(listOf("b"), repository.liveNow().first().map { it.id })
+    }
+
+    @Test
+    fun `a load for one install of an addon is not published after a switch to another install of it (256)`() = runTest {
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
+        val gate = CompletableDeferred<Unit>()
+        catalogRepository.gates["sports" to "live"] = gate
+        val repository = newRepository()
+
+        val oldLoad = async { repository.load() }
+        runCurrent()
+        addons.value = listOf(sportsAddon.copy(baseUrl = "https://sports-b.example.test"), genericAddon, disabledAddon)
+        gate.complete(Unit)
+        oldLoad.await()
+
+        assertNull(repository.latest.value)
+        assertEquals(emptyList<Any>(), repository.liveNow().first())
+    }
+
+    @Test
     fun `liveNow drops items whose catalog is no longer claimed`() = runTest {
         catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
         catalogRepository.results["sports" to "upcoming"] = success("sports", "upcoming", meta("b", live = true))

@@ -35,9 +35,9 @@ except the end card, centered. Only one card owns the screen (`SportsLivePlayerL
 end card, waiting, starting, pause screen; the others wait and return. Dual screen panes use smaller forms of the starting and end cards.
 
 # What it shows
-- **Starting:** spinner, "Starting <game>", then "Link N of M - source - 0:07" (time after 3 s). Buttons **Try next link** (primary,
-  hidden when M is 1) and **Sources**. The "Playing from" toast is hidden while it shows. A game opened from dual screen
-  shows neither the source here nor that toast (#286, [Dual screen](/sports-live/dual-screen.md)).
+- **Starting:** spinner, "Starting <game>", then "Link N of M - 0:07" (time after 3 s; never a source name, #676). Buttons **Try next link** (primary,
+  hidden when M is 1) and **Sources**. There is no "Playing from <source>" toast any more, and no screen names a source in a toast or card (#286, #676,
+  principle 9); only lists the viewer opens to pick a stream do.
 - **Waiting** (`SportsLiveKickoffWait`): "Waiting for the stream to start..." with game, "Starts <time>", "Checking every 30 s". Buttons **Sources**
   and, with a zap session, **Next live game**. Only within 30 min of a timed start or while ESPN shows it not started; never once in play or
   over. It goes by itself when a link plays.

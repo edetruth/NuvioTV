@@ -28,9 +28,7 @@ fun SportsLivePlayHost(
     onOpenStreamScreen: (item: SportsLiveItem, manualSelection: Boolean) -> Unit,
     onPlayTarget: (SportsLiveZapTarget) -> Unit,
     /** Announces sources on a cool-down; off for a second host on screen (the alerts', #44), so it shows once. */
-    cooldownToasts: Boolean = true,
-    /** True for dual screen: the full player it opens names no source (#286). */
-    hideSourceNames: Boolean = false
+    cooldownToasts: Boolean = true
 ) {
     val context = LocalContext.current
     val playState by playViewModel.state.collectAsStateWithLifecycle()
@@ -51,18 +49,11 @@ fun SportsLivePlayHost(
                                 context.getString(R.string.sports_live_open_choose_stream_line)
                             )
                         }
-                        SportsLiveSourceNames.opened(event.item.id, null, hideSourceNames)
                         currentOnOpenStreamScreen(event.item, event.manualSelection)
                     }
                     is SportsLivePlayEvent.Play -> {
-                        // Before the player opens: its starting card asks the same gate.
-                        val announced = SportsLiveSourceNames.opened(event.target.item.id, event.source, hideSourceNames)
+                        // No "Playing from <source>" toast (#676, principle 9): the card says "Link N of M".
                         currentOnPlayTarget(event.target)
-                        // Shown over the player for a few seconds: where the auto-picked stream comes from.
-                        // The source by its clean name: no emoji or symbols (V2, live.19 QA F8).
-                        announced?.let { com.nuvio.tv.core.sportslive.SportsLiveDisplayText.label(it) ?: it }?.let { source ->
-                            SportsLiveToasts.show(SportsLiveToastKind.INFO, context.getString(R.string.sports_live_playing_from, source))
-                        }
                     }
                     SportsLivePlayEvent.NothingFound -> SportsLiveToasts.show(
                         SportsLiveToastKind.PROBLEM,

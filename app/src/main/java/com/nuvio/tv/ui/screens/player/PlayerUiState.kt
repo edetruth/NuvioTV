@@ -518,12 +518,11 @@ data class StreamInfoData(
 data class SportsLiveWaitingInfo(val startMs: Long?)
 
 /**
- * The sports starting card (#138): link [linkNumber] (of the game's links this player started) from
- * [sourceName] began loading at [startedAtMs].
+ * The sports starting card (#138): link [linkNumber] (of the game's links this player started)
+ * began loading at [startedAtMs].
  */
 data class SportsLiveStartingInfo(
     val linkNumber: Int,
-    val sourceName: String?,
     val startedAtMs: Long
 )
 
