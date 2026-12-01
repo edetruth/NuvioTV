@@ -80,7 +80,8 @@ class SportsLivePreferencesDataStore @Inject constructor(
     private val followedType = object : TypeToken<List<Map<String, String?>>>() {}.type
 
     /** Every change is stamped for the account sync (#141, [SportsLiveSettingsSync.stamp]). */
-    private fun store(): DataStore<Preferences> = SyncStampedStore(factory.get(profileManager.activeProfileId.value, FEATURE)) { nowMs() }
+    private fun store(profileId: Int = profileManager.activeProfileId.value): DataStore<Preferences> =
+        SyncStampedStore(factory.get(profileId, FEATURE)) { nowMs() }
 
     /** The clock reminders are read against (games started over 6 h ago are dropped); tests set it. */
     internal var nowMs: () -> Long = System::currentTimeMillis
@@ -339,8 +340,15 @@ class SportsLivePreferencesDataStore @Inject constructor(
     }
 
     /** Saves [change] of the protected games in one edit. */
-    suspend fun updateProtectedGames(change: (List<ProtectedGame>) -> List<ProtectedGame>) {
-        store().edit { prefs ->
+    suspend fun updateProtectedGames(change: (List<ProtectedGame>) -> List<ProtectedGame>) =
+        updateProtectedGames(profileManager.activeProfileId.value, change)
+
+    /**
+     * Saves [change] of the protected games in one edit, in [profileId]'s settings (#256 H7: a caller that waited reads
+     * the profile when it started, so a switch meanwhile never changes the new profile's protection).
+     */
+    suspend fun updateProtectedGames(profileId: Int, change: (List<ProtectedGame>) -> List<ProtectedGame>) {
+        store(profileId).edit { prefs ->
             val next = change(decodeProtected(prefs[watchLaterKey]))
             if (next.isEmpty()) prefs.remove(watchLaterKey) else prefs[watchLaterKey] = encodeProtected(next)
         }

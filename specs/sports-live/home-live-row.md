@@ -19,6 +19,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeTruthWork.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveTruthViewModel.kt
   - resource: issue:#524
+  - resource: issue:#256
 ---
 
 # Purpose
@@ -72,6 +73,8 @@ not over yet. The row also exists as the entry to the section: its last card is 
 - The 30 s section clock re-evaluates labels and finals without recomposing all of Home.
 - Home keeps its last pass so a return to Home starts from it; a kept pass is used only for the same profile and Scores mode
   and while at most 10 minutes old (`HOME_LIVE_WORK_MAX_AGE_MS`).
+- Two profiles can install the same addon under their own addresses (#256): the list loaded for one install is never
+  shown or reused (60 s list cache) for the other; after such a switch the row is empty until the new profile's own load.
 
 # ESPN-first row (live.29 step 7a, #524; classic stays the default)
 Under the ESPN-first list ("Live Now: classic list" off for the profile) Home reads the truth pass with Live now's one

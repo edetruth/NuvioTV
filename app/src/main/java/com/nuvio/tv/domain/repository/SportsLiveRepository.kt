@@ -27,8 +27,17 @@ data class SportsLiveLoad(
      * #657: on the full load that followed a published early list, the keys of the catalogs that list lacked (answered
      * after it): their new rows join Live now below the focus. Empty on every other load.
      */
-    val lateCatalogKeys: Set<String> = emptySet()
-)
+    val lateCatalogKeys: Set<String> = emptySet(),
+    /**
+     * #256: the addon address each catalog was loaded from, by catalog key. Keys have no address, and two profiles can
+     * install one addon under their own addresses: a load serves only the install it was fetched from.
+     */
+    val catalogBaseUrls: Map<String, String> = emptyMap()
+) {
+    /** #256: false when a [claimed] catalog is now another install of its addon than the one this load fetched it from. */
+    fun servesInstallsOf(claimed: List<ClaimedCatalog>): Boolean =
+        claimed.none { catalog -> catalogBaseUrls[catalog.key]?.let { it != catalog.addon.baseUrl } == true }
+}
 
 data class SportsLiveFailure(val catalog: ClaimedCatalog, val message: String)
 

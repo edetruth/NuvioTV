@@ -31,7 +31,12 @@ data class SportsLiveListSnapshot(
     /** In memory only: the team directory and identities as they were (a change merges copies differently). */
     val directoryStamp: Long = 0L,
     /** When it was bucketed (the clock it read). */
-    val builtAtMs: Long = savedAtMs
+    val builtAtMs: Long = savedAtMs,
+    /**
+     * In memory only (#256): the profile it was built for ([SportsLiveListCache.owner] when its build started), so a
+     * switch mid-build never files it as the new profile's; null: the active profile's.
+     */
+    val profile: Int? = null
 )
 
 /** Where the section keeps its last list (live.20 B1): in memory for the process, and on the device per profile. */
@@ -42,8 +47,14 @@ interface SportsLiveListCache {
     /** The active profile's list: in memory, else from the device; null when there is none. */
     suspend fun read(): SportsLiveListSnapshot?
 
-    /** Keeps [snapshot] as the active profile's list, in memory at once and on the device soon after. */
+    /**
+     * Keeps [snapshot] as its [SportsLiveListSnapshot.profile]'s list (the active profile's when null), in memory at once
+     * and on the device soon after.
+     */
     fun save(snapshot: SportsLiveListSnapshot)
+
+    /** #256: the active profile, read when a build starts and handed back on its snapshot; null: not kept per profile. */
+    fun owner(): Int? = null
 
     companion object {
         /** Keeps nothing (tests, previews). */
