@@ -12,9 +12,12 @@ interface SportsLiveMaskStore {
     fun write(text: String)
 }
 
-/** [SportsLiveMaskStore] in a small private preferences file; written in the background ([android.content.SharedPreferences.Editor.apply]). */
-class SportsLiveMaskPrefs(context: Context) : SportsLiveMaskStore {
-    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+/**
+ * [SportsLiveMaskStore] in a small private preferences [file] (the masks', or #117's known replays': [REPLAYS_FILE]);
+ * written in the background ([android.content.SharedPreferences.Editor.apply]).
+ */
+class SportsLiveMaskPrefs(context: Context, file: String = FILE) : SportsLiveMaskStore {
+    private val prefs = context.applicationContext.getSharedPreferences(file, Context.MODE_PRIVATE)
 
     override fun read(): String? = prefs.getString(KEY, null)
 
@@ -22,9 +25,10 @@ class SportsLiveMaskPrefs(context: Context) : SportsLiveMaskStore {
         prefs.edit().putString(KEY, text).apply()
     }
 
-    private companion object {
-        const val FILE = "sports_live_masks"
-        const val KEY = "masks"
+    companion object {
+        private const val FILE = "sports_live_masks"
+        const val REPLAYS_FILE = "sports_live_known_replays"
+        private const val KEY = "masks"
     }
 }
 

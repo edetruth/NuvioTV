@@ -424,7 +424,7 @@ class SearchViewModel @Inject constructor(
                             posterScreen = com.nuvio.tv.core.poster.CustomPosterScreen.SEARCH
                         ).collect { result ->
                             if (result is NetworkResult.Success && _uiState.value.query.trim() == query) {
-                                val names = result.data.items.map { it.name }
+                                val names = com.nuvio.tv.ui.screens.sportslive.sportsLiveSuggestionNames(result.data.items) // Fork #117: a hidden replay's title masked
                                 val previous = namesByCatalog.put(catalogIndex, names)
                                 // Catalog results arrive independently and are merged, so a batch
                                 // whose titles all fail the filter ranks to nothing while the batch

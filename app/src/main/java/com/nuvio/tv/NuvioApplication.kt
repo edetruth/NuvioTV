@@ -69,6 +69,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var sportsLiveSourceReliabilityStore: SportsLiveSourceReliabilityStore
     @Inject lateinit var sportsLiveLinkSpeedStore: SportsLiveLinkSpeedStore
     @Inject lateinit var sportsLiveEndedGamesStore: SportsLiveEndedGamesStore
+    @Inject lateinit var sportsLiveReplayGateFeed: com.nuvio.tv.ui.screens.sportslive.SportsLiveReplayGateFeed // Fork #117
     @Inject lateinit var sportsLiveUnidentifiedStore: SportsLiveUnidentifiedStore
     @Inject lateinit var plexArtworkSigner: PlexArtworkSigner
     @Inject lateinit var siloArtworkRefresher: SiloArtworkRefresher
@@ -118,6 +119,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         serverUserStateProjection.start()
         SportsLiveExtraSources.install { card, source -> sportsLiveZapResolver.get().resolveAlternate(card, source) }
         SportsLiveExtraSources.installMaskStore(com.nuvio.tv.ui.screens.sportslive.SportsLiveMaskPrefs(this)) // Fork #458: masks survive process death
+        com.nuvio.tv.ui.screens.sportslive.SportsLiveReplayGate.install(com.nuvio.tv.ui.screens.sportslive.SportsLiveMaskPrefs(this, com.nuvio.tv.ui.screens.sportslive.SportsLiveMaskPrefs.REPLAYS_FILE)).also { sportsLiveReplayGateFeed.start() } // Fork #117: the replay gate
         SportsLiveExtraSources.installResolveInvalidator { contentId ->
             sportsLiveZapResolver.get().invalidateByContentId(contentId)
         }

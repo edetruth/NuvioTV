@@ -68,6 +68,6 @@ class SportsLiveNoSourceNamesTest {
         fun src(n: String) = listOf("app/src/main/java/com/nuvio/tv/ui/screens/sportslive/$n", "src/main/java/com/nuvio/tv/ui/screens/sportslive/$n")
             .map(::File).first { it.exists() }.readText()
         assertFalse(src("SportsLiveCards.kt").contains("item.addonName"))
-        assertFalse(src("SportsLiveScreen.kt").contains("sports_live_source_still_failing, "))
+        assertFalse(src("SportsLiveSectionHeader.kt").contains("sports_live_source_still_failing, "))
     }
 }
