@@ -138,11 +138,12 @@ class UnroutedSoccerCopiesTest {
     }
 
     @Test
-    fun `an untagged card alone asks for no feed and gets no score`() = runTest {
+    fun `an untagged card alone asks only for soccer-all on its own days and gets no score`() = runTest {
         val repo = repository()
         repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(troyes, athletic))
         runCurrent()
-        assertTrue(provider.calls.isEmpty())
+        // #659: a live-listed no-sport card asks for ESPN's soccer/all on its own days (its clock may be hours early), no other feed.
+        assertTrue(provider.calls.toString(), provider.calls.all { it.league == EspnLeagueMap.SOCCER_ALL })
         assertNull(repo.scores.value[troyes.streamKey])
     }
     @Test

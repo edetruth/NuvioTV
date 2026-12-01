@@ -63,7 +63,13 @@ data class LiveNowSplit(
      * ESPN finals still in [live] (the postgame grace), by card key: shown as finals, never LIVE (C3),
      * though they keep their place in the main list until [EndedGame.movesAtMs].
      */
-    val finals: Map<String, EndedGame> = emptyMap()
+    val finals: Map<String, EndedGame> = emptyMap(),
+    /**
+     * #659 (review): the [live] cards whose strictly matched game ESPN has not started, by card key: their row reads ESPN's
+     * start under Starting soon, so no classic live count counts them (Live now's tab and chips, Results' line, Home's
+     * "N live", the panel's chips), as Live now's LIVE header and the Your teams strip do not. Still listed and zapped to.
+     */
+    val notStarted: Set<String> = emptySet()
 ) {
     /**
      * [scores] plus, for an ESPN-final card ([finals] or [ended]) with no snapshot now, the final it was
@@ -270,10 +276,14 @@ class SportsLiveEndedGames {
         val justEnded = ArrayList<SportsLiveItem>()
         val ended = HashMap<String, EndedGame>()
         val finals = HashMap<String, EndedGame>()
+        val notStarted = HashSet<String>()
         for (item in items) {
             val verdict = verdict(item, scores[item.streamKey], nowMs, canEstimate(item))
             when {
-                verdict == null -> live += item
+                verdict == null -> {
+                    live += item
+                    if (!item.isChannel && ScoreChips.matchedEvent(item, scores[item.streamKey])?.state == ScoreState.PRE) notStarted += item.streamKey
+                }
                 nowMs < verdict.movesAtMs -> {
                     live += item
                     if (verdict.signal == EndedSignal.FINAL) finals[item.streamKey] = verdict
@@ -285,7 +295,7 @@ class SportsLiveEndedGames {
                 else -> Unit
             }
         }
-        return LiveNowSplit(live, justEnded, ended, finals)
+        return LiveNowSplit(live, justEnded, ended, finals, notStarted)
     }
 
     /**
