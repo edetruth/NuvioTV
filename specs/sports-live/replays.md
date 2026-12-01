@@ -16,6 +16,12 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/GameDay.kt
   - resource: issue:#426
   - resource: issue:#243
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveReplayGate.kt
+  - resource: issue:#117
+  - resource: issue:#459
+  - resource: issue:#362
+  - resource: issue:#638
+  - resource: notes:plan-117-256.md
 ---
 
 # Purpose
@@ -58,6 +64,19 @@ replays with their own lifetime rule (below).
 - Saving a game for later hides its result for 7 days; "Reveal result" undoes it.
 - Replay link names must not leak the result while it is hidden (`sportsLiveHidesReplayLinks`, the same rule as Results).
 - A replay's player has no zap session, so Hold OK there opens the app-wide Hold OK sheet (Report a problem and Cancel only, `SportsLiveHoldOkHost`).
+- **Replay gate** (`SportsLiveReplayGate`, #117): every replay the Replays tab lists (and its other sources' copies) is
+  remembered on the device for 14 days after it was last listed (newest 3,000). Opened from anywhere else (Search, the
+  Library, Continue Watching, Home rows, a back stack restored after the app was closed) it is masked whenever the
+  active profile's Scores setting and protection would hide it: Detail page, Stream screen, player (titles, link names,
+  file name, next episode, Sources, no length), no Add to Library, no watch progress, and its cards in Search, the Library,
+  Home rows and Continue Watching show the title score-masked with no artwork, blurb or release info. The rule is the
+  section's own for a replay with no ESPN game: Hide until I reveal / Never show: masked; Show: masked only for a game
+  saved for later or a followed team under "my teams" protection. A team folder's episodes go with their folder.
+- The gate fails closed for a remembered replay: masked until the active profile's setting is read, right after a profile
+  switch, and (read back after the app was closed, without its card) under Show whenever any game could be hidden (the
+  team folder rule). A replay the section opened with its result shown (revealed on Results) stays unmasked elsewhere
+  until that profile's setting or protection changes. Titles the section never listed are never masked.
+- The player masks by the video it plays when only that one is a hidden folder's (#638).
 
 # Decisions
 - Hide Add to Library on hidden replays only; other titles unchanged (2026-11-24, #426)
@@ -65,6 +84,9 @@ replays with their own lifetime rule (below).
 - A hidden replay's player shows the elapsed time only: no total length and no "Ends at" (a long match or extra time would
   hint the result). The seek bar stays for seeking but has no proportional fill or buffered mark (the fill would show the length; orchestrator call, #364). Same mask as the link names (`SportsLiveExtraSources.isSpoilerSafe`);
   live games and ordinary titles are unchanged (2026-11-26, #364; design call, for the user's TV check: seek a hidden replay, the bar stays empty)
+- Search, Library and Continue Watching mask only replays the app has seen in Sports & Live, never other titles from a
+  sports addon (owner, 2026-12-01, #117 #459 #362)
+- #117 re-aimed at the replay gate; the original per-screen refactor closed as done in live.29 (owner, 2026-12-01, #117)
 
 # Related specs
 * [Results](/sports-live/results.md)
