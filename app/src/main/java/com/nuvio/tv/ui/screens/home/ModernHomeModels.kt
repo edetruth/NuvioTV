@@ -319,6 +319,7 @@ internal fun buildContinueWatchingItem(
     upcomingLabel: String,
     context: android.content.Context
 ): ModernCarouselItem {
+    @Suppress("NAME_SHADOWING") val item = com.nuvio.tv.ui.screens.sportslive.sportsLiveContinueWatchingItem(item) // Fork #117: a hidden sports replay's card
     val secondaryHighlightText = when (item) {
         is ContinueWatchingItem.InProgress -> {
             val progress = item.progress
@@ -490,6 +491,7 @@ internal fun buildCatalogItem(
     showImdbRatings: Boolean = true,
     previousCachedItem: ModernCarouselItem? = null
 ): ModernCarouselItem {
+    @Suppress("NAME_SHADOWING") val item = com.nuvio.tv.ui.screens.sportslive.sportsLiveCardPreview(item) // Fork #117: a hidden sports replay's card
     // Carry forward the frozen URLs from the previous cache entry so that
     // TMDB enrichment never changes the image shown on landscape cards,
     // even after the composable remember-state is lost (e.g. navigation).

@@ -114,6 +114,7 @@ fun ContentCard(
     onLongPress: (() -> Unit)? = null,
     onClick: () -> Unit = {}
 ) {
+    @Suppress("NAME_SHADOWING") val item = com.nuvio.tv.ui.screens.sportslive.sportsLiveCardPreview(item) // Fork #117: a hidden sports replay's card
     val cardShape = remember(posterCardStyle.cornerRadius) { RoundedCornerShape(posterCardStyle.cornerRadius) }
     val cardDepthStyle = LocalCardDepthStyle.current
     val globalLandscape = LocalLandscapePosterMode.current
