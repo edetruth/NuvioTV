@@ -230,20 +230,21 @@ class SportsLiveSharedBuckets(
         )
 
         /**
-         * The team directory's, identities' and ESPN starts' ([SportsLiveEspnStarts]) revisions as one number: copies
-         * merge differently once they move, and a game ESPN schedules later leaves Live now.
+         * The team directory's, identities', ESPN starts' ([SportsLiveEspnStarts]) and source clocks' ([SportsLiveSourceClock])
+         * revisions as one number: copies merge differently once they move, and a game ESPN schedules later leaves Live now.
          */
         fun currentStamp(): Long =
             ((TeamDirectory.shared.revision.value * 31 + TeamIdentityBook.shared.revision.value) * 31 +
                 SportsLiveEspnStarts.shared.revision.value) * 31 +
                 SportsLiveMatchedEvents.shared.revision.value * 17 + SportsLiveWomenGames.shared.revision.value +
-                SportsLiveNoEspnGames.shared.revision.value * 13
+                SportsLiveNoEspnGames.shared.revision.value * 13 + SportsLiveSourceClock.shared.revision.value * 7
 
         /** Every change of [currentStamp] after the current one: what lists are built again on. */
         fun stampChanges(): Flow<Long> = merge(
             TeamDirectory.shared.revision.drop(1).map { it.toLong() },
             TeamIdentityBook.shared.revision.drop(1).map { it.toLong() },
             SportsLiveEspnStarts.shared.revision.drop(1).map { it.toLong() },
+            SportsLiveSourceClock.shared.revision.drop(1),
             matchChanges()
         )
 
