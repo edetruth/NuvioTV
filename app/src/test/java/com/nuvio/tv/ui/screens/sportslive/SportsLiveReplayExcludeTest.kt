@@ -8,6 +8,7 @@ import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.FollowedTeam
 import com.nuvio.tv.domain.model.LibraryEntry
+import com.nuvio.tv.domain.model.mergeCatalogPage
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveKind
@@ -570,6 +571,74 @@ class SportsLiveReplayExcludeTest {
         rule(ScoresMode.HIDE_UNTIL_FOCUSED)
         assertEquals("another card's art while it enriches: shown at once", "film.jpg", other.shown("replay.jpg", "film.jpg"))
         assertEquals("art set under the new answers is held again", "film.jpg", other.shown("film.jpg", null))
+    }
+
+    @Test
+    fun `R1 the art handed to the next screen is dropped after a gate change, a profile switch and when the hero art went`() {
+        val replayArt = "https://img.example.invalid/replay.jpg"
+        try {
+            rule(ScoresMode.SHOW)
+            learnReplay()
+            HeroBackdropState.update(replayArt)
+            assertEquals(replayArt, HeroBackdropState.currentHeroBackdropUrl)
+            rule(ScoresMode.HIDE_UNTIL_FOCUSED)
+            assertNull("a rule read (the replay now hidden): the next details screen gets no replay art", HeroBackdropState.consumeAndClear())
+            rule(ScoresMode.SHOW)
+            HeroBackdropState.update(replayArt)
+            profile = 2
+            assertNull("another profile never opens details on the art profile 1 last saw", HeroBackdropState.consumeAndClear())
+            profile = 1
+            HeroBackdropState.update(replayArt)
+            HeroBackdropState.update(null)
+            assertNull("the hero art went (gave way after a gate change): nothing handed on", HeroBackdropState.consumeAndClear())
+            assertEquals("the hold for the back transition is kept under the same answers", replayArt, HeroBackdropState.lastDisplayedUrl)
+            HeroBackdropState.update("https://img.example.invalid/film.jpg")
+            assertEquals("https://img.example.invalid/film.jpg", HeroBackdropState.consumeAndClear())
+            assertNull("consumed once", HeroBackdropState.consumeAndClear())
+        } finally {
+            HeroBackdropState.update(null)
+            HeroBackdropState.lastDisplayedUrl = null
+        }
+    }
+
+    @Test
+    fun `R1 art chosen before a gate change and recorded after it is not laundered with the new stamp`() {
+        val replayArt = "https://img.example.invalid/replay.jpg"
+        try {
+            rule(ScoresMode.SHOW)
+            learnReplay()
+            val chosenAt = sportsLiveArtStamp()
+            rule(ScoresMode.HIDE_UNTIL_FOCUSED)
+            HeroBackdropState.update(replayArt, chosenAt) // the hero's pending effect runs after the change
+            assertNull("kept under the stamp it was chosen at, so it reads as stale", HeroBackdropState.lastDisplayedUrl)
+            assertNull(HeroBackdropState.consumeAndClear())
+        } finally {
+            HeroBackdropState.update(null)
+            HeroBackdropState.lastDisplayedUrl = null
+        }
+    }
+
+    @Test
+    fun `R3 See all asks again after a hidden-only page lands but not after a failed load`() {
+        rule(ScoresMode.HIDE_UNTIL_FOCUSED)
+        learnReplay()
+        val page1 = sportsLiveShownRow(row(hidden).copy(hasMore = true))
+        assertTrue("page 1 all hidden: no card, next page asked", sportsLiveWantsNextPage(0, 0, page1.items.size))
+        val before = row(hidden).copy(hasMore = true)
+        val loading = before.copy(isLoading = true)
+        assertEquals("the loading flag alone never restarts the asking", sportsLiveSeeAllPagingKey(before), sportsLiveSeeAllPagingKey(loading))
+        val failed = loading.copy(isLoading = false) // Search and Home on an error: loading off, hasMore left true
+        assertTrue(failed.hasMore)
+        assertEquals("a failed load: no restart, so no retry loop while offline", sportsLiveSeeAllPagingKey(before), sportsLiveSeeAllPagingKey(failed))
+        val hidden2 = preview("replay2", "Team A 2-1 Team B")
+        SportsLiveReplayGate.remember(listOf(AlertFixtures.item(name = "Team A vs Team B", id = "replay2", sport = "Soccer").copy(kind = SportsLiveKind.REPLAY)))
+        val page2 = before.mergeCatalogPage(row(hidden2).copy(hasMore = true, nextSkip = 200))
+        assertTrue("page 2 also all hidden", sportsLiveShownRow(page2).items.isEmpty())
+        assertTrue(
+            "a hidden-only page landed (Home never shows its loading flag): asked again for page 3",
+            sportsLiveSeeAllPagingKey(sportsLiveShownRow(before)) != sportsLiveSeeAllPagingKey(sportsLiveShownRow(page2))
+        )
+        assertNull(sportsLiveSeeAllPagingKey(null))
     }
 
     @Test

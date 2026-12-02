@@ -497,11 +497,19 @@ fun sportsLiveArtStamp(): SportsLiveReplayGate.Stamp = SportsLiveReplayGate.stam
 /**
  * Stage C review claim 3: whether See all asks for the next page: its shown cards near their end ([lastVisible] of
  * [total] grid cells) as before, or none shown at all ([shown] 0: a loaded slice of only hidden replays). See all asks
- * again after each load, so a page the gate empties is followed by the next one until a card shows or the source has
- * no more (a page with nothing new ends the paging, CatalogRow.mergeCatalogPage).
+ * again after each page that landed ([sportsLiveSeeAllPagingKey]), so a page the gate empties is followed by the next
+ * one until a card shows or the source has no more (a page with nothing new ends the paging, CatalogRow.mergeCatalogPage).
  */
 fun sportsLiveWantsNextPage(lastVisible: Int, total: Int, shown: Int): Boolean =
     shown == 0 || (total > 0 && lastVisible >= total - 10)
+
+/**
+ * Stage C fix-check B/C: what See all's load-more check restarts on. It moves only when a page lands
+ * (CatalogRow.mergeCatalogPage advances currentPage and nextSkip, even for a page the gate empties), never on the
+ * loading flag: a failed load leaves it as it was, so an error ends the asking (no retry loop while offline), and a
+ * source that never publishes its loading flag (Home) still pages past hidden-only pages.
+ */
+fun sportsLiveSeeAllPagingKey(row: CatalogRow?): Any? = row?.let { Triple(it.items.size, it.currentPage, it.nextSkip) }
 
 /**
  * Claim 3: Discover with a catalog chosen whose [state] shows no card while the catalog has more (every loaded card a
