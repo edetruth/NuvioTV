@@ -776,8 +776,6 @@ class SportsLiveViewModel internal constructor(
             }
         }
         scheduleKickoff(SportsLiveItemBucketer.nextClockChange(items, now))
-        // #117: the replays listed here are masked wherever else they are opened (Search, Library, Continue Watching).
-        SportsLiveReplayGate.remember(tabs[SportsLiveTab.REPLAYS].orEmpty())
         val done = Bucketed(
             hasClaimed = claimed.isNotEmpty(), hasLoad = true, tabs = tabs, listAtMs = latest.loadedAtMs, fromLoad = true,
             upcomingPending = upcomingBucket?.pendingDates.orEmpty(), upcomingWaiting = upcomingBucket?.waitingBySport ?: 0,

@@ -399,6 +399,16 @@ class SportsLiveDetailSpoilersTest {
         assertFalse(hidden.copy(revealed = true).hidesDetailOf(replayCard))
     }
 
+    @Test
+    fun `the player masks by its video when only the video is a hidden folder's (#638)`() {
+        SportsLiveExtraSources.markSpoilerSafe("folder", true)
+        SportsLiveExtraSources.markSpoilerSafeVideos("folder", listOf("folder:ep1"))
+        assertEquals("folder:ep1", sportsLiveSpoilerMaskId("other-content", "folder:ep1"))
+        assertEquals("folder", sportsLiveSpoilerMaskId("folder", "folder:ep1"))
+        assertEquals("tt0111161", sportsLiveSpoilerMaskId("tt0111161", "tt0111161:1:1"))
+        assertEquals("Team A – Team B", SportsLiveExtraSources.spoilerSafeStream(sportsLiveSpoilerMaskId("other-content", "folder:ep1"), scored).name)
+    }
+
     private fun stream(name: String, url: String) = Stream(
         name = name, title = null, description = null, url = url, ytId = null, infoHash = null, fileIdx = null,
         externalUrl = null, behaviorHints = null, addonName = "Sports", addonLogo = null
