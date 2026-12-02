@@ -35,6 +35,8 @@ sources:
   - resource: issue:#686
   - resource: issue:#720
   - resource: issue:#707
+  - resource: issue:#749
+  - resource: issue:#748
 ---
 
 # Purpose
@@ -171,7 +173,7 @@ event (Team page rows, Standings rows).
   only when every part of the catalog names it ("WSL", not "EPL & WSL" or "EPL - WSL"): such a card never takes another
   squad's game, and the catalog never makes a plain side women's. A squad word written anywhere in a title or side where it
   is no marker ("WSL Coventry", "U-21 Championship Coventry", a "League:" heading, a "WSL - " heading or "- Women's FA Cup"
-  tail) vetoes the same way, at every match level, and keeps two copies of a game apart (merging) unless the other copy says
+  tail; #748: never a marker one side carries, "Fleetwood Town vs Leeds United U21" vetoes only the Leeds side) vetoes the same way, at every match level, and keeps two copies of a game apart (merging) unless the other copy says
   that squad too. A game on a women's feed (WNBA, NWSL, WSL), whose teams carry no marker, still fits a plain card: the feed
   says the squad (also for the "starts later" and time-off finders). The same reading decides a card's gender for routing
   and merging: its own texts first; its catalog only when every part says one ("Women's Basketball" routes to the women's
@@ -183,13 +185,21 @@ event (Team page rows, Standings rows).
   Such a card with an inferred sport and no time of day takes no game. A stated sport is a sport word ("Soccer",
   "Handball"; not a decorated "Other Sports" or "PPV") or a competition in its title or genres; the lists' inference never
   marks a sport the card stated. A stated sport no feed covers ("Handball") is never given another sport's game by the
-  team lists.
+  team lists. #749 (owner 2026-12-02): such a card may also take a game within ±3 h of its start (a source whose clock is
+  a fixed 1-3 h off) when it is the pair's only meeting that ESPN day on every board loaded, of every sport and league
+  (names read loosely: a men's and a women's game, or a second sport, are two meetings), both names exact, never a women's
+  feed for a plain card; when a board that could hold a second meeting has not answered for those days (soccer/all for
+  soccer, the game's own league, women's college basketball for men's, every league whose team list holds the pair), it
+  stays at ±45 min. Read by the no-sport near match and by a card routed by an inferred sport; Scores Off, Results and the
+  team page keep ±45 min.
 - Held-final gate fails closed (#654): when the gate (`ResultsRepository.heldFinals`, used by Results, the Team page, the
   Player card and the Game page) cannot read the score settings, it holds a just-ended final by the longest Score delay
   (90 s, longer while video plays), never by none. A failed read in Settings > Scores status > Retry now skips that retry
   instead of crashing.
 
 # Decisions
+- A card whose sport is not stated may take a game within ±3 h when it is the pair's only ESPN meeting that day in any sport on every loaded board; a slate not loaded keeps ±45 min (owner 2026-12-02, #749)
+- A squad marker in a title applies only to the side it is attached to; only a heading or tail no side keeps vetoes both sides (2026-12-02, #748)
 - My teams' games stay protected 48 h after their start; Watch later 7 days after saving (2026-11-25, #550)
 - AET / pens / OT / SO tags are masked together with the score (Final 1:0 AET shows Final -) (2026-11-24, #244)
 - Hidden final: if a score card for that game already showed, the final shows the score too; otherwise "result hidden" (2026-11-23, notes:tasks/BATCH.md)

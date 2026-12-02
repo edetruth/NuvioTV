@@ -1408,6 +1408,9 @@ class LiveScoresRepository internal constructor(
                     match = matchOn(card, cardFeeds)
                 }
             }
+            // #749: a card routed by a sport it does not state, its game 45 min to 3 h from its start: only the pair's one meeting
+            // that day on every board loaded. Never for a tennis card or one held to both sides STRONG.
+            if (match == null && !entry.tennis && entry.strictLeague == null && !strict) match = soleMeetingNear(card, cardFeeds)
             // A bare "Basketball" / "Football" card its pro feed has answered without: the college feed
             // (#66), after every card's own feeds have their budget, while such a card is tracked.
             val fallback = entry.fallback
@@ -1707,7 +1710,22 @@ class LiveScoresRepository internal constructor(
         if (sports.size > 1 && matcher.meetsInSeveralSports(card, feeds.flatMap { feed -> this.feeds[feed]?.events.orEmpty() })) return null
         return matchOn(card, feeds, strictMatcher)?.takeIf { match ->
             match.startMs != null && kotlin.math.abs(match.startMs - start) <= PIGGYBACK_NEAR_MS
-        }
+        } ?: soleMeetingNear(card, feeds)
+    }
+
+    /**
+     * #749: a card whose sport is not stated, with no game within ±45 min: the pair's game within ±3 h on [cardFeeds] when it
+     * is the pair's only meeting that ESPN day on every board loaded now, of every sport ([ScoreMatcher.soleMeetingNear];
+     * a board counts once fetched, fresh and not paused). Null for a card that states its sport.
+     */
+    private fun soleMeetingNear(card: ScoreCard, cardFeeds: List<ScoreFeed>): ScoreSnapshot? {
+        if (card.sportStated) return null
+        val nowMs = now()
+        val boards = feeds.filterValues { it.fetched && !it.paused && it.isFresh(nowMs) }
+        val among = cardFeeds.flatMap { feed -> boards[feed]?.events.orEmpty() }
+        if (among.isEmpty()) return null
+        val held = logos.directory.leaguesHolding(card.teams.home, card.teams.away)
+        return strictMatcher.soleMeetingNear(card, among, boards.values.flatMap { it.events }, held) { league, day -> ScoreFeed(league, day) in boards }
     }
 
     /**
