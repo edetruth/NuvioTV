@@ -49,6 +49,13 @@ class SportsLiveStreamDedupeTest {
     }
 
     @Test
+    fun `the link playing is never dropped, its twin is`() {
+        val plain = stream("Acme 720p")
+        val bolt = stream("Acme 720p ⚡", url = "https://example.invalid/bolt.m3u8")
+        assertEquals(listOf(bolt), SportsLiveStreamDedupe.dedupe(listOf(plain, bolt), { false }, keep = { it === bolt }))
+    }
+
+    @Test
     fun `the count line and the starts hint read the cleaned list`() {
         val plain = stream("Acme 720p")
         val bolt = stream("Acme 720p ⚡")
