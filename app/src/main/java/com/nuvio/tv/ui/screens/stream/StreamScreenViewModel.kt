@@ -177,7 +177,7 @@ class StreamScreenViewModel @Inject constructor(
 
     val sharedStream: StateFlow<SharedStream?> = combine(party.state, party.sharedStream, com.nuvio.tv.ui.screens.sportslive.SportsLiveReplayGate.changes) { state, stream, _ -> // Fork #725: judged again on every gate change
         val current = state.party
-        if (current == null || current.isHost || stream == null || stream.mediaKey != partyKey) {
+        if (current == null || current.isHost || stream == null || stream.mediaKey != partyKey || com.nuvio.tv.ui.screens.sportslive.sportsLivePartyScreenAbsent(videoId, contentId ?: videoId.substringBefore(":"))) { // Fork #725: the episode too, a hidden one without season or episode shares its key with its siblings
             null
         } else {
             SharedStream(

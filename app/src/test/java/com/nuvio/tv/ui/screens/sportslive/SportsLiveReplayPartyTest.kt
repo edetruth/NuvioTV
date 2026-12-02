@@ -126,6 +126,18 @@ class SportsLiveReplayPartyTest {
     }
 
     @Test
+    fun `P9 a hidden episode with no season or episode shares its key with siblings and its Stream screen gets no link`() {
+        val bare = media("folder", videoId = "replay").copy(season = null, episode = null)
+        val sibling = media("folder", videoId = "other").copy(season = null, episode = null)
+        assertEquals("siblings share the key", bare.key, sibling.key)
+        assertFalse("nothing known yet", sportsLivePartyScreenAbsent("replay", "folder"))
+        learnReplay()
+        assertTrue("by the episode", sportsLivePartyScreenAbsent("replay", "folder"))
+        assertTrue("by the title", sportsLivePartyScreenAbsent("replay:1:2", "replay"))
+        assertFalse("another film", sportsLivePartyScreenAbsent("tt1", "tt1"))
+    }
+
+    @Test
     fun `B4 a route built before the gate learned the replay gives Detail no backdrop on Back`() {
         learnReplay()
         assertTrue("Detail drops heroBackdropUrl for it (NuvioNavHost, #117)", sportsLiveHidesExtras("replay"))
@@ -164,6 +176,8 @@ class SportsLiveReplayPartyTest {
         assertTrue(source("ui/screens/player/PlayerRuntimeControllerParty.kt").contains("&& !${g}sportsLivePartyAbsent(media)) {"))
         val stream = source("ui/screens/stream/StreamScreenViewModel.kt")
         assertTrue(stream.contains("combine(party.state, party.sharedStream, ${g}SportsLiveReplayGate.changes)"))
+        assertTrue(stream.contains("sportsLivePartyScreenAbsent(videoId, contentId ?: videoId.substringBefore(\":\"))"))
+        assertTrue(source("ui/screens/party/PartyScreen.kt").contains("LaunchedEffect(absent) { (if (absent) leaveFocusRequester else watchFocusRequester)"))
         assertTrue(stream.contains("sportsLivePartySharedStream(videoId, contentId ?: videoId.substringBefore(\":\"), stream.toStream())"))
 
         // Any file that reads the party item's text or art, or opens it, must ask the gate (a new surface cannot skip it).

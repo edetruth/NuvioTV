@@ -36,6 +36,10 @@ fun sportsLivePartyAbsentNow(media: PartyMedia?): Boolean {
 fun sportsLivePartyStream(stream: PartyStream?): PartyStream? =
     stream?.takeUnless { sportsLiveExcluded(partyKeyMetaId(it.mediaKey)) }
 
+/** Whether the Stream screen of [videoId] / [contentId] is a hidden replay's (by its title or its episode): no shared link there. */
+fun sportsLivePartyScreenAbsent(videoId: String?, contentId: String?): Boolean =
+    sportsLiveExcluded(contentId) || sportsLiveExcluded(videoId)
+
 // The title id inside a party media key ("type|metaId|season|episode").
 private fun partyKeyMetaId(key: String): String? {
     val parts = key.split('|')

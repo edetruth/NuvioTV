@@ -490,7 +490,8 @@ private fun PartyContent(
     val listState = rememberLazyListState()
     val watchFocusRequester = remember { FocusRequester() }
     val absent = com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(party.media) // Fork #725: no "Watch with the party" for a hidden replay
-    LaunchedEffect(Unit) { watchFocusRequester.requestFocusAfterFrames() }
+    val leaveFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(absent) { (if (absent) leaveFocusRequester else watchFocusRequester).requestFocusAfterFrames() } // Fork #725: Leave is first when there is no "Watch with the party"
 
     Row(
         modifier = Modifier.fillMaxSize(),
@@ -533,6 +534,7 @@ private fun PartyContent(
                             party = party,
                             onLeave = repository::leave,
                             onEnd = repository::end,
+                            leaveModifier = Modifier.focusRequester(leaveFocusRequester),
                         )
                     }
                 }
