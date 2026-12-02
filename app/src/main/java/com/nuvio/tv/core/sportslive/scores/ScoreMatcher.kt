@@ -724,9 +724,10 @@ class ScoreMatcher(
             if (qualifier != null || SportsLiveSquad.ofCompetition(base) != null) return null
             val (league, club) = EspnLeagueIndex.leadingName(team) ?: return null
             if (EspnLeagueIndex.isWomen(league) || slugQualifier(league.league) != null) return null
-            // #682 review B2: a number right after the league is part of its name ("English Premier League 2" is the under-21
-            // league), never a club; "1. FC Koln" (a numbered club, the dot written) stays.
-            if (club.substringBefore(' ').all(Char::isDigit)) return null
+            // #682 review B2: a number right after the league may be part of its name ("English Premier League 2", "(2)", "2|":
+            // the under-21 league), so a rest starting with a digit, or a bracket and a digit, gives no key. A numbered club
+            // ("1. FC Koln") then keeps its heading: no key, as before (unsure, so no match).
+            if (club.first().isDigit() || (club.first() == '(' || club.first() == '[') && club.getOrNull(1)?.isDigit() == true) return null
             val words = SportsLiveTeams.normalise(club).split(' ').filter { it.isNotEmpty() }
             if (words.any { it in SportsLiveSquad.SIDE_WORDS }) return null
             if (words.none { word -> word.length >= 3 && word.any(Char::isLetter) && word !in CLUB_FILLER }) return null

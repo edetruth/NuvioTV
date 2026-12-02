@@ -143,14 +143,22 @@ class ScoreMatcherLeadingLeagueTest {
     }
 
     @Test
-    fun `review B2 - a number after the league is the league's, a numbered club stays`() {
+    fun `review B2 - a number after the league gives no key, a numbered club keeps its heading`() {
         // "English Premier League 2" is the under-21 league: no senior key, no senior game where both sides must be STRONG.
         assertNull(ScoreMatcher.withoutLeague("English Premier League 2 Aston Villa"))
         assertNull(ScoreMatcher.withoutLeague("Bundesliga 2 Hertha Berlin"))
         assertNull(match("English Premier League 2 Aston Villa vs Chelsea", listOf(unknown("u1", astonVilla, chelsea))))
-        // A club whose name starts with a number written with its dot keeps the key.
-        assertEquals("1. FC Union Berlin", ScoreMatcher.withoutLeague("Bundesliga 1. FC Union Berlin"))
-        assertEquals("u2", match("Bundesliga 1. FC Union Berlin vs Hertha Berlin", listOf(unknown("u2", union, hertha))))
+        // A club whose name starts with a number keeps its heading (no key, as before): unsure, so no match, never a wrong one.
+        assertNull(ScoreMatcher.withoutLeague("Bundesliga 1. FC Union Berlin"))
+        assertNull(ScoreMatcher.withoutLeague("Bundesliga 1. FC Köln"))
+        val koln = team("122", "1. FC Köln", short = "Köln")
+        assertNull(match("Bundesliga 1. FC Köln vs Hertha Berlin", listOf(unknown("u2", koln, hertha))))
+        assertNull(match("Bundesliga 1. FC Union Berlin vs Hertha Berlin", listOf(unknown("u3", union, hertha))))
+        // The usual headings still strip, a number inside the league's own name included.
+        assertEquals("Hertha Berlin", ScoreMatcher.withoutLeague("Bundesliga Hertha Berlin"))
+        assertEquals("BRAUNSCHWEIG", ScoreMatcher.withoutLeague("2. BUNDESLIGA BRAUNSCHWEIG"))
+        assertEquals("Aston Villa", ScoreMatcher.withoutLeague("English Premier League Aston Villa"))
+        assertEquals("u4", match("Bundesliga Hertha Berlin vs Union Berlin", listOf(unknown("u4", hertha, union))))
     }
 
     @Test
