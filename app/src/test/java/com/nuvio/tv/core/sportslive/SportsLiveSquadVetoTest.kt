@@ -1,0 +1,254 @@
+package com.nuvio.tv.core.sportslive
+
+import com.nuvio.tv.core.sportslive.scores.EspnLeague
+import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.ScoreCard
+import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.ScoreTeam
+import com.nuvio.tv.core.sportslive.scores.SportsResults
+import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.domain.model.SportsLiveItem
+import com.nuvio.tv.domain.model.SportsLiveKind
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * #720 (+ #707): a squad the card does not state itself (its catalog's, or a squad word its side carries where it is no
+ * marker) only vetoes a match, never selects one. #671 and #668 F1 are confirmed fixed here too.
+ */
+class SportsLiveSquadVetoTest {
+
+    private val matcher = ScoreMatcher(zone = { ZoneOffset.UTC })
+    private val start = "2026-11-29T15:00:00Z"
+
+    private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
+
+    private fun team(name: String) = ScoreTeam(
+        id = name, abbreviation = null, displayName = name, shortDisplayName = name, name = name, location = null,
+        logo = null, score = null, linescores = emptyList()
+    )
+
+    private fun game(home: String, away: String, league: EspnLeague, id: String, slug: String = league.league, leagueName: String? = null) =
+        ScoreSnapshot(
+            eventId = id, league = league, leagueSlug = slug, leagueName = leagueName, startMs = ms(start),
+            state = ScoreState.PRE, clockText = null, isFinal = false, home = team(home), away = team(away)
+        )
+
+    private val eng1 = EspnLeague("soccer", "eng.1")
+    private val engW1 = EspnLeague("soccer", "eng.w.1")
+
+    // A weekend double-header: the men's game on its league, the women's on a mixed board (its slug says women's).
+    private val men = game("Arsenal", "Chelsea", eng1, "men")
+    private val womenOnMixedBoard = game("Arsenal Women", "Chelsea Women", EspnLeagueMap.SOCCER_ALL, "women", slug = "eng.w.1")
+    private val doubleHeader = listOf(men, womenOnMixedBoard)
+
+    private fun item(
+        title: String,
+        catalog: String = "Live",
+        sport: String? = "Soccer",
+        genres: List<String> = emptyList(),
+        alternates: List<SportsLiveItem> = emptyList()
+    ) = SportsLiveItem(
+        meta = MetaPreview(
+            id = "$title|$catalog|$genres", type = ContentType.UNKNOWN, rawType = "sport", name = title, poster = null,
+            posterShape = PosterShape.LANDSCAPE, background = null, logo = null, description = null, releaseInfo = null,
+            imdbRating = null, genres = genres
+        ),
+        addonId = "a", addonName = "a", addonBaseUrl = "https://example.invalid", catalogKey = "c", catalogName = catalog,
+        kind = SportsLiveKind.EVENTS, isLive = false, isChannel = false, startMs = ms(start), sport = sport,
+        startHasTimeOfDay = true, teams = SportsLiveTeams.parse(title), alternates = alternates
+    )
+
+    private fun match(item: SportsLiveItem, events: List<ScoreSnapshot>): String? =
+        matcher.match(ScoreCard.from(item)!!, events, ms(start))?.eventId
+
+    // --- #720: the catalog only vetoes -----------------------------------------------------------------------------
+
+    @Test
+    fun `a mens card in a catalog of mens and womens competitions takes the mens game`() {
+        for (catalog in listOf("EPL & WSL", "Premier League / WSL", "Football, WSL", "EPL and WSL")) {
+            val card = item("Arsenal vs Chelsea", catalog = catalog)
+            assertEquals(catalog, "men", match(card, doubleHeader))
+            assertNull(catalog, ScoreCard.from(card)!!.qualifier)
+            assertNull(catalog, ScoreCard.from(card)!!.listingVeto)
+        }
+    }
+
+    @Test
+    fun `a plain card in a womens catalog never takes the mens game, nor a womens game by the catalog alone`() {
+        val card = item("Arsenal vs Chelsea", catalog = "WSL")
+        assertNull(ScoreCard.from(card)!!.qualifier)
+        assertEquals("w", ScoreCard.from(card)!!.listingVeto)
+        assertNull(match(card, doubleHeader))
+        assertNull(match(card, listOf(men)))
+    }
+
+    @Test
+    fun `a womens feed game still fits a plain card in a womens catalog, the feed says the squad`() {
+        // A WNBA or WSL feed's teams carry no marker; the feed, not the catalog, says the game is women's (as before #683).
+        val wsl = game("Arsenal", "Chelsea", engW1, "wsl")
+        assertEquals("wsl", match(item("Arsenal vs Chelsea", catalog = "WSL"), listOf(men, wsl)))
+        val wnba = game("Las Vegas Aces", "Seattle Storm", EspnLeagueMap.WNBA, "wnba")
+        assertEquals("wnba", match(item("Las Vegas Aces vs Seattle Storm", catalog = "WNBA", sport = "Basketball"), listOf(wnba)))
+    }
+
+    @Test
+    fun `a card whose own names or genres say womens takes the womens game in either catalog`() {
+        for (catalog in listOf("EPL & WSL", "WSL", "Live")) {
+            assertEquals(catalog, "women", match(item("Arsenal Women vs Chelsea Women", catalog = catalog), doubleHeader))
+            assertEquals(catalog, "women", match(item("Arsenal vs Chelsea", catalog = catalog, genres = listOf("Soccer", "WSL")), doubleHeader))
+        }
+    }
+
+    @Test
+    fun `genres naming a mens and a womens competition select no squad`() {
+        val card = item("Arsenal vs Chelsea", genres = listOf("Soccer", "EPL", "WSL"))
+        assertNull(ScoreCard.from(card)!!.qualifier)
+        assertEquals("men", match(card, doubleHeader))
+    }
+
+    @Test
+    fun `a youth catalog vetoes the senior game`() {
+        val senior = game("Mexico", "Argentina", EspnLeagueMap.SOCCER_ALL, "senior", slug = "fifa.friendly")
+        val card = item("Mexico vs Argentina", catalog = "Mundial Sub-17")
+        assertNull(ScoreCard.from(card)!!.qualifier)
+        assertEquals("u17", ScoreCard.from(card)!!.listingVeto)
+        assertNull(match(card, listOf(senior)))
+        assertEquals("senior", match(item("Mexico vs Argentina", catalog = "Live"), listOf(senior)))
+    }
+
+    @Test
+    fun `a merged copy in a womens catalog vetoes the whole card`() {
+        val copy = item("Arsenal vs Chelsea", catalog = "WSL")
+        assertNull(match(item("Arsenal vs Chelsea", catalog = "Live", alternates = listOf(copy)), listOf(men)))
+    }
+
+    @Test
+    fun `a remembered match is dropped when the cards veto changes`() {
+        val teams = SportsLiveTeams.parse("Arsenal vs Chelsea")!!
+        val plain = ScoreCard("k", teams, ms(start), hasTimeOfDay = true)
+        assertEquals("men", matcher.match(plain, listOf(men), ms(start))?.eventId)
+        assertNull(matcher.match(plain.copy(listingVeto = "w"), listOf(men), ms(start)))
+    }
+
+    @Test
+    fun `the catalog routes but never decides the gender`() {
+        val card = item("Arsenal vs Chelsea", catalog = "EPL & WSL")
+        assertEquals(listOf(eng1), EspnLeagueMap.leaguesFor(card))
+        assertEquals(engW1, EspnLeagueMap.womenFallbackFor(card))
+        // Own texts still decide: a women's genre keeps the card off the men's-league fallback.
+        assertNull(EspnLeagueMap.womenFallbackFor(item("Arsenal vs Chelsea", genres = listOf("Soccer", "Women's Football"))))
+        // A merge between a men's copy and a women's-catalog copy is still vetoed (the catalog may veto).
+        assertTrue(EspnLeagueMap.saysWomen(item("Arsenal vs Chelsea", catalog = "WSL", sport = null)))
+    }
+
+    @Test
+    fun `Results replays and other matcher users inherit the veto`() {
+        val date = LocalDate.of(2026, 11, 29)
+        val vetoed = item("Arsenal vs Chelsea", catalog = "WSL")
+        val mixed = item("Arsenal vs Chelsea", catalog = "EPL & WSL")
+        val found = SportsResults.replayCandidatesByEvent(listOf(men), date, listOf(vetoed, mixed), ms(start))
+        assertEquals(listOf(mixed), found["men"])
+    }
+
+    // --- #707: a squad word the side carries where it is no marker -------------------------------------------------
+
+    private val coventry = game("Coventry City", "Ipswich Town", EspnLeague("soccer", "eng.2"), "cov").let {
+        it.copy(home = it.home.copy(shortDisplayName = "Coventry"), away = it.away.copy(shortDisplayName = "Ipswich"))
+    }
+
+    @Test
+    fun `a squad word before the team never lets a side take the senior team`() {
+        assertEquals("cov", match(item("Coventry vs Ipswich"), listOf(coventry)))
+        for (title in listOf("WSL Coventry vs Ipswich", "U-21 Championship Coventry vs Ipswich", "Women's Super League Coventry vs Ipswich")) {
+            assertNull(title, match(item(title), listOf(coventry)))
+        }
+        assertFalse(ScoreMatcher.isStrongSide("WSL: Arsenal", team("Arsenal"), "eng.1"))
+        assertTrue(ScoreMatcher.isStrongSide("Arsenal", team("Arsenal"), "eng.1"))
+    }
+
+    @Test
+    fun `such a side still takes its own squads game`() {
+        val nwsl = game("Portland Thorns", "Orlando Pride", EspnLeagueMap.NWSL, "nwsl")
+        assertEquals("nwsl", match(item("NWSL Portland Thorns vs Orlando Pride"), listOf(nwsl)))
+        assertEquals(true, ScoreMatcher.firstIsHome("NWSL Portland Thorns", "Orlando Pride", nwsl))
+    }
+
+    @Test
+    fun `senior clubs whose names carry squad-like words keep their match`() {
+        val boca = game("Boca Juniors", "River Plate", EspnLeague("soccer", "arg.1"), "boca")
+        assertEquals("boca", match(item("Boca Juniors vs River Plate"), listOf(boca)))
+        val willem = game("Willem II", "Excelsior", EspnLeague("soccer", "ned.2"), "willem")
+        assertEquals("willem", match(item("Willem II vs Excelsior"), listOf(willem)))
+    }
+
+    // --- the readers, as a table -----------------------------------------------------------------------------------
+
+    @Test
+    fun `catalog squads`() {
+        val table = mapOf(
+            "WSL" to "w", "Women's Football" to "w", "NWSL / Liga F" to "w", "Frauen-Bundesliga" to "w", "Mundial Sub-17" to "u17",
+            "EPL & WSL" to null, "NBA / WNBA" to null, "Football, WSL" to null, "Men's & Women's Football" to null,
+            "Live" to null, "Premier League" to null
+        )
+        for ((catalog, squad) in table) assertEquals(catalog, squad, SportsLiveSquad.ofCatalog(item("A vs B", catalog = catalog)))
+    }
+
+    @Test
+    fun `unread squad words`() {
+        val table = mapOf(
+            "WSL Coventry" to "w", "U-21 Championship Coventry" to "u21", "Women's Super League Coventry" to "w",
+            "Primavera Roma" to "youth", "Reserves Bayern" to "res",
+            "Arsenal Women" to null, "Coventry" to null, "Boca Juniors" to null, "Willem II" to null, "W Connection" to null,
+            "Real Madrid Castilla" to null, "Jong Ajax" to null, "Brisbane Heat W" to null
+        )
+        for ((name, squad) in table) assertEquals(name, squad, SportsLiveSquad.unread(name))
+        assertTrue(SportsLiveSquad.covers("u21 w", "w"))
+        assertTrue(SportsLiveSquad.covers(null, null))
+        assertFalse(SportsLiveSquad.covers(null, "w"))
+        assertFalse(SportsLiveSquad.covers("u17", "u17 w"))
+    }
+
+    @Test
+    fun `own texts select, the catalog never does`() {
+        val competition = { text: String -> EspnLeagueMap.competitionOf(text) != null }
+        assertEquals("w", SportsLiveSquad.ofItem(item("A vs B", genres = listOf("Soccer", "WSL")), competition))
+        assertEquals("w", SportsLiveSquad.ofItem(item("A vs B", sport = "Frauen-Bundesliga"), competition))
+        assertNull(SportsLiveSquad.ofItem(item("A vs B", genres = listOf("Soccer", "EPL", "WSL")), competition))
+        assertNull(SportsLiveSquad.ofItem(item("A vs B", catalog = "WSL"), competition))
+        // With no genres an item's sport is its catalog's name, which is no own text.
+        assertNull(SportsLiveSquad.ofItem(item("A vs B", catalog = "WSL", sport = "WSL"), competition))
+    }
+
+    // --- #671 and #668 F1, already fixed by #683 item 2 -------------------------------------------------------------
+
+    @Test
+    fun `671 womens league names with no country word are read`() {
+        for (name in listOf("Frauen-Bundesliga", "Serie A Femminile", "NWSL", "Vrouwen Eredivisie", "Liga F")) {
+            assertEquals(name, "w", ScoreMatcher.leagueQualifier("all", name))
+            val event = game("Bayern Munich", "VfL Wolfsburg", EspnLeagueMap.SOCCER_ALL, "e", slug = "all", leagueName = name)
+            assertNull(name, match(item("Bayern Munich vs VfL Wolfsburg"), listOf(event)))
+        }
+    }
+
+    @Test
+    fun `668 F1 youth names are read on sides and competitions`() {
+        assertEquals("u17", SportsLiveSquad.split("Brazil Sub-17").qualifier)
+        assertEquals("u19", SportsLiveSquad.split("Barcelona Youth").qualifier)
+        assertEquals("u17", ScoreMatcher.leagueQualifier("all", "Mundial Sub-17"))
+        assertEquals("u19", ScoreMatcher.leagueQualifier("all", "UEFA Youth League"))
+        val senior = game("Brazil", "Argentina", EspnLeagueMap.SOCCER_ALL, "s", slug = "fifa.friendly")
+        assertNull(match(item("Brazil Sub-17 vs Argentina Sub-17"), listOf(senior)))
+        assertNull(match(item("Barcelona Youth vs Benfica Youth"), listOf(game("Barcelona", "Benfica", EspnLeague("soccer", "uefa.champions"), "b"))))
+    }
+}

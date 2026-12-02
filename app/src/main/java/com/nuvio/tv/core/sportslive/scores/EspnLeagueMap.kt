@@ -285,7 +285,7 @@ object EspnLeagueMap {
      * for a card that says men's or women's, or names no such league.
      */
     fun womenFallbackFor(item: SportsLiveItem): EspnLeague? {
-        if (genderOf(item) != null) return null
+        if (ownGenderOf(item) != null) return null
         return leaguesFor(item).singleOrNull()?.let(WOMEN_COUNTERPARTS::get)
     }
 
@@ -325,7 +325,9 @@ object EspnLeagueMap {
     internal fun leaguesForUncached(sport: String?, hints: List<String>, routingHints: List<String>): List<EspnLeague> {
         val own = (listOfNotNull(sport) + hints).map(::fold).filter { it.isNotEmpty() }
         val texts = own + routingHints.map(::fold).filter { it.isNotEmpty() }
-        val gender = genders(Triple(sport, hints, routingHints))
+        // #720: the gender the card's own texts say; a catalog routes ("WNBA", "NCAA Women's Basketball" name their
+        // feeds) but never decides it ("EPL & WSL" holds men's games too).
+        val gender = genders(Triple(sport, hints, emptyList()))
         // Rugby union's named competitions (#169) before the exclusions, which still keep every other rugby card out.
         rugbyLeague(texts, women = gender == Gender.WOMEN)?.let { return it }
         if (own.any { EXCLUDED.containsMatchIn(it) }) return emptyList()
@@ -358,6 +360,10 @@ object EspnLeagueMap {
 
     /** True when [item] says it is a women's game ("Women's", "W" sides, NCAAW, WNBA...), live.18. */
     fun saysWomen(item: SportsLiveItem): Boolean = genderOf(item) == Gender.WOMEN
+
+    // #720: the gender [item]'s own texts say (sport, title, genres), its catalog's aside: what routes it.
+    private fun ownGenderOf(item: SportsLiveItem): Gender? =
+        genders(Triple(SportsLiveTeams.knownSport(item), listOf(item.meta.name) + item.meta.genres, emptyList()))
 
     private fun genderOf(item: SportsLiveItem): Gender? =
         genders(Triple(SportsLiveTeams.knownSport(item), listOf(item.meta.name) + item.meta.genres, listOf(item.catalogName)))
@@ -394,7 +400,7 @@ object EspnLeagueMap {
         if (firstCompetition(texts) != null || texts.any { SOCCER_WORD.containsMatchIn(it) }) return null
         if (indexedLeague(texts, firstSport(texts)) != null) return null
         // A women's card already goes to both women's basketball feeds ([leaguesFor]).
-        if (genders(Triple(sport, hints, routingHints)) == Gender.WOMEN) return null
+        if (genders(Triple(sport, hints, emptyList())) == Gender.WOMEN) return null
         return when (firstSport(texts)) {
             listOf(NBA) -> COLLEGE_BASKETBALL
             listOf(NFL), listOf(SOCCER_ALL) -> COLLEGE_FOOTBALL
