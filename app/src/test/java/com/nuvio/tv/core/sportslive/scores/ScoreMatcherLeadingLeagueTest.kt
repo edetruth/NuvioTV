@@ -134,6 +134,15 @@ class ScoreMatcherLeadingLeagueTest {
     }
 
     @Test
+    fun `fix-check B2 - a number with punctuation after the league gives no key`() {
+        for (side in listOf("English Premier League 2| Aston Villa", "English Premier League (2) Aston Villa",
+            "English Premier League 2- Aston Villa", "English Premier League 2. Aston Villa", "English Premier League [2] Aston Villa")) {
+            assertNull(side, ScoreMatcher.withoutLeague(side))
+            assertNull(side, match("$side vs Chelsea", listOf(unknown("u1", astonVilla, chelsea))))
+        }
+    }
+
+    @Test
     fun `review B2 - a number after the league is the league's, a numbered club stays`() {
         // "English Premier League 2" is the under-21 league: no senior key, no senior game where both sides must be STRONG.
         assertNull(ScoreMatcher.withoutLeague("English Premier League 2 Aston Villa"))
