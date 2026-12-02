@@ -7,7 +7,7 @@ import java.util.Locale
  * #704: empty slots a channels catalog lists for events not on yet ("- NO EVENT STREAMING - | ... PPV 13"): no game, no
  * stream, only a number to fill later. One feed listed ~1,400 of them among ~200 real channels. They are no channel, so
  * they never reach Channels, Popular or the A-Z list. Generic: judged by the row's own wording, never by an addon.
- * An events catalog's empty slot goes too, so no "no event" row can be Live now. A row naming a game ([SportsLiveItem.teams]) is never an empty slot.
+ * An events catalog's empty slot goes too, so no "no event" row can be Live now. A row written as a game ("A vs B", "A @ B") is never an empty slot; a dash alone ("NO EVENT - PPV 3") does not make one.
  */
 object SportsLiveEmptySlots {
 
@@ -21,7 +21,8 @@ object SportsLiveEmptySlots {
     fun isEmptySlotName(name: String): Boolean = slotName(name)
 
     /** True when [item] is an empty slot, whatever its catalog's kind (an events catalog's slot is never live either). */
-    fun isEmptySlot(item: SportsLiveItem): Boolean = item.teams == null && isEmptySlotName(item.meta.name)
+    fun isEmptySlot(item: SportsLiveItem): Boolean =
+        isEmptySlotName(item.meta.name) && (item.teams == null || !SportsLiveNonSport.writtenAsGame(item.meta.name))
 
     private fun lower(name: String): String = name.lowercase(Locale.ROOT)
 }
