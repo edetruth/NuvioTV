@@ -20,7 +20,6 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -117,6 +116,10 @@ object SportsLiveReplayGate {
     @Volatile
     private var loaded = CountDownLatch(0)
 
+    // Review BLOCK-3: every wait for the file shares one deadline (never 2 s per question).
+    @Volatile
+    private var loadDeadlineNs = 0L
+
     // Replaced (not reset) by [reset]: collectors left by an earlier test's dead scope never see a later test's change.
     @Volatile
     private var changeCount = MutableStateFlow(0L)
@@ -151,6 +154,7 @@ object SportsLiveReplayGate {
         this.legacy = legacy
         this.saveOn = saveOn
         val latch = CountDownLatch(1)
+        loadDeadlineNs = System.nanoTime() + INSTALL_WAIT_MS * 1_000_000L
         loaded = latch
         readOn(Runnable {
             val startedAt = System.nanoTime()
@@ -160,8 +164,11 @@ object SportsLiveReplayGate {
                 // Unreadable: start empty and learn again from the first load (as a first install).
             } finally {
                 installMs = (System.nanoTime() - startedAt) / 1_000_000
-                latch.countDown()
+                // Review F5: the clock moves before any waiter is let go.
                 bump()
+                latch.countDown()
+                val count = synchronized(lock) { known.size }
+                com.nuvio.tv.core.sportslive.SportsLiveDebugTiming.log { "replayGate install ms=$installMs known=$count" }
             }
         })
     }
@@ -189,7 +196,14 @@ object SportsLiveReplayGate {
 
     private fun awaitLoaded() {
         val latch = loaded
-        if (latch.count > 0L) latch.await(INSTALL_WAIT_MS, TimeUnit.MILLISECONDS)
+        if (latch.count == 0L) return
+        val left = loadDeadlineNs - System.nanoTime()
+        if (left <= 0L) return
+        try {
+            latch.await(left, TimeUnit.NANOSECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
     }
 
     /** Every profile's rule as read ([SportsLiveReplayGateFeed]); null: the profile list is not read yet. */
@@ -209,7 +223,12 @@ object SportsLiveReplayGate {
      */
     fun onForeground(now: Long = nowMs()) {
         val before = asOfMs
-        if (now <= before) return
+        if (now == before) return
+        if (now < before) {
+            // Review BLOCK-6: the clock was set back (a boot clock ahead, then corrected): every answer is judged again.
+            bump()
+            return
+        }
         val crossed = synchronized(lock) {
             known.values.any { r -> ReplayRule.boundaries(r).any { it in (before + 1)..now } }
         } || rules?.values.orEmpty().any { rule ->
@@ -393,6 +412,7 @@ object SportsLiveReplayGate {
         legacy = null
         saveOn = { it() }
         loaded = CountDownLatch(0)
+        loadDeadlineNs = 0L
         asOfMs = 0L
         changeCount = MutableStateFlow(0L)
         activeProfile = { null }
@@ -443,9 +463,28 @@ internal fun sportsLiveGateRules(
             ids.isEmpty() -> flowOf<Map<Int, SportsLiveReplayGate.Rule?>?>(emptyMap())
             else -> combine(ids.map { pid -> retrying(pid, ruleOf, retryMs) }) { read -> ids.zip(read.toList()).toMap() }
         }
+    }.distinctUntilChanged()
+
+/**
+ * Runs [block] again after [retryMs] when it fails (review BLOCK-7, #688: a failed DataStore read in an app-scoped
+ * collector must never end the process).
+ */
+internal suspend fun keepCollecting(retryMs: Long = 30_000L, block: suspend () -> Unit) {
+    while (true) {
+        try {
+            block()
+            return
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            delay(retryMs)
+        }
     }
+}
 
 private fun retrying(pid: Int, ruleOf: (Int) -> Flow<SportsLiveReplayGate.Rule>, retryMs: Long): Flow<SportsLiveReplayGate.Rule?> = flow {
+    // Review F8: unread until its first read, so one slow profile never holds back the others (and fails closed).
+    emit(null)
     while (true) {
         try {
             emitAll(ruleOf(pid))
@@ -482,32 +521,44 @@ class SportsLiveReplayGateFeed @Inject constructor(
         )
         SportsLiveReplayGate.activeProfile = { profileManager.activeProfileIdOrNull.value }
         // A switch (or the active profile becoming known at start) turns every answer at once, before any rule is read.
-        scope.launch { profileManager.activeProfileIdOrNull.collect { SportsLiveReplayGate.bump() } }
+        scope.launch { keepCollecting { profileManager.activeProfileIdOrNull.collect { SportsLiveReplayGate.bump() } } }
         scope.launch {
-            sportsLiveGateRules(profileManager.profilesOrNull.map { list -> list?.map { it.id } }, ::ruleOf)
-                .collect { SportsLiveReplayGate.onRules(it) }
+            keepCollecting {
+                sportsLiveGateRules(profileManager.profilesOrNull.map { list -> list?.map { it.id } }, ::ruleOf)
+                    .collect { SportsLiveReplayGate.onRules(it) }
+            }
         }
         scope.launch {
-            val repo = sportsLive.get()
-            sportsLiveReplayLearner(repo.latest, repo.claimedCatalogs, System::currentTimeMillis)
-                .collect { SportsLiveReplayGate.remember(it) }
+            keepCollecting {
+                val repo = sportsLive.get()
+                sportsLiveReplayLearner(repo.latest, repo.claimedCatalogs, System::currentTimeMillis)
+                    .collect { SportsLiveReplayGate.remember(it) }
+            }
         }
         app.registerActivityLifecycleCallbacks(ForegroundClock())
     }
 
     private fun ruleOf(pid: Int): Flow<SportsLiveReplayGate.Rule> =
         combine(prefs.scoreSettingsOf(pid), prefs.spoilerProtectionOf(pid), prefs.showSectionOf(pid)) { settings, protection, on ->
-            SportsLiveReplayGate.Rule(pid, settings.mode, protection, sectionOn = on)
-        }
+            // Review F3: the read time is not part of the rule (the gate judges on its own clock), so an unrelated write
+            // to the profile's settings is no change.
+            SportsLiveReplayGate.Rule(pid, settings.mode, protection.copy(nowMs = 0L), sectionOn = on)
+        }.distinctUntilChanged()
 
     /** Runs a save [delayMs] after the first ask of a burst, once. */
-    private class Debounced(private val worker: ScheduledExecutorService, private val delayMs: Long) : (() -> Unit) -> Unit {
-        private var pending: ScheduledFuture<*>? = null
+    internal class Debounced(private val worker: ScheduledExecutorService, private val delayMs: Long) : (() -> Unit) -> Unit {
+        private var scheduled = false
 
-        @Synchronized
+        // Review BLOCK-4: cleared as the save starts (not when it ends), so a save asked while one is writing runs after it.
         override fun invoke(block: () -> Unit) {
-            if (pending?.isDone == false) return
-            pending = worker.schedule(Runnable { block() }, delayMs, TimeUnit.MILLISECONDS)
+            synchronized(this) {
+                if (scheduled) return
+                scheduled = true
+            }
+            worker.schedule(Runnable {
+                synchronized(this) { scheduled = false }
+                block()
+            }, delayMs, TimeUnit.MILLISECONDS)
         }
     }
 

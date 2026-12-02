@@ -247,11 +247,14 @@ class SpoilerProtectionStore internal constructor(
         }
     }
 
-    /** Followed teams' games played live (#151 setting): not protected afterwards. */
-    suspend fun onWatchedLive(events: List<ScoreSnapshot>) {
+    /**
+     * Followed teams' games played live (#151 setting): not protected afterwards. [profileId]: the profile that watched
+     * (the alerts pass's own, review BLOCK-5); null reads the active one now.
+     */
+    suspend fun onWatchedLive(events: List<ScoreSnapshot>, profileId: Int? = null) {
         if (events.isEmpty()) return
         // #256 H7: the profile that watched, read before the wait below; the write goes to it after a switch too.
-        val profile = prefs.activeProfileId.value
+        val profile = profileId ?: prefs.activeProfileId.value
         // #681 (2): that profile's protection, not the active one's after a switch while this waited.
         val current = prefs.spoilerProtectionOf(profile).first()
         val fresh = events.filter { event -> current.games.none { it.eventId == event.eventId && it.endedAtMs != null } }

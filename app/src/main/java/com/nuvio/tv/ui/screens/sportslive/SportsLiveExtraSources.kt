@@ -274,6 +274,10 @@ object SportsLiveExtraSources {
      */
     fun markSpoilerSafe(contentId: String?, safe: Boolean) {
         if (contentId == null) return
+        synchronized(sessionMarks) {
+            if (safe) sessionMarks[contentId] = SportsLiveReplayGate.activeProfile() else sessionMarks.remove(contentId)
+            while (sessionMarks.size > MAX_ENTRIES) sessionMarks.remove(sessionMarks.keys.first())
+        }
         synchronized(spoilerSafeIds) {
             spoilerSafeIds.remove(contentId)
             spoilerSafeVideos.remove(contentId)
@@ -339,9 +343,20 @@ object SportsLiveExtraSources {
      */
     fun isSpoilerSafe(contentId: String?): Boolean {
         contentId ?: return false
-        SportsLiveReplayGate.answer(contentId)?.let { return it }
-        return synchronized(spoilerSafeIds) { contentId in spoilerSafeIds || spoilerSafeVideos.values.any { contentId in it } }
+        val gate = SportsLiveReplayGate.answer(contentId)
+        if (gate == true) return true
+        val folder = synchronized(spoilerSafeIds) {
+            contentId.takeIf { it in spoilerSafeIds } ?: spoilerSafeVideos.entries.firstOrNull { contentId in it.value }?.key
+        } ?: return false
+        if (gate == null) return true
+        // Review BLOCK-1: a replay the gate shows but the section opened hidden this process (Catch up, a Game page
+        // hiding its result) stays masked for the profile that opened it; a day-long mark from disk or another profile's
+        // never outlives the gate's answer (critique B4).
+        return synchronized(sessionMarks) { folder in sessionMarks && sessionMarks[folder] == SportsLiveReplayGate.activeProfile() }
     }
+
+    // The ids the section opened hidden in this process, with the profile active then (review BLOCK-1).
+    private val sessionMarks = LinkedHashMap<String, Int?>()
 
     /**
      * [stream] of [contentId] as the player names it, for a single link it shows or keeps (the next episode's, a redirect's
@@ -512,6 +527,7 @@ object SportsLiveExtraSources {
             spoilerSafeIds.clear()
             spoilerSafeVideos.clear()
         }
+        synchronized(sessionMarks) { sessionMarks.clear() }
         synchronized(sourceNames) { sourceNames.clear() }
         synchronized(streamSources) { streamSources.clear() }
         synchronized(seeds) { seeds.clear() }

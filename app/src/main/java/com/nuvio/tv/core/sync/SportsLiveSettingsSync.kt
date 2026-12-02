@@ -117,7 +117,13 @@ object SportsLiveSettingsSync {
             WATCH_LATER,
             idOf = { item -> item.field("eventId")?.takeIf { it.isNotBlank() } },
             // A replay's own record (Reveal, watched) is pruned by age on every TV alike: no 60-day tombstone each (F6).
-            forgets = { it.startsWith(SpoilerProtection.REPLAY_PREFIX) }
+            forgets = { it.startsWith(SpoilerProtection.REPLAY_PREFIX) },
+            // ... and one past its keep is never uploaded, so a TV that has not pruned yet cannot bring it back (review F9).
+            export = { item, now ->
+                val id = item.field("eventId").orEmpty()
+                val at = maxOf(item.field("saved")?.toLongOrNull() ?: 0L, item.field("ended")?.toLongOrNull() ?: 0L)
+                if (id.startsWith(SpoilerProtection.REPLAY_PREFIX) && now - at >= SpoilerProtection.KEEP_REPLAY_MS) null else item
+            }
         ),
         channels(CHANNEL_FAVORITES, setOf("name")),
         channels(CHANNEL_RECENT, setOf("name", "at"), recent = true)

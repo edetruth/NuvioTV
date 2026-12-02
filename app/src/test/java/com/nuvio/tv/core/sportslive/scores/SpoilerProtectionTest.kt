@@ -295,6 +295,24 @@ class SpoilerProtectionTest {
     }
 
     @Test
+    fun `a game watched live is written to the profile the alerts pass ran for, whatever profile is active (686 BLOCK-5)`() = runTest {
+        val one = TestPreferencesStore()
+        val two = TestPreferencesStore()
+        val active = MutableStateFlow(2)
+        val factory = mockk<ProfileDataStoreFactory> {
+            every { get(1, SportsLivePreferencesDataStore.FEATURE) } returns one
+            every { get(2, SportsLivePreferencesDataStore.FEATURE) } returns two
+        }
+        val profiles = mockk<ProfileManager> { every { activeProfileId } returns active }
+        val prefs = SportsLivePreferencesDataStore(factory, profiles).also { it.nowMs = { now } }
+        val store = SpoilerProtectionStore(prefs, SportsLivePlayedTime { 0L }, { now }, backgroundScope)
+        store.onWatchedLive(listOf(final), profileId = 1)
+        assertTrue(prefs.spoilerProtection.first().games.isEmpty())
+        active.value = 1
+        assertEquals(listOf(final.eventId), prefs.spoilerProtection.first().games.filter { it.endedAtMs != null }.map { it.eventId })
+    }
+
+    @Test
     fun `a replay's own record is kept as long as the gate knows the replay, at most 200 per profile (686)`() {
         val record = ProtectedGame(eventId = SpoilerProtection.REPLAY_PREFIX + "abc", home = "A", away = "B", startMs = now, savedAtMs = now, endedAtMs = now)
         val espn = ProtectedGame(eventId = "401", home = "A", away = "B", startMs = now, savedAtMs = now, endedAtMs = now)

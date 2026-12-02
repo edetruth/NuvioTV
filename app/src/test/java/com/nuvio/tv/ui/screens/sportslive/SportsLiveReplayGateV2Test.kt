@@ -455,7 +455,7 @@ class SportsLiveReplayGateV2Test {
             val lean = LeanReplay.of(card).toItem()
             for (team in teams) {
                 assertEquals("${card.meta.name} / ${team.name}", SportsLiveTeams.follows(team, card), SportsLiveTeams.follows(team, lean))
-                assertEquals("${card.meta.name} / ${team.name} sport", SportsLiveTeams.sportAgrees(team, card), SportsLiveTeams.sportAgrees(team, lean))
+                assertEquals("${card.meta.name} / ${team.name} folder", ReplayRule.folderMayHold(team, card), ReplayRule.folderMayHold(team, lean))
                 compared++
             }
         }
@@ -471,13 +471,134 @@ class SportsLiveReplayGateV2Test {
         SportsLiveExtraSources.markSpoilerSafe("g1", true)
         SportsLiveExtraSources.markSpoilerSafe("not-known", true)
         assertTrue(SportsLiveExtraSources.isSpoilerSafe("g1"))
-        // Revealed (or a switch to a Show profile): the gate says shown although the section marked it safe.
+        // Revealed, then a switch to another (Show) profile: the first profile's mark never holds for it.
         SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED, games = listOf(ended(SpoilerProtection.REPLAY_PREFIX + replayKeyOf(game().streamKey), t0, now))))
+        profile = 2
+        SportsLiveReplayGate.onRules(mapOf(2 to rule(ScoresMode.SHOW, profileId = 2)))
         assertFalse(SportsLiveExtraSources.isSpoilerSafe("g1"))
-        SportsLiveReplayGate.onRule(rule(ScoresMode.SHOW, profileId = 1))
+        // A day-long mark read back from disk (a new process) never outlives the gate's answer either.
+        val masks = MemoryStore()
+        SportsLiveExtraSources.installMaskStore(masks)
+        SportsLiveExtraSources.markSpoilerSafe("g1", true)
+        SportsLiveExtraSources.markSpoilerSafe("not-known", true)
+        val saved = masks.text
+        SportsLiveExtraSources.reset()
+        SportsLiveExtraSources.nowMs = { now }
+        SportsLiveReplayGate.nowMs = { now }
+        SportsLiveReplayGate.activeProfile = { profile }
+        SportsLiveReplayGate.remember(listOf(game()))
+        SportsLiveReplayGate.onRules(mapOf(2 to rule(ScoresMode.SHOW, profileId = 2)))
+        SportsLiveExtraSources.installMaskStore(MemoryStore(saved))
         assertFalse(SportsLiveExtraSources.isSpoilerSafe("g1"))
         // An id the gate does not know keeps the section's mark.
         assertTrue(SportsLiveExtraSources.isSpoilerSafe("not-known"))
+    }
+
+    // --- Review fixes (2026-12-01 Gemini, stage A) ---
+
+    @Test
+    fun `a replay the section opens hidden this process stays masked for that profile although the gate shows it (BLOCK-1)`() {
+        SportsLiveReplayGate.remember(listOf(game()))
+        SportsLiveReplayGate.onRule(rule(ScoresMode.SHOW))
+        assertFalse(SportsLiveExtraSources.isSpoilerSafe("g1"))
+        // Catch up or a Game page hiding its result opens it hidden.
+        SportsLiveExtraSources.markSpoilerSafe("g1", true)
+        assertTrue(SportsLiveExtraSources.isSpoilerSafe("g1"))
+        SportsLiveExtraSources.markSpoilerSafe("g1", false)
+        assertFalse(SportsLiveExtraSources.isSpoilerSafe("g1"))
+    }
+
+    @Test
+    fun `a team folder stays hidden unless its sport clearly differs from every followed team's (BLOCK-2)`() {
+        val cases = listOf(
+            Triple(folder(name = "Lakers Replays", sport = "NBA"), FollowedTeam("Lakers", sport = "Basketball"), true),
+            Triple(folder(name = "Basketball Replays", sport = "Basketball"), FollowedTeam("Duke", sport = "Basketball", espnId = "150", league = "basketball/mens-college-basketball"), true),
+            Triple(folder(name = "Tennis Replays", sport = "Tennis"), FollowedTeam("Player", espnId = "1", league = "tennis/atp"), true),
+            Triple(folder(name = "Football Replays", sport = "Football"), FollowedTeam("Carolina Panthers", espnId = "29", league = "football/nfl"), true),
+            Triple(folder(name = "Hockey Replays", sport = "NHL"), FollowedTeam("Lakers", sport = "Basketball"), false),
+            Triple(folder(name = "Lakers Replays", sport = "Basketball"), FollowedTeam("Arsenal", sport = "Soccer"), false)
+        )
+        for ((f, team, hidden) in cases) {
+            assertEquals("${f.meta.name} / ${team.name}", hidden, ReplayRule.hidden(record(f), rule(ScoresMode.SHOW, listOf(team)), t0 + h))
+        }
+    }
+
+    @Test
+    fun `questions asked while the file is slow share one 2 s wait, never one each (BLOCK-3)`() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val store = object : SportsLiveMaskStore {
+            override fun read(): String? {
+                gate.await()
+                return null
+            }
+
+            override fun write(text: String) = Unit
+        }
+        SportsLiveReplayGate.install(store, readOn = { Thread(it).start() })
+        val started = System.nanoTime()
+        repeat(3) { SportsLiveReplayGate.hides("g$it") }
+        val tookMs = (System.nanoTime() - started) / 1_000_000
+        gate.countDown()
+        assertTrue("took $tookMs ms", tookMs < SportsLiveReplayGate.INSTALL_WAIT_MS + 1_000L)
+    }
+
+    @Test
+    fun `a save asked while one is writing is written after it (BLOCK-4)`() {
+        val worker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+        try {
+            val saves = SportsLiveReplayGateFeed.Debounced(worker, 10L)
+            val writing = java.util.concurrent.CountDownLatch(1)
+            val release = java.util.concurrent.CountDownLatch(1)
+            val done = java.util.concurrent.CountDownLatch(2)
+            saves {
+                writing.countDown()
+                release.await()
+                done.countDown()
+            }
+            writing.await()
+            saves { done.countDown() }
+            release.countDown()
+            assertTrue(done.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        } finally {
+            worker.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `a clock set back after a boot clock ahead judges every replay again at once (BLOCK-6)`() {
+        val store = MemoryStore(KnownReplayCodec.encode(listOf(KnownReplay.of(game(), t0))))
+        now = t0 + 30 * day
+        restart(store)
+        SportsLiveReplayGate.onRule(rule(ScoresMode.OFF))
+        assertFalse(SportsLiveReplayGate.hides("g1"))
+        now = t0 + h
+        SportsLiveReplayGate.onForeground(now)
+        assertTrue(SportsLiveReplayGate.hides("g1"))
+    }
+
+    @Test
+    fun `a collector whose read fails is collected again, never ending the process (BLOCK-7)`() = runTest {
+        var calls = 0
+        keepCollecting(retryMs = 10L) {
+            calls++
+            if (calls < 3) throw java.io.IOException("datastore")
+        }
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun `the section judges a listed card whose record is past its keep as listed now (BLOCK-8)`() {
+        SportsLiveReplayGate.remember(listOf(game()))
+        now = t0 + SportsLiveReplayGate.KEEP_MS
+        SportsLiveReplayGate.onForeground(now)
+        assertTrue(sportsLiveHidesReplayLinks(game(), true, ScoresMode.OFF, null, SpoilerProtection(nowMs = now)))
+    }
+
+    @Test
+    fun `a reveal before a late-posted replay still ends it (F2)`() {
+        val late = record(game(), firstSeen = t0 + 12 * h)
+        val revealed = rule(ScoresMode.HIDE_UNTIL_FOCUSED, games = listOf(ended(SpoilerProtection.REPLAY_PREFIX + "other", t0, t0 + 2 * h)))
+        assertFalse(ReplayRule.hidden(late, revealed, t0 + 13 * h))
     }
 
     // --- A.16: the file is read off the main thread ---

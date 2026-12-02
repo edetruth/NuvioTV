@@ -3,10 +3,12 @@ package com.nuvio.tv.ui.screens.sportslive
 import android.util.AtomicFile
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.TeamPair
+import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ProtectedGame
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.FollowedTeam
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
@@ -152,7 +154,7 @@ object ReplayRule {
             if (rule.mode != ScoresMode.SHOW) return true
             val folder = r.leanItem
             val myTeams = protection.myTeams || protection.myTeamsResults
-            val followedInSport = folder?.let { item -> protection.followed.any { SportsLiveTeams.sportAgrees(it, item) } }
+            val followedInSport = folder?.let { item -> protection.followed.any { folderMayHold(it, item) } }
                 ?: protection.followed.isNotEmpty()
             // A saved game's sport is not stored: any saved game counts for every folder (safe direction).
             return (myTeams && followedInSport) || saved.isNotEmpty()
@@ -166,6 +168,24 @@ object ReplayRule {
         val followed = if (item == null) protection.followed.isNotEmpty() else protection.followed.any { SportsLiveTeams.follows(it, item) }
         return followed && (protection.myTeams || protection.myTeamsResults) && asOfMs < windowStart(r) + WINDOW_MS
     }
+
+    /**
+     * Whether team folder [folder] may hold [team]'s games: false only when both sports are known and clearly differ
+     * (review BLOCK-2: "Basketball" and "NBA", a college or an ESPN league follow, an individual sport, all fail closed).
+     * Sports are compared by ESPN sport family ("basketball", "hockey"...), soccer and American football as one
+     * ("Football" names either).
+     */
+    fun folderMayHold(team: FollowedTeam, folder: SportsLiveItem): Boolean {
+        val folderFamilies = EspnLeagueMap.leaguesFor(folder).mapTo(HashSet()) { family(it.sport) }
+        if (folderFamilies.isEmpty()) return true
+        val league = team.league?.split('/')?.takeIf { team.espnId != null && it.size == 2 && it[0].isNotBlank() }?.get(0)
+        val teamFamilies = if (league != null) setOf(family(league))
+        else team.sport?.let { sport -> EspnLeagueMap.leaguesFor(sport = sport, hints = emptyList()).mapTo(HashSet()) { family(it.sport) } }.orEmpty()
+        if (teamFamilies.isEmpty()) return true
+        return teamFamilies.any { it in folderFamilies }
+    }
+
+    private fun family(sport: String): String = if (sport == "soccer" || sport == "football") "football" else sport
 
     /** The next moments after [afterMs] where [r]'s answer may change on its own (window end, keep end). */
     fun boundaries(r: KnownReplay, keepMs: Long = SportsLiveReplayGate.KEEP_MS): List<Long> =
@@ -192,7 +212,8 @@ object ReplayRule {
         val item = r.leanItem ?: return false
         val teams = item.teams ?: return false
         val start = r.effectiveStartMs ?: r.startMs ?: return false
-        val earliest = windowStart(r) - SAME_GAME_MS
+        // Review F2: a game revealed or watched live before its replay was posted late still counts (anchored on its start).
+        val earliest = minOf(start, windowStart(r)) - SAME_GAME_MS
         return ended.any { entry ->
             (r.espnEventId == null || entry.eventId.startsWith(SpoilerProtection.REPLAY_PREFIX)) &&
                 entry.startMs != null && abs(entry.startMs - start) <= SAME_GAME_MS &&

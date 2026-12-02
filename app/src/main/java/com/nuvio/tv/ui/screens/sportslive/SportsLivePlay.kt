@@ -292,7 +292,8 @@ internal fun sportsLiveHidesReplayLinks(
     if (!replay) return false
     mode ?: return true
     val asOf = SportsLiveReplayGate.asOf().takeIf { it > 0L } ?: SportsLiveReplayGate.nowMs()
-    val known = SportsLiveReplayGate.recordOf(item.id) ?: KnownReplay.of(item, asOf)
+    // Review BLOCK-8: the card is listed now, so a record past its keep is judged as listed now (its first listing kept).
+    val known = SportsLiveReplayGate.recordOf(item.id)?.let { it.copy(lastSeenMs = maxOf(it.lastSeenMs, asOf)) } ?: KnownReplay.of(item, asOf)
     val record = if (match == null) known else known.copy(espnEventId = match.eventId)
     return ReplayRule.hidden(record, SportsLiveReplayGate.Rule(profileId = -1, mode = mode, protection = protection), asOf)
 }
