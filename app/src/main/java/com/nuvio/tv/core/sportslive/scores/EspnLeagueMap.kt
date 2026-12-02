@@ -31,9 +31,8 @@ object EspnLeagueMap {
         own.none { EXCLUDED.containsMatchIn(it) || WOMEN_MARK.containsMatchIn(it) || saysWomenWord(it) } &&
             texts.none { COLLEGE.containsMatchIn(it) }
     }
-    private val genders = Memo(CARD_CACHE_SIZE) { (sport, hints, routing): CardTexts ->
-        genderOf((listOfNotNull(sport) + hints + routing).map(::fold))
-    }
+    private val genders = Memo(CARD_CACHE_SIZE) { (sport, hints, routing): CardTexts -> genderOfCard(sport, hints, routing) }
+    private val competitions = Memo(4_096) { text: String -> competitionOfUncached(text) }
 
     /**
      * The sport tag of a college basketball game whose gender is not known (item 4: a bare "Basketball" card of two
@@ -60,13 +59,6 @@ object EspnLeagueMap {
     val COLLEGE_VOLLEYBALL_WOMEN = EspnLeague("volleyball", "womens-college-volleyball")
     val COLLEGE_VOLLEYBALL = EspnLeague("volleyball", "mens-college-volleyball")
     val RUGBY_WORLD_CUP_WOMEN = EspnLeague("rugby", "289237")
-
-    /**
-     * #720 review B4: women's leagues whose teams go by names of their own, no men's team's ("Las Vegas Aces", "Portland
-     * Thorns"): a catalog naming one of them may route a plain card there, and its game fits a card under that catalog's
-     * women's veto ([ScoreMatcher]). The others (WSL, UWCL, NCAAW...) share the men's clubs' and schools' names.
-     */
-    val OWN_NAME_WOMEN_FEEDS = setOf(WNBA, NWSL)
 
     /** The women's feeds: a game on one is a women's game, whatever its teams are called. */
     val WOMEN_FEEDS = setOf(COLLEGE_BASKETBALL_WOMEN, WNBA, NWSL, COLLEGE_VOLLEYBALL_WOMEN, RUGBY_WORLD_CUP_WOMEN)
@@ -245,11 +237,40 @@ object EspnLeagueMap {
     private fun genderOf(texts: List<String>): Gender? {
         val women = texts.any { WOMEN_MARK.containsMatchIn(it) || saysWomenWord(it) }
         val men = texts.any { MEN_MARK.containsMatchIn(it) }
-        return when {
-            women && !men -> Gender.WOMEN
-            men && !women -> Gender.MEN
-            else -> null
+        return genderOf(women, men)
+    }
+
+    private fun genderOf(women: Boolean, men: Boolean): Gender? = when {
+        women && !men -> Gender.WOMEN
+        men && !women -> Gender.MEN
+        else -> null
+    }
+
+    /**
+     * #720: whose game a card is, from its [sport], its [hints] (title first, then genres) and its catalog ([routing]). Its
+     * own texts first: its title's women's or men's words, and its sport and genres read together
+     * ([SportsLiveSquad.ofTexts]): sibling leagues given to every card of a catalog ("EPL" and "WSL", "NBA" and "WNBA") say
+     * neither. Only when they say nothing, the catalog, when every part of it says one ("WSL", "Women's Basketball", "NCAA
+     * Men's Basketball"; never "EPL & WSL"): a listing-wide text never makes a men's card women's.
+     */
+    private fun genderOfCard(sport: String?, hints: List<String>, routing: List<String>): Gender? {
+        val title = hints.firstOrNull()?.let(::fold)
+        val listing = listOfNotNull(sport) + hints.drop(1)
+        val folded = listing.map(::fold)
+        val listingSquadWomen = SportsLiveSquad.isWomen(SportsLiveSquad.ofTexts(listing, ::namesCompetition))
+        // A women's word the sibling-league rule set aside: the listing's men's words are as listing-wide.
+        val mixed = !listingSquadWomen && folded.any(::saysWomenWord)
+        val women = (title != null && (WOMEN_MARK.containsMatchIn(title) || saysWomenWord(title))) ||
+            listingSquadWomen || folded.any { WOMEN_MARK.containsMatchIn(it) }
+        val men = (title != null && MEN_MARK.containsMatchIn(title)) || (!mixed && folded.any { MEN_MARK.containsMatchIn(it) })
+        if (women || men) return genderOf(women, men)
+        var catalog: Gender? = null
+        for (piece in routing.flatMap(SportsLiveSquad::pieces)) {
+            val gender = genderOf(listOf(piece)) ?: return null
+            if (catalog != null && catalog != gender) return null
+            catalog = gender
         }
+        return catalog
     }
 
     /**
@@ -332,22 +353,15 @@ object EspnLeagueMap {
     internal fun leaguesForUncached(sport: String?, hints: List<String>, routingHints: List<String>): List<EspnLeague> {
         val own = (listOfNotNull(sport) + hints).map(::fold).filter { it.isNotEmpty() }
         val texts = own + routingHints.map(::fold).filter { it.isNotEmpty() }
-        // #720: the gender the card's own texts say; a catalog routes ("WNBA", "NCAA Women's Basketball" name their
-        // feeds) but never decides it ("EPL & WSL" holds men's games too).
-        val gender = genders(Triple(sport, hints, emptyList()))
+        // #720: the gender the card's own texts say, else its catalog's when all of it says one ([genderOfCard]: "Women's
+        // Basketball" routes to the women's feeds; "EPL & WSL", which holds men's games too, decides none).
+        val gender = genders(Triple(sport, hints, routingHints))
         // Rugby union's named competitions (#169) before the exclusions, which still keep every other rugby card out.
         rugbyLeague(texts, women = gender == Gender.WOMEN)?.let { return it }
         if (own.any { EXCLUDED.containsMatchIn(it) }) return emptyList()
         val sportRule = firstSport(texts)
         // A competition ESPN's league index names comes after the known ones, before the bare sport word (#169).
-        var named = firstCompetition(texts) ?: indexedLeague(texts, sportRule) ?: sportRule
-        // #720 review B4: a women's feed only the catalog named ("UCL & UWCL", "NBA / WNBA", "Women's Super League") is not the
-        // card's: the catalog's men's competition routes it, else its sport; a women's league of its own names only from a
-        // catalog that is that league alone ("WNBA").
-        if (gender != Gender.WOMEN && named.orEmpty().any(::isWomenFeed)) {
-            val ownNamed = firstCompetition(own) ?: indexedLeague(own, sportRule)
-            if (ownNamed == null || ownNamed.none(::isWomenFeed)) named = catalogRoute(routingHints, sportRule) ?: ownNamed ?: sportRule
-        }
+        val named = firstCompetition(texts) ?: indexedLeague(texts, sportRule) ?: sportRule
         val leagues = forGender(named.orEmpty(), gender, saysWomen = own.any(::saysWomenWord))
         val college = texts.any { COLLEGE.containsMatchIn(it) }
         return when {
@@ -357,24 +371,6 @@ object EspnLeagueMap {
             named == null -> forGender(COLLEGE_ONLY, gender, saysWomen = true)
             else -> leagues.filter { it in COLLEGE_FEEDS }
         }
-    }
-
-    // Where a catalog's name joins two competitions, as [SportsLiveSquad.ofCatalog] reads it.
-    private val CATALOG_JOINS = charArrayOf('&', '/', '|', ',', '+', ';')
-
-    /**
-     * #720 review B4: the feeds a catalog's own parts name for a card that does not say women's: its men's competitions
-     * when it names any ("UCL & UWCL" is the Champions League), else the women's leagues of own names ([OWN_NAME_WOMEN_FEEDS])
-     * it names alone ("WNBA"); null for a women's catalog of shared names ("Women's Super League").
-     */
-    private fun catalogRoute(routingHints: List<String>, sportRule: List<EspnLeague>?): List<EspnLeague>? {
-        val leagues = routingHints.flatMap { catalog ->
-            fold(catalog).split(*CATALOG_JOINS).flatMap { it.split(" and ") }.map(String::trim).filter(String::isNotEmpty)
-                .flatMap { piece -> firstCompetition(listOf(piece)) ?: indexedLeague(listOf(piece), sportRule).orEmpty() }
-        }.distinct()
-        val men = leagues.filterNot(::isWomenFeed)
-        if (men.isNotEmpty()) return men
-        return leagues.takeIf { it.isNotEmpty() && it.all { league -> league in OWN_NAME_WOMEN_FEEDS } }
     }
 
     // A college card that names no sport: any college feed.
@@ -393,7 +389,7 @@ object EspnLeagueMap {
     /** True when [item] says it is a women's game ("Women's", "W" sides, NCAAW, WNBA...), live.18. */
     fun saysWomen(item: SportsLiveItem): Boolean = genderOf(item) == Gender.WOMEN
 
-    // #720: the gender [item]'s own texts say (sport, title, genres), its catalog's aside: what routes it.
+    // #720: the gender [item]'s own texts say (sport, title, genres), its catalog's aside.
     private fun ownGenderOf(item: SportsLiveItem): Gender? =
         genders(Triple(SportsLiveTeams.knownSport(item), listOf(item.meta.name) + item.meta.genres, emptyList()))
 
@@ -432,7 +428,7 @@ object EspnLeagueMap {
         if (firstCompetition(texts) != null || texts.any { SOCCER_WORD.containsMatchIn(it) }) return null
         if (indexedLeague(texts, firstSport(texts)) != null) return null
         // A women's card already goes to both women's basketball feeds ([leaguesFor]).
-        if (genders(Triple(sport, hints, emptyList())) == Gender.WOMEN) return null
+        if (genders(Triple(sport, hints, routingHints)) == Gender.WOMEN) return null
         return when (firstSport(texts)) {
             listOf(NBA) -> COLLEGE_BASKETBALL
             listOf(NFL), listOf(SOCCER_ALL) -> COLLEGE_FOOTBALL
@@ -488,9 +484,14 @@ object EspnLeagueMap {
     /**
      * The one competition [text] names ("EPL", "Premier League" and "English Premier League" are all `soccer/eng.1`),
      * or null: a name no rule or league index entry knows, one that names several feeds, and any sport word alone
-     * ("Football") are none. For comparing league names; never routes a card.
+     * ("Football") are none. For comparing league names; never routes a card. Kept per text (#720 reads it for every card).
      */
-    fun competitionOf(text: String): EspnLeague? {
+    fun competitionOf(text: String): EspnLeague? = competitions(text)
+
+    /** True when [text] names one competition ([competitionOf]): what tells a league's name from a bare squad tag (#720). */
+    fun namesCompetition(text: String): Boolean = competitions(text) != null
+
+    private fun competitionOfUncached(text: String): EspnLeague? {
         val folded = fold(text)
         if (folded.isEmpty()) return null
         val named = firstCompetition(listOf(folded)) ?: EspnLeagueIndex.find(folded)?.let { listOf(it) }

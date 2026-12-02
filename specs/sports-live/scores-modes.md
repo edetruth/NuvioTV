@@ -29,6 +29,8 @@ sources:
   - resource: issue:#244
   - resource: issue:#459
   - resource: issue:#256
+  - resource: issue:#720
+  - resource: issue:#707
   - resource: issue:#705
   - resource: issue:#686
   - resource: issue:#720
@@ -163,16 +165,17 @@ event (Team page rows, Standings rows).
   women's league), but a card on a fallback alone is matched with both sides STRONG, and on a women's league only to its game near
   the card's start, as the fallback always was (#629). When a scoreboard teaches a league new teams, or a list loads, vetoed cards are routed again.
 - Squads a card does not state (#720, #707): a card's women's, youth or reserve squad comes from its own texts only (its
-  sides' markers, its own sport and genres; a genre list naming a competition with no squad beside it, "EPL" and "WSL",
-  names none). Its catalog's squad only vetoes, and only when every part of the catalog names it ("WSL", not "EPL & WSL"):
-  such a card never takes another squad's game, and the catalog never makes a plain side women's. A squad word a side carries
-  where it is no marker ("WSL Coventry", "U-21 Championship Coventry", a "League:" heading) vetoes the same way, at every
-  match level. Under such a veto a plain side takes a women's-feed game only on a league whose teams go by names of their
-  own (WNBA, NWSL); on the WSL, UWCL or NCAAW (the men's clubs' and schools' names) it needs its own marker (review B4).
-  Routing reads a card's gender from its own texts. The catalog routes by the competition it names, but never to a women's
-  feed for a card that does not say women's: a mixed catalog ("UCL & UWCL", "NBA / WNBA") routes by its men's competition,
-  and a women's catalog only to a league of own names it names alone ("WNBA"). The merge never reads a catalog's women's
-  word as the copy's own (it may still keep copies apart).
+  sides' markers, its own sport and genres). Sport and genres are read in their parts ("EPL & WSL" is two): a part naming a
+  competition with no squad beside a squad's own competition ("EPL" and "WSL", "NBA / WNBA") names none, while a bare squad
+  tag beside a competition qualifies it ("World Cup" + "U-17", "Bundesliga" + "Women"). Its catalog's squad only vetoes, and
+  only when every part of the catalog names it ("WSL", not "EPL & WSL" or "EPL - WSL"): such a card never takes another
+  squad's game, and the catalog never makes a plain side women's. A squad word written anywhere in a title or side where it
+  is no marker ("WSL Coventry", "U-21 Championship Coventry", a "League:" heading, a "WSL - " heading or "- Women's FA Cup"
+  tail) vetoes the same way, at every match level, and keeps two copies of a game apart (merging) unless the other copy says
+  that squad too. A game on a women's feed (WNBA, NWSL, WSL), whose teams carry no marker, still fits a plain card: the feed
+  says the squad (also for the "starts later" and time-off finders). The same reading decides a card's gender for routing
+  and merging: its own texts first; its catalog only when every part says one ("Women's Basketball" routes to the women's
+  feeds, "EPL & WSL" decides nothing). One-digit tokens are no age ("U2 United").
 - Sport a card does not state (#719, owner 2026-12-02): a card no copy of which names its sport in its own texts (sport,
   title, genres; never the catalog's name, never a sport the lists inferred from ESPN's team lists or a team search) takes
   a game only within ±45 min of its start, on every path (routed, no-sport near match, Scores Off's start check, Results,
