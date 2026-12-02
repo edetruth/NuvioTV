@@ -806,7 +806,7 @@ class SportsLiveZapResolver @Inject constructor(
         val probe = probe ?: return picked
         if (honoursAutoPlayFilters(settings) || workingLinks.isGood(item.streamKey, picked.getStreamUrl())) return picked
         // Only links the player opens as they are; one the app prepares first (debrid, a server) is never probed.
-        val ordered = probeableOf(listOf(picked) + candidates.filter { it != picked && StreamAutoPlaySelector.isPlayable(it) })
+        val ordered = probeableOf(listOf(picked) + candidates.filter { it != picked && !it.isExternal() && StreamAutoPlaySelector.isPlayable(it) })
         if (ordered.firstOrNull() != picked) return picked
         val entrants = SportsLiveLinkRace.entrants(ordered, SportsLiveLinkRace::probeable)
         if (entrants.isEmpty()) return picked

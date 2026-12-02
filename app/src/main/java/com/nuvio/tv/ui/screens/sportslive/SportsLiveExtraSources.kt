@@ -613,7 +613,7 @@ internal fun sportsLiveFallbackCandidate(
         stream.sourceFallbackKey() !in triedKeys &&
             !(failedInfoHash != null && stream.addonName == failedAddonName &&
                 stream.getEffectiveInfoHash().equals(failedInfoHash, ignoreCase = true)) &&
-            StreamAutoPlaySelector.isPlayable(stream)
+            !stream.isExternal() && StreamAutoPlaySelector.isPlayable(stream)
     }
     if (extras.isEmpty()) return pick(streams)
     // The Sources panel's list holds the extras too; they are tried as their own sources.
