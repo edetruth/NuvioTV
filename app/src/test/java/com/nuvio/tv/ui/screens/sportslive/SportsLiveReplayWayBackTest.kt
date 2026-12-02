@@ -366,7 +366,7 @@ class SportsLiveReplayWayBackTest {
         val played = SportsLivePlayedTime { 0L }
         val store = store(p, played)
         runCurrent()
-        val starts = SportsLiveReplayStarts(SportsLiveReplayPositions(p.prefs), store)
+        val starts = SportsLiveReplayStarts(SportsLiveReplayPositions(p.prefs, backgroundScope), store)
         val final = AlertFixtures.final(101, 99)
         val card = game("rv-start-matched-1")
         val key = sportsLiveReplayResumeKey(card, final)
@@ -375,6 +375,8 @@ class SportsLiveReplayWayBackTest {
         assertEquals(40 * min, SportsLiveReplayResume.startFor(card.id))
         starts.start(listOf(card), final, key, resumeAt = 40 * min, startOver = true)
         assertNull("Start over plays from 0", SportsLiveReplayResume.startFor(card.id))
+        runCurrent()
+        assertFalse("Start over forgot the place", key in p.prefs.replayPositions.first())
 
         played.onFinished(card.id)
         runCurrent()
@@ -558,7 +560,7 @@ class SportsLiveReplayWayBackTest {
         val played = SportsLivePlayedTime { 0L }
         val store = store(p, played)
         runCurrent()
-        val starts = SportsLiveReplayStarts(SportsLiveReplayPositions(p.prefs), store)
+        val starts = SportsLiveReplayStarts(SportsLiveReplayPositions(p.prefs, backgroundScope), store)
         val card = game("rv743-start-1")
         SportsLiveReplayGate.remember(listOf(card))
         SportsLiveReplayGate.attachEspnMatches(mapOf(card.id to "401746"))
@@ -568,9 +570,8 @@ class SportsLiveReplayWayBackTest {
 
         assertEquals("401746", SportsLiveReplayResume.eventFor(card.id))
         assertEquals("resumes where the Replays tab left it", 40 * min, SportsLiveReplayResume.startFor(card.id))
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            withTimeout(5_000) { p.prefs.replayPositions.first { ownKey(card) !in it } }
-        }
+        runCurrent()
+        assertFalse("the old place moved", ownKey(card) in p.prefs.replayPositions.first())
         played.onFinished(card.id)
         runCurrent()
         val protection = p.prefs.spoilerProtectionOf(1).first()

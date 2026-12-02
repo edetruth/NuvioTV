@@ -64,6 +64,9 @@ object SportsLiveReplayGate {
     /** At most this many replays are known; the ones listed longest ago go first (never one listed now). */
     const val MAX_KNOWN = 3_000
 
+    /** #743 B4: at most this many ESPN matches wait for their replay to be listed. */
+    const val MAX_PENDING_ESPN = 200
+
     /** A question asked before the file is read waits for it this long at most (then answers from what is read). */
     const val INSTALL_WAIT_MS = 2_000L
 
@@ -81,6 +84,9 @@ object SportsLiveReplayGate {
 
     private val lock = Any()
     private val known = LinkedHashMap<String, KnownReplay>()
+    // #743 B4: ESPN matches Catch up made for replays not listed yet (replay id to event id), applied when listed; the
+    // newest [MAX_PENDING_ESPN] only.
+    private val pendingEspn = LinkedHashMap<String, String>()
     // A known team folder's video id to its folder id.
     private val videoFolders = HashMap<String, String>()
     private val memo = HashMap<String, Boolean>()
@@ -266,8 +272,10 @@ object SportsLiveReplayGate {
                         lean = fresh.lean,
                         replayKey = fresh.replayKey
                     )
-                    if (next != before) changed = true
-                    known[id] = next
+                    // #743 B4: a match Catch up made before this replay was listed.
+                    val matched = pendingEspn.remove(id)?.let { event -> next.copy(espnEventId = event) } ?: next
+                    if (matched != before) changed = true
+                    known[id] = matched
                 }
             }
             if (known.size > MAX_KNOWN) {
@@ -295,8 +303,17 @@ object SportsLiveReplayGate {
         var changed = false
         synchronized(lock) {
             ids.forEach { (id, event) ->
-                val r = known[id] ?: return@forEach
-                if (event.isNotBlank() && r.espnEventId != event) {
+                if (event.isBlank()) return@forEach
+                val r = known[id]
+                if (r == null) {
+                    // #743 B4: not listed yet: kept until [remember] adds it (the oldest go over the cap).
+                    if (!KnownReplayCodec.storable(id)) return@forEach
+                    pendingEspn.remove(id)
+                    pendingEspn[id] = event
+                    while (pendingEspn.size > MAX_PENDING_ESPN) pendingEspn.remove(pendingEspn.keys.first())
+                    return@forEach
+                }
+                if (r.espnEventId != event) {
                     known[id] = r.copy(espnEventId = event)
                     changed = true
                 }
@@ -437,6 +454,7 @@ object SportsLiveReplayGate {
     internal fun reset() {
         synchronized(lock) {
             known.clear()
+            pendingEspn.clear()
             videoFolders.clear()
             memo.clear()
             memoKey = null
