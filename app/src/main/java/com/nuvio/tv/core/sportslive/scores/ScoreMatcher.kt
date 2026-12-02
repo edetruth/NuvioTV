@@ -106,7 +106,8 @@ class ScoreMatcher(
         else -> 0
     }
 
-    private data class Cached(val day: LocalDate, val eventId: String)
+    // [teams]: the card's sides when it was matched (#682: a listing id an add-on reuses for another game is another card).
+    private data class Cached(val day: LocalDate, val eventId: String, val teams: TeamPair)
 
     private val cache = ConcurrentHashMap<String, Cached>()
 
@@ -123,11 +124,10 @@ class ScoreMatcher(
             // A bare date is midnight UTC of that date.
             else -> Instant.ofEpochMilli(start).atZone(ZoneOffset.UTC).toLocalDate()
         }
-        // #682: only while the cached game is still this card's pair: an add-on may reuse a listing's id for another game
-        // the same day (feed lab 2026-11-30), and that game must never keep the first one's score.
-        cache[card.key]?.takeIf { it.day == day }?.let { cached ->
-            events.firstOrNull { it.eventId == cached.eventId && score(home, away, it) != null }
-                ?.let { return it.takeUnless { doubleHeader(home, away, it, events) } }
+        // #682: only while the card still names the same two sides: an add-on may reuse a listing's id for another game the
+        // same day (feed lab 2026-11-30), and that game must never keep the first one's score.
+        cache[card.key]?.takeIf { it.day == day && it.teams == card.teams }?.let { cached ->
+            events.firstOrNull { it.eventId == cached.eventId }?.let { return it.takeUnless { doubleHeader(home, away, it, events) } }
         }
         // The day before is tried only when the day has no candidate at all, not when it is ambiguous.
         val pick = if (timed) {
@@ -143,7 +143,7 @@ class ScoreMatcher(
             return null
         }
         if (cache.size >= MAX_CACHED) cache.clear()
-        cache[card.key] = Cached(day, best.eventId)
+        cache[card.key] = Cached(day, best.eventId, card.teams)
         return best
     }
 
