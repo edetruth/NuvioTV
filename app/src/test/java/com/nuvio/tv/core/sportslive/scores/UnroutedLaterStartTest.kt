@@ -217,11 +217,13 @@ class UnroutedLaterStartTest {
             runCurrent()
             val now = at + testScheduler.currentTime
             // As listed: no score and classic LIVE by its listing; ESPN-first by its listing alone (5 h after its listed
-            // start that may read Probably live or Probably ended), never ESPN's in-play or final game.
+            // start that may read Probably live or an estimated end), never ESPN's game, start or score.
             assertNull(repo.scores.value[simba.streamKey])
             assertEquals(ScoreboardGroup.LIVE, classic(repo, simba, now).second)
             val (truth, _) = espnFirst(repo, simba, now)
-            assertTrue("$state: $truth", truth !is GameStatus.Live && truth !is GameStatus.Final && truth !is GameStatus.JustEnded)
+            val fromEspn = (truth is GameStatus.Live && truth.event != null) || truth is GameStatus.Final ||
+                (truth is GameStatus.JustEnded && truth.ended.event != null) || truth is GameStatus.Upcoming || truth is GameStatus.StartingSoon
+            assertTrue("$state: $truth", !fromEspn)
             assertNull(starts.startOf(simba.streamKey, now))
             repo.untrack(LiveScoresRepository.SCREEN_SECTION)
         }
