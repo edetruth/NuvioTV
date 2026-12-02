@@ -177,6 +177,8 @@ class ScoreMatcherLeadingLeagueTest {
         assertNull(matcher.match(reused("OSTERSUND vs BRAHE", "2026-11-28T13:50:00Z"), listOf(game), ms(start)))
         // The same listing renamed at kick-off (same start, shorter names no longer STRONG here) keeps its match.
         assertEquals("s1", matcher.match(reused("Silkeborg FC vs Aarhus"), listOf(game), ms(start))?.eventId)
+        // Renamed on one side while its clock moves ("LIVE" listings re-clocked each poll): still the same listing.
+        assertEquals("s1", matcher.match(reused("Silkeborg Gym vs AGF", "2026-11-28T15:20:00Z"), listOf(game), ms(start))?.eventId)
         assertEquals("s1", matcher.match(reused("TANSKAN SUPERLIIGA SILKEBORG vs AGF"), listOf(game), ms(start))?.eventId)
     }
 

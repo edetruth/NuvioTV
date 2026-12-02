@@ -107,8 +107,11 @@ class ScoreMatcher(
     }
 
     // [teams], [startMs]: the card's sides and start when it was matched (#682: a listing id an add-on reuses for another game,
-    // other teams at another start, is another card).
-    private data class Cached(val day: LocalDate, val eventId: String, val teams: TeamPair, val startMs: Long?)
+    // both teams other at another start, is another card).
+    private data class Cached(val day: LocalDate, val eventId: String, val teams: TeamPair, val startMs: Long?) {
+        fun sameListing(card: ScoreCard): Boolean =
+            startMs == card.startMs || teams.home == card.teams.home || teams.away == card.teams.away
+    }
 
     private val cache = ConcurrentHashMap<String, Cached>()
 
@@ -125,10 +128,11 @@ class ScoreMatcher(
             // A bare date is midnight UTC of that date.
             else -> Instant.ofEpochMilli(start).atZone(ZoneOffset.UTC).toLocalDate()
         }
-        // #682: an add-on may reuse a listing's id for another game the same day (feed lab 2026-11-30: other teams, another
-        // start), and that game must never keep the first one's score. A listing renamed at kick-off ("Crewe Alexandra" to
-        // "Crewe") keeps its start, and one whose start moves keeps its teams: either keeps the match.
-        cache[card.key]?.takeIf { it.day == day && (it.teams == card.teams || it.startMs == card.startMs) }?.let { cached ->
+        // #682: an add-on may reuse a listing's id for another game the same day (feed lab 2026-11-30: both teams other, at
+        // another start), and that game must never keep the first one's score. A listing renamed at kick-off keeps its start
+        // ("Crewe Alexandra vs Grimsby Town" to "Crewe vs Grimsby") or one side's name ("Tampines Rovers" to "Tampines" while
+        // its "LIVE" clock moves): either keeps the match.
+        cache[card.key]?.takeIf { it.day == day && it.sameListing(card) }?.let { cached ->
             events.firstOrNull { it.eventId == cached.eventId }?.let { return it.takeUnless { doubleHeader(home, away, it, events) } }
         }
         // The day before is tried only when the day has no candidate at all, not when it is ambiguous.
