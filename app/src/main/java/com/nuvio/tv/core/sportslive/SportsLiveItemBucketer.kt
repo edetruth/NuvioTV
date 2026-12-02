@@ -765,7 +765,7 @@ object SportsLiveItemBucketer {
         val sportsKnown = SportsLiveTeams.knownSport(a) != null && SportsLiveTeams.knownSport(b) != null
         val teamsMatch = sidesMatch(x.home, y.home, x.away, y.away, sportsKnown) ||
             sidesMatch(x.home, y.away, x.away, y.home, sportsKnown)
-        return teamsMatch && sportsAgree(a, b) && !EspnLeagueMap.otherGender(a, b) && sameTime(a, b, nowMs)
+        return teamsMatch && sportsAgree(a, b) && !EspnLeagueMap.otherGender(a, b) && squadsAgree(a, b) && sameTime(a, b, nowMs)
     }
 
     private const val SPORT_UNKNOWN = "sport unknown"
@@ -837,6 +837,7 @@ object SportsLiveItemBucketer {
         val womenA = EspnLeagueMap.saysWomen(viewA) || saysWomenCompetition(viewA)
         val womenB = EspnLeagueMap.saysWomen(viewB) || saysWomenCompetition(viewB)
         if (womenA != womenB || EspnLeagueMap.otherGender(viewA, viewB)) return "gender rule"
+        if (!squadsAgree(viewA, viewB)) return "squad rule"
         if (!sameTime(viewA, viewB, nowMs)) return "start window"
         return null
     }
@@ -887,6 +888,7 @@ object SportsLiveItemBucketer {
                 sameGame(a, b, nowMs) -> null
                 !sportsAgree(a, b) -> "no team id, sport mismatch"
                 EspnLeagueMap.otherGender(a, b) -> "no team id, gender rule"
+                !squadsAgree(a, b) -> "no team id, squad rule"
                 !sameTime(a, b, nowMs) -> "no team id, start window"
                 else -> "no team id, names differ"
             }
@@ -907,15 +909,31 @@ object SportsLiveItemBucketer {
         return first == SportsLiveTeams.MergeMatch.FULL || second == SportsLiveTeams.MergeMatch.FULL || sportsKnown
     }
 
-    // A women's competition in a copy's sport, genres or catalog (#174; words of [SportsLiveSquad.ofCompetition], #683). Not
-    // its title: there "Women" or "W" is a side's marker, which [SportsLiveTeams.mergeMatch] already compares.
-    private fun saysWomenWords(text: String?): Boolean = text != null && SportsLiveSquad.isWomen(SportsLiveSquad.ofCompetition(text))
+    // A women's competition in a copy's sport and genres ([SportsLiveSquad.ofTexts]: "EPL" and "WSL" given to every card of a
+    // catalog name neither) or in its whole catalog ([SportsLiveSquad.ofCatalogName]: "WSL", never "EPL & WSL"; #174, #683,
+    // #720). Not its title: there "Women" or "W" is a side's marker, which [SportsLiveTeams.mergeMatch] already compares.
+    private fun saysWomenCompetition(item: SportsLiveItem): Boolean =
+        SportsLiveSquad.isWomen(SportsLiveSquad.ofTexts(listOfNotNull(item.sport) + item.meta.genres, EspnLeagueMap::namesCompetition)) ||
+            SportsLiveSquad.isWomen(SportsLiveSquad.ofCatalogName(item.catalogName))
+
+    /**
+     * #720, #707: true unless a squad word one copy's title carries anywhere ([SportsLiveSquad.ofTitle]: "WSL - Arsenal vs
+     * Chelsea", "UEFA Youth League - Barcelona vs Benfica", whose headings its sides drop) is missing from everything the
+     * other copy says of its squad (its title, its sides' markers, its sport and genres, its catalog): never one game.
+     */
+    private fun squadsAgree(a: SportsLiveItem, b: SportsLiveItem): Boolean =
+        SportsLiveSquad.covers(squadOf(b), SportsLiveSquad.ofTitle(a.meta.name)) &&
+            SportsLiveSquad.covers(squadOf(a), SportsLiveSquad.ofTitle(b.meta.name))
+
+    private fun squadOf(item: SportsLiveItem): String? {
+        val sides = item.teams?.let { SportsLiveSquad.union(SportsLiveSquad.split(it.home).qualifier, SportsLiveSquad.split(it.away).qualifier) }
+        val listing = SportsLiveSquad.ofTexts(listOfNotNull(item.sport) + item.meta.genres, EspnLeagueMap::namesCompetition)
+        return listOf(SportsLiveSquad.ofTitle(item.meta.name), sides, listing, SportsLiveSquad.ofCatalogName(item.catalogName))
+            .fold(null as String?) { squad, part -> SportsLiveSquad.union(squad, part) }
+    }
 
     // A men's game, as a whole word anywhere on a copy, its title included.
     private val MEN_WORDS = setOf("men", "mens", "ncaam", "mbb")
-
-    private fun saysWomenCompetition(item: SportsLiveItem): Boolean =
-        saysWomenWords(item.sport) || saysWomenWords(item.catalogName) || item.meta.genres.any(::saysWomenWords)
 
     private fun saysMen(item: SportsLiveItem): Boolean =
         says(item.meta.name, MEN_WORDS) || says(item.sport, MEN_WORDS) || says(item.catalogName, MEN_WORDS) ||

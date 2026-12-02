@@ -252,6 +252,8 @@ object SportsLiveTeams {
         val x = mergeForms(a)
         val y = mergeForms(b)
         if (x.words.isEmpty() || y.words.isEmpty() || x.qualifier != y.qualifier) return MergeMatch.NONE
+        // #707: a squad word one name carries where it is no marker ("WSL Coventry", "U-21 Championship Coventry").
+        if (!SportsLiveSquad.sameSquadWords(a, b)) return MergeMatch.NONE
         if (x.words == y.words || matches(a, b)) return MergeMatch.FULL
         if (x.canonical != null && y.canonical != null) return MergeMatch.NONE
         if (!partOf(x.words, y.words)) return MergeMatch.NONE
