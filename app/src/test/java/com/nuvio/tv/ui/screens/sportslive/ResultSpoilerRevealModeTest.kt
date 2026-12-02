@@ -104,4 +104,27 @@ class ResultSpoilerRevealModeTest {
         )
         holders.forEach { (file, args) -> assertTrue("$file passes the mode", args.split(",").size >= 2) }
     }
+
+    /**
+     * #744 round 2 (profile switch): every reveal set lives in a screen view model, and a profile switch ends the whole
+     * navigation session (its view models cleared), so no set reaches the next profile even when both use Hide. Pins the
+     * three facts that guarantee it; if one changes, the reveal sets must also be cleared on a profile change.
+     */
+    @Test
+    fun `744 - a profile switch ends every screen holding a reveal set`() {
+        val root = java.io.File("src/main/java/com/nuvio/tv")
+        val activity = java.io.File(root, "MainActivity.kt").readText()
+        val switch = activity.substringAfter("val handleSwitchProfile = {").substringBefore("}")
+        assertTrue("a switch goes back to profile selection, leaving the nav host", switch.contains("hasSelectedProfileThisSession = false"))
+        assertTrue(activity.contains("rememberNavSessionViewModelStoreOwner(navController)"))
+        val session = java.io.File(root, "ui/navigation/NavSessionViewModelStore.kt").readText()
+        assertTrue("leaving the nav host clears its view models", session.contains("holder.endSession()") && session.contains("store?.clear()"))
+        // The holders are screen-scoped (plain hiltViewModel() in a destination), never the activity's.
+        val holders = listOf("SportsLiveScoresViewModel", "SportsLiveResultsViewModel", "SportsLiveZapViewModel", "SportsLiveTeamViewModel", "SportsLivePlayerCardViewModel")
+        root.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+            file.readLines().filter { line -> holders.any { "$it = hiltViewModel(" in line || "$it = viewModel(" in line } }.forEach { line ->
+                assertTrue("${file.name}: $line", line.contains("hiltViewModel()"))
+            }
+        }
+    }
 }

@@ -148,8 +148,12 @@ object SportsLiveReplayResume {
 
 /** The active profile's replay places ([SportsLiveReplayResume]); it saves what the player reports. */
 @Singleton
-class SportsLiveReplayPositions @Inject constructor(private val prefs: SportsLivePreferencesDataStore) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+class SportsLiveReplayPositions internal constructor(
+    private val prefs: SportsLivePreferencesDataStore,
+    /** Where places are saved (tests pass their own, so the writes run on the test scheduler). */
+    private val scope: CoroutineScope
+) {
+    @Inject constructor(prefs: SportsLivePreferencesDataStore) : this(prefs, CoroutineScope(SupervisorJob() + Dispatchers.IO))
 
     val positions: Flow<Map<String, ReplayPosition>> = prefs.replayPositions
 

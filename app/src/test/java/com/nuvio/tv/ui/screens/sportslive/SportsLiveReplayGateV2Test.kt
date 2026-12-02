@@ -624,4 +624,28 @@ class SportsLiveReplayGateV2Test {
             }
         }
     }
+
+    // --- #743 B4: Catch up's match made before the replay is listed ---
+
+    @Test
+    fun `743 B4 - a match attached before the replay is listed is applied when it is`() {
+        SportsLiveReplayGate.attachEspnMatches(mapOf("g743" to "401743"))
+        assertNull(SportsLiveReplayGate.recordOf("g743"))
+        SportsLiveReplayGate.remember(listOf(game(id = "g743")))
+        assertEquals("401743", SportsLiveReplayGate.recordOf("g743")!!.espnEventId)
+        // Applied once: a later listing keeps it, a later attach still wins.
+        SportsLiveReplayGate.remember(listOf(game(id = "g743")))
+        assertEquals("401743", SportsLiveReplayGate.recordOf("g743")!!.espnEventId)
+        SportsLiveReplayGate.attachEspnMatches(mapOf("g743" to "401744"))
+        assertEquals("401744", SportsLiveReplayGate.recordOf("g743")!!.espnEventId)
+    }
+
+    @Test
+    fun `743 B4 - waiting matches are bounded, the oldest go first`() {
+        val over = SportsLiveReplayGate.MAX_PENDING_ESPN + 5
+        SportsLiveReplayGate.attachEspnMatches((0 until over).associate { "p$it" to "40$it" })
+        SportsLiveReplayGate.remember(listOf(game(id = "p0"), game(id = "p${over - 1}")))
+        assertNull("over the cap: the oldest dropped", SportsLiveReplayGate.recordOf("p0")!!.espnEventId)
+        assertEquals("40${over - 1}", SportsLiveReplayGate.recordOf("p${over - 1}")!!.espnEventId)
+    }
 }
