@@ -458,4 +458,52 @@ class SportsLiveReplayWayBackTest {
         assertFalse(SportsLiveExtraSources.isSpoilerSafe(card.id))
         assertFalse(SportsLiveExtraSources.isSpoilerSafe(other.id))
     }
+
+    // --- Fix-check: an open player keeps its mask; Saved for later is the gate's own rule ---
+
+    @Test
+    fun `a replay watched past half keeps its mask in the open player and drops it only at the next open`() = runTest {
+        val p = profiles()
+        var clock = 0L
+        val played = SportsLivePlayedTime { clock }
+        val store = store(p, played)
+        runCurrent()
+        val card = game("rv-pin-1")
+        SportsLiveReplayGate.remember(listOf(card))
+        SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED))
+        SportsLiveExtraSources.markSpoilerSafe(card.id, true)
+        val pins = SportsLiveExtraSources.pinPlaying(listOf(card.id, null))
+        assertEquals(listOf(card.id), pins)
+
+        store.onReplayStarted(listOf(card))
+        played.onPlaying(card.id, true)
+        clock += 60 * min
+        played.onPlaying(card.id, false)
+        store.onProgress(card.id, 100 * min)
+        runCurrent()
+        val protection = p.prefs.spoilerProtectionOf(1).first()
+        assertTrue("60% played: watched", protection.games.isNotEmpty())
+        SportsLiveReplayGate.onRule(SportsLiveReplayGate.Rule(1, ScoresMode.HIDE_UNTIL_FOCUSED, protection.copy(nowMs = now)))
+        assertFalse("the gate shows it everywhere else", SportsLiveReplayGate.hides(card.id))
+        assertTrue("the open player stays masked", SportsLiveExtraSources.isSpoilerSafe(card.id))
+        assertTrue(SportsLiveExtraSources.spoilerSafeStream(card.id, Stream(
+            name = "Team A 2-1 Team B", title = null, description = null, url = "https://cdn.example.invalid/r.m3u8", ytId = null,
+            infoHash = null, fileIdx = null, externalUrl = null, behaviorHints = null, addonName = "Sports", addonLogo = null
+        )).name.orEmpty().contains("2-1").not())
+
+        SportsLiveExtraSources.unpinPlaying(pins)
+        assertFalse("the next open is unmasked", SportsLiveExtraSources.isSpoilerSafe(card.id))
+    }
+
+    @Test
+    fun `a card revealed itself is not pinned under Saved for later, the same teams' saved game a day later is`() {
+        val game2Start = t0 + 24 * h
+        val save = ProtectedGame(eventId = "402", home = "Team B", away = "Team A", startMs = game2Start, savedAtMs = now)
+        val game1 = game("rv-pinned-g1", start = t0)
+        val game2 = game("rv-pinned-g2", start = game2Start)
+        val before = SpoilerProtection(games = listOf(save), nowMs = now)
+        assertEquals(setOf(game1.streamKey, game2.streamKey), sportsLiveSavedReplayKeys(listOf(game1, game2), emptyMap(), before))
+        val after = SpoilerProtection(games = listOf(save, SpoilerProtection.replayRecord(game1, now)), nowMs = now)
+        assertEquals(setOf(game2.streamKey), sportsLiveSavedReplayKeys(listOf(game1, game2), emptyMap(), after))
+    }
 }

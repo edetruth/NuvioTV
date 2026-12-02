@@ -64,7 +64,8 @@ object SportsLiveItemBucketer {
         val catalog = channelListOf(metas, claimed)
         val described = metas.map { describeWithSignal(it, catalog, nowMs, directory) }
         // live.24: a catalog of US networks files its channels that write no country under the US.
-        val items = SportsLiveUsNetworks.wholeCatalog(described.map { it.first })
+        // #704: a channels catalog's empty "no event" slots are no channel.
+        val items = SportsLiveUsNetworks.wholeCatalog(described.map { it.first }).filterNot(SportsLiveEmptySlots::isEmptySlot)
         if (described.any { it.second }) return items
         // Review #527 F6: the catalog name never makes a row live whose title states another day.
         return SportsLiveCatalogFallback.apply(items, claimed.catalog.name).map { item ->

@@ -149,6 +149,7 @@ import androidx.tv.material3.Text
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveSourceNotice
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.party.PartyAction
@@ -2207,6 +2208,7 @@ fun PlayerScreen(
                     onStreamSelected = { viewModel.onEvent(PlayerEvent.OnSourceStreamSelected(it)) },
                     onExpandStreams = { viewModel.controller.expandSourceFilteredStreamsIfNeeded() },
                     isNotice = { sportsLiveSourceNotice(viewModel.controller.contentId, it) },
+                    sportsLinks = SportsLiveExtraSources.isSportsPlayback(viewModel.controller.contentId),
                     linkMarks = com.nuvio.tv.ui.screens.sportslive.rememberSportsLiveLinkMarks(viewModel.controller.contentId, gameKey = viewModel.controller.sportsGameKey),
                     modifier = Modifier.align(Alignment.CenterEnd)
                 )

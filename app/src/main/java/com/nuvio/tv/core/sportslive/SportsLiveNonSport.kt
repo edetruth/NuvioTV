@@ -83,5 +83,5 @@ object SportsLiveNonSport {
 
     private val VERSUS = listOf(" vs ", " vs. ", " v ", " v. ", " at ", " @ ", " x ")
 
-    private fun writtenAsGame(name: String): Boolean = name.lowercase().let { text -> VERSUS.any { it in text } }
+    internal fun writtenAsGame(name: String): Boolean = name.lowercase().let { text -> VERSUS.any { it in text } }
 }
