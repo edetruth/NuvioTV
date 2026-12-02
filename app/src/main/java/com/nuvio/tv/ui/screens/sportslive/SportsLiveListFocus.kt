@@ -16,6 +16,14 @@ fun sportsLiveListEntryKey(keys: List<String>, focusedKey: String?, visibleIndic
 }
 
 /**
+ * #692: whether the "N new / N confirmed" line, just added above row 0, is scrolled into view. Only while the list is at
+ * its top and no row has focus yet; once a row has focus, revealing it would push that row down (nothing moves above
+ * focus), so the line stays above the viewport and Up reaches it.
+ */
+fun sportsLiveRevealNewRowsLine(hasLine: Boolean, firstVisibleIndex: Int, listHasFocus: Boolean): Boolean =
+    hasLine && firstVisibleIndex <= 1 && !listHasFocus
+
+/**
  * [current] with the focused card ([focusedId]) kept when the list no longer has it (#145): a load or a
  * verdict never takes the card from under the user. It goes back where it was in [previous], after the
  * nearest card before it still listed (first when none is); it leaves on the next build once focus moves.
@@ -155,4 +163,21 @@ suspend fun sportsLiveFocusReturnRow(
         if (focusedKey() == target) return true
     }
     return false
+}
+
+/**
+ * #697 (owner 2026-12-01): a fresh open of Live now starts focus at the top of the list; only a return from a page pushed
+ * over it (the player, Game, Details) restores the focused row and scroll. The section's focus and scroll are saved with
+ * its back stack entry, which the sidebar's save/restore and a profile switch would also bring back (a row mid-list
+ * from the last visit). They are saved under the section's composition key, which includes [epoch]: a fresh open
+ * ([bump]: sidebar entry to the section, profile switch) changes it, so nothing is restored; a pop back keeps it.
+ */
+object SportsLiveFreshOpen {
+    @Volatile
+    var epoch: Int = 0
+        private set
+
+    fun bump() {
+        epoch++
+    }
 }

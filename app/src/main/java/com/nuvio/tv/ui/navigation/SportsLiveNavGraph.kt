@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -29,6 +30,7 @@ import com.nuvio.tv.ui.screens.settings.SportsLiveMySportsScreen
 import com.nuvio.tv.ui.screens.sportslive.HighlightStep
 import com.nuvio.tv.ui.screens.sportslive.LocalOpenSportsLiveGame
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveFreshOpen
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveGameScreen
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveHighlights
 import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayHost
@@ -392,6 +394,10 @@ internal fun SportsLiveRootDestination(navController: NavHostController) {
             }
         }
     )
+    // #697: read once per composition, so a return from a pushed page (same epoch) restores the saved focus and scroll,
+    // and a fresh open (epoch bumped) starts at the top.
+    val openEpoch = remember { SportsLiveFreshOpen.epoch }
+    key(openEpoch) {
     SportsLiveScreen(
         onPlay = { item, manual ->
             navController.navigate(streamRouteFor(item, returnToHomeOnBack = false, manualSelection = manual))
@@ -415,6 +421,7 @@ internal fun SportsLiveRootDestination(navController: NavHostController) {
         onOpenGame = { navController.navigate(Screen.SportsLiveGame.route) },
         onOpenTeam = { navController.navigate(Screen.SportsLiveTeam.route) }
     )
+    }
 }
 
 /** The section's pushed pages: Game, Team, player card, My sports, team search, first-run setup, dual screen. */
