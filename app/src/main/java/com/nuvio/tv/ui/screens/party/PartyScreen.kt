@@ -492,19 +492,18 @@ private fun PartyContent(
     val listState = rememberLazyListState()
     val watchFocusRequester = remember { FocusRequester() }
     val absent = com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(party.media) // Fork #725: no "Watch with the party" for a hidden replay
-    val leaveFocusRequester = remember { FocusRequester() }
     val statusFocusRequester = remember { FocusRequester() }
     val hostFocusRequester = remember { FocusRequester() }
     var watchFocused by remember { mutableStateOf(false) }
     var showWatch by remember { mutableStateOf(!absent) }
-    // Fork #725: first focus only when the screen opens (Leave when there is no "Watch with the party"; no confirmation on Leave, so it is never a fallback).
-    LaunchedEffect(Unit) { (if (absent) leaveFocusRequester else watchFocusRequester).requestFocusAfterFrames() }
+    // Fork #725: first focus only when the screen opens: Watch, or without it the host's first setting, else the status line. Never Leave or End party (OK right after opening must not leave the party).
+    val firstWithoutWatch = if (party.isHost) hostFocusRequester else statusFocusRequester
+    LaunchedEffect(Unit) { (if (absent) firstWithoutWatch else watchFocusRequester).requestFocusAfterFrames() }
     // Fork #725: the party switches while the screen is open. The row stays one frame so a focused Watch hands its focus to the
     // first non-destructive control (the host's first setting, else the status line, where OK does nothing); never Leave or End party; elsewhere focus does not move.
     LaunchedEffect(absent) {
         if (absent && showWatch && watchFocused) {
-            val next = if (party.isHost) hostFocusRequester else statusFocusRequester
-            runCatching { next.requestFocus() }
+            runCatching { firstWithoutWatch.requestFocus() }
         }
         showWatch = !absent
     }
@@ -550,7 +549,6 @@ private fun PartyContent(
                             party = party,
                             onLeave = repository::leave,
                             onEnd = repository::end,
-                            leaveModifier = Modifier.focusRequester(leaveFocusRequester),
                         )
                     }
                 }

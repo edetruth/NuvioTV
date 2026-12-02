@@ -182,11 +182,10 @@ class SportsLiveReplayPartyTest {
         assertTrue(stream.contains("sportsLivePartyScreenAbsent(videoId, contentId ?: videoId.substringBefore(\":\"))"))
         assertTrue(stream.contains("|| ${g}sportsLivePartyAbsent(current.media)"))
         val focus = source("ui/screens/party/PartyScreen.kt")
-        assertTrue("first focus only when the screen opens", focus.contains("LaunchedEffect(Unit) { (if (absent) leaveFocusRequester else watchFocusRequester).requestFocusAfterFrames() }"))
-        assertTrue("a focused Watch hands focus to the host's first setting, else the status line, only when it had focus", focus.contains("if (absent && showWatch && watchFocused) {") && focus.contains("val next = if (party.isHost) hostFocusRequester else statusFocusRequester"))
-        assertFalse("never End party", focus.contains("endFocusRequester") || source("ui/screens/party/PartyDetails.kt").contains("endModifier"))
+        assertTrue("first focus only when the screen opens", focus.contains("LaunchedEffect(Unit) { (if (absent) firstWithoutWatch else watchFocusRequester).requestFocusAfterFrames() }"))
+        assertTrue("a focused Watch hands focus to the host's first setting, else the status line, only when it had focus", focus.contains("if (absent && showWatch && watchFocused) {") && focus.contains("val firstWithoutWatch = if (party.isHost) hostFocusRequester else statusFocusRequester") && focus.contains("runCatching { firstWithoutWatch.requestFocus() }"))
+        assertFalse("never Leave or End party, as first focus or as a fallback", listOf("leaveFocusRequester", "endFocusRequester", "leaveModifier", "endModifier").any { focus.contains(it) || source("ui/screens/party/PartyDetails.kt").contains(it) })
         assertTrue("the status line takes the focus (OK does nothing)", focus.contains("MediaHeader(party.media, Modifier.focusRequester(statusFocusRequester).focusable())"))
-        assertEquals("Leave requester: declared, used on open, attached to Leave and nowhere else", 3, focus.split("leaveFocusRequester").size - 1)
         assertTrue(stream.contains("sportsLivePartySharedStream(videoId, contentId ?: videoId.substringBefore(\":\"), stream.toStream())"))
 
         // Any file that reads the party item's text or art, or opens it, must ask the gate (a new surface cannot skip it).

@@ -386,7 +386,6 @@ internal fun PartyActions(
     party: ActiveParty,
     onLeave: () -> Unit,
     onEnd: () -> Unit,
-    leaveModifier: Modifier = Modifier, // Fork #725: first focus when "Watch with the party" is hidden
 ) {
     var confirmEnd by remember { mutableStateOf(false) }
     Column {
@@ -395,7 +394,6 @@ internal fun PartyActions(
             subtitle = null,
             onClick = onLeave,
             leadingIcon = Icons.AutoMirrored.Rounded.Logout,
-            modifier = leaveModifier,
         )
         if (party.isHost && party.members.size > 1) {
             SettingsActionRow(
