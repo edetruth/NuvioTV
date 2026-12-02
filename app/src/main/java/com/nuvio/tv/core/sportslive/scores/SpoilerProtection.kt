@@ -314,7 +314,7 @@ class SpoilerProtectionStore internal constructor(
 
     /** The full player's progress on [contentId], a video [durationMs] long (0: a live stream, never watched). */
     fun onProgress(contentId: String?, durationMs: Long) {
-        if (contentId == null || contentId !in watching) return
+        if (contentId == null || !watching.containsKey(contentId)) return
         if (!ReplayLifetime.replayWatched(played.playedMs(contentId), durationMs)) return
         scope.launch { onWatched(contentId) }
     }
