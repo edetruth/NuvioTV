@@ -18,6 +18,9 @@ allprojects {
             excludeTestsMatching '*.HomeEnrichmentRepositoryBoundaryTest.a real repository transport failure is retried and then resolves'
             // A benchmark that only prints and never asserts (about 1.2 s).
             excludeTestsMatching '*.NuvioExoPlayerPerformanceHelperTest.benchmark*'
+            // Upstream aeddda7f4 (live.31 merge): android.icu MeasureFormat is a null stub in JVM unit tests (#455).
+            excludeTestsMatching '*.HeroMetadataFormatterTest.formats hours and minutes'
+            excludeTestsMatching '*.HeroMetadataFormatterTest.drops the minute part when a runtime is whole hours'
         }
     }
 }
