@@ -164,6 +164,20 @@ class ScoreMatcherLeadingLeagueTest {
         assertNull(match(title, listOf(game, later)))
     }
 
+    @Test
+    fun `a listing id reused for another game that day never keeps the first game's score`() {
+        // Feed lab 2026-11-30: one add-on listed "TANSKAN SUPERLIIGA SILKEBORG vs AGF", then reused its id for another game.
+        val matcher = ScoreMatcher(zone = { ZoneOffset.UTC })
+        val silkeborg = team("10", "Silkeborg IF", short = "Silkeborg")
+        val agf = team("11", "AGF", short = "AGF")
+        val game = unknown("s1", silkeborg, agf)
+        fun reused(title: String) = ScoreCard("addon|same-id", SportsLiveTeams.parse(title)!!, ms(start), hasTimeOfDay = true)
+        assertEquals("s1", matcher.match(reused("TANSKAN SUPERLIIGA SILKEBORG vs AGF"), listOf(game), ms(start))?.eventId)
+        assertNull(matcher.match(reused("OSTERSUND vs BRAHE"), listOf(game), ms(start)))
+        // The first game's own title still finds it.
+        assertEquals("s1", matcher.match(reused("TANSKAN SUPERLIIGA SILKEBORG vs AGF"), listOf(game), ms(start))?.eventId)
+    }
+
     private fun item(name: String, sport: String?) = SportsLiveItem(
         meta = MetaPreview(
             id = name, type = ContentType.UNKNOWN, rawType = "sport", name = name, poster = null,

@@ -123,8 +123,11 @@ class ScoreMatcher(
             // A bare date is midnight UTC of that date.
             else -> Instant.ofEpochMilli(start).atZone(ZoneOffset.UTC).toLocalDate()
         }
+        // #682: only while the cached game is still this card's pair: an add-on may reuse a listing's id for another game
+        // the same day (feed lab 2026-11-30), and that game must never keep the first one's score.
         cache[card.key]?.takeIf { it.day == day }?.let { cached ->
-            events.firstOrNull { it.eventId == cached.eventId }?.let { return it.takeUnless { doubleHeader(home, away, it, events) } }
+            events.firstOrNull { it.eventId == cached.eventId && score(home, away, it) != null }
+                ?.let { return it.takeUnless { doubleHeader(home, away, it, events) } }
         }
         // The day before is tried only when the day has no candidate at all, not when it is ambiguous.
         val pick = if (timed) {
