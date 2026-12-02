@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -156,9 +158,12 @@ internal fun SportsLiveBoardList(
 ) {
     // The "N new" line is inserted above the first row: with the list at its top, show it (live.25 review S3), as the
     // list would otherwise keep row 0 in place and leave the line above the viewport.
+    // #692 (owner 2026-12-01): only before any row has focus; once one has, the line goes in above the viewport and no
+    // row moves (Up reveals it).
     val hasNewRows = model.newRows > 0 || model.confirmedRows > 0
+    val listFocusedState = remember { mutableStateOf(false) }
     LaunchedEffect(hasNewRows) {
-        if (hasNewRows && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+        if (sportsLiveRevealNewRowsLine(hasNewRows, listState.firstVisibleItemIndex, listFocusedState.value)) listState.scrollToItem(0)
     }
     // Channels phase 2: the browse list keeps room at its right edge for its letter.
     Box(modifier = modifier) {
@@ -167,7 +172,10 @@ internal fun SportsLiveBoardList(
             modifier = Modifier
                 .fillMaxSize()
                 .sportsLiveFadingEdges(listState, LIST_FADE)
-                .onFocusChanged { actions.onListFocus(it.hasFocus) }
+                .onFocusChanged {
+                    listFocusedState.value = it.hasFocus
+                    actions.onListFocus(it.hasFocus)
+                }
                 .focusRestorer(restoreFocusRequester)
                 .dpadRepeatThrottle(),
             contentPadding = PaddingValues(

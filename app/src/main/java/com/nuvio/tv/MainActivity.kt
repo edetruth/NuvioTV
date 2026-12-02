@@ -1243,6 +1243,7 @@ open class MainActivity : ComponentActivity() {
                     ) {
                         val handleSwitchProfile = {
                             SportsLiveActivityHooks.onProfileSwitch()
+                            com.nuvio.tv.ui.screens.sportslive.SportsLiveFreshOpen.bump()
                             startupSession++
                             splashTriggered = false
                             profileSwitchedManually = true
@@ -2531,6 +2532,7 @@ private fun navigateToDrawerRoute(
         }
         return
     }
+    if (targetRoute == Screen.SportsLive.route) com.nuvio.tv.ui.screens.sportslive.SportsLiveFreshOpen.bump()
     try {
         navController.navigate(targetRoute) {
             popUpTo(navController.graph.startDestinationId) {
