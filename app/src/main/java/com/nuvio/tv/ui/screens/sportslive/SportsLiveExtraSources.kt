@@ -274,8 +274,10 @@ object SportsLiveExtraSources {
      */
     fun markSpoilerSafe(contentId: String?, safe: Boolean) {
         if (contentId == null) return
-        // #117: a known replay the section opens with its result shown stays so outside it too, while the rule holds.
-        SportsLiveReplayGate.markShown(contentId, shownNow = !safe)
+        synchronized(sessionMarks) {
+            if (safe) sessionMarks[contentId] = SportsLiveReplayGate.activeProfile() else sessionMarks.remove(contentId)
+            while (sessionMarks.size > MAX_ENTRIES) sessionMarks.remove(sessionMarks.keys.first())
+        }
         synchronized(spoilerSafeIds) {
             spoilerSafeIds.remove(contentId)
             spoilerSafeVideos.remove(contentId)
@@ -334,15 +336,27 @@ object SportsLiveExtraSources {
     }
 
     /**
-     * Whether [contentId] (a replay, or a video of a spoiler-safe team folder) lists and plays its links score-masked: as
-     * the section marked it, or (#117) a replay seen in Sports & Live whose result the active profile hides, wherever it
-     * is opened from ([SportsLiveReplayGate]).
+     * Whether [contentId] (a replay, or a video of a spoiler-safe team folder) lists and plays its links score-masked: for
+     * a replay seen in Sports & Live, as the active profile's rule decides wherever it is opened from ([SportsLiveReplayGate],
+     * #117; #686: the gate alone, so a reveal, a window's end or a switch to a Show profile is never outlived by the
+     * section's day-long mark); for any other, as the section marked it.
      */
-    fun isSpoilerSafe(contentId: String?): Boolean =
-        contentId != null && (
-            synchronized(spoilerSafeIds) { contentId in spoilerSafeIds || spoilerSafeVideos.values.any { contentId in it } } ||
-                SportsLiveReplayGate.hides(contentId)
-            )
+    fun isSpoilerSafe(contentId: String?): Boolean {
+        contentId ?: return false
+        val gate = SportsLiveReplayGate.answer(contentId)
+        if (gate == true) return true
+        val folder = synchronized(spoilerSafeIds) {
+            contentId.takeIf { it in spoilerSafeIds } ?: spoilerSafeVideos.entries.firstOrNull { contentId in it.value }?.key
+        } ?: return false
+        if (gate == null) return true
+        // Review BLOCK-1: a replay the gate shows but the section opened hidden this process (Catch up, a Game page
+        // hiding its result) stays masked for the profile that opened it; a day-long mark from disk or another profile's
+        // never outlives the gate's answer (critique B4).
+        return synchronized(sessionMarks) { folder in sessionMarks && sessionMarks[folder] == SportsLiveReplayGate.activeProfile() }
+    }
+
+    // The ids the section opened hidden in this process, with the profile active then (review BLOCK-1).
+    private val sessionMarks = LinkedHashMap<String, Int?>()
 
     /**
      * [stream] of [contentId] as the player names it, for a single link it shows or keeps (the next episode's, a redirect's
@@ -513,6 +527,7 @@ object SportsLiveExtraSources {
             spoilerSafeIds.clear()
             spoilerSafeVideos.clear()
         }
+        synchronized(sessionMarks) { sessionMarks.clear() }
         synchronized(sourceNames) { sourceNames.clear() }
         synchronized(streamSources) { streamSources.clear() }
         synchronized(seeds) { seeds.clear() }

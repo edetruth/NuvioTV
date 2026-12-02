@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import com.nuvio.tv.core.sportslive.scores.ProtectedGame
+import org.junit.After
+import org.junit.Before
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures.MINUTE
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures.START
@@ -74,11 +77,19 @@ class SportsLiveWatchReplayRowTest {
     private fun hides(
         mode: ScoresMode?,
         match: ScoreSnapshot? = final,
-        revealed: Set<String> = emptySet(),
         protection: SpoilerProtection = SpoilerProtection(nowMs = replayNow),
         item: SportsLiveItem = replay,
         isReplay: Boolean = true
-    ): Boolean = sportsLiveHidesReplayLinks(item, isReplay, mode, match, revealed, protection)
+    ): Boolean = sportsLiveHidesReplayLinks(item, isReplay, mode, match, protection)
+
+    @Before
+    fun pinGateClock() {
+        SportsLiveExtraSources.reset()
+        SportsLiveReplayGate.nowMs = { replayNow }
+    }
+
+    @After
+    fun resetGate() = SportsLiveExtraSources.reset()
 
     @Test
     fun `a replay's links are masked wherever its result is hidden for the user, never under Show with nothing hidden`() {
@@ -89,31 +100,30 @@ class SportsLiveWatchReplayRowTest {
         assertTrue("saved for later, no ESPN match: by its sides", hides(ScoresMode.SHOW, match = null, protection = saved))
         assertTrue(hides(ScoresMode.HIDE_UNTIL_FOCUSED))
         assertTrue("no ESPN game", hides(ScoresMode.HIDE_UNTIL_FOCUSED, match = null))
-        assertTrue(hides(ScoresMode.OFF, revealed = setOf(final.eventId)))
+        assertTrue(hides(ScoresMode.OFF, protection = SpoilerProtection(games = SpoilerProtection.ended(emptyList(), final, replayNow), nowMs = replayNow)))
         assertTrue("setting not read yet", hides(null))
         assertFalse("not a replay", hides(ScoresMode.HIDE_UNTIL_FOCUSED, protection = saved, isReplay = false))
     }
 
     @Test
-    fun `a result revealed on Results unmasks its replay's links, read by the ESPN event id and not the card key`() {
-        assertFalse(hides(ScoresMode.HIDE_UNTIL_FOCUSED, revealed = setOf(final.eventId)))
-        // The card's own key is not an ESPN event: it reveals nothing (the old check compared the two).
-        assertTrue(hides(ScoresMode.HIDE_UNTIL_FOCUSED, revealed = setOf(replay.streamKey)))
+    fun `Reveal result unmasks its replay's links by the ESPN event id, a Results focus peek or the card key never (686)`() {
+        val revealed = SpoilerProtection(games = SpoilerProtection.ended(emptyList(), final, replayNow), nowMs = replayNow)
+        assertFalse(hides(ScoresMode.HIDE_UNTIL_FOCUSED, protection = revealed))
+        // The card's own key is not an ESPN event: it reveals nothing.
+        val byCardKey = ProtectedGame(eventId = replay.streamKey, home = null, away = null, startMs = null, savedAtMs = replayNow, endedAtMs = replayNow)
+        assertTrue(hides(ScoresMode.HIDE_UNTIL_FOCUSED, protection = SpoilerProtection(games = listOf(byCardKey), nowMs = replayNow)))
+        // Nothing ended: a peek at the score on Results (focus) leaves the replay hidden until Reveal result.
+        assertTrue(hides(ScoresMode.HIDE_UNTIL_FOCUSED))
     }
 
     @Test
-    fun `a replay card's links hide exactly when its Results row hides the score`() {
-        val cases = listOf(
-            SpoilerProtection(nowMs = replayNow),
-            SpoilerProtection(myTeamsResults = true, followed = sixers, nowMs = replayNow),
-            SpoilerProtection(myTeamsResults = true, followed = sixers, nowMs = replayNow, games = SpoilerProtection.ended(emptyList(), final, replayNow)),
-            SpoilerProtection(games = SpoilerProtection.saved(emptyList(), final, replayNow), nowMs = replayNow)
-        )
-        for (mode in ScoresMode.entries) for (protection in cases) for (revealed in listOf(emptySet(), setOf(final.eventId))) {
-            val row = ResultRow(final, followed = protection.followed.isNotEmpty(), note = FinalNote.FT)
-            val rowHides = !SportsLiveResultsUiState(mode = mode, revealed = revealed, protection = protection).showsScore(row)
-            assertEquals("$mode $protection $revealed", rowHides, hides(mode, revealed = revealed, protection = protection))
-        }
+    fun `under Show a followed team's replay is hidden for 48 h from when Sports & Live first listed it (686 D1)`() {
+        val mine = SpoilerProtection(myTeamsResults = true, followed = sixers, nowMs = replayNow)
+        SportsLiveReplayGate.remember(listOf(replay))
+        assertTrue(hides(ScoresMode.SHOW, protection = mine))
+        SportsLiveReplayGate.onForeground(replayNow + SpoilerProtection.MY_TEAMS_PROTECT_MS)
+        assertFalse(hides(ScoresMode.SHOW, protection = mine))
+        assertFalse(hides(ScoresMode.SHOW, protection = SpoilerProtection(myTeamsResults = true, followed = sixers, nowMs = replayNow, games = SpoilerProtection.ended(emptyList(), final, replayNow))))
     }
 
     // F1: a replay team folder ("76ers Replays") names no two sides and matches no one ESPN game, but holds many.
@@ -129,7 +139,7 @@ class SportsLiveWatchReplayRowTest {
         assertTrue("a game saved for later", hides(ScoresMode.SHOW, match = null, item = folder, protection = saved))
         assertTrue(hides(ScoresMode.HIDE_UNTIL_FOCUSED, match = null, item = folder))
         // Even when one game in it matches ESPN and is revealed, the folder's other games are not.
-        assertTrue(hides(ScoresMode.HIDE_UNTIL_FOCUSED, item = folder, revealed = setOf(final.eventId)))
+        assertTrue(hides(ScoresMode.HIDE_UNTIL_FOCUSED, item = folder, protection = SpoilerProtection(games = SpoilerProtection.ended(emptyList(), final, replayNow), nowMs = replayNow)))
         // Show with nothing protected and no team followed: as the addon names it.
         assertFalse(hides(ScoresMode.SHOW, match = null, item = folder))
         assertFalse(hides(ScoresMode.SHOW, match = null, item = folder, protection = SpoilerProtection(followed = sixers, nowMs = replayNow)))

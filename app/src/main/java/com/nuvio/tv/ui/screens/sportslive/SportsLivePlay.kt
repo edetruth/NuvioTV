@@ -9,11 +9,9 @@ import com.nuvio.tv.core.sportslive.SportsLiveOpenGame
 import com.nuvio.tv.core.sportslive.SportsLivePlayingGame
 import com.nuvio.tv.core.sportslive.SportsLiveSpeedClock
 import com.nuvio.tv.core.sportslive.SportsLiveWorkingLinks
-import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
-import com.nuvio.tv.core.sportslive.scores.SportsResults
 import com.nuvio.tv.data.local.PlayerSettingsDataStore
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.data.local.StreamAutoPlayMode
@@ -279,31 +277,25 @@ private val RESULT_WORD = Regex(
 
 /**
  * Whether [item]'s links are named with any score masked where the user lists or plays them outside Watch replay
- * (Choose stream, a merged replay's picker, OK on a replay card; #223): when its result is hidden exactly as its Results
- * row hides it ([resultHiddenReason], #241: the Scores setting [mode] (null: not read yet), Results' [revealed] event ids,
- * [protection]), for [match], its strict ESPN game. With no ESPN game nothing can reveal it: hidden unless Show, and under
- * Show when it is a saved game's replay (by its sides) or a followed team's under my teams' protection. Under Show with
- * nothing hidden, names stay as the addon gives them; anything not a [replay] keeps them too.
+ * (Choose stream, a merged replay's picker, OK on a replay card; #223): #686, by the replay gate's own rule
+ * ([ReplayRule.hidden], owner D1), so the section and the rest of the app never disagree. [mode] is the Scores setting
+ * (null: not read yet, hidden), [protection] the profile's; [match], its strict ESPN game, lets a reveal of that game end
+ * it exactly. A team folder holds many games and follows the folder rule. Anything not a [replay] keeps its names.
  */
 internal fun sportsLiveHidesReplayLinks(
     item: SportsLiveItem,
     replay: Boolean,
     mode: ScoresMode?,
     match: ScoreSnapshot?,
-    revealed: Set<String>,
     protection: SpoilerProtection
 ): Boolean {
     if (!replay) return false
     mode ?: return true
-    // A team folder holds many games: no one ESPN match or reveal speaks for the rest (F1).
-    if (item.apiType == "series") return sportsLiveReplayFolderHides(mode, protection)
-    if (protection.savedReplayKeys(listOf(item), match?.let { mapOf(item.streamKey to it) }.orEmpty()).isNotEmpty()) return true
-    if (match != null) {
-        val followed = protection.followed.any { SportsResults.follows(it, match) }
-        return resultHiddenReason(match, followed, mode, revealed, protection) != null
-    }
-    val followed = item.followed || protection.followed.any { SportsLiveTeams.follows(it, item) }
-    return mode != ScoresMode.SHOW || (followed && (protection.myTeams || protection.myTeamsResults))
+    val asOf = SportsLiveReplayGate.asOf().takeIf { it > 0L } ?: SportsLiveReplayGate.nowMs()
+    // Review BLOCK-8: the card is listed now, so a record past its keep is judged as listed now (its first listing kept).
+    val known = SportsLiveReplayGate.recordOf(item.id)?.let { it.copy(lastSeenMs = maxOf(it.lastSeenMs, asOf)) } ?: KnownReplay.of(item, asOf)
+    val record = if (match == null) known else known.copy(espnEventId = match.eventId)
+    return ReplayRule.hidden(record, SportsLiveReplayGate.Rule(profileId = -1, mode = mode, protection = protection), asOf)
 }
 
 /**

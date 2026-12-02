@@ -407,6 +407,18 @@ class SportsLiveSettingsSyncTest {
     }
 
     @Test
+    fun `a replay's own record removed is just forgotten, an ESPN game's removal keeps its tombstone (686)`() {
+        val key = androidx.datastore.preferences.core.stringPreferencesKey(SportsLiveSettingsSync.WATCH_LATER)
+        val both = """[{"eventId":"replay:abc","saved":"1","ended":"1"},{"eventId":"401","saved":"1","ended":"1"}]"""
+        val empty = androidx.datastore.preferences.core.mutablePreferencesOf()
+        val added = SportsLiveSettingsSync.stamp(empty, androidx.datastore.preferences.core.mutablePreferencesOf().apply { this[key] = both }, 10L)
+        val removed = SportsLiveSettingsSync.stamp(added, added.toMutablePreferences().apply { remove(key) }, 20L)
+        val items = removed[androidx.datastore.preferences.core.stringPreferencesKey(SportsLiveSettingsSync.ITEMS_KEY)].orEmpty()
+        assertTrue(items, "401" in items)
+        assertFalse(items, "replay:abc" in items)
+    }
+
+    @Test
     fun `a malformed upload changes nothing`() = runTest {
         val a = Tv(start)
         a.prefs.follow(celtics)

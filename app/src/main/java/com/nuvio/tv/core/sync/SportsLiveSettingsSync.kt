@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sync
 
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -76,6 +77,8 @@ object SportsLiveSettingsSync {
         val adopt: (remote: JsonElement, local: JsonElement?) -> JsonElement = { remote, _ -> remote },
         /** Removals are kept as tombstones; false: an entry gone is just forgotten (Recent, which [arrange] caps). */
         val tombstones: Boolean = true,
+        /** #686: entries (by id) that are just forgotten when removed, even in a list with tombstones: they age out on every TV. */
+        val forgets: (String) -> Boolean = { false },
         /** The merged entries as stored. */
         val arrange: (List<JsonElement>) -> List<JsonElement> = { it }
     )
@@ -110,7 +113,18 @@ object SportsLiveSettingsSync {
         ListField(HIDDEN, stringSet = true, idOf = { item -> lower((item as? JsonPrimitive)?.contentOrNull) }),
         reminders(REMINDERS),
         reminders(OPT_OUTS),
-        ListField(WATCH_LATER, idOf = { item -> item.field("eventId")?.takeIf { it.isNotBlank() } }),
+        ListField(
+            WATCH_LATER,
+            idOf = { item -> item.field("eventId")?.takeIf { it.isNotBlank() } },
+            // A replay's own record (Reveal, watched) is pruned by age on every TV alike: no 60-day tombstone each (F6).
+            forgets = { it.startsWith(SpoilerProtection.REPLAY_PREFIX) },
+            // ... and one past its keep is never uploaded, so a TV that has not pruned yet cannot bring it back (review F9).
+            export = { item, now ->
+                val id = item.field("eventId").orEmpty()
+                val at = maxOf(item.field("saved")?.toLongOrNull() ?: 0L, item.field("ended")?.toLongOrNull() ?: 0L)
+                if (id.startsWith(SpoilerProtection.REPLAY_PREFIX) && now - at >= SpoilerProtection.KEEP_REPLAY_MS) null else item
+            }
+        ),
         channels(CHANNEL_FAVORITES, setOf("name")),
         channels(CHANNEL_RECENT, setOf("name", "at"), recent = true)
     )
@@ -175,7 +189,7 @@ object SportsLiveSettingsSync {
             // Each entry changed: removed (a tombstone), or null to forget it (a list without tombstones).
             val changes = HashMap<String, Boolean?>()
             new.forEach { (id, item) -> if (old[id] != item) changes[id] = false }
-            old.keys.filterNot { it in new }.forEach { changes[it] = if (field.tombstones) true else null }
+            old.keys.filterNot { it in new }.forEach { changes[it] = if (field.tombstones && !field.forgets(it)) true else null }
             field.key to changes
         }
         if (changedScalars.isEmpty() && listChanges.isEmpty()) return after

@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive.scores
 
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveReplayGate
 import com.nuvio.tv.core.sportslive.SportsLiveGameLength
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.SportsLivePlayedTime
@@ -144,6 +145,10 @@ class CatchUpRepository internal constructor(
                     selection.copy(items = selection.items.filter { ReplayLifetime.keeps(factsOf(it, events, followed, marks, saved), nowMs) })
                 }
             }
+        }
+        // #686: Catch up's strict matches let a reveal of the game end its replay's hide exactly.
+        .onEach { selection ->
+            SportsLiveReplayGate.attachEspnMatches(selection.items.flatMap { item -> item.replays.map { it.id to item.event.eventId } }.toMap())
         }
         .onEach(::remember)
         .map { it.items }

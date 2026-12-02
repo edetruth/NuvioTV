@@ -162,9 +162,10 @@ class SportsLivePreferencesDataStore @Inject constructor(
     private val catchUpPendingKey = stringSetPreferencesKey("sports_live_catch_up_pending")
     private val catchUpKnownKey = stringSetPreferencesKey("sports_live_catch_up_known")
 
-    val showSection: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { pid ->
-        factory.get(pid, FEATURE).data.map { it[showSectionKey] ?: true }
-    }
+    val showSection: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { showSectionOf(it) }
+
+    /** #686: [profileId]'s Sports & Live switch (the replay gate reads every profile's). */
+    fun showSectionOf(profileId: Int): Flow<Boolean> = factory.get(profileId, FEATURE).data.map { it[showSectionKey] ?: true }
 
     val showHomeRow: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { it[showHomeRowKey] ?: true }
@@ -273,14 +274,15 @@ class SportsLivePreferencesDataStore @Inject constructor(
     }
 
     /** Scores: Show (default) / Hide until I reveal / Never show; and the score delay in seconds (Off = 0; 60 until set). */
-    val scoreSettings: Flow<ScoreSettings> = profileManager.activeProfileId.flatMapLatest { pid ->
-        factory.get(pid, FEATURE).data.map { prefs ->
-            ScoreSettings(
-                mode = ScoresMode.entries.firstOrNull { it.name == prefs[scoresModeKey] } ?: ScoresMode.SHOW,
-                delaySeconds = ScoreDelayChoices.coerce(prefs[scoreDelayKey] ?: ScoreDelayChoices.DEFAULT_SECONDS),
-                realTime = prefs[realTimeScoresKey] ?: false
-            )
-        }
+    val scoreSettings: Flow<ScoreSettings> = profileManager.activeProfileId.flatMapLatest { scoreSettingsOf(it) }
+
+    /** #686: [profileId]'s Scores settings (the replay gate reads every profile's; one read cannot follow a switch). */
+    fun scoreSettingsOf(profileId: Int): Flow<ScoreSettings> = factory.get(profileId, FEATURE).data.map { prefs ->
+        ScoreSettings(
+            mode = ScoresMode.entries.firstOrNull { it.name == prefs[scoresModeKey] } ?: ScoresMode.SHOW,
+            delaySeconds = ScoreDelayChoices.coerce(prefs[scoreDelayKey] ?: ScoreDelayChoices.DEFAULT_SECONDS),
+            realTime = prefs[realTimeScoresKey] ?: false
+        )
     }
 
     /** My sports (#55): the sports and leagues picked; unset is every supported sport. */
@@ -309,16 +311,17 @@ class SportsLivePreferencesDataStore @Inject constructor(
      * Spoiler protection (#151) of the active profile: the games saved for later (and recently ended ones),
      * "Hide scores of my teams' games until I've watched" (off by default) and the followed teams it reads.
      */
-    val spoilerProtection: Flow<SpoilerProtection> = profileManager.activeProfileId.flatMapLatest { pid ->
-        factory.get(pid, FEATURE).data.map { prefs ->
-            SpoilerProtection(
-                games = decodeProtected(prefs[watchLaterKey]),
-                myTeams = prefs[myTeamsSpoilersKey] ?: false,
-                myTeamsResults = prefs[myTeamsResultsHiddenKey] ?: MY_TEAMS_RESULTS_HIDDEN_DEFAULT,
-                followed = decodeFollowed(prefs[followedTeamsKey]),
-                nowMs = nowMs()
-            )
-        }
+    val spoilerProtection: Flow<SpoilerProtection> = profileManager.activeProfileId.flatMapLatest { spoilerProtectionOf(it) }
+
+    /** #686, #681: [profileId]'s spoiler protection (a caller that captured the profile reads that profile's). */
+    fun spoilerProtectionOf(profileId: Int): Flow<SpoilerProtection> = factory.get(profileId, FEATURE).data.map { prefs ->
+        SpoilerProtection(
+            games = decodeProtected(prefs[watchLaterKey]),
+            myTeams = prefs[myTeamsSpoilersKey] ?: false,
+            myTeamsResults = prefs[myTeamsResultsHiddenKey] ?: MY_TEAMS_RESULTS_HIDDEN_DEFAULT,
+            followed = decodeFollowed(prefs[followedTeamsKey]),
+            nowMs = nowMs()
+        )
     }
 
     /** "Hide scores of my teams' games until I've watched" (#151); off by default. */

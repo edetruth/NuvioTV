@@ -307,7 +307,7 @@ class SportsLiveAlerts @Inject constructor(
                             // Your teams, and the card follows once a stream is up.
                             is SportsLiveKickoffHolds.Event.HeadsUp -> null
                         }
-                        if (alert != null && epoch == profileEpoch.get()) enqueue(listOf(alert), System.currentTimeMillis())
+                        if (alert != null) enqueueFor(epoch, listOf(alert), System.currentTimeMillis())
                     }
                     delay(TICK_MS)
                 }
@@ -315,8 +315,10 @@ class SportsLiveAlerts @Inject constructor(
             combine(base.filterNotNull(), liveScores.mode, watching, clock) { b, mode, now, _ ->
                 Inputs(b.cards, b.reminders, b.settings, b.followed, mode, now, b.mySports)
             }.collect { inputs ->
+                // #681 (3): the profile this pass is for; nothing it raises is queued once a switch has landed.
+                val (epoch, profile) = synchronized(lock) { profileEpoch.get() to lastProfile }
                 val nowMs = System.currentTimeMillis()
-                onRules(inputs.mode, inputs.settings)
+                if (epoch == profileEpoch.get()) onRules(inputs.mode, inputs.settings)
                 val scores = liveScores.scores.value
                 val ended = synchronized(lock) {
                     inputs.cards.forEach { card ->
@@ -354,12 +356,13 @@ class SportsLiveAlerts @Inject constructor(
                     reminderLoadAsked = true
                     launch { loadQuietly() }
                 }
-                val watchedLive = evaluate(inputs, scores, nowMs, truthNow)
+                val watchedLive = evaluate(inputs, scores, nowMs, truthNow, epoch)
                 ResultSeen.shared.onLiveTick(watchedLive.map { it.eventId }, nowMs) // live.20 1c: watched live a while
                 // Review S5: zapping past a followed team's game no longer ends its protection; a stretch of play does.
                 val watchedAWhile = watchedLongEnough(watchedLive, ResultSeen.shared::liveWatchedMs)
-                if (watchedAWhile.isNotEmpty()) launch { spoilers.onWatchedLive(watchedAWhile) }
-                evaluateCrunch(inputs, crunchCards, scores, nowMs, truthNow)
+                // Review BLOCK-5: written to the profile this pass ran for, never one switched to meanwhile.
+                if (watchedAWhile.isNotEmpty() && epoch == profileEpoch.get()) launch { spoilers.onWatchedLive(watchedAWhile, profile) }
+                evaluateCrunch(inputs, crunchCards, scores, nowMs, truthNow, epoch)
             }
         } finally {
             liveScores.untrack(LiveScoresRepository.SCREEN_ALERTS)
@@ -404,7 +407,7 @@ class SportsLiveAlerts @Inject constructor(
      * Queues the alerts due; returns the followed teams' live games playing now (watched live, #151). [truthNow]: the
      * ESPN-first snapshot (#533), null under the classic list.
      */
-    private fun evaluate(inputs: Inputs, scores: Map<String, ScoreSnapshot>, nowMs: Long, truthNow: TruthSnapshot?): List<ScoreSnapshot> {
+    private fun evaluate(inputs: Inputs, scores: Map<String, ScoreSnapshot>, nowMs: Long, truthNow: TruthSnapshot?, epoch: Int): List<ScoreSnapshot> {
         val reminders = inputs.reminders.copy(remindMyTeams = inputs.settings.remindMyTeams)
         val games = inputs.cards.mapNotNull { item ->
             val event = if (inputs.mode == ScoresMode.OFF) null else ScoreChips.matchedEvent(item, scores[item.streamKey])
@@ -413,15 +416,18 @@ class SportsLiveAlerts @Inject constructor(
             if (!reminded && !item.followed) return@mapNotNull null
             AlertGame(item, event, reminded, event?.let { followedSides(inputs.followed, it) }.orEmpty(), truthNow?.games?.get(item.streamKey))
         }
-        val raised = synchronized(lock) { engine.update(nowMs, games, inputs.settings, inputs.mode, inputs.watching, espnFirst = truthNow != null) }
+        val raised = synchronized(lock) {
+            // Review BLOCK-5: a pass for the profile before never feeds the new profile's fresh engine.
+            if (epoch != profileEpoch.get()) emptyList()
+            else engine.update(nowMs, games, inputs.settings, inputs.mode, inputs.watching, espnFirst = truthNow != null)
+        }
         if (raised.isNotEmpty()) {
             // A first kickoff prompt waits for a live link (#162); a re-ask after Later shows as it comes.
             val (held, shown) = raised.partition { it is SportsLiveAlert.Kickoff && SportsLiveAlerts.holdsFirst(it) }
             if (held.isNotEmpty()) {
-                val epoch = profileEpoch.get()
                 holdsScope.launch { withHolds(epoch) { held.forEach { hold(it as SportsLiveAlert.Kickoff) } } }
             }
-            if (shown.isNotEmpty()) enqueue(shown, nowMs)
+            if (shown.isNotEmpty()) enqueueFor(epoch, shown, nowMs)
         }
         return games.mapNotNull { game ->
             game.snapshot?.takeIf {
@@ -435,7 +441,7 @@ class SportsLiveAlerts @Inject constructor(
      * one every three minutes, never the game playing, the biggest first ([CrunchAlerts]). Not over a movie or show,
      * nor in a stream's first seconds; the score under Show only, none under Off.
      */
-    private fun evaluateCrunch(inputs: Inputs, tracked: List<SportsLiveItem>, scores: Map<String, ScoreSnapshot>, nowMs: Long, truthNow: TruthSnapshot?) {
+    private fun evaluateCrunch(inputs: Inputs, tracked: List<SportsLiveItem>, scores: Map<String, ScoreSnapshot>, nowMs: Long, truthNow: TruthSnapshot?, epoch: Int) {
         if (!inputs.settings.closeGameAlerts || inputs.mode == ScoresMode.OFF || tracked.isEmpty()) return
         val watching = inputs.watching
         val watchingFollowed = inputs.cards.any { it.followed && SportsLiveAlertEngine.isPlaying(it, watching) }
@@ -450,10 +456,10 @@ class SportsLiveAlerts @Inject constructor(
             byKey[item.streamKey] = item
             CrunchCandidate(item.streamKey, event, BigGame.rate(event, followed = item.followed).score, SportsLiveAlertEngine.isPlaying(item, watching))
         }
-        val pick = synchronized(lock) { crunch.next(nowMs, bigGamesOnly(candidates)) } ?: return
+        val pick = synchronized(lock) { if (epoch != profileEpoch.get()) null else crunch.next(nowMs, bigGamesOnly(candidates)) } ?: return
         val moment = CrunchTime.of(pick.event) ?: return
         val item = byKey[pick.key] ?: return
-        enqueue(listOf(SportsLiveAlert.Crunch(item, pick.event, moment, namesOnly = inputs.mode == ScoresMode.HIDE_UNTIL_FOCUSED)), nowMs)
+        enqueueFor(epoch, listOf(SportsLiveAlert.Crunch(item, pick.event, moment, namesOnly = inputs.mode == ScoresMode.HIDE_UNTIL_FOCUSED)), nowMs)
     }
 
     /**
@@ -566,6 +572,20 @@ class SportsLiveAlerts @Inject constructor(
     }
 
     @VisibleForTesting
+    /**
+     * #681 (3): [alerts] raised by a pass for the profile [epoch] was read under: queued only while it is still the
+     * active profile's (checked under the lock a switch takes, [onProfile]); false when dropped.
+     */
+    internal fun enqueueFor(epoch: Int, alerts: List<SportsLiveAlert>, nowMs: Long): Boolean = synchronized(lock) {
+        if (epoch != profileEpoch.get()) return@synchronized false
+        enqueue(alerts, nowMs)
+        true
+    }
+
+    /** The current profile epoch (#681 tests). */
+    @VisibleForTesting
+    internal fun currentEpoch(): Int = profileEpoch.get()
+
     internal fun enqueue(alerts: List<SportsLiveAlert>, nowMs: Long) = synchronized(lock) {
         // One alert per card (live.24); the others wait their turn, one per game and kind, a few at most (live.24 RC
         // review M1: they were dropped while a card was up or waiting, a full time for good).
