@@ -65,7 +65,7 @@ internal fun PlayerRuntimeController.buildMediaSessionMetadata(): MediaMetadata 
 internal fun PlayerRuntimeController.updateMediaSessionMetadata() {
     if (currentMediaSession == null) return
     val metadata = buildMediaSessionMetadata()
-    val mediaId = currentFilename?.takeIf { it.isNotBlank() }
+    val mediaId = com.nuvio.tv.ui.screens.sportslive.sportsLiveMediaId(contentId, currentVideoId, currentFilename)?.takeIf { it.isNotBlank() } // Fork #686 (rc3 F7): a hidden replay's file name masked
     try {
         // Media3 MediaSession reads metadata from the player's current MediaItem.
         // Setting mediaMetadata on the player propagates to the session automatically.
@@ -161,7 +161,7 @@ private fun PlayerRuntimeController.mpvMediaSessionSnapshot(): MpvMediaSessionSn
     val bufferedPositionMs = positionMs + ((view?.demuxerCacheDurationSec() ?: 0.0) * 1_000.0).toLong()
     val metadata = buildMediaSessionMetadata()
     // Match ExoPlayer's default ID without publishing potentially sensitive stream URLs.
-    val mediaId = currentFilename?.takeIf { it.isNotBlank() } ?: MediaItem.DEFAULT_MEDIA_ID
+    val mediaId = com.nuvio.tv.ui.screens.sportslive.sportsLiveMediaId(contentId, currentVideoId, currentFilename)?.takeIf { it.isNotBlank() } ?: MediaItem.DEFAULT_MEDIA_ID // Fork #686
     return MpvMediaSessionSnapshot(
         mediaId = mediaId,
         mediaItem = MediaItem.Builder()

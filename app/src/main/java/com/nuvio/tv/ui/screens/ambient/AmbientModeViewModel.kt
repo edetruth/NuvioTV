@@ -34,7 +34,7 @@ class AmbientModeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, AmbientModeSettings())
 
     private val _slides = MutableStateFlow<List<AmbientSlide>>(emptyList())
-    val slides: StateFlow<List<AmbientSlide>> = _slides.asStateFlow()
+    val slides: StateFlow<List<AmbientSlide>> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_slides.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownSlides(it) } // Fork #686: no hidden replay, even cached
 
     private var loadJob: Job? = null
     private var loadingKeys: List<String>? = null

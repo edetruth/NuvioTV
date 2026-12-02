@@ -469,6 +469,8 @@ internal fun SportsLiveSettingsContent(
     when (picker) {
         ScorePicker.MODE -> SettingsSingleChoiceDialog(
             title = stringResource(R.string.sports_live_setting_scores),
+            // #686 D4: where replays hidden by this choice are (the same line as the row's help).
+            subtitle = stringResource(R.string.sports_live_replays_only_here),
             options = ScoresMode.entries.map { SettingsPickerOption(it, scoresModeLabel(it)) },
             selectedValue = state.scoresChoice.mode,
             onOptionSelected = { mode ->
@@ -693,6 +695,7 @@ private fun UnfollowDialog(team: FollowedTeam, onConfirm: () -> Unit, onDismiss:
 private fun helpLineText(help: SportsLiveHelp, prefix: String?): String {
     help.offReason?.let { return stringResource(it.text) }
     val base = stringResource(help.text).let { text -> if (prefix.isNullOrEmpty()) text else "$prefix. $text" }
+        .let { text -> help.extra?.let { "$text ${stringResource(it)}" } ?: text }
     val off = help.switchesOff
     return when {
         off.isEmpty() -> base

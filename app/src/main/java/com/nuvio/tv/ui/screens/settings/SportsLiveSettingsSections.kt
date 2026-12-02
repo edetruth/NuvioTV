@@ -317,7 +317,9 @@ internal val MySport.hasLeaguePage: Boolean get() = leagues.size > 1
 internal data class SportsLiveHelp(
     @StringRes val text: Int,
     val offReason: SportsLiveOffReason? = null,
-    val switchesOff: List<SportsLiveSetting> = emptyList()
+    val switchesOff: List<SportsLiveSetting> = emptyList(),
+    /** A fixed line after [text] (#686 D4 on Scores: where hidden replays are). */
+    @StringRes val extra: Int? = null
 )
 
 /** The help line for [item] in [state] (null for a header, which never takes focus). */
@@ -337,7 +339,9 @@ internal fun sportsLiveHelpFor(
         SportsLiveHelp(
             text = item.setting.help,
             offReason = reason,
-            switchesOff = if (reason == null) sportsLiveSwitchedOffBy(item.setting, state, classicListAvailable) else emptyList()
+            switchesOff = if (reason == null) sportsLiveSwitchedOffBy(item.setting, state, classicListAvailable) else emptyList(),
+            // #686 D4 (owner, #705): one fixed, count-free line, so a replay missing from Home or Search is explained.
+            extra = if (item.setting == SportsLiveSetting.SCORES) R.string.sports_live_replays_only_here else null
         )
     }
     SportsLiveSettingsItem.MoreToggle -> SportsLiveHelp(R.string.sports_live_section_more_subtitle)

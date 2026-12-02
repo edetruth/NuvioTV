@@ -31,6 +31,8 @@ sources:
   - resource: issue:#256
   - resource: issue:#720
   - resource: issue:#707
+  - resource: issue:#705
+  - resource: issue:#686
 ---
 
 # Purpose
@@ -179,6 +181,9 @@ event (Team page rows, Standings rows).
 - Results mid-dwell OK and a lone row use the Team page's key handler (2026-11-26, #553)
 - live.28 shipped with Search and Library unmasked; the fix is the data-layer gate in live.29 (2026-11-24, #459 #117)
 - The data-layer gate is built as the replay gate: replays seen in Sports & Live only, the active profile's rule read at call time, fail closed (2026-12-01, #117; see [Replays](/sports-live/replays.md))
+- D1 option A: a hidden replay comes back by Reveal result on its Replays card, watched past half (time played) or to its end, or its 48 h window's end; Results' focus peek does not (2026-12-01, #705 #686; see [Replays](/sports-live/replays.md))
+- D4: Settings → Scores says, with no count, "Sports replays you've chosen not to spoil are only in Sports & Live → Replays." (help line and picker) (2026-12-01, #705)
+- D6: the launcher rows leave out a replay any profile hides (2026-12-01, #705)
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)

@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.sportslive.scores
 
 import com.nuvio.tv.core.sportslive.SportsLivePlayedTime
+import com.nuvio.tv.core.sportslive.SportsLiveReplayResume
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.domain.model.FollowedTeam
@@ -11,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -133,6 +135,56 @@ data class SpoilerProtection(
         /** A replay is listed up to a day and a half after its game started. */
         const val REPLAY_WINDOW_MS = 36 * 60 * 60_000L
 
+        /**
+         * #686: a reveal or watch of a replay ends a saved game it names only by its sides when both starts are known and
+         * this close: the same two teams' game a day later (a series) stays saved (owner D1: saved for later wins).
+         */
+        const val SAME_GAME_MS = 6 * 60 * 60_000L
+
+        /**
+         * #686: the short key a replay's own record (Reveal result, watched, resume) is stored under, after
+         * [REPLAY_PREFIX]: a hash of its stream key, so no add-on id or address goes into synced settings.
+         */
+        fun replayKeyOf(streamKey: String): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(streamKey.toByteArray(Charsets.UTF_8))
+            return digest.take(8).joinToString("") { "%02x".format(it) }
+        }
+
+        /** #686: [replay]'s own record ([REPLAY_PREFIX] + [replayKeyOf]) ended at [nowMs], with its sides and start. */
+        fun replayRecord(replay: SportsLiveItem, nowMs: Long): ProtectedGame = ProtectedGame(
+            eventId = REPLAY_PREFIX + replayKeyOf(replay.streamKey),
+            home = replay.teams?.home,
+            away = replay.teams?.away,
+            startMs = replay.startMs,
+            savedAtMs = nowMs,
+            endedAtMs = nowMs
+        )
+
+        /**
+         * #686 (owner D1): [games] once the viewer revealed [replay] (Reveal result on its card) or watched it (past half,
+         * or to its end) at [nowMs]: the games saved for later that it is end (its strict ESPN game [matched], else the
+         * same two sides with both starts within [SAME_GAME_MS]); and its result is known: [matched] ended, else
+         * [replay]'s own record.
+         */
+        fun endedReplay(games: List<ProtectedGame>, replay: SportsLiveItem, matched: ScoreSnapshot?, nowMs: Long): List<ProtectedGame> {
+            val savedIds = games.filter { game ->
+                game.endedAtMs == null && nowMs - game.savedAtMs < PROTECT_MS &&
+                    ((matched != null && game.eventId == matched.eventId) || sameGameExactly(game, replay))
+            }.mapTo(HashSet()) { it.eventId }
+            val next = endedIds(games, savedIds, nowMs)
+            if (matched != null) return ended(next, matched, nowMs)
+            val record = replayRecord(replay, nowMs)
+            if (next.any { it.eventId == record.eventId && it.endedAtMs != null }) return next
+            return pruned(next.filterNot { it.eventId == record.eventId } + record, nowMs)
+        }
+
+        /** [game] is [item] by its two sides and a start within [SAME_GAME_MS] (both known). */
+        fun sameGameExactly(game: ProtectedGame, item: SportsLiveItem): Boolean {
+            val start = game.startMs ?: return false
+            val itemStart = item.startMs ?: return false
+            return abs(itemStart - start) <= SAME_GAME_MS && sameGame(game, item)
+        }
+
         /** True when [item] (a replay card) is [game]: the same two sides, either way round, near its start. */
         fun sameGame(game: ProtectedGame, item: SportsLiveItem): Boolean {
             val home = game.home ?: return false
@@ -201,9 +253,9 @@ data class SpoilerProtection(
 @Singleton
 class SpoilerProtectionStore internal constructor(
     private val prefs: SportsLivePreferencesDataStore,
-    played: SportsLivePlayedTime,
+    private val played: SportsLivePlayedTime,
     private val now: () -> Long,
-    scope: CoroutineScope
+    private val scope: CoroutineScope
 ) {
     @Inject
     constructor(prefs: SportsLivePreferencesDataStore) : this(
@@ -211,16 +263,22 @@ class SpoilerProtectionStore internal constructor(
         played = SportsLivePlayedTime.shared,
         now = System::currentTimeMillis,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    )
+    ) {
+        // The full player's progress on a replay (#686 W2): watched once played past half.
+        SportsLiveReplayResume.progress = ::onProgress
+    }
 
-    /** Replays started for saved games: content id to ESPN event id (this process only). */
-    private val replayGames = ConcurrentHashMap<String, String>()
+    /** A replay being played (#686): who started it ([profile]), the card and its strict ESPN game. */
+    private class Watching(val profile: Int, val replay: SportsLiveItem, val matched: ScoreSnapshot?)
+
+    /** Replays started: content id to what playing it counts for (this process only, the newest [MAX_WATCHING]). */
+    private val watching = ConcurrentHashMap<String, Watching>()
 
     val protection: Flow<SpoilerProtection> = prefs.spoilerProtection
 
     init {
         scope.launch {
-            played.finished.collect { contentId -> replayGames.remove(contentId)?.let { onReplayFinished(it) } }
+            played.finished.collect { contentId -> onWatched(contentId) }
         }
     }
 
@@ -234,17 +292,36 @@ class SpoilerProtectionStore internal constructor(
         prefs.updateProtectedGames { SpoilerProtection.ended(it, event, now()) }
     }
 
-    /** [replays] start playing: those of a saved game end its protection when one plays to its end. */
-    suspend fun onReplayStarted(replays: List<SportsLiveItem>, matched: ScoreSnapshot? = null) {
-        val protection = prefs.spoilerProtection.first()
-        val saved = protection.saved
-        if (saved.isEmpty()) return
-        replays.forEach { replay ->
-            val game = matched?.eventId?.takeIf { protection.isSaved(it) }
-                ?: saved.firstOrNull { SpoilerProtection.sameGame(it, replay) }?.eventId
-                ?: return@forEach
-            replayGames[replay.id] = game
-        }
+    /**
+     * Reveal result on a Replays card (#686 W1): [replay]'s result shows for the active profile ([SpoilerProtection.endedReplay]:
+     * its strict ESPN game [matched] ended, else its own record; a game saved for later that it is ends too).
+     */
+    suspend fun revealReplay(replay: SportsLiveItem, matched: ScoreSnapshot?) {
+        val profile = prefs.activeProfileId.value
+        prefs.updateProtectedGames(profile) { SpoilerProtection.endedReplay(it, replay, matched, now()) }
+    }
+
+    /**
+     * [replays] (one game's copies, [matched] its strict ESPN game) start playing for the active profile: the one played
+     * past half of its length (time actually played, never where the seek bar sits: #364) or to its end counts as watched
+     * for that profile, even after a switch meanwhile (#686 W2, critique B9): [SpoilerProtection.endedReplay].
+     */
+    fun onReplayStarted(replays: List<SportsLiveItem>, matched: ScoreSnapshot? = null) {
+        val profile = prefs.activeProfileId.value
+        replays.forEach { replay -> watching[replay.id] = Watching(profile, replay, matched) }
+        while (watching.size > MAX_WATCHING) watching.keys.firstOrNull()?.let(watching::remove) ?: break
+    }
+
+    /** The full player's progress on [contentId], a video [durationMs] long (0: a live stream, never watched). */
+    fun onProgress(contentId: String?, durationMs: Long) {
+        if (contentId == null || !watching.containsKey(contentId)) return
+        if (!ReplayLifetime.replayWatched(played.playedMs(contentId), durationMs)) return
+        scope.launch { onWatched(contentId) }
+    }
+
+    private suspend fun onWatched(contentId: String) {
+        val playing = watching.remove(contentId) ?: return
+        prefs.updateProtectedGames(playing.profile) { SpoilerProtection.endedReplay(it, playing.replay, playing.matched, now()) }
     }
 
     /**
@@ -262,7 +339,7 @@ class SpoilerProtectionStore internal constructor(
         prefs.updateProtectedGames(profile) { games -> fresh.fold(games) { acc, event -> SpoilerProtection.ended(acc, event, now()) } }
     }
 
-    private suspend fun onReplayFinished(eventId: String) {
-        prefs.updateProtectedGames { SpoilerProtection.endedIds(it, setOf(eventId), now()) }
+    private companion object {
+        const val MAX_WATCHING = 200
     }
 }

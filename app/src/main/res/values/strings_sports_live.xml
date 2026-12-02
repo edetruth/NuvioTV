@@ -329,6 +329,11 @@
     <string name="sports_live_watch_later_toast">Saved for later: %1$s</string>
     <string name="sports_live_watch_later_toast_line">Hidden for 7 days. Undo it with Reveal result</string>
     <string name="sports_live_reveal_result_menu">Reveal result</string>
+    <!-- #686 W1: Reveal result on a Replays card (its row shows no score, so a short confirmation says it happened). -->
+    <string name="sports_live_replay_revealed_toast">Result revealed: %1$s</string>
+    <string name="sports_live_replay_revealed_toast_line">It shows outside Sports &amp; Live again</string>
+    <!-- #686 D4 (owner, #705): one fixed line, never a count; Settings → Scores help and the Scores picker. -->
+    <string name="sports_live_replays_only_here">Sports replays you\'ve chosen not to spoil are only in Sports &amp; Live → Replays.</string>
     <string name="sports_live_replays_saved">Saved for later</string>
     <string name="sports_live_setting_my_teams_spoilers">Hide scores for my teams only</string>
     <string name="sports_live_setting_my_teams_spoilers_subtitle">On: only your teams\' games hide their score, until you watch them or pick Reveal result (up to 48 hours after the start). Other games show scores. Off: Hide until I reveal hides every game.</string>

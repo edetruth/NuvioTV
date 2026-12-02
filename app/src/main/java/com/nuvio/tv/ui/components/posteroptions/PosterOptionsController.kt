@@ -64,6 +64,10 @@ class PosterOptionsController @Inject constructor(
         if (bound) return
         bound = true
         this.scope = scope
+        com.nuvio.tv.ui.screens.sportslive.SportsLiveReplayGate.changes.onEach { // Fork #686: an open dialog on a newly hidden replay closes
+            val state = _state.value
+            if (com.nuvio.tv.ui.screens.sportslive.sportsLiveExcluded(state.target?.id) || com.nuvio.tv.ui.screens.sportslive.sportsLiveExcluded(state.originalItemId)) dismiss()
+        }.launchIn(scope)
 
         libraryRepository.sourceMode
             .distinctUntilChanged()

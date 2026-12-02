@@ -291,11 +291,28 @@ internal fun sportsLiveHidesReplayLinks(
 ): Boolean {
     if (!replay) return false
     mode ?: return true
-    val asOf = SportsLiveReplayGate.asOf().takeIf { it > 0L } ?: SportsLiveReplayGate.nowMs()
+    val asOf = sportsLiveGateAsOf()
+    return ReplayRule.hidden(sportsLiveListedRecord(item, match, asOf), SportsLiveReplayGate.Rule(profileId = -1, mode = mode, protection = protection), asOf)
+}
+
+/**
+ * #686: the Replays cards ([items], by stream key) listed under "Saved for later": the gate's own rule 2 for each card
+ * ([ReplayRule.savedForLater]: a card revealed or watched itself is not pinned for another game's save it cannot end).
+ */
+internal fun sportsLiveSavedReplayKeys(items: List<SportsLiveItem>, matches: Map<String, ScoreSnapshot>, protection: SpoilerProtection): Set<String> {
+    if (protection.saved.isEmpty()) return emptySet()
+    val asOf = sportsLiveGateAsOf()
+    return items.filter { ReplayRule.savedForLater(sportsLiveListedRecord(it, matches[it.streamKey], asOf), protection, asOf) }
+        .mapTo(LinkedHashSet()) { it.streamKey }
+}
+
+private fun sportsLiveGateAsOf(): Long = SportsLiveReplayGate.asOf().takeIf { it > 0L } ?: SportsLiveReplayGate.nowMs()
+
+/** [item] as the gate judges a listed card: its record ([match]: its strict ESPN game), or a new one. */
+private fun sportsLiveListedRecord(item: SportsLiveItem, match: ScoreSnapshot?, asOf: Long): KnownReplay {
     // Review BLOCK-8: the card is listed now, so a record past its keep is judged as listed now (its first listing kept).
     val known = SportsLiveReplayGate.recordOf(item.id)?.let { it.copy(lastSeenMs = maxOf(it.lastSeenMs, asOf)) } ?: KnownReplay.of(item, asOf)
-    val record = if (match == null) known else known.copy(espnEventId = match.eventId)
-    return ReplayRule.hidden(record, SportsLiveReplayGate.Rule(profileId = -1, mode = mode, protection = protection), asOf)
+    return if (match == null) known else known.copy(espnEventId = match.eventId)
 }
 
 /**
@@ -561,6 +578,11 @@ class SportsLivePlayViewModel @Inject constructor(
         _state.value = SportsLivePlayState.Idle
         val token = gate.begin(picking.item.streamKey)
         job = viewModelScope.launch { playStream(picking.item, stream, token = token, spoilerSafe = picking.spoilerSafe) }
+    }
+
+    /** #686: the open list [shown] is replaced by [masked] (its replay's result became hidden while it was open). */
+    fun remask(shown: SportsLivePlayState.Picking, masked: SportsLivePlayState.Picking) {
+        _state.compareAndSet(shown, masked)
     }
 
     /**

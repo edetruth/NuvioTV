@@ -35,6 +35,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.SportsLiveReplayStarts
 import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthHub
 import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import kotlinx.coroutines.flow.Flow
@@ -265,7 +266,8 @@ class SportsLiveGameViewModel internal constructor(
         reporter: SportsLiveReporter,
         truthHub: SportsLiveTruthHub,
         results: ResultsRepository,
-        liveScores: LiveScoresRepository
+        liveScores: LiveScoresRepository,
+        replayStarts: SportsLiveReplayStarts
     ) : this(
         request = SportsLiveGameRequests.take(),
         // Parsing a summary (hundreds of KB of JSON) stays off the main thread (#107).
@@ -278,7 +280,11 @@ class SportsLiveGameViewModel internal constructor(
         protection = protection.protection,
         endProtection = protection::reveal,
         saveForLater = protection::saveForLater,
-        replayStarted = { replay, event -> protection.onReplayStarted(listOf(replay) + replay.alternates, event) },
+        // #686: through the one replay entry point (resume under the game's id, as Catch up; watched record).
+        replayStarted = { replay, event ->
+            val key = sportsLiveReplayResumeKey(replay, event)
+            replayStarts.start(listOf(replay) + replay.alternates, event, key, replayStarts.resumeAt(key))
+        },
         loadRanks = rankings::ranks,
         loadSummaryScoresOff = { league, eventId ->
             withContext(Dispatchers.Default) { summaries.load(league, eventId, scoresOff = true) }

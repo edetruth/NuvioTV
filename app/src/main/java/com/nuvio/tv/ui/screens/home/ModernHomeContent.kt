@@ -257,6 +257,7 @@ fun ModernHomeContent(
         mutableStateOf<HeroPreview?>(initialHero)
     }
     val optionsItem = remember { mutableStateOf<ContinueWatchingItem?>(null) }
+    com.nuvio.tv.ui.screens.sportslive.SportsLiveCloseWhenHidden(optionsItem.value, { com.nuvio.tv.ui.screens.sportslive.sportsLiveExcludedContinueWatching(it) }) { optionsItem.value = null } // Fork #686
     val lastFocusedContinueWatchingIndex = remember { mutableIntStateOf(-1) }
     val lastHeroNavigationAtMs = remember { mutableLongStateOf(0L) }
     val heroFocusSettleDelayMs = remember { mutableLongStateOf(MODERN_HERO_FOCUS_DEBOUNCE_MS) }
@@ -500,6 +501,8 @@ fun ModernHomeContent(
 
         val hadActiveRow = focusHolder.activeRowKey != null
         val existingActive = focusHolder.activeRowKey?.let { rowByKey[it] }
+        // Fork #686 (S18): the active row left because every card in it became a hidden replay: focus and hero move to the first row.
+        val droppedActive = existingActive == null && com.nuvio.tv.ui.screens.sportslive.sportsLiveRowDropped(focusHolder.activeRowKey)
         val firstRow = homeFirstFocusRow(carouselRows.list) // #214: never the Catch up held place
 
         // #211: a Sports & Live row landing above the row Home picked by itself takes the focus.
@@ -507,7 +510,7 @@ fun ModernHomeContent(
         val resolvedActive = when {
             sportsLiveRow != null -> sportsLiveRow
             existingActive != null -> existingActive
-            hadActiveRow -> null // Wait for data to reappear
+            hadActiveRow && !droppedActive -> null // Wait for data to reappear
             else -> firstRow     // Initial state
         }
 
@@ -523,12 +526,14 @@ fun ModernHomeContent(
             heroItem.value = resolvedActive.items.getOrNull(resolvedIndex)?.heroPreview
                 ?: resolvedActive.items.firstOrNull()?.heroPreview
 
-            if ((!focusState.hasSavedFocus && !hadActiveRow) || sportsLiveRow != null) {
+            if ((!focusState.hasSavedFocus && !hadActiveRow) || sportsLiveRow != null || droppedActive) {
                 initialAutoSelectedKey = resolvedActive.key
                 pendingRowFocusKey.value = resolvedActive.key
                 pendingRowFocusIndex.value = resolvedIndex
                 pendingRowFocusNonce.intValue++
             }
+        } else if (droppedActive) {
+            heroItem.value = null // Fork #686: no row left, no hero of a hidden replay
         }
 
         if (!restoredFromSavedState.value && carouselRows.list.isNotEmpty()) {

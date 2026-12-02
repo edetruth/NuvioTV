@@ -179,7 +179,7 @@ class PlayerRuntimeController(
         val selection: RememberedSubtitleSelection
     )
 
-    internal val navigationArgs = PlayerNavigationArgs.from(savedStateHandle)
+    internal val navigationArgs = com.nuvio.tv.ui.screens.sportslive.sportsLivePlayerArgs(PlayerNavigationArgs.from(savedStateHandle)) // Fork #686: whoever built the route
     internal val initialStreamUrl: String = navigationArgs.streamUrl
     internal val title: String = navigationArgs.title
     internal val streamName: String? = navigationArgs.streamName
@@ -378,6 +378,8 @@ class PlayerRuntimeController(
     internal val hidesLength: Boolean
         get() = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(contentId) ||
             com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(currentVideoId)
+    /** #686: the mask this player opened with holds for its life (released in [onCleared]). */
+    private val sportsLiveMaskPins = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.pinPlaying(listOf(contentId, currentVideoId))
     internal var currentSeason: Int? = initialSeason
     internal var currentEpisode: Int? = initialEpisode
     internal var currentEpisodeTitle: String? = initialEpisodeTitle
@@ -980,6 +982,7 @@ class PlayerRuntimeController(
     }
 
     fun onCleared() {
+        com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.unpinPlaying(sportsLiveMaskPins)
         // The player is gone: a running playing stretch ends here.
         com.nuvio.tv.core.sportslive.SportsLivePlayedTime.shared.onPlaying(contentId, playing = false)
         playerSession.close()

@@ -263,7 +263,9 @@ class SportsLiveSettingsHelpTest {
     @Test
     fun `a usable setting explains itself`() {
         for (setting in SportsLiveSetting.entries) {
-            assertEquals(SportsLiveHelp(setting.help), sportsLiveHelpFor(row(setting), SportsLiveSettingsUiState()))
+            // #686 D4: Scores also says where hidden replays are, with no count.
+            val extra = if (setting == SCORES) R.string.sports_live_replays_only_here else null
+            assertEquals(SportsLiveHelp(setting.help, extra = extra), sportsLiveHelpFor(row(setting), SportsLiveSettingsUiState()))
         }
         assertEquals(R.string.sports_live_setting_scores_help, SCORES.help)
     }
@@ -280,7 +282,11 @@ class SportsLiveSettingsHelpTest {
     @Test
     fun `a setting that switches others off names them`() {
         assertEquals(
-            SportsLiveHelp(SCORES.help, switchesOff = listOf(SCORE_DELAY, MY_TEAMS_SPOILERS, MY_TEAMS_RESULTS, SCORE_ALERTS, FULL_TIME_ALERTS, CLOSE_GAME_ALERTS, CATCH_UP_ROW)),
+            SportsLiveHelp(
+                SCORES.help,
+                switchesOff = listOf(SCORE_DELAY, MY_TEAMS_SPOILERS, MY_TEAMS_RESULTS, SCORE_ALERTS, FULL_TIME_ALERTS, CLOSE_GAME_ALERTS, CATCH_UP_ROW),
+                extra = R.string.sports_live_replays_only_here
+            ),
             sportsLiveHelpFor(row(SCORES), scoresOff)
         )
         assertEquals(

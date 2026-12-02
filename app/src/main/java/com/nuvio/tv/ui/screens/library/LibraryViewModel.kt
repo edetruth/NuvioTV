@@ -178,7 +178,7 @@ class LibraryViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LibraryUiState())
-    val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<LibraryUiState> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_uiState.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLiveLibraryState(it) } // Fork #686: no hidden replay, at once on a gate change
 
     private val _watchedMovieIds = MutableStateFlow<Set<String>>(emptySet())
     val watchedMovieIds: StateFlow<Set<String>> = _watchedMovieIds.asStateFlow()
@@ -192,6 +192,7 @@ class LibraryViewModel @Inject constructor(
 
     init {
         posterOptions.bind(viewModelScope)
+        viewModelScope.launch { com.nuvio.tv.ui.screens.sportslive.sportsLiveGateChanges().collect { _uiState.update { it.withVisibleItems() } } } // Fork #686 (rc3 F1): counts and chips again
         observeLayoutPreferences()
         observeLibraryData()
         observeProviderSortOrder()
@@ -906,12 +907,12 @@ class LibraryViewModel @Inject constructor(
         releaseInfo?.let { YEAR_REGEX.find(it)?.value }
 
     private fun LibraryUiState.withVisibleItems(): LibraryUiState {
-        val listFiltered = if (sourceMode.providerId != null) {
+        val listFiltered = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownLibraryEntries(if (sourceMode.providerId != null) { // Fork #686 (rc3 F1): tabs, counts and chips without hidden replays
             val listKey = selectedListKey ?: ""
             allItems.filter { entry -> entry.listKeys.contains(listKey) }
         } else {
             allItems
-        }
+        })
 
         // Step 2: Type filter
         val selectedTypeKey = selectedTypeTab?.key

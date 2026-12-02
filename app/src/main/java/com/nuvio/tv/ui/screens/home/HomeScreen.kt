@@ -132,6 +132,7 @@ fun HomeScreen(
     // Track that catalog loading has started at least once (isLoading went true→false).
     var catalogLoadingStarted by rememberSaveable { mutableStateOf(false) }
     var posterOptionsTarget by remember { mutableStateOf<HomePosterOptionsTarget?>(null) }
+    com.nuvio.tv.ui.screens.sportslive.SportsLiveCloseWhenHidden(posterOptionsTarget?.item?.id) { posterOptionsTarget = null } // Fork #686
 
     LaunchedEffect(uiState.homeLayout) {
         if (uiState.homeLayout != HomeLayout.MODERN) {

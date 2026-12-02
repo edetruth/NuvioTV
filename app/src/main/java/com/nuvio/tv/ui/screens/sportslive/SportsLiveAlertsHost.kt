@@ -95,6 +95,7 @@ import com.nuvio.tv.core.sportslive.alerts.SportsLiveAlertTruthRules
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveGameReadiness
 import com.nuvio.tv.core.sportslive.SportsLiveReadyMark
+import com.nuvio.tv.core.sportslive.SportsLiveReplayStarts
 import com.nuvio.tv.core.sportslive.SportsLiveGameWatch
 import com.nuvio.tv.core.sportslive.alerts.ReminderNotice
 import com.nuvio.tv.core.sportslive.alerts.SportsLiveAlert
@@ -124,7 +125,9 @@ import javax.inject.Inject
 class SportsLiveAlertsViewModel @Inject constructor(
     val alerts: SportsLiveAlerts,
     /** My games' readiness checks (1b): run beside the alerts while the app is in the foreground. */
-    val readyKeeper: SportsLiveReadyKeeper
+    val readyKeeper: SportsLiveReadyKeeper,
+    /** #686: the one entry point every replay start goes through (resume, watched record). */
+    val replayStarts: SportsLiveReplayStarts
 ) : ViewModel()
 
 /** How Watch from an alert leaves the screen under it (live.24), by what plays there. */
@@ -354,7 +357,10 @@ fun SportsLiveAlertsHost(
                     val content = SportsLiveAlertContent.of(alert)
                     val title = content?.let { context.getString(R.string.sports_live_alert_matchup, it.first.name, it.second.name) }
                         ?: item.displayName
-                    playViewModel.playReplay(listOf(replay), title)
+                    val replays = listOf(replay) + replay.alternates
+                    val key = sportsLiveReplayResumeKey(replay, alert.snapshot)
+                    viewModel.replayStarts.start(replays, alert.snapshot, key, viewModel.replayStarts.resumeAt(key))
+                    playViewModel.playReplay(replays, title)
                 }
             }
             // A kickoff plays its fresh card (the newest load's copy, live, with its live link, #162).

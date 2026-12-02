@@ -349,6 +349,23 @@ object SportsLiveReplayGate {
     }
 
     /**
+     * #686: whether known replay [id]'s result is revealed or watched for the active profile (an ended entry for it,
+     * [ReplayRule.ended], wherever it was written: Reveal on its card, Results, the Game page, the Player card, the
+     * Full-Time alert, watched past half, watched live, another TV). Never for a team folder (it holds future games too).
+     */
+    fun revealed(id: String?): Boolean {
+        if (id.isNullOrBlank()) return false
+        awaitLoaded()
+        val profile = activeProfile()
+        synchronized(lock) {
+            val r = known[id] ?: videoFolders[id]?.let { known[it] } ?: return false
+            if (r.folder) return false
+            val rule = currentRule(profile) ?: return false
+            return ReplayRule.ended(r, rule.protection.games)
+        }
+    }
+
+    /**
      * D6 (the Android TV launcher rows, shared by every profile): whether [id] is hidden for any profile. A profile whose
      * rule is not read counts as hiding it, and so does every known replay while the profile list is not read.
      */
@@ -371,6 +388,24 @@ object SportsLiveReplayGate {
 
     /** The decision clock (the section judges a replay with the same one). */
     fun asOf(): Long = asOfMs
+
+    /** The active profile's Sports & Live is on with sports add-ons (its claimed catalogs; set by the feed). */
+    @Volatile
+    var sectionAvailable: Boolean = false
+
+    /**
+     * #686 D4: whether Search's no-results line shows: the active profile has Sports & Live with sports add-ons and its
+     * rule can hide a replay (a hiding Scores mode, a followed team with a my-teams switch on, or a saved game); a rule not
+     * read yet hides every known replay, so it counts. Never depends on whether something was hidden.
+     */
+    fun activeRuleCanHide(): Boolean {
+        if (!sectionAvailable) return false
+        val rule = currentRule(activeProfile()) ?: return true
+        if (!rule.sectionOn) return false
+        val p = rule.protection
+        return rule.mode != ScoresMode.SHOW || (p.followed.isNotEmpty() && (p.myTeams || p.myTeamsResults)) ||
+            p.games.any { it.endedAtMs == null }
+    }
 
     // The rule of the active profile [pid]; null when no profile is known yet or its rule is not read.
     private fun currentRule(pid: Int?): Rule? = pid?.let { rules?.get(it) }
@@ -417,6 +452,7 @@ object SportsLiveReplayGate {
         changeCount = MutableStateFlow(0L)
         activeProfile = { null }
         nowMs = { System.currentTimeMillis() }
+        sectionAvailable = false
     }
 }
 
@@ -535,6 +571,7 @@ class SportsLiveReplayGateFeed @Inject constructor(
                     .collect { SportsLiveReplayGate.remember(it) }
             }
         }
+        scope.launch { keepCollecting { sportsLive.get().sectionAvailable.collect { SportsLiveReplayGate.sectionAvailable = it } } } // #686 D4
         app.registerActivityLifecycleCallbacks(ForegroundClock())
     }
 

@@ -794,7 +794,7 @@ fun SearchScreen(
                         item {
                             EmptyScreenState(
                                 title = stringResource(R.string.search_no_results_title),
-                                subtitle = stringResource(R.string.search_no_results_subtitle),
+                                subtitle = com.nuvio.tv.ui.screens.sportslive.sportsLiveNoResultsSubtitle(stringResource(R.string.search_no_results_subtitle)), // Fork #686 D4
                                 icon = Icons.Default.Search
                             )
                         }
@@ -837,7 +837,7 @@ fun SearchScreen(
                                 upFocusRequester = if (index == 0) lastInputFocusRequester else null,
                                 listState = listState,
                                 restorerFocusedIndex = if (restoringSearchFocus.value && catalogKey == viewModel.savedFocusRowKey) {
-                                    viewModel.savedFocusItemIndex
+                                    com.nuvio.tv.ui.screens.sportslive.sportsLiveFocusIndex(viewModel.savedFocusItemIndex, catalogRow.items.size) // Fork #686: a card may have left
                                 } else {
                                     searchRowFocusedItemIndex[catalogKey] ?: -1
                                 },
@@ -852,7 +852,7 @@ fun SearchScreen(
                                 },
                                 focusedItemIndex = when {
                                     restoringSearchFocus.value && catalogKey == viewModel.savedFocusRowKey ->
-                                        viewModel.savedFocusItemIndex
+                                        com.nuvio.tv.ui.screens.sportslive.sportsLiveFocusIndex(viewModel.savedFocusItemIndex, catalogRow.items.size) // Fork #686
                                     // The remembered card, not item 0. A query change clears
                                     // the map, so a new search still lands on the first item.
                                     focusResults && index == 0 ->
