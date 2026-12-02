@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import androidx.compose.ui.focus.FocusRequester
 import com.nuvio.tv.domain.model.SportsLiveItem
 
 /**
@@ -22,6 +23,15 @@ fun sportsLiveListEntryKey(keys: List<String>, focusedKey: String?, visibleIndic
  */
 fun sportsLiveRevealNewRowsLine(hasLine: Boolean, firstVisibleIndex: Int, listHasFocus: Boolean): Boolean =
     hasLine && firstVisibleIndex <= 1 && !listHasFocus
+
+/**
+ * RC3 review B2 (#692): where Up goes from a row onto the line or card of the list above it ([target]). The "N new" line
+ * goes in above the viewport while a row has focus, and an item off screen is not composed: its requester has no node to
+ * focus. On screen ([onScreen]): [target]. Off screen: the default search, which composes the item above in the list,
+ * scrolls it in and focuses it, never a requester with nothing behind it.
+ */
+fun sportsLiveUpInList(target: FocusRequester, onScreen: Boolean): FocusRequester =
+    if (onScreen) target else FocusRequester.Default
 
 /**
  * [current] with the focused card ([focusedId]) kept when the list no longer has it (#145): a load or a

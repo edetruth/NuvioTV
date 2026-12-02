@@ -159,7 +159,7 @@ internal fun SportsLiveSectionYourTeamsStrip(
                 // OK on a later-today card is Remind me (#155), the bell showing the state; once "▶ Ready" it is
                 // Watch now: the held verified link plays at once (live.20 1b HARD RULE).
                 is YourTeamsEntry.LaterToday ->
-                    if (YourTeams.okPlays(entry, com.nuvio.tv.core.sportslive.SportsLiveGameReadiness.shared.of(entry.row.item))) {
+                    if (YourTeams.okPlays(entry, com.nuvio.tv.core.sportslive.SportsLiveGameReadiness.shared.of(entry.row.item), System.currentTimeMillis())) {
                         cardClick(entry.row.item)
                     } else {
                         onToggleReminder(entry.row.item)

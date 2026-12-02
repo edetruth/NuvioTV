@@ -32,7 +32,8 @@ internal fun SportsLiveAddSportCard(
     onAdd: () -> Unit,
     onNotNow: () -> Unit,
     addRequester: FocusRequester,
-    up: FocusRequester,
+    /** Up's target, asked when Up is pressed (the line above may have scrolled off, RC3 review B2). */
+    up: () -> FocusRequester,
     right: FocusRequester,
     modifier: Modifier = Modifier
 ) {
@@ -55,14 +56,14 @@ internal fun SportsLiveAddSportCard(
         SportsLiveButton(
             onClick = onAdd,
             role = SportsLiveButtonRole.PRIMARY,
-            modifier = Modifier.focusRequester(addRequester).focusProperties { this.up = up }
+            modifier = Modifier.focusRequester(addRequester).focusProperties { this.up = up() }
         ) {
             Text(text = stringResource(R.string.sports_live_add_sport_add), style = SportsLiveTokens.style(SportsLiveTokens.Type.Button), maxLines = 1)
         }
         SportsLiveButton(
             onClick = onNotNow,
             modifier = Modifier.focusProperties {
-                this.up = up
+                this.up = up()
                 this.right = right
             }
         ) {

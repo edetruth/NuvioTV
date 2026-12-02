@@ -83,7 +83,7 @@ class SportsLiveTimeParserTest {
         assertNull(SportsLiveTimeParser.parseStartMs(null, null, now))
     }
 
-    // #694 / #546: a start with seconds in `released` is a request time only when it sits at or just before now.
+    // #694 / #546: a start in `released` is a request time only with milliseconds in it and at or just before now.
     private val kickoff = Instant.parse("2026-12-02T01:01:20Z").toEpochMilli() // 7:01:20 PM CST, whole minute is not 20 s
     private fun parseAt(released: String, nowMs: Long) = SportsLiveTimeParser.parseStart("TBD", released, nowMs)?.startMs
 
@@ -99,20 +99,31 @@ class SportsLiveTimeParserTest {
         assertEquals(kickoff, parseAt("2026-12-02T01:01:20Z", kickoff - 29 * 60_000L))
     }
 
+    // The request clock's stamp: the same second as the kickoff above, with milliseconds (#546's add-on).
+    private val stamp = "2026-12-02T01:01:20.345Z"
+    private val stampMs = Instant.parse(stamp).toEpochMilli()
+
     @Test
     fun `a request time at now or just before now is dropped`() {
-        val now = Instant.parse("2026-12-02T01:01:20Z").toEpochMilli()
-        assertNull(parseAt("2026-12-02T01:01:20Z", now))
-        assertNull(parseAt("2026-12-02T01:01:20Z", now + 5_000L)) // fetched 5 s ago
-        assertNull(parseAt("2026-12-02T01:01:20Z", now + 10 * 60_000L)) // cached 10 min
+        assertNull(parseAt(stamp, stampMs))
+        assertNull(parseAt(stamp, stampMs + 5_000L)) // fetched 5 s ago
+        assertNull(parseAt(stamp, stampMs + 10 * 60_000L)) // cached 10 min
     }
 
     @Test
     fun `request time boundaries - 2 min clock skew and 30 min age`() {
-        assertNull(parseAt("2026-12-02T01:01:20Z", kickoff - 2 * 60_000L)) // start exactly 2 min ahead: skew
-        assertEquals(kickoff, parseAt("2026-12-02T01:01:20Z", kickoff - 2 * 60_000L - 1L)) // just beyond: real start
-        assertNull(parseAt("2026-12-02T01:01:20Z", kickoff + 30 * 60_000L)) // exactly 30 min old: request time
-        assertEquals(kickoff, parseAt("2026-12-02T01:01:20Z", kickoff + 30 * 60_000L + 1L)) // older: a start
+        assertNull(parseAt(stamp, stampMs - 2 * 60_000L)) // stamp exactly 2 min ahead: skew
+        assertEquals(stampMs, parseAt(stamp, stampMs - 2 * 60_000L - 1L)) // just beyond: a start
+        assertNull(parseAt(stamp, stampMs + 30 * 60_000L)) // exactly 30 min old: request time
+        assertEquals(stampMs, parseAt(stamp, stampMs + 30 * 60_000L + 1L)) // older: a start
+    }
+
+    @Test
+    fun `a whole-second kickoff is kept just before, at and after kickoff (RC3 review B1)`() {
+        for (offset in listOf(-2 * 60_000L, -60_000L, -1_000L, 0L, 20_000L, 5 * 60_000L, 29 * 60_000L, 30 * 60_000L)) {
+            assertEquals("now = kickoff + $offset ms", kickoff, parseAt("2026-12-02T01:01:20Z", kickoff + offset))
+            assertEquals("now = kickoff + $offset ms", kickoff, parseAt("2026-12-02T01:01:20.000Z", kickoff + offset))
+        }
     }
 
     @Test
