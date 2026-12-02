@@ -493,7 +493,8 @@ fun SearchScreen(
         pendingFocusMoveHadExistingSearchRows = false
     }
 
-    val initialFocusRequester = topInputFocusRequester
+    // #699: entry focus is the text field, not the mic (OK on the mic raised the record-audio dialog on a first visit).
+    val initialFocusRequester = searchFocusRequester
 
     LaunchedEffect(Unit) {
         if (viewModel.hasSavedSearchFocus) return@LaunchedEffect

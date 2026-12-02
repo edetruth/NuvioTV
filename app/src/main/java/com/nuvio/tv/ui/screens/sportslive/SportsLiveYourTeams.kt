@@ -143,8 +143,11 @@ internal object YourTeams {
             .map { YourTeamsEntry.Live(it) }
         val liveKeys = live.mapTo(HashSet()) { it.row.item.streamKey }
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
-        val later = upcomingRows.asSequence()
-            .filter { it.followed && it.group != ScoreboardGroup.LIVE && it.art != null && it.item.streamKey !in liveKeys && !it.item.isLive }
+        // #696: a followed game in Live now's Starting-soon group (a source lists it live early, ESPN says not started) is
+        // not in the live group above, and its item reads live so Upcoming's rows never carry it: take it here as soon.
+        val startingSoon = liveRows.filter { it.followed && it.group == ScoreboardGroup.STARTING_SOON && it.art != null }
+        val later = (upcomingRows.filter { !it.item.isLive } + startingSoon).asSequence()
+            .filter { it.followed && it.group != ScoreboardGroup.LIVE && it.art != null && it.item.streamKey !in liveKeys }
             .mapNotNull { row -> agendaStartOf(row)?.let { start -> YourTeamsEntry.LaterToday(row, start, started = start <= nowMs) } }
             .filter { it.startMs > nowMs - STARTED_KEEP_MS && Instant.ofEpochMilli(it.startMs).atZone(zone).toLocalDate() == today }
             .distinctBy { it.row.item.streamKey }
