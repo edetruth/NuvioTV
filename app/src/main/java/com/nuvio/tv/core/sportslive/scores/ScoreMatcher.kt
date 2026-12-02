@@ -570,9 +570,12 @@ class ScoreMatcher(
         private fun sideOfUncached(name: String): Side {
             val (base, qualifier) = splitQualifier(fold(name))
             val team = withoutHeading(base)
-            val plain = setOf(
+            // #682: a competition written before the team ("Bundesliga Hertha BSC") is one more key of this one side.
+            val club = withoutLeague(team, base, qualifier)
+            val plain = setOfNotNull(
                 SportsLiveTeams.normalise(base), SportsLiveTeams.canonicalise(base),
-                SportsLiveTeams.normalise(team), SportsLiveTeams.canonicalise(team)
+                SportsLiveTeams.normalise(team), SportsLiveTeams.canonicalise(team),
+                club?.let(SportsLiveTeams::normalise), club?.let(SportsLiveTeams::canonicalise)
             ) - ""
             // live.29 step 3: also as the team's names are folded ([foldedVariants]), on both sides.
             val keys = plain + plain.flatMap(::foldedVariants)
@@ -694,6 +697,24 @@ class ScoreMatcher(
             if (cut < 0) return base
             val team = base.substring(cut + 2).trim()
             return if (team.any(Char::isLetter)) team else base
+        }
+
+        /**
+         * #682: [team] without a competition written before it ("Bundesliga Hertha BSC" is "Hertha BSC", "VALIOLIIGA
+         * COVENTRY" is "COVENTRY") when that competition is one of ESPN's leagues ([EspnLeagueIndex.leadingName]). Only
+         * that: nothing is cut off the end and no other word is read as noise. Null when the league is a women's or youth
+         * one, the side carries a squad marker ([qualifier], [SportsLiveSquad.ofCompetition] of the whole [base], or a
+         * [SportsLiveSquad.SIDE_WORDS] word left after the league), or what is left is no club name of its own (only
+         * filler such as "City" or "Inter", or words under three letters). Like any key it still has to equal a team's name.
+         */
+        internal fun withoutLeague(team: String, base: String = team, qualifier: String? = null): String? {
+            if (qualifier != null || SportsLiveSquad.ofCompetition(base) != null) return null
+            val (league, club) = EspnLeagueIndex.leadingName(team) ?: return null
+            if (EspnLeagueIndex.isWomen(league) || slugQualifier(league.league) != null) return null
+            val words = SportsLiveTeams.normalise(club).split(' ').filter { it.isNotEmpty() }
+            if (words.any { it in SportsLiveSquad.SIDE_WORDS }) return null
+            if (words.none { word -> word.length >= 3 && word.any(Char::isLetter) && word !in CLUB_FILLER }) return null
+            return club
         }
 
         /**

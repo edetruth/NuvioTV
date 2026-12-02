@@ -2,6 +2,11 @@ package com.nuvio.tv.core.sportslive
 
 import com.nuvio.tv.core.sportslive.scores.EspnFixtures
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.ScoreCard
+import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.ScoreTeam
 import com.nuvio.tv.core.sportslive.scores.TeamDirectory
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.CatalogDescriptor
@@ -98,6 +103,34 @@ class SportsLiveDuplicateCorpusTest {
             assertEquals(case.name, case.copies.size, rows.single().sourceCount)
         }
     }
+
+    @Test
+    fun `report 45 - a copy headed by its league and the plain copy are one row once both match the game`() {
+        // #682 narrow: "VALIOLIIGA" (the Finnish name of the Premier League) before the team is one more key of that side,
+        // so the add-on card (no sport) matches the game where both sides must be STRONG, and one game is one row.
+        val game = ScoreSnapshot(
+            eventId = "cov", league = EspnLeagueMap.SOCCER_ALL, leagueSlug = "all", leagueName = null, startMs = now,
+            state = ScoreState.IN, clockText = "10'", isFinal = false,
+            home = espn("1", "Coventry City", "Coventry"), away = espn("2", "Ipswich Town", "Ipswich")
+        )
+        val start = now - 15 * 60_000L
+        val headed = event("addon0", "0", "VALIOLIIGA COVENTRY vs IPSWICH").copy(startMs = start, startHasTimeOfDay = true)
+        val plain = event("addon1", "1", "Coventry City vs Ipswich Town", listOf("Soccer")).copy(startMs = start, startHasTimeOfDay = true)
+        val matcher = ScoreMatcher()
+        val matched = SportsLiveMatchedEvents()
+        for (copy in listOf(headed, plain)) {
+            assertEquals(copy.meta.name, "cov", matcher.match(ScoreCard.from(copy)!!, listOf(game), now)?.eventId)
+            matched.record(listOf(copy.streamKey), game, now)
+        }
+        val rows = SportsLiveItemBucketer.merge(listOf(headed, plain), listOf("addon0", "addon1"), now, nba, matched)
+        assertEquals(1, rows.size)
+        assertEquals(2, rows.single().sourceCount)
+    }
+
+    private fun espn(id: String, name: String, short: String) = ScoreTeam(
+        id = id, abbreviation = null, displayName = name, shortDisplayName = short, name = name, location = null,
+        logo = null, score = 0, linescores = emptyList()
+    )
 
     @Test
     fun `different games stay apart`() {
