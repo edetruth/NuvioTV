@@ -358,8 +358,7 @@ fun SportsLiveAlertsHost(
                     val title = content?.let { context.getString(R.string.sports_live_alert_matchup, it.first.name, it.second.name) }
                         ?: item.displayName
                     val replays = listOf(replay) + replay.alternates
-                    val key = sportsLiveReplayResumeKey(replay, alert.snapshot)
-                    viewModel.replayStarts.start(replays, alert.snapshot, key, viewModel.replayStarts.resumeAt(key))
+                    viewModel.replayStarts.startResuming(replays, alert.snapshot)
                     playViewModel.playReplay(replays, title)
                 }
             }

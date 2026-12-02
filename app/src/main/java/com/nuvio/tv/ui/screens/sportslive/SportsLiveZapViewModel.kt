@@ -474,7 +474,7 @@ class SportsLiveZapViewModel internal constructor(
     private val scoreTracker = LiveScoresTracker(LiveScoresRepository.SCREEN_PLAYER_PANEL, liveScores)
 
     // Hide until focused: a row's score shows after it has been focused for a second.
-    private val reveal = ResultSpoilerReveal(viewModelScope)
+    private val reveal = ResultSpoilerReveal(viewModelScope, liveScores.mode)
 
     // The focused panel row (Hide until focused reveal).
     @Volatile

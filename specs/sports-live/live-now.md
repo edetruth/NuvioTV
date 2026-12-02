@@ -146,6 +146,15 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
 - **A source whose clock is hours early** (#683 item 1, owner 2026-12-01; feed lab 2026-11-29: one addon's whole catalogs 5 h early, every sport, rows marked live): each ESPN match of a tracked card (Scores on or off) is a sample of its sources' clocks: the listed start minus ESPN's, per addon catalog, newest per listing, kept 6 h, never stored on the device. A catalog's offset is the samples' median rounded to half an hour, used only with at least 10 listings, at least 95 % of them within 20 min of it, and early by 1 to 14 h (never a late one). It only ever holds a LIVE back: a listing is corrected only while its own listing has it live, so a row it has ended or not started is never made live by it. Then that catalog's listings that ESPN did not match themselves and that ESPN cannot route (no covered league, no tennis tour: cricket, no-league, no-sport cards) or whose ESPN boards answered without them, read the corrected start everywhere the start is read (`SportsLiveItemBucketer.reclock`: the lists and their counts, Home, the panel, alerts, the next clock tick, the truth pass): an early red LIVE waits on Upcoming at the corrected time and goes live from it. A listing ESPN routes keeps its own match (and live.20's ESPN start); a game ESPN matched keeps what its match says. A mixed catalog, too few matches or old ones change nothing; a source that fixes its clock stops agreeing within a few matches.
 - Live now and Home share one bucketing and importance order (followed first, then My sports tiers); copies of one game from
   several addons merge into one row with a stream count.
+- **A league name written before a team** (#682, owner 2026-12-02, narrow version): when a side begins with a competition
+  of ESPN's league index ("Bundesliga Hertha Berlin", "2. BUNDESLIGA BRAUNSCHWEIG", "SERIE A| LAZIO") or a feed's own name
+  for one of those leagues, kept as data and each seen on feed-lab listings ("VALIOLIIGA COVENTRY": Finnish for the Premier
+  League; "TANSKAN SUPERLIIGA", "3F SUPERLIGA": the Danish league; "BUNDESLIIGA"), the team after it is one more name of
+  that side for every ESPN reader (the match, the double-header guard, the league veto, which side is home). It must still
+  equal a team's name; nothing else is cut (no words off the end: a tag such as "NORDICS" stays, so report #44 is still
+  open). Refused: a women's or youth competition, a side with a squad marker anywhere, and what leaves only filler ("City",
+  "Inter") or a word under three letters. A feed's own league name never routes a card to a feed. Copies then join as one
+  row through the shared ESPN game.
 - Rows settle: the visible list keeps its order while it is stable, new live rows are announced rather than inserted
   under the focus (`SportsLiveSettledRows`).
 - **Slow addons** (#657, folds #655): the first load shows its early list once most catalogs (3 in 4) or every addon but

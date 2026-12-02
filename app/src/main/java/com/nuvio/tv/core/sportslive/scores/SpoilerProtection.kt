@@ -165,14 +165,28 @@ data class SpoilerProtection(
          * or to its end) at [nowMs]: the games saved for later that it is end (its strict ESPN game [matched], else the
          * same two sides with both starts within [SAME_GAME_MS]); and its result is known: [matched] ended, else
          * [replay]'s own record.
+         *
+         * #743: [eventId] is the replay's ESPN game when known without its snapshot (the gate's match from Catch up): that
+         * game ends as [matched] would, under the replay's sides and start, so Catch up, Results and the Game page follow.
          */
-        fun endedReplay(games: List<ProtectedGame>, replay: SportsLiveItem, matched: ScoreSnapshot?, nowMs: Long): List<ProtectedGame> {
+        fun endedReplay(
+            games: List<ProtectedGame>,
+            replay: SportsLiveItem,
+            matched: ScoreSnapshot?,
+            nowMs: Long,
+            eventId: String? = matched?.eventId
+        ): List<ProtectedGame> {
             val savedIds = games.filter { game ->
                 game.endedAtMs == null && nowMs - game.savedAtMs < PROTECT_MS &&
-                    ((matched != null && game.eventId == matched.eventId) || sameGameExactly(game, replay))
+                    ((eventId != null && game.eventId == eventId) || sameGameExactly(game, replay))
             }.mapTo(HashSet()) { it.eventId }
             val next = endedIds(games, savedIds, nowMs)
             if (matched != null) return ended(next, matched, nowMs)
+            if (eventId != null) {
+                if (next.any { it.eventId == eventId && it.endedAtMs != null }) return next
+                val entry = (next.firstOrNull { it.eventId == eventId } ?: replayRecord(replay, nowMs).copy(eventId = eventId)).copy(endedAtMs = nowMs)
+                return pruned(next.filterNot { it.eventId == eventId } + entry, nowMs)
+            }
             val record = replayRecord(replay, nowMs)
             if (next.any { it.eventId == record.eventId && it.endedAtMs != null }) return next
             return pruned(next.filterNot { it.eventId == record.eventId } + record, nowMs)
@@ -269,7 +283,7 @@ class SpoilerProtectionStore internal constructor(
     }
 
     /** A replay being played (#686): who started it ([profile]), the card and its strict ESPN game. */
-    private class Watching(val profile: Int, val replay: SportsLiveItem, val matched: ScoreSnapshot?)
+    private class Watching(val profile: Int, val replay: SportsLiveItem, val matched: ScoreSnapshot?, val eventId: String?)
 
     /** Replays started: content id to what playing it counts for (this process only, the newest [MAX_WATCHING]). */
     private val watching = ConcurrentHashMap<String, Watching>()
@@ -296,9 +310,9 @@ class SpoilerProtectionStore internal constructor(
      * Reveal result on a Replays card (#686 W1): [replay]'s result shows for the active profile ([SpoilerProtection.endedReplay]:
      * its strict ESPN game [matched] ended, else its own record; a game saved for later that it is ends too).
      */
-    suspend fun revealReplay(replay: SportsLiveItem, matched: ScoreSnapshot?) {
+    suspend fun revealReplay(replay: SportsLiveItem, matched: ScoreSnapshot?, eventId: String? = matched?.eventId) {
         val profile = prefs.activeProfileId.value
-        prefs.updateProtectedGames(profile) { SpoilerProtection.endedReplay(it, replay, matched, now()) }
+        prefs.updateProtectedGames(profile) { SpoilerProtection.endedReplay(it, replay, matched, now(), eventId) }
     }
 
     /**
@@ -306,9 +320,9 @@ class SpoilerProtectionStore internal constructor(
      * past half of its length (time actually played, never where the seek bar sits: #364) or to its end counts as watched
      * for that profile, even after a switch meanwhile (#686 W2, critique B9): [SpoilerProtection.endedReplay].
      */
-    fun onReplayStarted(replays: List<SportsLiveItem>, matched: ScoreSnapshot? = null) {
+    fun onReplayStarted(replays: List<SportsLiveItem>, matched: ScoreSnapshot? = null, eventId: String? = matched?.eventId) {
         val profile = prefs.activeProfileId.value
-        replays.forEach { replay -> watching[replay.id] = Watching(profile, replay, matched) }
+        replays.forEach { replay -> watching[replay.id] = Watching(profile, replay, matched, eventId) }
         while (watching.size > MAX_WATCHING) watching.keys.firstOrNull()?.let(watching::remove) ?: break
     }
 
@@ -321,7 +335,7 @@ class SpoilerProtectionStore internal constructor(
 
     private suspend fun onWatched(contentId: String) {
         val playing = watching.remove(contentId) ?: return
-        prefs.updateProtectedGames(playing.profile) { SpoilerProtection.endedReplay(it, playing.replay, playing.matched, now()) }
+        prefs.updateProtectedGames(playing.profile) { SpoilerProtection.endedReplay(it, playing.replay, playing.matched, now(), playing.eventId) }
     }
 
     /**

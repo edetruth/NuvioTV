@@ -198,7 +198,7 @@ class SportsLivePlayerCardViewModel internal constructor(
 
     // #549: under Hide until I reveal a last game shows its result after 1 s of focus, once a key was pressed in the
     // list (the screen's [ResultsRevealGuard]), as on Results and the Team page; a revealed game stays revealed.
-    private val gameReveal = ResultSpoilerReveal(viewModelScope)
+    private val gameReveal = ResultSpoilerReveal(viewModelScope, settings.map { it.mode })
 
     /** The last games revealed by focus, by event id. */
     val gamesRevealed: StateFlow<Set<String>> = gameReveal.revealed

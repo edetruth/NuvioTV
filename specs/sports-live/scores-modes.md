@@ -69,6 +69,10 @@ so arriving on a row gives nothing away):
 | Game page | never by focus: Reveal / the opening row's reveal | n/a | n/a |
 
 A protected game (Watch later, your team with the protection on) is never revealed by focus anywhere.
+
+Every focus-reveal set (`ResultSpoilerReveal`, all rows above) belongs to the Scores setting it was made under (#744): a
+dwell is recorded only under Hide until I reveal, and any change of the setting empties the set and stops a pending
+dwell, so a card focused under Show never shows its final after a switch to Hide.
 On the Player card a protected last game's row says why ("Saved to watch later" / "Your team: hidden until you watch")
 and OK on it opens a menu with **Reveal result** (#550), as Results' More… › Reveal result and the Game page's Reveal result:
 the row shows at once and the protection ends for good on every surface (`SpoilerProtectionStore.reveal`).

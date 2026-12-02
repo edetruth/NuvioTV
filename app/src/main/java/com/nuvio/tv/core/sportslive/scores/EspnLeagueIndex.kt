@@ -256,6 +256,19 @@ object EspnLeagueIndex {
         entry("soccer", "fin.1", false, "finnish veikkausliiga", "veikkausliiga")
     )
 
+    /**
+     * #682: other names feeds write before a team for a league of this index, in their own language or with a sponsor
+     * ("Valioliiga" is the Finnish for the Premier League, "3F Superliga" the Danish league's sponsor name). Data, one row per
+     * league, each name seen heading that league's games in feed-lab listings (2026-11-24 to 12-01). Read only by
+     * [leadingName], never by [find]: a feed may use one loosely ("Bundesliiga" also heads 2. Bundesliga games), so it never
+     * routes a card. A tag that names no league ("NORDICS") is never one.
+     */
+    private val HEADINGS: List<Entry> = listOf(
+        entry("soccer", "eng.1", false, "valioliiga"),
+        entry("soccer", "ger.1", false, "bundesliiga"),
+        entry("soccer", "den.1", false, "tanskan superliiga", "3f superliga")
+    )
+
     // Every name, padded for whole-word search, longest first: the most specific name wins
     // ("austrian bundesliga" before "bundesliga").
     private val NAMES: List<Pair<String, Entry>> =
@@ -263,7 +276,12 @@ object EspnLeagueIndex {
 
     private val WOMEN: Set<EspnLeague> = ENTRIES.filter { it.women }.mapTo(HashSet()) { it.league }
 
+    // Every name of [ENTRIES] and [HEADINGS] with a space after it, longest first ("2 bundesliga" before "bundesliga").
+    private val LEADING: List<Pair<String, Entry>> =
+        (ENTRIES + HEADINGS).flatMap { entry -> entry.names.map { "$it " to entry } }.sortedByDescending { it.first.length }
+
     private val found = Memo(8_192) { text: String -> findUncached(text) }
+    private val leading = Memo(8_192) { text: String -> leadingUncached(text) }
 
     /** The league [text] names (whole words, any case or accents); null when none. */
     fun find(text: String): EspnLeague? = found(text)
@@ -279,6 +297,39 @@ object EspnLeagueIndex {
         if (key.isEmpty()) return null
         val padded = " $key "
         return NAMES.firstOrNull { (name, _) -> padded.contains(name) }?.second?.league
+    }
+
+    /**
+     * #682: the league whose name [text] begins with (whole words, any case or accents, longest name first; [HEADINGS]
+     * too) and what is written after it, as written ("SERIE A| LAZIO" is ita.1 and "LAZIO"); null when [text] begins with
+     * no name, or nothing with a letter follows it.
+     */
+    fun leadingName(text: String): Pair<EspnLeague, String>? = leading(text)
+
+    private fun leadingUncached(text: String): Pair<EspnLeague, String>? {
+        val padded = key(text) + " "
+        val (name, entry) = LEADING.firstOrNull { (name, _) -> padded.startsWith(name) } ?: return null
+        val rest = afterWords(text, name.count { it == ' ' })
+        return if (rest.any(Char::isLetter)) entry.league to rest else null
+    }
+
+    // [text] after its first [count] words as [key] counts them (a word: letters and digits, with marks and apostrophes
+    // inside it), trimmed; empty when it has no more words.
+    private fun afterWords(text: String, count: Int): String {
+        var seen = 0
+        var inWord = false
+        for ((index, c) in text.withIndex()) {
+            when {
+                c.isLetterOrDigit() -> if (!inWord) {
+                    if (seen == count) return text.substring(index).trim()
+                    seen++
+                    inWord = true
+                }
+                c == '\'' || c == '’' || Character.getType(c) == Character.NON_SPACING_MARK.toInt() -> Unit
+                else -> inWord = false
+            }
+        }
+        return ""
     }
 
     /** Lowercase letters and digits, accents and apostrophes dropped, every other run of characters one space. */

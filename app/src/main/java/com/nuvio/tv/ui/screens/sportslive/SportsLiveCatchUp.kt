@@ -36,6 +36,7 @@ import com.nuvio.tv.ui.screens.home.SportsLiveHomeRow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -74,10 +75,13 @@ class SportsLiveCatchUpViewModel @Inject constructor(
         viewModelScope.launch { if (kept) spoilers.reveal(item.event) else spoilers.saveForLater(item.event) }
     }
 
-    /** Where each replay can resume (coordinator 2026-11-20), by ESPN event id: only places worth offering. */
-    val resume: StateFlow<Map<String, Long>> = replayPositions.positions
-        .map { all -> all.mapNotNull { (event, position) -> SportsLiveReplayResume.resumeAt(position)?.let { event to it } }.toMap() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    /**
+     * Where each replay can resume (coordinator 2026-11-20), by ESPN event id: only places worth offering. #743: a Catch
+     * up card's place kept under a copy's own key (before its game was known) reads under the card's id too.
+     */
+    val resume: StateFlow<Map<String, Long>> = combine(replayPositions.positions, repository.items) { all, items ->
+        sportsLiveCatchUpResume(all.mapNotNull { (event, position) -> SportsLiveReplayResume.resumeAt(position)?.let { event to it } }.toMap(), items)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /**
      * OK on [item]'s card, just before its replay plays: the player starts it where it was left (what the card said), and
@@ -91,8 +95,8 @@ class SportsLiveCatchUpViewModel @Inject constructor(
      * forgotten), and counts as watched once played past half ([SportsLiveReplayStarts], the one entry point).
      */
     fun startReplay(replays: List<SportsLiveItem>, matched: ScoreSnapshot?, startOver: Boolean = false) {
-        val key = sportsLiveReplayResumeKey(replays.first(), matched)
-        replayStarts.start(replays, matched, key, resume.value[key], startOver)
+        val place = sportsLiveReplayPlace(replays, matched, resume.value)
+        replayStarts.start(replays, matched, place.key, place.resumeAt, startOver, place.oldKeys)
     }
 }
 

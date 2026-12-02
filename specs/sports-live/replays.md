@@ -85,9 +85,12 @@ replays with their own lifetime rule (below).
   show: nothing brings it back for the whole keep.
 - **Resume** (#686 W3): every replay start (Replays tab, Results, Live Now's strip, Home's Catch up, the Game page, the
   Full-Time alert; OK, Choose stream, Start over) goes through one entry point (`SportsLiveReplayStarts`): it saves the
-  replay's place for the profile that started it, by its ESPN game when strictly matched (the same place as Catch up;
-  Results passes its row's game) else by its own hashed key, resumes there, and counts the watch; Hold OK → Start over
-  plays from the beginning.
+  replay's place for the profile that started it, by its ESPN game (`sportsLiveReplayEventId`, #743: the surface's strict
+  match, else the game Catch up attached to the gate's record of the card or a copy; Results passes its row's game) else
+  by its own hashed key, resumes there, and counts the watch; Hold OK → Start over plays from the beginning. The same id
+  names the watched record and Reveal result, so the Replays card and Catch up share one place and one reveal state for
+  any game Catch up matched, however old. A place saved under the hashed key before the game was known still shows
+  (Replays and Catch up cards) and moves to the game's id on the next start.
 - A replay's player has no zap session, so Hold OK there opens the app-wide Hold OK sheet (Report a problem and Cancel only, `SportsLiveHoldOkHost`).
 - **Replay gate** (`SportsLiveReplayGate`, #117, #686): every replay the Replays tab lists (and its other sources' copies),
   whether or not the section was opened (Home's background load teaches it too), is remembered on the device for 14 days
