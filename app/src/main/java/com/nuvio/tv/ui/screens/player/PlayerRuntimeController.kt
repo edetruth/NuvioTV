@@ -179,7 +179,7 @@ class PlayerRuntimeController(
         val selection: RememberedSubtitleSelection
     )
 
-    internal val navigationArgs = com.nuvio.tv.ui.screens.sportslive.sportsLivePlayerArgs(PlayerNavigationArgs.from(savedStateHandle)) // Fork #686: whoever built the route
+    internal val navigationArgs = com.nuvio.tv.ui.screens.sportslive.sportsLivePlayerArgs(PlayerNavigationArgs.from(savedStateHandle), inPlayer = true) // Fork #686: whoever built the route
     internal val initialStreamUrl: String = navigationArgs.streamUrl
     internal val title: String = navigationArgs.title
     internal val streamName: String? = navigationArgs.streamName

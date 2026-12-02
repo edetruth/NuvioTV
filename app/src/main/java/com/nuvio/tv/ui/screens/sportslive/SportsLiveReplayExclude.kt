@@ -550,8 +550,8 @@ fun sportsLiveStreamRoute(state: StreamScreenUiState): StreamScreenUiState {
 }
 
 /** The player's [args] as its route gave them (a restored back stack, any caller): a hidden replay's text masked, no art or year. */
-internal fun sportsLivePlayerArgs(args: PlayerNavigationArgs): PlayerNavigationArgs {
-    if (!SportsLiveExtraSources.isSpoilerSafe(args.contentId) && !SportsLiveExtraSources.isSpoilerSafe(args.videoId)) return args
+internal fun sportsLivePlayerArgs(args: PlayerNavigationArgs, inPlayer: Boolean = false): PlayerNavigationArgs {
+    if (!SportsLiveExtraSources.masked(args.contentId, inPlayer) && !SportsLiveExtraSources.masked(args.videoId, inPlayer)) return args
     return args.copy(
         title = hiddenReplayText(args.title) ?: args.title,
         contentName = hiddenReplayText(args.contentName),
@@ -566,8 +566,8 @@ internal fun sportsLivePlayerArgs(args: PlayerNavigationArgs): PlayerNavigationA
 }
 
 /** R7 (rc3 F7): the media session's id for [filename] (system media controls, the debug log): a hidden replay's masked. */
-fun sportsLiveMediaId(contentId: String?, videoId: String?, filename: String?): String? =
-    SportsLiveExtraSources.spoilerSafeText(sportsLiveSpoilerMaskId(contentId, videoId), filename)
+fun sportsLiveMediaId(contentId: String?, videoId: String?, filename: String?, inPlayer: Boolean = false): String? =
+    SportsLiveExtraSources.spoilerSafeText(sportsLiveSpoilerMaskId(contentId, videoId, inPlayer), filename, inPlayer)
 
 // The list without the elements [keep] rejects; the same list (no copy) when it keeps them all.
 private inline fun <T> List<T>.shownOnly(keep: (T) -> Boolean): List<T> {

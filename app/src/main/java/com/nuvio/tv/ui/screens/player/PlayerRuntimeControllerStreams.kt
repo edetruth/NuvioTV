@@ -312,7 +312,7 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
                         )
                     }
                     // A merged Sports & Live game's other addons' streams arrive later, source by source: each prepared once too.
-                    val sportsLiveExtras = SportsLiveExtraSources.availableStreamsFor(contentId)
+                    val sportsLiveExtras = SportsLiveExtraSources.availableStreamsFor(contentId, inPlayer = true)
                         .filter { it in allStreams && it !in sportsLiveExtrasPrepared }
                     if (sportsLiveExtras.isNotEmpty()) {
                         sportsLiveExtrasPrepared += sportsLiveExtras
@@ -1271,7 +1271,7 @@ internal fun PlayerRuntimeController.loadEpisodesIfNeeded() {
                 .first { it !is NetworkResult.Loading }
         ) {
             is NetworkResult.Success -> {
-                val meta = com.nuvio.tv.ui.screens.sportslive.sportsLiveDetailMeta(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(id, currentVideoId) ?: id, result.data) // Sports & Live F2, #638: a hidden replay's masked
+                val meta = com.nuvio.tv.ui.screens.sportslive.sportsLiveDetailMeta(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(id, currentVideoId, inPlayer = true) ?: id, result.data, inPlayer = true) // Sports & Live F2, #638: a hidden replay's masked
                 val allEpisodes = meta.videos
                     .sortedWith(
                         compareBy<Video> { it.season ?: Int.MAX_VALUE }

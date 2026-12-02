@@ -25,7 +25,7 @@ internal fun PlayerRuntimeController.fetchMetaDetails(id: String?, type: String?
                 .first { it !is NetworkResult.Loading }
         ) {
             is NetworkResult.Success -> {
-                applyMetaDetails(com.nuvio.tv.ui.screens.sportslive.sportsLiveDetailMeta(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(id, currentVideoId) ?: id, result.data)) // #638
+                applyMetaDetails(com.nuvio.tv.ui.screens.sportslive.sportsLiveDetailMeta(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(id, currentVideoId, inPlayer = true) ?: id, result.data, inPlayer = true)) // #638
             }
             is NetworkResult.Error -> {
             }
@@ -111,7 +111,7 @@ internal fun PlayerRuntimeController.updateEpisodeDescription() {
 
 private suspend fun PlayerRuntimeController.enrichDescriptionFromTmdb(id: String?, type: String?) {
     if (id.isNullOrBlank() || type.isNullOrBlank()) return
-    if (com.nuvio.tv.ui.screens.sportslive.sportsLiveHidesExtras(id, currentVideoId)) return // Sports & Live F2-3, #638: TMDB's text and logo may tell the result
+    if (com.nuvio.tv.ui.screens.sportslive.sportsLiveHidesExtras(id, currentVideoId, inPlayer = true)) return // Sports & Live F2-3, #638: TMDB's text and logo may tell the result
     val settings = tmdbSettingsDataStore.settings.first()
     if (!settings.enabled || !settings.useBasicInfo) return
 

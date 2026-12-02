@@ -263,7 +263,7 @@ internal class PostPlayRecommendationController(
         )
         // The end of a disc extra is not the item's.
         if (!shouldUseRecommendation || snapshot.hasError || snapshot.isPlayingDiscExtra ||
-            com.nuvio.tv.ui.screens.sportslive.sportsLiveSkipsPostPlayRecommendations(snapshot.identity.contentId, snapshot.identity.videoId) // Sports & Live S3
+            com.nuvio.tv.ui.screens.sportslive.sportsLiveSkipsPostPlayRecommendations(snapshot.identity.contentId, snapshot.identity.videoId, inPlayer = true) // Sports & Live S3
         ) {
             if (_uiState.value.recommendation != null ||
                 _uiState.value.isVisible ||

@@ -497,6 +497,16 @@ class SportsLiveReplayWayBackTest {
         // The pin never leaks outside the player: Detail or the Stream screen under it redraws unmasked at once.
         assertFalse("other screens see the gate alone", SportsLiveExtraSources.isSpoilerSafe(card.id))
         assertTrue(SportsLiveExtraSources.spoilerSafeStream(card.id, link).name.orEmpty().contains("2-1"))
+        // The player's Episodes panel and detail meta (loadEpisodesIfNeeded, fetchMetaDetails) stay masked too.
+        val meta = com.nuvio.tv.domain.model.Meta(
+            id = card.id, type = ContentType.MOVIE, rawType = "movie", name = "Team A 2-1 Team B", poster = null,
+            posterShape = com.nuvio.tv.domain.model.PosterShape.LANDSCAPE, background = null, logo = null,
+            description = "Team A won 2-1", releaseInfo = "Final 2-1", imdbRating = null, genres = emptyList(),
+            runtime = null, director = emptyList(), cast = emptyList(), videos = emptyList(), country = null, awards = null,
+            language = null, links = emptyList()
+        )
+        assertFalse(sportsLiveDetailMeta(card.id, meta, inPlayer = true).name.contains("2-1"))
+        assertTrue("other screens read the gate", sportsLiveDetailMeta(card.id, meta).name.contains("2-1"))
 
         SportsLiveExtraSources.unpinPlaying(pins)
         assertFalse("the next open is unmasked", SportsLiveExtraSources.isMaskedInPlayer(card.id))

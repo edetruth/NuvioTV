@@ -371,7 +371,8 @@ object SportsLiveExtraSources {
     fun isMaskedInPlayer(contentId: String?): Boolean =
         contentId != null && (synchronized(pinned) { contentId in pinned } || isSpoilerSafe(contentId))
 
-    private fun masked(contentId: String?, inPlayer: Boolean): Boolean = if (inPlayer) isMaskedInPlayer(contentId) else isSpoilerSafe(contentId)
+    /** [isMaskedInPlayer] for a read from inside the player ([inPlayer]), else [isSpoilerSafe]. */
+    internal fun masked(contentId: String?, inPlayer: Boolean): Boolean = if (inPlayer) isMaskedInPlayer(contentId) else isSpoilerSafe(contentId)
 
     /**
      * #686: a player opens [ids] (its content id and video id): those masked now ([isSpoilerSafe]) stay masked until
@@ -464,8 +465,8 @@ object SportsLiveExtraSources {
      * The extra streams known for [contentId]: the cached ones, else those of a running (or incomplete)
      * lookup that have answered so far, so the failover treats them as extras before every source is in.
      */
-    fun availableStreamsFor(contentId: String?): List<Stream> =
-        spoilerSafeStreams(contentId, entry(contentId)?.let { it.streams ?: it.partial }.orEmpty())
+    fun availableStreamsFor(contentId: String?, inPlayer: Boolean = false): List<Stream> =
+        spoilerSafeStreams(contentId, entry(contentId)?.let { it.streams ?: it.partial }.orEmpty(), inPlayer)
 
     /** The alternates' streams of the game registered for [contentId], all at once; see [extraStreamsProgress]. */
     suspend fun extraStreamsFor(contentId: String?, refresh: Boolean = false): List<Stream> =
@@ -724,16 +725,16 @@ fun sportsLiveKeepsWatchProgress(contentId: String?): Boolean = !SportsLiveExtra
  * game or replay ([sportsLiveKeepsWatchProgress]) nor any spoiler-safe replay or its episode: the item carries the
  * addon's title (it may name the result) and a hidden replay is never recorded.
  */
-fun sportsLiveKeepsTracking(contentId: String?, videoId: String?): Boolean =
+fun sportsLiveKeepsTracking(contentId: String?, videoId: String?, inPlayer: Boolean = false): Boolean =
     sportsLiveKeepsWatchProgress(contentId) &&
-        !SportsLiveExtraSources.isSpoilerSafe(contentId) &&
-        !SportsLiveExtraSources.isSpoilerSafe(videoId)
+        !SportsLiveExtraSources.masked(contentId, inPlayer) &&
+        !SportsLiveExtraSources.masked(videoId, inPlayer)
 
 /**
  * Whether the player for [contentId] offers no post-play recommendations (S3): a Sports & Live game or replay, or any
  * spoiler-safe replay. Their lookups (the addon's raw meta, More like this, trailers) may show the result, and a film
  * after a match is no next step.
  */
-fun sportsLiveSkipsPostPlayRecommendations(contentId: String?, videoId: String? = null): Boolean =
-    SportsLiveExtraSources.isSportsPlayback(contentId) || SportsLiveExtraSources.isSpoilerSafe(contentId) ||
-        SportsLiveExtraSources.isSpoilerSafe(videoId) // #364 review B1: a hidden folder's episode, whatever its content id
+fun sportsLiveSkipsPostPlayRecommendations(contentId: String?, videoId: String? = null, inPlayer: Boolean = false): Boolean =
+    SportsLiveExtraSources.isSportsPlayback(contentId) || SportsLiveExtraSources.masked(contentId, inPlayer) ||
+        SportsLiveExtraSources.masked(videoId, inPlayer) // #364 review B1: a hidden folder's episode, whatever its content id
