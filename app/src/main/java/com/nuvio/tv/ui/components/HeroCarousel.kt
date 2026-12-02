@@ -104,7 +104,6 @@ fun HeroCarousel(
     descriptionAutoScrollEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    @Suppress("NAME_SHADOWING") val items = com.nuvio.tv.ui.screens.sportslive.sportsLiveHeroItems(items) // Fork #117: a hidden sports replay's slide
     if (items.isEmpty()) return
 
     val currentOnItemClick by rememberUpdatedState(onItemClick)

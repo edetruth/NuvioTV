@@ -451,7 +451,6 @@ fun ContinueWatchingCard(
     cornerRadius: Dp = NuvioTheme.radii.md,
     posterTitleOverride: TextStyle? = null
 ) {
-    @Suppress("NAME_SHADOWING") val item = com.nuvio.tv.ui.screens.sportslive.sportsLiveContinueWatchingItem(item) // Fork #117: a hidden sports replay's card
     val isPosterStyle = cardStyle == ContinueWatchingCardStyle.POSTER
     val isWideStyle = cardStyle == ContinueWatchingCardStyle.WIDE
     val effectiveEpisodeThumbnails =
