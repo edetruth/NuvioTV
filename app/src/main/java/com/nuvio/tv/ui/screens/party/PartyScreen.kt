@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -394,9 +395,26 @@ private fun PreviewCard(preview: PartyPreview) {
     }
 }
 
+/** The focusable status line, in the same row look as the screen's other rows (OK does nothing). */
 @Composable
-private fun MediaHeader(media: PartyMedia) {
-    if (com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(media)) return com.nuvio.tv.ui.screens.sportslive.SportsLivePartyAbsentLine() // Fork #725: only the line, no title, S/E, blurb or art
+private fun PartyStatusRow(modifier: Modifier) {
+    androidx.tv.material3.Card(
+        onClick = {},
+        modifier = modifier.fillMaxWidth(),
+        colors = com.nuvio.tv.ui.screens.settings.settingsRowColors(),
+        border = com.nuvio.tv.ui.screens.settings.settingsRowBorder(),
+        shape = androidx.tv.material3.CardDefaults.shape(com.nuvio.tv.ui.screens.settings.settingsRowShape()),
+        scale = androidx.tv.material3.CardDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 18.dp, vertical = NuvioTheme.spacing.md)) {
+            com.nuvio.tv.ui.screens.sportslive.SportsLivePartyAbsentLine()
+        }
+    }
+}
+
+@Composable
+private fun MediaHeader(media: PartyMedia, statusModifier: Modifier? = null) {
+    if (com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(media)) return if (statusModifier != null) PartyStatusRow(statusModifier) else com.nuvio.tv.ui.screens.sportslive.SportsLivePartyAbsentLine() // Fork #725: only the line, no title, S/E, blurb or art
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
         MediaTitle(media)
         media.description?.takeIf { it.isNotBlank() }?.let { description ->
@@ -490,8 +508,21 @@ private fun PartyContent(
     val listState = rememberLazyListState()
     val watchFocusRequester = remember { FocusRequester() }
     val absent = com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(party.media) // Fork #725: no "Watch with the party" for a hidden replay
-    val leaveFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(absent) { (if (absent) leaveFocusRequester else watchFocusRequester).requestFocusAfterFrames() } // Fork #725: Leave is first when there is no "Watch with the party"
+    val statusFocusRequester = remember { FocusRequester() }
+    val hostFocusRequester = remember { FocusRequester() }
+    var watchFocused by remember { mutableStateOf(false) }
+    var showWatch by remember { mutableStateOf(!absent) }
+    // Fork #725: first focus only when the screen opens: Watch, or without it the host's first setting, else the status line. Never Leave or End party (OK right after opening must not leave the party).
+    val firstWithoutWatch = if (party.isHost) hostFocusRequester else statusFocusRequester
+    LaunchedEffect(Unit) { (if (absent) firstWithoutWatch else watchFocusRequester).requestFocusAfterFrames() }
+    // Fork #725: the party switches while the screen is open. The row stays one frame so a focused Watch hands its focus to the
+    // first non-destructive control (the host's first setting, else the status line, where OK does nothing); never Leave or End party; elsewhere focus does not move.
+    LaunchedEffect(absent) {
+        if (absent && showWatch && watchFocused) {
+            runCatching { firstWithoutWatch.requestFocus() }
+        }
+        showWatch = !absent
+    }
 
     Row(
         modifier = Modifier.fillMaxSize(),
@@ -503,7 +534,7 @@ private fun PartyContent(
                 .fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl),
         ) {
-            MediaHeader(party.media)
+            MediaHeader(party.media, Modifier.focusRequester(statusFocusRequester))
             CodeSection(
                 code = party.code,
                 connected = party.connected,
@@ -523,18 +554,17 @@ private fun PartyContent(
             ) {
                 item(key = "party_actions") {
                     SettingsGroupCard {
-                        if (!absent) SettingsActionRow( // Fork #725
+                        if (showWatch) SettingsActionRow( // Fork #725
                             title = stringResource(R.string.party_watch_with_party),
                             subtitle = null,
-                            onClick = { onWatch(party.media) },
+                            onClick = { if (!absent) onWatch(party.media) },
                             leadingIcon = Icons.Rounded.PlayArrow,
-                            modifier = Modifier.focusRequester(watchFocusRequester),
+                            modifier = Modifier.focusRequester(watchFocusRequester).onFocusChanged { watchFocused = it.hasFocus },
                         )
                         PartyActions(
                             party = party,
                             onLeave = repository::leave,
                             onEnd = repository::end,
-                            leaveModifier = Modifier.focusRequester(leaveFocusRequester),
                         )
                     }
                 }
@@ -555,6 +585,7 @@ private fun PartyContent(
                                 party = party,
                                 onHostOnlyChange = repository::setHostOnly,
                                 onSharingChange = repository::setSharing,
+                                firstModifier = Modifier.focusRequester(hostFocusRequester),
                             )
                         }
                     }

@@ -326,9 +326,11 @@ internal fun HostSettings(
     onHostOnlyChange: (Boolean) -> Unit,
     onSharingChange: (Boolean) -> Unit,
     sharingNote: String? = null,
+    firstModifier: Modifier = Modifier, // Fork #725: where a focused Watch hands its focus 
 ) {
     Column {
         SettingsToggleRow(
+            modifier = firstModifier,
             title = stringResource(R.string.party_host_only_title),
             subtitle = stringResource(R.string.party_host_only_description),
             checked = party.hostOnly,
@@ -384,7 +386,6 @@ internal fun PartyActions(
     party: ActiveParty,
     onLeave: () -> Unit,
     onEnd: () -> Unit,
-    leaveModifier: Modifier = Modifier, // Fork #725: first focus when "Watch with the party" is hidden
 ) {
     var confirmEnd by remember { mutableStateOf(false) }
     Column {
@@ -393,7 +394,6 @@ internal fun PartyActions(
             subtitle = null,
             onClick = onLeave,
             leadingIcon = Icons.AutoMirrored.Rounded.Logout,
-            modifier = leaveModifier,
         )
         if (party.isHost && party.members.size > 1) {
             SettingsActionRow(
