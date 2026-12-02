@@ -2250,7 +2250,7 @@ fun PlayerScreen(
                     onStart = { viewModel.startParty() },
                     onSwitchParty = { viewModel.switchParty() },
                     onWatchWithParty = {
-                        partyState.party?.media?.let { media ->
+                        partyState.party?.media?.takeUnless { com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsent(it) }?.let { media -> // Fork #725: never opens a hidden replay
                             viewModel.onEvent(PlayerEvent.OnDismissPartyPanel)
                             viewModel.stopAndRelease()
                             onOpenPartyMedia(media)

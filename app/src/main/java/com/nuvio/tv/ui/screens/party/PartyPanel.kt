@@ -284,12 +284,13 @@ private fun PartyDetailsList(
             exit = fadeOut() + shrinkVertically(),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+                val absent = com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(party.media) // Fork #725: only the line, no "Watch with the party"
                 Text(
-                    text = party.media.displayTitle().takeIf { it.isNotBlank() }?.let { stringResource(R.string.party_now_watching, it) } ?: stringResource(R.string.sports_live_party_watching_other), // Fork #725: a hidden replay's title is absent
+                    text = if (absent) stringResource(R.string.sports_live_party_watching_other) else stringResource(R.string.party_now_watching, party.media.displayTitle()),
                     style = MaterialTheme.typography.bodyLarge,
                     color = NuvioTheme.colors.TextPrimary,
                 )
-                DialogButton(
+                if (!absent) DialogButton( // Fork #725
                     text = stringResource(R.string.party_watch_with_party),
                     onClick = onWatchWithParty,
                     isPrimary = true,

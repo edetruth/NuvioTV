@@ -42,7 +42,7 @@ fun PartySettingsContent(
         SettingsGroupCard {
             if (party != null) {
                 SettingsActionRow(
-                    title = party.media.displayTitle().ifBlank { stringResource(R.string.party_title) }, // Fork #725: a hidden replay's title is absent
+                    title = if (com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(party.media)) stringResource(R.string.sports_live_party_watching_other) else party.media.displayTitle(), // Fork #725
                     subtitle = stringResource(R.string.party_seats, party.members.size, party.maxMembers),
                     value = formatPartyCode(party.code),
                     onClick = onOpen,

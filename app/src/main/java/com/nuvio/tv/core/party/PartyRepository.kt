@@ -65,19 +65,19 @@ class PartyRepository @Inject constructor(
     private val clock = PartyClock()
 
     private val _state = MutableStateFlow(PartyUiState())
-    val state: StateFlow<PartyUiState> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_state.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLivePartyState(it) } // Fork #725: a hidden replay's title and art absent, again on every gate change
+    val state: StateFlow<PartyUiState> = _state.asStateFlow()
 
     private val _playback = MutableStateFlow<PartyPlayback?>(null)
     val playback: StateFlow<PartyPlayback?> = _playback.asStateFlow()
 
     private val _events = MutableSharedFlow<PartyEvent>(extraBufferCapacity = 16)
-    val events: kotlinx.coroutines.flow.Flow<PartyEvent> = com.nuvio.tv.ui.screens.sportslive.sportsLivePartyEvents(_events.asSharedFlow()) // Fork #725
+    val events: SharedFlow<PartyEvent> = _events.asSharedFlow()
 
     private val _notices = MutableSharedFlow<PartyNotice>(extraBufferCapacity = 8)
     val notices: SharedFlow<PartyNotice> = _notices.asSharedFlow()
 
     private val _sharedStream = MutableStateFlow<PartyStream?>(null)
-    val sharedStream: StateFlow<PartyStream?> = _sharedStream.asStateFlow()
+    val sharedStream: StateFlow<PartyStream?> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_sharedStream.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLivePartyStream(it) } // Fork #725: no shared link of a hidden replay, again on every gate change
 
     private val _available = MutableStateFlow(serverConfiguration.capabilities.watchParty)
     val available: StateFlow<Boolean> = _available.asStateFlow()
@@ -142,7 +142,7 @@ class PartyRepository @Inject constructor(
     suspend fun preview(code: String): PartyPreview =
         withContext(dispatcher) {
             try {
-                com.nuvio.tv.ui.screens.sportslive.sportsLivePartyPreview(api.preview(normalizePartyCode(code))) // Fork #725
+                api.preview(normalizePartyCode(code))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {

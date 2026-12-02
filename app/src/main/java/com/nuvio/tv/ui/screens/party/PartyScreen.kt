@@ -102,14 +102,14 @@ fun PartyScreen(
     }
     val shown = joined ?: party
     var previewMedia by remember { mutableStateOf<PartyMedia?>(null) }
-    val backdropMedia = (if (mode == PartyScreenMode.Join) previewMedia else shown?.media)?.let { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownPartyMedia(it) } // Fork #725
+    val backdropMedia = (if (mode == PartyScreenMode.Join) previewMedia else shown?.media)?.takeUnless { com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(it) } // Fork #725: no art of a hidden replay
 
     BackHandler { onBackPress() }
 
     LaunchedEffect(joined) {
         val current = joined ?: return@LaunchedEffect
         delay(1600)
-        onWatch(current.media)
+        if (!com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsent(current.media)) onWatch(current.media) // Fork #725: no hand-off to a hidden replay (judged when it fires)
         joined = null
     }
 
@@ -210,8 +210,10 @@ private fun JoinContent(
         )
     }
 
+    val previewAbsent = com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(preview?.media) // Fork #725: no join while the party watches a hidden replay
+
     fun submit() {
-        if (!isValidPartyCode(code) || state.busy || blockedError != null) return
+        if (!isValidPartyCode(code) || state.busy || blockedError != null || previewAbsent) return
         scope.launch {
             error = null
             val result = repository.join(code)
@@ -349,7 +351,7 @@ private fun JoinContent(
         }
         CodeKeypad(
             enabled = blockedError == null,
-            canSubmit = isValidPartyCode(code) &&
+            canSubmit = isValidPartyCode(code) && !previewAbsent && // Fork #725
                 error !in setOf(PartyError.NotFound, PartyError.Removed, PartyError.RateLimited),
             busy = state.busy || previewing,
             onKey = { character -> if (code.length < PARTY_CODE_LENGTH) changeCode(code + character) },
@@ -393,8 +395,8 @@ private fun PreviewCard(preview: PartyPreview) {
 }
 
 @Composable
-private fun MediaHeader(held: PartyMedia) {
-    val media = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownPartyMedia(held) // Fork #725: the preview and the party's media, again on every gate change
+private fun MediaHeader(media: PartyMedia) {
+    if (com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(media)) return com.nuvio.tv.ui.screens.sportslive.SportsLivePartyAbsentLine() // Fork #725: only the line, no title, S/E, blurb or art
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
         MediaTitle(media)
         media.description?.takeIf { it.isNotBlank() }?.let { description ->
@@ -472,8 +474,8 @@ private fun JoinedContent(party: ActiveParty) {
             fontWeight = FontWeight.SemiBold,
             color = NuvioTheme.colors.TextPrimary,
         )
-        MediaTitle(
-            media = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownPartyMedia(party.media), // Fork #725
+        if (com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(party.media)) com.nuvio.tv.ui.screens.sportslive.SportsLivePartyAbsentLine(centered = true) else MediaTitle( // Fork #725
+            media = party.media,
             centered = true,
         )
     }
@@ -487,6 +489,7 @@ private fun PartyContent(
 ) {
     val listState = rememberLazyListState()
     val watchFocusRequester = remember { FocusRequester() }
+    val absent = com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(party.media) // Fork #725: no "Watch with the party" for a hidden replay
     LaunchedEffect(Unit) { watchFocusRequester.requestFocusAfterFrames() }
 
     Row(
@@ -519,7 +522,7 @@ private fun PartyContent(
             ) {
                 item(key = "party_actions") {
                     SettingsGroupCard {
-                        SettingsActionRow(
+                        if (!absent) SettingsActionRow( // Fork #725
                             title = stringResource(R.string.party_watch_with_party),
                             subtitle = null,
                             onClick = { onWatch(party.media) },

@@ -1,20 +1,14 @@
 package com.nuvio.tv.ui.screens.sportslive
 
-import com.nuvio.tv.core.party.ActiveParty
-import com.nuvio.tv.core.party.PartyEvent
 import com.nuvio.tv.core.party.PartyMedia
-import com.nuvio.tv.core.party.PartyMember
-import com.nuvio.tv.core.party.PartyPreview
 import com.nuvio.tv.core.party.PartySource
 import com.nuvio.tv.core.party.PartyStream
-import com.nuvio.tv.core.party.PartyUiState
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.domain.model.SportsLiveKind
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -22,6 +16,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -29,11 +24,11 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * #725 (from the #686 stage C review): the watch party's title comes from the server (the host's, any device or
- * profile), so no list owner judged it. While the gate hides a replay, its title, episode name, blurb and art are absent
- * from every Party surface (state, events, join preview, held copies, the host's shared link), again on every gate
- * change; ids stay so sync and the Stream screen work. The guard at the end pins every list owner's published seam, the
- * Party's included, so a new Party read cannot skip the gate.
+ * #725 (from the #686 stage C review; simplified after review 1): the watch party's item comes from the server (the
+ * host's, any device or profile), so no list owner judged it. When it is a replay the gate hides, every Party surface
+ * shows only "The party is watching something else": no title, S/E, blurb or art, no join, no "Watch with the party", no
+ * hand-off, no shared link. Nothing builds a route from a blanked item (review 1 B1/B2: that path is gone). The guards
+ * pin every Party surface and every list owner's published seam, so a new one cannot skip the gate.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SportsLiveReplayPartyTest {
@@ -68,162 +63,151 @@ class SportsLiveReplayPartyTest {
     private val hidden = media("replay")
     private val film = media("tt0111161", title = "A film")
 
-    private fun state(media: PartyMedia) = PartyUiState(
-        party = ActiveParty(
-            id = "p", code = "ABC123", memberId = "m1", hostMemberId = "m2",
-            members = listOf(PartyMember("m1", "Guest"), PartyMember("m2", "Host")), presence = emptyMap(),
-            media = media, maxMembers = 3, connected = true
-        )
+    private fun link(media: PartyMedia) = PartyStream(
+        mediaKey = media.key, url = "https://cdn.example.invalid/r.m3u8", name = "Team A 2-1 Team B",
+        description = "Team A won 2-1", filename = "Team.A.2-1.Team.B.mkv"
     )
 
-    private fun assertAbsent(shown: PartyMedia, raw: PartyMedia) {
-        assertEquals("no title", "", shown.title)
-        assertNull("no episode name", shown.episodeTitle)
-        assertNull("no blurb", shown.description)
-        assertNull("no poster", shown.poster)
-        assertNull("no backdrop", shown.background)
-        assertNull("no logo", shown.logo)
-        assertEquals("the same item for sync, presence and the Stream screen", raw.key, shown.key)
-        assertEquals(raw.metaId, shown.metaId)
-        assertEquals(raw.videoId, shown.videoId)
-        assertSame("the Party's source match keeps working (nothing of it is shown)", raw.source, shown.source)
-    }
-
     @Test
-    fun `P1 a hidden replay's media is absent by its title or its episode, anything else passes as the same instance`() {
-        assertSame("nothing known yet", hidden, sportsLivePartyMedia(hidden))
+    fun `P1 a party's item is absent while the gate hides it, by its title or its episode, and back on Show`() {
+        assertFalse("nothing known yet", sportsLivePartyAbsent(hidden))
         learnReplay() // no rule read yet: closed
-        assertAbsent(sportsLivePartyMedia(hidden), hidden)
-        val episode = media("folder", videoId = "replay")
-        assertAbsent(sportsLivePartyMedia(episode), episode)
-        assertSame(film, sportsLivePartyMedia(film))
-        val once = sportsLivePartyMedia(hidden)
-        assertSame("judged twice: no new copy", once, sportsLivePartyMedia(once))
+        assertTrue(sportsLivePartyAbsent(hidden))
+        assertTrue("by its episode", sportsLivePartyAbsent(media("folder", videoId = "replay")))
+        assertFalse(sportsLivePartyAbsent(film))
+        assertFalse("no party", sportsLivePartyAbsent(null))
+        assertEquals("the item is never rewritten (no blank title to route with)", "Team A 2-1 Team B", hidden.title)
         rule(ScoresMode.SHOW)
-        assertSame("shown again (Show): as the host sent it", hidden, sportsLivePartyMedia(hidden))
+        assertFalse("revealed (Show): joins as usual", sportsLivePartyAbsent(hidden))
     }
 
     @Test
-    fun `P3 the published Party state leaves the media absent again on every gate change, the owner keeps the raw`() = runTest {
-        val raw = MutableStateFlow(state(hidden))
-        val published = sportsLiveShownStateFlow(raw) { sportsLivePartyState(it) }
-        val seen = mutableListOf<PartyUiState>()
+    fun `P9 the published shared link is withheld again on every gate change and comes back when shown`() = runTest {
+        val sent = link(hidden)
+        val raw = MutableStateFlow<PartyStream?>(sent)
+        val published = sportsLiveShownStateFlow(raw) { sportsLivePartyStream(it) }
+        val seen = mutableListOf<PartyStream?>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { published.collect { seen += it } }
         runCurrent()
-        assertSame("nothing known yet: the very same state", raw.value, seen.last())
+        assertSame("nothing known yet: the host's link as sent", sent, seen.last())
 
         learnReplay()
         runCurrent()
-        assertAbsent(seen.last().party!!.media, hidden)
-        assertAbsent(published.value.party!!.media, hidden)
-        assertEquals("members and code stay", raw.value.party!!.copy(media = seen.last().party!!.media), seen.last().party)
-        assertSame("the owner keeps what the server sent", hidden, raw.value.party!!.media)
+        assertNull("review 1 B3: the card does not stay after the gate learns the replay", seen.last())
+        assertNull(published.value)
+        assertSame("the owner keeps what the host sent", sent, raw.value)
 
         rule(ScoresMode.SHOW)
         runCurrent()
-        assertSame("revealed: back as sent, without a reload", raw.value, seen.last())
+        assertSame("revealed: back without a reload", sent, seen.last())
 
-        val empty = PartyUiState()
-        assertSame(empty, sportsLivePartyState(empty))
-        val filmState = state(film)
-        assertSame(filmState, sportsLivePartyState(filmState))
+        learnReplay()
+        val other = link(film)
+        assertSame("another item's link passes", other, sportsLivePartyStream(other))
+        assertNull(sportsLivePartyStream(null))
+        val pipe = link(media("a|b"))
+        assertSame("a title id with a bar in it is read whole", pipe, sportsLivePartyStream(pipe))
     }
 
     @Test
-    fun `P1 P6 the join preview and a media-change event carry no hidden title, other events pass`() = runTest {
+    fun `P9 a link that still reaches a spoiler-safe Stream screen is masked like every other link there, by video or content`() {
+        val stream = link(hidden).toStream()
+        assertSame("nothing known yet", stream, sportsLivePartySharedStream("replay", "replay", stream))
         learnReplay()
-        val preview = PartyPreview(media = hidden, host = PartyMember("m2", "Host"), members = 1, maxMembers = 3)
-        val shownPreview = sportsLivePartyPreview(preview)
-        assertAbsent(shownPreview.media!!, hidden)
-        assertEquals("host and seats stay", preview.copy(media = shownPreview.media), shownPreview)
-        val failed = PartyPreview(error = "party_not_found")
-        assertSame(failed, sportsLivePartyPreview(failed))
-
-        val events = MutableSharedFlow<PartyEvent>(extraBufferCapacity = 4)
-        val seen = mutableListOf<PartyEvent>()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { sportsLivePartyEvents(events).collect { seen += it } }
-        val joined = PartyEvent.MemberJoined("Guest")
-        events.emit(joined)
-        events.emit(PartyEvent.MediaChanged(hidden))
-        events.emit(PartyEvent.MediaChanged(film))
-        runCurrent()
-        assertSame(joined, seen[0])
-        assertAbsent((seen[1] as PartyEvent.MediaChanged).media, hidden)
-        assertSame(film, (seen[2] as PartyEvent.MediaChanged).media)
-    }
-
-    @Test
-    fun `P9 the host's shared link on a hidden replay's Stream screen is masked like every other link there`() {
-        val link = PartyStream(
-            mediaKey = hidden.key, url = "https://cdn.example.invalid/r.m3u8", name = "Team A 2-1 Team B",
-            description = "Team A won 2-1", filename = "Team.A.2-1.Team.B.mkv"
-        ).toStream()
-        assertSame("nothing known yet", link, sportsLivePartySharedStream("replay", "replay", link))
-        learnReplay()
-        val shown = sportsLivePartySharedStream("replay", "replay", link)
+        val shown = sportsLivePartySharedStream("replay", "replay", stream)
         assertEquals("Team A – Team B", shown.name)
         assertTrue("no score in the description", shown.description.orEmpty().none { it.isDigit() })
-        assertEquals("still plays the host's link", link.url, shown.url)
-        assertEquals("by its content too", shown.name, sportsLivePartySharedStream("folder", "replay", link).name)
-        assertSame(link, sportsLivePartySharedStream("tt1", "tt1", link))
+        assertEquals("still plays the host's link", stream.url, shown.url)
+        assertEquals(
+            "by its content (review 1 B3: contentId falls back to the video's)",
+            shown.name, sportsLivePartySharedStream("replay:1:2", "replay", stream).name
+        )
+        assertSame(stream, sportsLivePartySharedStream("tt1", "tt1", stream))
     }
 
-    // --- Guard: every list owner publishes through the exclusion (stage C owners + #725 Party) ---
+    @Test
+    fun `B4 a route built before the gate learned the replay gives Detail no backdrop on Back`() {
+        learnReplay()
+        assertTrue("Detail drops heroBackdropUrl for it (NuvioNavHost, #117)", sportsLiveHidesExtras("replay"))
+        assertFalse(sportsLiveHidesExtras("tt1"))
+    }
+
+    // --- Guards ---
+
+    @Test
+    fun `G every Party surface that shows the party's item asks the gate first`() {
+        val g = "com.nuvio.tv.ui.screens.sportslive."
+        val screen = source("ui/screens/party/PartyScreen.kt")
+        for (
+            seam in listOf(
+                "private fun MediaHeader(media: PartyMedia) {\n    if (${g}sportsLivePartyAbsentNow(media)) return ${g}SportsLivePartyAbsentLine()",
+                "if (${g}sportsLivePartyAbsentNow(party.media)) ${g}SportsLivePartyAbsentLine(centered = true) else MediaTitle(",
+                "?.takeUnless { ${g}sportsLivePartyAbsentNow(it) }",
+                "if (!${g}sportsLivePartyAbsent(current.media)) onWatch(current.media)",
+                "if (!isValidPartyCode(code) || state.busy || blockedError != null || previewAbsent) return",
+                "canSubmit = isValidPartyCode(code) && !previewAbsent &&",
+                "if (!absent) SettingsActionRow(",
+            )
+        ) assertTrue("PartyScreen: $seam", screen.contains(seam))
+        assertEquals("MediaTitle drawn only from MediaHeader and the guarded You're in", 2, Regex("""\bMediaTitle\(""").findAll(screen).count() - 1)
+        assertEquals("onWatch called only from the guarded hand-off and the guarded row", 2, Regex("""\bonWatch\(""").findAll(screen).count())
+
+        val panel = source("ui/screens/party/PartyPanel.kt")
+        assertTrue(panel.contains("val absent = ${g}sportsLivePartyAbsentNow(party.media)"))
+        assertTrue(panel.contains("text = if (absent) stringResource(R.string.sports_live_party_watching_other) else stringResource(R.string.party_now_watching, party.media.displayTitle())"))
+        assertTrue(panel.contains("if (!absent) DialogButton("))
+        assertTrue(
+            source("ui/screens/party/PartySettingsContent.kt")
+                .contains("title = if (${g}sportsLivePartyAbsentNow(party.media)) stringResource(R.string.sports_live_party_watching_other) else party.media.displayTitle()")
+        )
+        assertTrue(source("ui/screens/party/PartyEffects.kt").contains("is PartyEvent.MediaChanged -> if (${g}sportsLivePartyAbsent(event.media))"))
+        assertTrue(source("ui/screens/player/PlayerRuntimeControllerParty.kt").contains("&& !${g}sportsLivePartyAbsent(media)) {"))
+        val stream = source("ui/screens/stream/StreamScreenViewModel.kt")
+        assertTrue(stream.contains("combine(party.state, party.sharedStream, ${g}SportsLiveReplayGate.changes)"))
+        assertTrue(stream.contains("sportsLivePartySharedStream(videoId, contentId ?: videoId.substringBefore(\":\"), stream.toStream())"))
+
+        // Any file that reads the party item's text or art, or opens it, must ask the gate (a new surface cannot skip it).
+        val reads = Regex("""\.media\.(title|displayTitle\(\)|episodeLabel\(\)|description|poster|background|logo|episodeTitle)\b|MediaHeader\(|onOpenPartyMedia\(""")
+        val unguarded = File(MAIN).walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .filter { file -> file.readText().let { reads.containsMatchIn(it) && !it.contains("sportsLivePartyAbsent") } }
+            .map { it.name }.filterNot { it in NOT_PARTY }.toList()
+        assertEquals("files showing or opening a party's item without the gate: $unguarded", emptyList<String>(), unguarded)
+    }
 
     @Test
     fun `G every list owner, the Party included, publishes through the shared exclusion`() {
+        val g = "com.nuvio.tv.ui.screens.sportslive."
         val seams = listOf(
             "ui/screens/home/HomeEpisodeShuffle.kt" to "sportsLiveShownHomeState(",
-            "ui/screens/home/HomeViewModel.kt" to "val modernHomePresentation: StateFlow<ModernHomePresentationState> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(",
-            "ui/screens/home/HomeViewModel.kt" to "val fullCatalogRows: StateFlow<List<CatalogRow>> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(",
-            "ui/screens/home/HomeViewModel.kt" to "val enrichedPreviews: StateFlow<Map<String, MetaPreview>> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(",
-            "ui/screens/search/SearchViewModel.kt" to "val uiState: StateFlow<SearchUiState> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(",
-            "ui/screens/library/LibraryViewModel.kt" to "val uiState: StateFlow<LibraryUiState> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(",
-            "ui/screens/collection/FolderDetailViewModel.kt" to "val uiState: StateFlow<FolderDetailUiState> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(",
-            "ui/screens/ambient/AmbientModeViewModel.kt" to "val slides: StateFlow<List<AmbientSlide>> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(",
+            "ui/screens/home/HomeViewModel.kt" to "val modernHomePresentation: StateFlow<ModernHomePresentationState> = ${g}sportsLiveShownStateFlow(",
+            "ui/screens/home/HomeViewModel.kt" to "val fullCatalogRows: StateFlow<List<CatalogRow>> = ${g}sportsLiveShownStateFlow(",
+            "ui/screens/home/HomeViewModel.kt" to "val enrichedPreviews: StateFlow<Map<String, MetaPreview>> = ${g}sportsLiveShownStateFlow(",
+            "ui/screens/search/SearchViewModel.kt" to "val uiState: StateFlow<SearchUiState> = ${g}sportsLiveShownStateFlow(",
+            "ui/screens/library/LibraryViewModel.kt" to "val uiState: StateFlow<LibraryUiState> = ${g}sportsLiveShownStateFlow(",
+            "ui/screens/collection/FolderDetailViewModel.kt" to "val uiState: StateFlow<FolderDetailUiState> = ${g}sportsLiveShownStateFlow(",
+            "ui/screens/ambient/AmbientModeViewModel.kt" to "val slides: StateFlow<List<AmbientSlide>> = ${g}sportsLiveShownStateFlow(",
             "core/recommendations/TvRecommendationManager.kt" to "sportsLiveShownProgress(",
             "core/sync/androidtv/AndroidTvChannelSyncService.kt" to "sportsLiveShownProgress(",
-            "core/party/PartyRepository.kt" to "sportsLiveShownStateFlow(_state.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLivePartyState(it) }",
-            "core/party/PartyRepository.kt" to "sportsLivePartyEvents(_events.asSharedFlow())",
-            "core/party/PartyRepository.kt" to "sportsLivePartyPreview(api.preview(",
-            "ui/screens/stream/StreamScreenViewModel.kt" to "sportsLivePartySharedStream(videoId, contentId, stream.toStream())",
+            "core/party/PartyRepository.kt" to
+                "val sharedStream: StateFlow<PartyStream?> = ${g}sportsLiveShownStateFlow(_sharedStream.asStateFlow()) { ${g}sportsLivePartyStream(it) }",
         )
         val missing = seams.filterNot { (path, seam) -> source(path).contains(seam) }.map { (path, seam) -> "$path: $seam" }
         assertEquals("owners whose published list skips the exclusion:\n" + missing.joinToString("\n"), 0, missing.size)
-    }
 
-    @Test
-    fun `G every Party output that carries a title goes through a Party filter, and only the repository reads the server`() {
-        val repository = source("core/party/PartyRepository.kt").lines()
-        val published = repository.filter { line ->
-            PUBLIC_MEMBER.containsMatchIn(line) && CARRIES_MEDIA.containsMatchIn(line)
-        }
-        assertTrue("found the Party's outputs: $published", published.size >= 3)
-        // The preview's body is checked below (its result is wrapped on the line that calls the server).
-        val unfiltered = published.filterNot { it.contains("sportsLiveParty") || it.contains("fun preview(") }
-        assertEquals("Party outputs without a filter:\n" + unfiltered.joinToString("\n"), 0, unfiltered.size)
-        assertTrue("the preview is filtered", repository.any { it.contains("sportsLivePartyPreview(api.preview(") })
-
-        // A new Party surface reads the repository (filtered; its raw state is private), never the server.
+        // Every public Party output carrying a shared link goes through the Party filter; only the repository reads the server.
+        val links = source("core/party/PartyRepository.kt").lines().filter { Regex("""^    val \w+: \w+<PartyStream""").containsMatchIn(it) }
+        assertTrue("found the shared link output", links.isNotEmpty())
+        assertEquals("shared-link outputs without the filter: $links", 0, links.count { !it.contains("sportsLivePartyStream(") })
         val readers = File(MAIN).walkTopDown().filter { it.isFile && it.extension == "kt" }
-            .filter { it.invariantSeparatorsPath.contains("/core/party/").not() }
-            .filter { file -> file.readText().contains("PartyApi") }
-            .map { it.name }.toList()
+            .filter { !it.invariantSeparatorsPath.contains("/core/party/") && it.readText().contains("PartyApi") }.map { it.name }.toList()
         assertEquals("files outside the repository reading the Party server: $readers", emptyList<String>(), readers)
-
-        // Every Party composable that draws a held media judges it again on a gate change.
-        val screen = source("ui/screens/party/PartyScreen.kt")
-        assertTrue("MediaHeader", screen.contains("val media = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownPartyMedia(held)"))
-        assertTrue("You're in", screen.contains("media = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownPartyMedia(party.media)"))
-        assertTrue("backdrop", screen.contains("?.let { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownPartyMedia(it) }"))
     }
 
     private fun source(path: String): String = File(MAIN, path).readText().replace("\r\n", "\n")
 
     private companion object {
         const val MAIN = "src/main/java/com/nuvio/tv"
-        // `val x: ...` or `suspend fun x(...): ...` declared public (no private/internal) in the repository.
-        val PUBLIC_MEMBER = Regex("""^    (?:suspend )?(?:val|fun) \w+""")
-        val CARRIES_MEDIA = Regex("""PartyUiState|PartyEvent>|PartyPreview\b""")
+        // Files that match the read pattern for something other than a party's item; each checked by hand (#725).
+        val NOT_PARTY = setOf("MdbListProgressProjection.kt") // MDBList progress records, not a party
     }
 }
