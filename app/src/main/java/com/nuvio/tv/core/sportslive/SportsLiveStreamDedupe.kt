@@ -13,11 +13,14 @@ import java.util.Locale
  */
 object SportsLiveStreamDedupe {
 
-    fun dedupe(streams: List<Stream>, isNotice: (Stream) -> Boolean): List<Stream> {
+    fun dedupe(streams: List<Stream>, isNotice: (Stream) -> Boolean, keep: (Stream) -> Boolean = { false }): List<Stream> {
         val kept = ArrayList<Stream>(streams.size)
         val byKey = HashMap<String, MutableList<Stream>>()
+        // [keep] (the link playing) is never dropped: its twins are, whichever comes first.
+        val keepers = streams.filter { !isNotice(it) && keep(it) }
+        for (stream in keepers) textKey(stream)?.let { byKey.getOrPut(it) { mutableListOf() } += stream }
         for (stream in streams) {
-            if (isNotice(stream)) {
+            if (isNotice(stream) || stream in keepers) {
                 kept += stream
                 continue
             }
