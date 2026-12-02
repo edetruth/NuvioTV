@@ -21,7 +21,7 @@ fun PartyEffects(repository: PartyRepository) {
                 is PartyEvent.MemberLeft -> context.getString(R.string.party_member_left, event.name)
                 PartyEvent.Removed -> context.getString(R.string.party_removed)
                 PartyEvent.Ended -> context.getString(R.string.party_ended)
-                is PartyEvent.MediaChanged -> context.getString(R.string.party_media_changed, event.media.title)
+                is PartyEvent.MediaChanged -> if (com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsent(event.media)) context.getString(R.string.sports_live_party_watching_other) else context.getString(R.string.party_media_changed, event.media.title) // Fork #725
                 is PartyEvent.ControlChanged -> context.getString(
                     if (event.hostOnly) R.string.party_control_host_only else R.string.party_control_everyone,
                 )

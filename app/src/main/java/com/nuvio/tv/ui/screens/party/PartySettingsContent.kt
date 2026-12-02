@@ -42,7 +42,7 @@ fun PartySettingsContent(
         SettingsGroupCard {
             if (party != null) {
                 SettingsActionRow(
-                    title = party.media.displayTitle(),
+                    title = if (com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(party.media)) stringResource(R.string.sports_live_party_watching_other) else party.media.displayTitle(), // Fork #725
                     subtitle = stringResource(R.string.party_seats, party.members.size, party.maxMembers),
                     value = formatPartyCode(party.code),
                     onClick = onOpen,

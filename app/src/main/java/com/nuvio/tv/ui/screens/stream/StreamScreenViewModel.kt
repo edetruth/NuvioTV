@@ -175,14 +175,14 @@ class StreamScreenViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val sharedStream: StateFlow<SharedStream?> = combine(party.state, party.sharedStream) { state, stream ->
+    val sharedStream: StateFlow<SharedStream?> = combine(party.state, party.sharedStream, com.nuvio.tv.ui.screens.sportslive.SportsLiveReplayGate.changes) { state, stream, _ -> // Fork #725: judged again on every gate change
         val current = state.party
         if (current == null || current.isHost || stream == null || stream.mediaKey != partyKey) {
             null
         } else {
             SharedStream(
                 hostName = current.member(current.hostMemberId)?.displayName.orEmpty(),
-                stream = stream.toStream()
+                stream = com.nuvio.tv.ui.screens.sportslive.sportsLivePartySharedStream(videoId, contentId ?: videoId.substringBefore(":"), stream.toStream()) // Fork #725: the host's link name as every other link here
             )
         }
     }

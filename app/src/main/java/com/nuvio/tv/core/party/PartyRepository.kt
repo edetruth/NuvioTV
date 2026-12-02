@@ -77,7 +77,7 @@ class PartyRepository @Inject constructor(
     val notices: SharedFlow<PartyNotice> = _notices.asSharedFlow()
 
     private val _sharedStream = MutableStateFlow<PartyStream?>(null)
-    val sharedStream: StateFlow<PartyStream?> = _sharedStream.asStateFlow()
+    val sharedStream: StateFlow<PartyStream?> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_sharedStream.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLivePartyStream(it) } // Fork #725: no shared link of a hidden replay, again on every gate change
 
     private val _available = MutableStateFlow(serverConfiguration.capabilities.watchParty)
     val available: StateFlow<Boolean> = _available.asStateFlow()
