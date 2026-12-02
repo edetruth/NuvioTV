@@ -171,12 +171,15 @@ object SportsLiveSportInference {
     /** [item] as its inferred league's card (its sport set to that league's name), else [item] unchanged. */
     fun infer(item: SportsLiveItem, directory: TeamDirectory): SportsLiveItem {
         // Two schools on a bare "Basketball" card whose gender is not known: the neutral college tag, both college feeds.
-        collegeLeaguesOf(item, directory)?.takeIf { it.size > 1 }?.let { return item.copy(sport = EspnLeagueMap.COLLEGE_BASKETBALL_EITHER) }
+        // #719: every inferred sport is marked so, for the matcher ([ScoreCard.sportStated]).
+        collegeLeaguesOf(item, directory)?.takeIf { it.size > 1 }?.let {
+            return item.copy(sport = EspnLeagueMap.COLLEGE_BASKETBALL_EITHER, sportInferred = true)
+        }
         val league = leagueOf(item, directory) ?: heldLeague(item, directory)
-            ?: return heldSport(item, directory)?.let { item.copy(sport = it) } ?: item
+            ?: return heldSport(item, directory)?.let { item.copy(sport = it, sportInferred = true) } ?: item
         // The league's tag ("NHL", "NCAAM"), never the generic sport word.
         val sport = (LEAGUES + COLLEGE + HELD_ONLY).first { it.first == league }.second
-        return item.copy(sport = sport)
+        return item.copy(sport = sport, sportInferred = true)
     }
 
     /**

@@ -34,7 +34,14 @@ data class ScoreCard(
      * a side whose own squad lacks it takes no game but one on a feed of that squad (a women's feed), and it never
      * stands in for the side's squad. Null: none.
      */
-    val listingVeto: String? = null
+    val listingVeto: String? = null,
+    /**
+     * #719: the card's own texts name its sport: some copy's own sport ([SportsLiveTeams.knownSport]; never its catalog's
+     * name, never one the lists inferred, [SportsLiveItem.sportInferred]) or its title or genres name a competition.
+     * False: the sport is unknown or only inferred, and the card takes a game only within [ScoreMatcher.TIE_BREAK_MS] of
+     * its start (never the ±14 h time-off match); a later game is a start hint only ([ScoreMatcher.laterMeeting]).
+     */
+    val sportStated: Boolean = true
 ) {
     companion object {
         /**
@@ -50,8 +57,17 @@ data class ScoreCard(
             return ScoreCard(
                 item.streamKey, teams, item.startMs, item.startHasTimeOfDay,
                 qualifier = SportsLiveSquad.ofItem(item) { text -> EspnLeagueMap.competitionOf(text) != null },
-                listingVeto = SportsLiveSquad.ofCatalog(item)
+                listingVeto = SportsLiveSquad.ofCatalog(item),
+                sportStated = statesSport(item)
             )
+        }
+
+        /** See [sportStated]. */
+        fun statesSport(item: SportsLiveItem): Boolean = (listOf(item) + item.alternates).any { copy ->
+            val sport = if (copy.sportInferred) null else SportsLiveTeams.knownSport(copy)
+            // An inferred copy's genres may carry the inferred league (SportsLiveTeamIdentity.identified): its title only.
+            val genres = if (copy.sportInferred) emptyList() else copy.meta.genres
+            sport != null || EspnLeagueMap.leaguesFor(sport = null, hints = listOf(copy.meta.name) + genres).isNotEmpty()
         }
     }
 }
@@ -71,7 +87,8 @@ data class ScoreCard(
  *   carry none, the event's league slug (`eng.w.1`, `fifa.friendly_u21`) or competition name ("Frauen-Bundesliga").
  *   #720, #707: a squad only the card's catalog names, or a squad word its side carries where it is no marker ("WSL
  *   Coventry"), only vetoes: that side takes no game of another squad, and the word never selects one.
- * - Time: within ±3 h of a timed card's start; with no game there at all, the pair's one meeting within ±14 h when
+ * - Time: within ±3 h of a timed card's start (#719: ±45 min, [TIE_BREAK_MS], and no ±14 h match for a card whose sport
+ *   is not stated, [ScoreCard.sportStated]); with no game there at all, the pair's one meeting within ±14 h when
  *   both sides match STRONG and the pair meets no other time within ±38 h (#181, a timezone slip). A card with a
  *   bare date is matched on that day first, ranked by distance from mid-day, and on the day before only when that
  *   day has no match, in the device time zone.
@@ -119,13 +136,14 @@ class ScoreMatcher(
     }
 
     // [teams], [startMs]: the card's sides and start when it was matched (#682: a listing id an add-on reuses for another game,
-    // both teams other at another start, is another card). #720: [squad], [veto]: its squad and catalog veto then.
+    // both teams other at another start, is another card). #720, #719: [squad], [veto], [stated]: its squad, catalog veto and stated sport then.
     private data class Cached(
-        val day: LocalDate, val eventId: String, val teams: TeamPair, val startMs: Long?, val squad: String?, val veto: String?
+        val day: LocalDate, val eventId: String, val teams: TeamPair, val startMs: Long?, val squad: String?, val veto: String?,
+        val stated: Boolean
     ) {
         fun sameListing(card: ScoreCard): Boolean =
             (startMs == card.startMs || teams.home == card.teams.home || teams.away == card.teams.away) &&
-                squad == card.qualifier && veto == card.listingVeto
+                squad == card.qualifier && veto == card.listingVeto && stated == card.sportStated
     }
 
     private val cache = ConcurrentHashMap<String, Cached>()
@@ -146,15 +164,17 @@ class ScoreMatcher(
         // #682: an add-on may reuse a listing's id for another game the same day (feed lab 2026-11-30: both teams other, at
         // another start), and that game must never keep the first one's score. A listing renamed at kick-off keeps its start
         // ("Crewe Alexandra vs Grimsby Town" to "Crewe vs Grimsby") or one side's name ("Tampines Rovers" to "Tampines" while
-        // its "LIVE" clock moves): either keeps the match. #720: only while its squad and veto are the ones it was matched
-        // with (a copy merged in may change them).
+        // its "LIVE" clock moves): either keeps the match. #720, #719: only while its squad, veto and stated sport are the ones
+        // it was matched with (a copy merged in or a sport inferred later may change them).
         cache[card.key]?.takeIf { it.day == day && it.sameListing(card) }?.let { cached ->
             events.firstOrNull { it.eventId == cached.eventId }?.let { return it.takeUnless { doubleHeader(home, away, it, events) } }
         }
         // The day before is tried only when the day has no candidate at all, not when it is ambiguous.
         val pick = if (timed) {
-            best(home, away, events, (start - windowMs)..(start + windowMs), reference = start, byStart = true)
-                ?: offsetPick(home, away, events, start)
+            // #719: a card whose sport is unknown or only inferred: ESPN's game near its start only, never hours away.
+            val window = if (card.sportStated) windowMs else tieBreakMs
+            best(home, away, events, (start - window)..(start + window), reference = start, byStart = true)
+                ?: if (card.sportStated) offsetPick(home, away, events, start) else null
         } else {
             bestOnDay(home, away, events, day, zoneId)
                 ?: if (previousDayFallback) bestOnDay(home, away, events, day.minusDays(1), zoneId) else null
@@ -165,7 +185,7 @@ class ScoreMatcher(
             return null
         }
         if (cache.size >= MAX_CACHED) cache.clear()
-        cache[card.key] = Cached(day, best.eventId, card.teams, card.startMs, card.qualifier, card.listingVeto)
+        cache[card.key] = Cached(day, best.eventId, card.teams, card.startMs, card.qualifier, card.listingVeto, card.sportStated)
         return best
     }
 

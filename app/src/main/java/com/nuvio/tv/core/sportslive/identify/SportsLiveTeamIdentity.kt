@@ -36,7 +36,8 @@ object SportsLiveTeamIdentity {
         // ESPN's live cricket list confirms a card no text names a sport for (two nations, or sides its teams suggested
         // cricket for): it takes the word (live.23 review A2: the only way two plain nations become cricket).
         if (!sportUnknown(item) && !(identity.sport == CRICKET && sportUnknownByText(item))) return item
-        return item.copy(sport = TeamIdentityRules.sportWord(identity.sport), meta = item.meta.copy(genres = genres))
+        // #719: a sport from a team search, not from the source: marked inferred for the matcher.
+        return item.copy(sport = TeamIdentityRules.sportWord(identity.sport), meta = item.meta.copy(genres = genres), sportInferred = true)
     }
 
     /**

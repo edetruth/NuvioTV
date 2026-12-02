@@ -169,6 +169,10 @@ event (Team page rows, Standings rows).
   where it is no marker ("WSL Coventry", "U-21 Championship Coventry", a "League:" heading) vetoes the same way, at every
   match level. A game on a women's feed (WNBA, NWSL, WSL), whose teams carry no marker, still fits a plain card: the feed
   says the squad. Routing reads a card's gender from its own texts; the catalog still routes by the competition it names.
+- Sport a card does not state (#719, owner 2026-12-02): a card no copy of which names its sport in its own texts (sport,
+  title, genres; never the catalog's name, never a sport the lists inferred from ESPN's team lists or a team search) takes
+  a game only within ±45 min of its start, on every path (routed, no-sport near match, Scores Off's start check, Results,
+  team page); never the ±14 h time-off match. A later game is a start hint only ("Starts 21:00"), never LIVE or a score.
 - Held-final gate fails closed (#654): when the gate (`ResultsRepository.heldFinals`, used by Results, the Team page, the
   Player card and the Game page) cannot read the score settings, it holds a just-ended final by the longest Score delay
   (90 s, longer while video plays), never by none. A failed read in Settings > Scores status > Retry now skips that retry
