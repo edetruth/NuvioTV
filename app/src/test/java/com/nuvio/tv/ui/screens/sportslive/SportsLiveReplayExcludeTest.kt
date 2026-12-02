@@ -563,8 +563,13 @@ class SportsLiveReplayExcludeTest {
         rule(ScoresMode.HIDE_UNTIL_FOCUSED)
         assertEquals("still what the hero asks for (its rows not filtered yet): kept", "replay.jpg", art.shown("replay.jpg", "replay.jpg"))
         assertNull("the replay's card left and nothing replaced it: no art", art.shown("replay.jpg", null))
-        assertEquals("another card's art while it enriches: shown at once", "film.jpg", art.shown("replay.jpg", "film.jpg"))
-        assertEquals("art set under the new answers is held again", "film.jpg", art.shown("film.jpg", null))
+        assertNull("the caller now holds nothing", art.shown(null, null))
+        val other = SportsLiveHeldArt()
+        rule(ScoresMode.SHOW)
+        assertEquals("replay.jpg", other.shown("replay.jpg", "replay.jpg"))
+        rule(ScoresMode.HIDE_UNTIL_FOCUSED)
+        assertEquals("another card's art while it enriches: shown at once", "film.jpg", other.shown("replay.jpg", "film.jpg"))
+        assertEquals("art set under the new answers is held again", "film.jpg", other.shown("film.jpg", null))
     }
 
     @Test
