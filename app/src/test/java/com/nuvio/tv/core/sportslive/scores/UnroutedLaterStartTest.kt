@@ -347,6 +347,21 @@ class UnroutedLaterStartTest {
     }
 
     @Test
+    fun `B2 a Handball card whose clubs a soccer list holds never takes the soccer game near its start`() = runTest {
+        // Review l32-720 B2: a stated sport ESPN has no feed for must never fall back to the team lists' sport (+-3 h).
+        val handball = listing("hb", "🔴 LIVE: | Simba vs Orlando Pirates", "Nov 29, 06:30", "2026-11-29T12:30:00.000Z", "🤾 Handball", "Handball")
+        val directory = TeamDirectory().apply {
+            put(EspnLeague("soccer", "caf.champions"), listOf(
+                DirectoryTeam("s", "Simba SC", "Simba", null, null, null, ""), DirectoryTeam("o", "Orlando Pirates", "Orlando Pirates", null, null, null, "")
+            ), 0L)
+        }
+        val (repo, _) = repository(soccerBoard(), logos = TeamLogoBook(directory = directory))
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(valencia, handball))
+        runCurrent()
+        assertNull(repo.scores.value[handball.streamKey])
+    }
+
+    @Test
     fun `a no-sport national pair stays as listed, its sport unknown`() = runTest {
         val england = listing("england", "🔴 LIVE: | England vs France", "Nov 29, 02:00", "2026-11-29T08:00:00.000Z", "🏅 Other Sports", "Other Sports")
         val soccer = simbaGame.copy(eventId = "eng-fra", home = team("England"), away = team("France"))
