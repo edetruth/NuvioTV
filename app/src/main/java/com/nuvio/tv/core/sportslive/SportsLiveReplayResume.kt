@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sportslive
 
 import androidx.annotation.VisibleForTesting
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtectionStore
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.domain.model.SportsLiveItem
@@ -197,12 +198,23 @@ class SportsLiveReplayStarts @Inject constructor(
     private val positions: SportsLiveReplayPositions,
     private val spoilers: SpoilerProtectionStore
 ) {
-    fun start(replays: List<SportsLiveItem>, matched: ScoreSnapshot?, key: String, resumeAt: Long?, startOver: Boolean = false) {
+    fun start(
+        replays: List<SportsLiveItem>,
+        matched: ScoreSnapshot?,
+        key: String,
+        resumeAt: Long?,
+        startOver: Boolean = false,
+        oldKeys: Collection<String> = emptyList()
+    ) {
         if (startOver) positions.forget(key)
+        // #743 (read old, write new): a place kept under the replay's own key before its ESPN game was known moves to [key].
+        oldKeys.filter { it != key }.forEach(positions::forget)
         positions.register(replays.map { it.id }, key, if (startOver) null else resumeAt)
-        spoilers.onReplayStarted(replays, matched)
+        // #743: [key] is the game's ESPN id whenever one is known (a strict match or the gate's), so watched ends that game.
+        spoilers.onReplayStarted(replays, matched, eventId = key.takeUnless { it.startsWith(SpoilerProtection.REPLAY_PREFIX) })
     }
 
-    /** Where [key]'s replay resumes for the active profile, as its card offers it (null: from the start). */
-    suspend fun resumeAt(key: String): Long? = positions.positions.first()[key]?.let(SportsLiveReplayResume::resumeAt)
+    /** Every place worth offering for the active profile, by key (what the cards say). */
+    suspend fun offered(): Map<String, Long> =
+        positions.positions.first().mapNotNull { (key, position) -> SportsLiveReplayResume.resumeAt(position)?.let { key to it } }.toMap()
 }

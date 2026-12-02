@@ -327,7 +327,7 @@ fun SportsLiveScreen(
     val replayWayBack = SportsLiveReplayWayBack(
         mode = scoresMode,
         hidden = hidesReplayLinks,
-        resumeAt = { item -> replayResume[sportsLiveReplayResumeKey(item, replayMatches[item.streamKey])] },
+        resumeAt = { item -> sportsLiveReplayPlace(listOf(item) + item.alternates, replayMatches[item.streamKey], replayResume).resumeAt },
         // The process's "opened hidden" marks yield to the ended entry this writes (SportsLiveExtraSources.isSpoilerSafe).
         onReveal = { item -> scoresViewModel.revealReplay(item, replayMatches[item.streamKey]) },
         onStartOver = { item ->

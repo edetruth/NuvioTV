@@ -388,7 +388,7 @@ class SportsLiveReplayWayBackTest {
         val root = java.io.File("src/main/java/com/nuvio/tv")
         assertTrue("run from the app module", root.isDirectory)
         val plays = Regex("""\b(playReplay|onPlayCatchUpReplay)\(""")
-        val entry = Regex("""\b(startReplay|prepareReplay|replayStarts\.start|onReplayStarted)\(""")
+        val entry = Regex("""\b(startReplay|prepareReplay|replayStarts\.start|replayStarts\.startResuming|onReplayStarted)\(""")
         val missing = ArrayList<String>()
         root.walkTopDown().filter { it.isFile && it.extension == "kt" && it.name != "SportsLiveNavGraph.kt" }.forEach { file ->
             val lines = file.readLines()
@@ -505,5 +505,101 @@ class SportsLiveReplayWayBackTest {
         assertEquals(setOf(game1.streamKey, game2.streamKey), sportsLiveSavedReplayKeys(listOf(game1, game2), emptyMap(), before))
         val after = SpoilerProtection(games = listOf(save, SpoilerProtection.replayRecord(game1, now)), nowMs = now)
         assertEquals(setOf(game2.streamKey), sportsLiveSavedReplayKeys(listOf(game1, game2), emptyMap(), after))
+    }
+
+    // --- #743: one identity per replay (resume, watched record, Reveal) on every surface ---
+
+    private fun ownKey(item: SportsLiveItem) = SpoilerProtection.REPLAY_PREFIX + SpoilerProtection.replayKeyOf(item.streamKey)
+
+    @Test
+    fun `743 - a replay Catch up matched keys its place by that game on the Replays tab too, past Today and Yesterday`() {
+        val card = game("rv743-key-1")
+        SportsLiveReplayGate.remember(listOf(card))
+        assertEquals("no game known: its own key", ownKey(card), sportsLiveReplayResumeKey(card, null))
+        SportsLiveReplayGate.attachEspnMatches(mapOf(card.id to "401743"))
+        assertEquals("401743", sportsLiveReplayEventId(card, null))
+        assertEquals("the Replays tab's empty match reads the gate's game", "401743", sportsLiveReplayResumeKey(card, null))
+        val final = AlertFixtures.final(101, 99)
+        assertEquals("a surface's own strict match wins", final.eventId, sportsLiveReplayResumeKey(card, final))
+        // A merged card whose other copy was the one Catch up matched.
+        val copy = game("rv743-key-copy", addon = "b")
+        SportsLiveReplayGate.remember(listOf(copy))
+        SportsLiveReplayGate.attachEspnMatches(mapOf(copy.id to "401744"))
+        val merged = game("rv743-key-merged", alternates = listOf(copy))
+        assertEquals("401744", sportsLiveReplayResumeKey(merged, null))
+    }
+
+    @Test
+    fun `743 - a place saved under the old hashed key still resolves under the game's id, the new key winning`() {
+        val card = game("rv743-old-1")
+        SportsLiveReplayGate.remember(listOf(card))
+        SportsLiveReplayGate.attachEspnMatches(mapOf(card.id to "401745"))
+        val old = sportsLiveReplayPlace(listOf(card), null, mapOf(ownKey(card) to 40 * min))
+        assertEquals(SportsLiveReplayPlace("401745", 40 * min, listOf(ownKey(card))), old)
+        val both = sportsLiveReplayPlace(listOf(card), null, mapOf(ownKey(card) to 40 * min, "401745" to 50 * min))
+        assertEquals("the new key wins; the old one is still moved away", SportsLiveReplayPlace("401745", 50 * min, listOf(ownKey(card))), both)
+        assertEquals(SportsLiveReplayPlace("401745", null, emptyList()), sportsLiveReplayPlace(listOf(card), null, emptyMap()))
+    }
+
+    @Test
+    fun `743 - Home's Catch up card shows the place the Replays tab kept under the old key`() {
+        val final = AlertFixtures.final(101, 99)
+        val card = game("rv743-catchup-1")
+        val item = com.nuvio.tv.core.sportslive.scores.CatchUpItem(final, listOf(card))
+        val offered = mapOf(ownKey(card) to 40 * min)
+        assertEquals(40 * min, sportsLiveCatchUpResume(offered, listOf(item))[item.key])
+        assertEquals("its own place wins", 50 * min, sportsLiveCatchUpResume(offered + (item.key to 50 * min), listOf(item))[item.key])
+        assertEquals(emptyMap<String, Long>(), sportsLiveCatchUpResume(emptyMap(), listOf(item)))
+    }
+
+    @Test
+    fun `743 - a start moves the old place to the game's id and the watch ends the gate's game`() = runTest {
+        val p = profiles()
+        val played = SportsLivePlayedTime { 0L }
+        val store = store(p, played)
+        runCurrent()
+        val starts = SportsLiveReplayStarts(SportsLiveReplayPositions(p.prefs), store)
+        val card = game("rv743-start-1")
+        SportsLiveReplayGate.remember(listOf(card))
+        SportsLiveReplayGate.attachEspnMatches(mapOf(card.id to "401746"))
+        p.prefs.updateReplayPositions(1) { mapOf(ownKey(card) to com.nuvio.tv.core.sportslive.ReplayPosition(40 * min, 100 * min, now)) }
+
+        starts.startResuming(listOf(card), null)
+
+        assertEquals("401746", SportsLiveReplayResume.eventFor(card.id))
+        assertEquals("resumes where the Replays tab left it", 40 * min, SportsLiveReplayResume.startFor(card.id))
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            withTimeout(5_000) { p.prefs.replayPositions.first { ownKey(card) !in it } }
+        }
+        played.onFinished(card.id)
+        runCurrent()
+        val protection = p.prefs.spoilerProtectionOf(1).first()
+        assertTrue("watched: the game Catch up and Results read ended", protection.revealed("401746"))
+        assertTrue(protection.games.none { it.eventId.startsWith(SpoilerProtection.REPLAY_PREFIX) })
+    }
+
+    @Test
+    fun `743 - Reveal on a Replays card the gate knows ends its ESPN game and a save of it`() = runTest {
+        val p = profiles()
+        val store = store(p, SportsLivePlayedTime { 0L })
+        val card = game("rv743-reveal-1")
+        SportsLiveReplayGate.remember(listOf(card))
+        SportsLiveReplayGate.attachEspnMatches(mapOf(card.id to "401747"))
+        p.prefs.updateProtectedGames(1) {
+            listOf(ProtectedGame(eventId = "401747", home = "Team A", away = "Team B", startMs = t0, savedAtMs = now))
+        }
+        SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED))
+        assertTrue(SportsLiveReplayGate.hides(card.id))
+
+        store.revealReplay(card, matched = null, eventId = sportsLiveReplayEventId(card, null))
+
+        val protection = p.prefs.spoilerProtectionOf(1).first().copy(nowMs = now)
+        assertEquals(listOf("401747"), protection.games.map { it.eventId })
+        assertTrue("Catch up, Results and the Game page read it revealed", protection.revealed("401747"))
+        assertFalse(protection.isSaved("401747"))
+        SportsLiveReplayGate.onRule(SportsLiveReplayGate.Rule(1, ScoresMode.HIDE_UNTIL_FOCUSED, protection))
+        assertFalse(SportsLiveReplayGate.hides(card.id))
+        // Again: an ended game stays as it is.
+        assertEquals(protection.games, SpoilerProtection.endedReplay(protection.games, card, null, now + h, "401747"))
     }
 }
