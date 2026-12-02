@@ -64,7 +64,7 @@ class SportsLiveYourTeamsTest {
             zone = zone
         )
         assertEquals(
-            listOf("live|a|live-f", "today|a|started", "today|a|soon", "replay|newer", "replay|older", "today|a|evening", "today|a|tonight"),
+            listOf("live|a|live-f", "today|a|started", "today|a|soon", "today|a|soon-f", "replay|newer", "replay|older", "today|a|evening", "today|a|tonight"),
             strip.map { it.key }
         )
     }
@@ -164,6 +164,14 @@ class SportsLiveYourTeamsTest {
         val alsoUpcoming = liveFollowed.copy(group = ScoreboardGroup.LATER)
         val strip = YourTeams.strip(listOf(liveFollowed), listOf(alsoUpcoming), emptyList(), now, zone)
         assertEquals(listOf("live|a|live-f"), strip.map { it.key })
+    }
+
+    @Test
+    fun `a followed game in Live now's Starting-soon group is on the strip as soon, once (#696)`() {
+        val early = soonFollowed.copy(item = soonFollowed.item.copy(isLive = true))
+        val dupe = early.copy(group = ScoreboardGroup.LATER)
+        val strip = YourTeams.strip(listOf(early), listOf(dupe), emptyList(), now, zone)
+        assertEquals(listOf("today|a|soon-f"), strip.map { it.key })
     }
 
     @Test
