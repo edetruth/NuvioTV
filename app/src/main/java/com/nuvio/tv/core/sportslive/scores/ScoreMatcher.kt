@@ -106,7 +106,12 @@ class ScoreMatcher(
         else -> 0
     }
 
-    private data class Cached(val day: LocalDate, val eventId: String)
+    // [teams], [startMs]: the card's sides and start when it was matched (#682: a listing id an add-on reuses for another game,
+    // both teams other at another start, is another card).
+    private data class Cached(val day: LocalDate, val eventId: String, val teams: TeamPair, val startMs: Long?) {
+        fun sameListing(card: ScoreCard): Boolean =
+            startMs == card.startMs || teams.home == card.teams.home || teams.away == card.teams.away
+    }
 
     private val cache = ConcurrentHashMap<String, Cached>()
 
@@ -123,7 +128,11 @@ class ScoreMatcher(
             // A bare date is midnight UTC of that date.
             else -> Instant.ofEpochMilli(start).atZone(ZoneOffset.UTC).toLocalDate()
         }
-        cache[card.key]?.takeIf { it.day == day }?.let { cached ->
+        // #682: an add-on may reuse a listing's id for another game the same day (feed lab 2026-11-30: both teams other, at
+        // another start), and that game must never keep the first one's score. A listing renamed at kick-off keeps its start
+        // ("Crewe Alexandra vs Grimsby Town" to "Crewe vs Grimsby") or one side's name ("Tampines Rovers" to "Tampines" while
+        // its "LIVE" clock moves): either keeps the match.
+        cache[card.key]?.takeIf { it.day == day && it.sameListing(card) }?.let { cached ->
             events.firstOrNull { it.eventId == cached.eventId }?.let { return it.takeUnless { doubleHeader(home, away, it, events) } }
         }
         // The day before is tried only when the day has no candidate at all, not when it is ambiguous.
@@ -140,7 +149,7 @@ class ScoreMatcher(
             return null
         }
         if (cache.size >= MAX_CACHED) cache.clear()
-        cache[card.key] = Cached(day, best.eventId)
+        cache[card.key] = Cached(day, best.eventId, card.teams, card.startMs)
         return best
     }
 
@@ -568,11 +577,18 @@ class ScoreMatcher(
         private fun sideOf(name: String): Side = sides(name)
 
         private fun sideOfUncached(name: String): Side {
-            val (base, qualifier) = splitQualifier(fold(name))
+            val (base, own) = splitQualifier(fold(name))
+            // #682 review B3: a squad named in a heading before ": " ("UEFA Youth League: Real Madrid") is the side's squad,
+            // so the team after it never takes the senior game (and still takes its own: a women's or youth board).
+            val headingCut = base.lastIndexOf(": ")
+            val qualifier = SportsLiveSquad.union(own, if (headingCut > 0) SportsLiveSquad.ofCompetition(base.substring(0, headingCut)) else null)
             val team = withoutHeading(base)
-            val plain = setOf(
+            // #682: a competition written before the team ("Bundesliga Hertha BSC") is one more key of this one side.
+            val club = withoutLeague(team, base, qualifier)
+            val plain = setOfNotNull(
                 SportsLiveTeams.normalise(base), SportsLiveTeams.canonicalise(base),
-                SportsLiveTeams.normalise(team), SportsLiveTeams.canonicalise(team)
+                SportsLiveTeams.normalise(team), SportsLiveTeams.canonicalise(team),
+                club?.let(SportsLiveTeams::normalise), club?.let(SportsLiveTeams::canonicalise)
             ) - ""
             // live.29 step 3: also as the team's names are folded ([foldedVariants]), on both sides.
             val keys = plain + plain.flatMap(::foldedVariants)
@@ -694,6 +710,28 @@ class ScoreMatcher(
             if (cut < 0) return base
             val team = base.substring(cut + 2).trim()
             return if (team.any(Char::isLetter)) team else base
+        }
+
+        /**
+         * #682: [team] without a competition written before it ("Bundesliga Hertha BSC" is "Hertha BSC", "VALIOLIIGA
+         * COVENTRY" is "COVENTRY") when that competition is one of ESPN's leagues ([EspnLeagueIndex.leadingName]). Only
+         * that: nothing is cut off the end and no other word is read as noise. Null when the league is a women's or youth
+         * one, the side carries a squad marker ([qualifier], [SportsLiveSquad.ofCompetition] of the whole [base], or a
+         * [SportsLiveSquad.SIDE_WORDS] word left after the league), or what is left is no club name of its own (only
+         * filler such as "City" or "Inter", or words under three letters). Like any key it still has to equal a team's name.
+         */
+        internal fun withoutLeague(team: String, base: String = team, qualifier: String? = null): String? {
+            if (qualifier != null || SportsLiveSquad.ofCompetition(base) != null) return null
+            val (league, club) = EspnLeagueIndex.leadingName(team) ?: return null
+            if (EspnLeagueIndex.isWomen(league) || slugQualifier(league.league) != null) return null
+            // #682 review B2: a number right after the league may be part of its name ("English Premier League 2", "(2)", "2|":
+            // the under-21 league), so a rest starting with a digit, or a bracket and a digit, gives no key. A numbered club
+            // ("1. FC Koln") then keeps its heading: no key, as before (unsure, so no match).
+            if (club.first().isDigit() || (club.first() == '(' || club.first() == '[') && club.getOrNull(1)?.isDigit() == true) return null
+            val words = SportsLiveTeams.normalise(club).split(' ').filter { it.isNotEmpty() }
+            if (words.any { it in SportsLiveSquad.SIDE_WORDS }) return null
+            if (words.none { word -> word.length >= 3 && word.any(Char::isLetter) && word !in CLUB_FILLER }) return null
+            return club
         }
 
         /**
