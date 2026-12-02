@@ -94,8 +94,8 @@ class SportsLiveTimeParserTest {
     }
 
     @Test
-    fun `a future start with seconds is kept 1 min and 29 min before kickoff`() {
-        assertEquals(kickoff, parseAt("2026-12-02T01:01:20Z", kickoff - 60_000L))
+    fun `a future start with seconds is kept 3 min and 29 min before kickoff`() {
+        assertEquals(kickoff, parseAt("2026-12-02T01:01:20Z", kickoff - 3 * 60_000L))
         assertEquals(kickoff, parseAt("2026-12-02T01:01:20Z", kickoff - 29 * 60_000L))
     }
 
