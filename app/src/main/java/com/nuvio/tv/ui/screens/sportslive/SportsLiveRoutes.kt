@@ -82,6 +82,8 @@ internal fun sportsLiveDetailMeta(itemId: String, meta: Meta): Meta {
         // #433: under its card's full game key, so its marks stay that card's.
         SportsLiveExtraSources.markSportsPlayback(meta.id, gameKey = SportsLiveExtraSources.gameKeyFor(itemId))
     }
+    // #117: a known team folder's episodes are masked with it later too, whichever setting reads them now.
+    SportsLiveReplayGate.rememberVideos(itemId, meta.videos.map { it.id } + listOfNotNull(meta.id, meta.behaviorHints?.defaultVideoId))
     val id = listOf(itemId, meta.id).firstOrNull(SportsLiveExtraSources::isSpoilerSafe) ?: return meta
     // The page plays under meta.id, which an addon may give differently from the catalog's id (F8).
     // Play opens its default video, which may not be listed (H-F1).
@@ -96,13 +98,6 @@ internal fun sportsLiveDetailMeta(itemId: String, meta: Meta): Meta {
  */
 internal fun sportsLiveHidesExtras(itemId: String?, metaId: String? = null): Boolean =
     SportsLiveExtraSources.isSpoilerSafe(itemId) || SportsLiveExtraSources.isSpoilerSafe(metaId)
-
-/**
- * #638: the id a player masks by: its content, or the video it plays when only that one is a hidden replay's (a team
- * folder's episode under another content id); [contentId] when neither is.
- */
-fun sportsLiveSpoilerMaskId(contentId: String?, videoId: String?): String? =
-    listOf(contentId, videoId).firstOrNull(SportsLiveExtraSources::isSpoilerSafe) ?: contentId
 
 /**
  * Whether the Detail page of [metaId] offers Add to Library (S6, #426): not for a hidden replay, which reopened from the
