@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.tv.material3.MaterialTheme
 import com.nuvio.tv.R
+import com.nuvio.tv.core.sportslive.EndedGame
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveGameReadiness
 import com.nuvio.tv.core.sportslive.SportsLiveReadyMark
@@ -280,7 +281,7 @@ fun SportsLiveScreen(
     // The board's inputs from here (#71), with the Replays of games saved for later (#151) listed first.
     val replaysTabItems = uiState.tabs[SportsLiveTab.REPLAYS].orEmpty()
     LaunchedEffect(scores, scoresMode, revealed, protection, replayMatches, replaysTabItems) {
-        val saved = protection.savedReplayKeys(replaysTabItems, replayMatches)
+        val saved = sportsLiveSavedReplayKeys(replaysTabItems, replayMatches, protection)
         viewModel.setBoardScores(SportsLiveBoardScores(scores, scoresMode, revealed, protection, saved, replayMatches))
     }
     // A replay whose result is hidden for the user lists and plays its links with the score masked (#223), as its Results
@@ -303,12 +304,39 @@ fun SportsLiveScreen(
                 ?: singleLineTitle(item)
         }
     }
+    // #686: the gate's answers change on its own clock (a replay learned, a rule read, the app back in front): the
+    // section's replay decisions read it, so they are taken again on each change.
+    val gateChanges by SportsLiveReplayGate.changes.collectAsStateWithLifecycle()
+    // #686: an open stream list whose replay became hidden meanwhile is masked in place (never raw link names on screen).
+    LaunchedEffect(playState, scoresMode, protection, replayMatches, gateChanges) {
+        val shown = playState as? SportsLivePlayState.Picking ?: return@LaunchedEffect
+        sportsLiveRemaskedPick(shown, hidesReplayLinks) { cardToPlay(it, true) }?.let { playViewModel.remask(shown, it) }
+    }
 
     // The hover preview's one player: it plays while the preview does, and is freed the moment the
     // screen pauses or leaves, or OK hands its stream to the full player.
     val previewPlayer = remember {
         SportsLivePreviewPlayer(context, viewModel::onPreviewFirstFrame, viewModel::onPreviewError)
     }
+    // #686 stage B, the way back on the Replays tab: Reveal result, resume and Start over (keyed as Catch up keys a
+    // matched game, else by the replay's own hashed key).
+    val replayTitle: (SportsLiveItem) -> String = { item ->
+        replayMatches[item.streamKey]?.let { context.getString(R.string.sports_live_results_menu_title, it.away.catchUpName, it.home.catchUpName) }
+            ?: singleLineTitle(item)
+    }
+    val replayWayBack = SportsLiveReplayWayBack(
+        mode = scoresMode,
+        hidden = hidesReplayLinks,
+        resumeAt = { item -> replayResume[sportsLiveReplayResumeKey(item, replayMatches[item.streamKey])] },
+        // The process's "opened hidden" marks yield to the ended entry this writes (SportsLiveExtraSources.isSpoilerSafe).
+        onReveal = { item -> scoresViewModel.revealReplay(item, replayMatches[item.streamKey]) },
+        onStartOver = { item ->
+            val replays = listOf(item) + item.alternates
+            catchUpViewModel.startReplay(replays, replayMatches[item.streamKey], startOver = true)
+            previewPlayer.release()
+            playViewModel.playReplay(replays, replayTitle(item))
+        }
+    )
     val playing = preview as? SportsLivePreviewState.Playing
     LaunchedEffect(playing?.item?.previewKey, playing?.stream) {
         // #143, as the panel (#167): a focus move only stops the preview, keeping the player; releasing and building
@@ -461,7 +489,7 @@ fun SportsLiveScreen(
                 if (!backToGame) {
                     viewModel.onChannelPlayed(item)
                     // A saved game's replay played to its end ends its protection (#151).
-                    if (item.kind == SportsLiveKind.REPLAY) scoresViewModel.onReplayStarted(listOf(item) + item.alternates, replayMatches[item.streamKey])
+                    if (item.kind == SportsLiveKind.REPLAY) catchUpViewModel.startReplay(listOf(item) + item.alternates, replayMatches[item.streamKey])
                     // OK on a playing preview: its stream plays full screen at once (unless the stored
                     // setting lets the user choose); otherwise the best stream is looked up.
                     val hidden = hidesReplayLinks(item)
@@ -476,6 +504,10 @@ fun SportsLiveScreen(
             },
             onChooseStream = { item ->
                 viewModel.onChannelPlayed(item)
+                // #686 W2 / W3: a replay picked from its links resumes and counts as watched as Watch replay does.
+                if (item.apiType != "series" && (item.kind == SportsLiveKind.REPLAY || uiState.selectedTab == SportsLiveTab.REPLAYS)) {
+                    catchUpViewModel.startReplay(listOf(item) + item.alternates, replayMatches[item.streamKey])
+                }
                 val hidden = hidesReplayLinks(item)
                 playViewModel.chooseStream(cardToPlay(item, hidden), spoilerSafe = hidden)
             },
@@ -525,8 +557,10 @@ fun SportsLiveScreen(
             onToggleResultFollow = resultsViewModel::toggleFollow,
             // Results' and Replays' Watch replay (P4): the replay plays at once under a clean title, never through
             // the addon's page or Stream screen (spoilers).
-            onWatchReplay = { replay, title ->
-                scoresViewModel.onReplayStarted(listOf(replay) + replay.alternates, replayMatches[replay.streamKey])
+            onWatchReplay = { replay, title, event ->
+                // #686 W3: it starts where it was left (the Replays tab's "Resume from …"), and saves its place as it plays;
+                // Results' row names its own game ([event]: Replays' matches are read only while that tab is shown).
+                catchUpViewModel.startReplay(listOf(replay) + replay.alternates, event ?: replayMatches[replay.streamKey])
                 previewPlayer.release()
                 playViewModel.playReplay(listOf(replay) + replay.alternates, title)
             },
@@ -546,10 +580,10 @@ fun SportsLiveScreen(
             upcomingFollowedRows = upcomingFollowedRows,
             scoresMode = scoresMode,
             replayResume = replayResume,
+            replayWayBack = replayWayBack,
             onStartOverCatchUp = { item ->
                 catchUpViewModel.prepareReplay(item, startOver = true)
                 previewPlayer.release()
-                scoresViewModel.onReplayStarted(item.replays, item.event)
                 playViewModel.playReplay(item.replays, catchUpTitle(context, item))
             },
             onPlayCatchUp = { item ->
@@ -557,7 +591,6 @@ fun SportsLiveScreen(
                 catchUpViewModel.prepareReplay(item)
                 // OK plays the replay at once: never the addon's page or Stream screen (spoilers).
                 previewPlayer.release()
-                scoresViewModel.onReplayStarted(item.replays, item.event)
                 playViewModel.playReplay(item.replays, catchUpTitle(context, item))
             },
             onOpenCatchUpGame = { item ->
@@ -684,7 +717,7 @@ private fun SportsLiveContent(
     onOpenResult: (ResultRow, GameSection?) -> Unit,
     onToggleResultFollow: (ResultRow, ScoreSide) -> Unit,
     /** Watch replay (Results, Replays): [SportsLiveItem] plays at once as the clean title [String]. */
-    onWatchReplay: (SportsLiveItem, String) -> Unit,
+    onWatchReplay: (SportsLiveItem, String, ScoreSnapshot?) -> Unit,
     /** Replays' strict ESPN games by the replay's stream key (P4). */
     replayMatches: Map<String, ScoreSnapshot>,
     /** Replays' More… → Game stats: the replay's game, spoiler-safe. */
@@ -722,6 +755,8 @@ private fun SportsLiveContent(
     protection: SpoilerProtection = SpoilerProtection(),
     onSaveForLater: (ScoreSnapshot) -> Unit = {},
     onRevealResult: (ScoreSnapshot) -> Unit = {},
+    /** #686 stage B: Reveal result, resume and Start over on Replays cards. */
+    replayWayBack: SportsLiveReplayWayBack = SportsLiveReplayWayBack.None,
     /** Live now's content holds focus (F6, TV QA BUG7): its rows, order and count hold meanwhile. */
     onBrowsing: (Boolean) -> Unit = {},
     /** "N new" on Refresh (TV QA Q5): the rows that waited while Live now was browsed. */
@@ -829,12 +864,7 @@ private fun SportsLiveContent(
     }
     // Just ended cards with a strict replay match carry the Replay tag.
     val replaysTab = uiState.tabs[SportsLiveTab.REPLAYS].orEmpty()
-    val replayKeys = remember(uiState.justEnded, replaysTab) {
-        val nowMs = System.currentTimeMillis()
-        uiState.justEnded.filterValues { ended ->
-            ended.event?.let { SportsLiveEndedGames.replayFor(it, replaysTab, nowMs) } != null
-        }.keys
-    }
+    val replayKeys = remember(uiState.justEnded, replaysTab) { sportsLiveReplayTaggedKeys(uiState.justEnded, replaysTab) }
 
     // The Scoreboard's rows come ready from the view model (#71), grouped LIVE → STARTING SOON → CHANNELS → JUST ENDED.
     val boardRowOf = shownBoard?.rowOf.orEmpty()
@@ -1264,7 +1294,8 @@ private fun SportsLiveContent(
             onOpenTeam = onOpenTeam,
             onHide = onHide,
             onToggleChannelFavorite = onToggleChannelFavorite,
-            onReport = onReport
+            onReport = onReport,
+            replayWayBack = replayWayBack
         )
     }
 
@@ -1528,6 +1559,7 @@ private fun SportsLiveContent(
         onOpenResult = onOpenResult,
         onToggleResultFollow = onToggleResultFollow,
         onWatchReplay = onWatchReplay,
+        replayWayBack = replayWayBack,
         onOpenTeam = onOpenTeam,
         onToggleReminder = onToggleReminder,
         onPlayCatchUp = onPlayCatchUp,
@@ -1574,3 +1606,9 @@ internal fun agendaKeyOf(keyCode: Int): AgendaKey? = when (keyCode) {
 
 /** Unique within a tab: the bucketer keeps one copy of an item per addon. */
 internal val SportsLiveItem.listKey: String get() = "$addonId|$id"
+
+/** The Just ended cards ([justEnded], by key) with a strict replay match among [replays]: they carry the Replay tag. */
+private fun sportsLiveReplayTaggedKeys(justEnded: Map<String, EndedGame>, replays: List<SportsLiveItem>): Set<String> {
+    val nowMs = System.currentTimeMillis()
+    return justEnded.filterValues { ended -> ended.event?.let { SportsLiveEndedGames.replayFor(it, replays, nowMs) } != null }.keys
+}

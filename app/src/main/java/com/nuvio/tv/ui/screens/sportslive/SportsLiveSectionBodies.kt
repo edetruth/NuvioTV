@@ -209,7 +209,9 @@ internal fun SportsLiveReplaysBody(
     cardFocused: (SportsLiveItem) -> Unit,
     onCardFocus: (String?) -> Unit,
     onOpenDetail: (SportsLiveItem) -> Unit,
-    onWatchReplay: (SportsLiveItem, String) -> Unit
+    onWatchReplay: (SportsLiveItem, String, ScoreSnapshot?) -> Unit,
+    /** #686 W3: a replay left part-way reads "Resume …" on its row and stage. */
+    replayWayBack: SportsLiveReplayWayBack = SportsLiveReplayWayBack.None
 ) {
     val context = LocalContext.current
     var paneHasFocus by paneHasFocusState
@@ -220,6 +222,8 @@ internal fun SportsLiveReplaysBody(
         replayMatches[row.item.streamKey]?.let { event -> row.copy(art = GameArt.ofEvent(event, records = false), twoSided = true) } ?: row
     }
     val replayTitleOf: (ScoreboardRow) -> String = { row -> agendaStageTitleText(replayRowOf(row), context) }
+    // A team folder opens its page: never "Resume".
+    val replayResumeOf: (SportsLiveItem) -> Long? = { item -> if (item.apiType == "series") null else replayWayBack.resumeAt(item) }
     fun replayJump(target: Int) {
         val item = agenda.games.getOrNull(target)?.row?.item ?: return
         liveNowScope.launch {
@@ -231,7 +235,7 @@ internal fun SportsLiveReplaysBody(
     }
     val watchReplay: (SportsLiveItem) -> Unit = { item ->
         // A team folder lists its videos on the detail page; a replay plays at once, spoiler-safe.
-        if (item.apiType == "series") onOpenDetail(item) else onWatchReplay(item, replayTitleOf(boardRowOf[item.listKey] ?: selectedRow))
+        if (item.apiType == "series") onOpenDetail(item) else onWatchReplay(item, replayTitleOf(boardRowOf[item.listKey] ?: selectedRow), null)
     }
     // The row with the stage's bar and OK's action, read outside the list (#143): a focus move in the list leaves
     // its rows alone.
@@ -278,7 +282,11 @@ internal fun SportsLiveReplaysBody(
                                             onLongClick = { cardLongClick(item) },
                                             onFocus = { cardFocused(item) },
                                             menuOpen = item.listKey == menuCardKey,
-                                            agenda = AgendaRowSide(bell = AgendaBell.NONE, trailing = replayTimeText(item)),
+                                            // #686 W3: "Resume 40:00" in place of the time on a replay left part-way.
+                                            agenda = AgendaRowSide(
+                                                bell = AgendaBell.NONE,
+                                                trailing = replayResumeText(replayResumeOf(item), short = true) ?: replayTimeText(item)
+                                            ),
                                             modifier = Modifier
                                                 .focusRequester(cardFocusRequester(item))
                                                 .focusProperties {
@@ -309,6 +317,7 @@ internal fun SportsLiveReplaysBody(
             title = replayTitleOf(selectedRow),
             nowMs = uiState.nowMs,
             day = agenda.dayOf(selectedRow.item),
+            watchLabel = replayResumeText(replayResumeOf(selected)),
             onWatch = { watchReplay(selected) },
             onMore = { menuCardKey = selected.listKey },
             modifier = Modifier

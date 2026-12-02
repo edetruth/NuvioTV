@@ -74,9 +74,9 @@ class SportsLiveScoresViewModel @Inject constructor(
         viewModelScope.launch { spoilers.reveal(event) }
     }
 
-    /** [replays] of [event] (when known) start: one played to its end ends a saved game's protection. */
-    fun onReplayStarted(replays: List<SportsLiveItem>, event: ScoreSnapshot? = null) {
-        viewModelScope.launch { spoilers.onReplayStarted(replays, event) }
+    /** #686 W1: Reveal result on a Replays card ([replay], [event] its strict ESPN game when it has one). */
+    fun revealReplay(replay: SportsLiveItem, event: ScoreSnapshot?) {
+        viewModelScope.launch { spoilers.revealReplay(replay, event) }
     }
 }
 

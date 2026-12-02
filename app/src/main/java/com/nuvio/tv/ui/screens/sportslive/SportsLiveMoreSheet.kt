@@ -162,6 +162,13 @@ internal fun SportsLiveCardMenu(
     /** "Watch later (no spoilers)" (#151), or "Reveal result" when [savedForLater]; null hides it. */
     onWatchLater: (() -> Unit)? = null,
     savedForLater: Boolean = false,
+    /**
+     * "Reveal result" on a Replays card whose result is hidden and that Watch later does not already reveal (#686 W1);
+     * null hides it. Never the first focus (#601).
+     */
+    onRevealReplay: (() -> Unit)? = null,
+    /** "Start over" on a Replays card left part-way (#686 W3: OK resumes there); null hides it. */
+    onStartOver: (() -> Unit)? = null,
     /** "Reveal all for this day" (Results, results redesign): every hidden result of the day shows; null hides it. */
     onRevealDay: (() -> Unit)? = null,
     /** "Scores ahead? +15 s" (live.20 Q18, #85): in the player only; null hides it. */
@@ -191,6 +198,8 @@ internal fun SportsLiveCardMenu(
             teamReminders = teamReminders.size,
             teamPages = teamPages.size,
             watchLater = onWatchLater != null,
+            revealReplay = onRevealReplay != null,
+            startOver = onStartOver != null,
             revealDay = onRevealDay != null,
             scoresAhead = onScoresAhead != null,
             details = onDetails != null
@@ -281,6 +290,12 @@ internal fun SportsLiveCardMenu(
                         modifier = first()
                     )
                 }
+                SportsLiveMenuSlot.REVEAL_REPLAY -> onRevealReplay?.let {
+                    SportsLiveMenuButton(text = stringResource(R.string.sports_live_reveal_result_menu), onClick = it, modifier = first())
+                }
+                SportsLiveMenuSlot.START_OVER -> onStartOver?.let {
+                    SportsLiveMenuButton(text = stringResource(R.string.sports_live_replay_start_over), onClick = it, modifier = first())
+                }
                 SportsLiveMenuSlot.REVEAL_DAY -> onRevealDay?.let {
                     SportsLiveMenuButton(text = stringResource(R.string.sports_live_results_reveal_day), onClick = it, modifier = first())
                 }
@@ -349,8 +364,8 @@ private fun SportsLiveTeamReminderEntry(team: Pair<String, Boolean>, onClick: ()
 
 /** A top-level entry of the Hold OK / More… sheet (Hold OK menu trim), in [sportsLiveMenuSlots]' order. */
 internal enum class SportsLiveMenuSlot {
-    REPORT, FAVORITE, HIDE, POSTGAME, REMIND, CHOOSE_STREAM, WATCH_WITH_TEAM, WATCH_WITH, GAME_STATS, WATCH_LATER,
-    REVEAL_DAY, FOLLOW, TEAM_REMINDER, TEAM_PAGE, TEAMS, SCORES_AHEAD, DETAILS
+    REPORT, FAVORITE, HIDE, POSTGAME, REMIND, START_OVER, CHOOSE_STREAM, WATCH_WITH_TEAM, WATCH_WITH, GAME_STATS, WATCH_LATER,
+    REVEAL_REPLAY, REVEAL_DAY, FOLLOW, TEAM_REMINDER, TEAM_PAGE, TEAMS, SCORES_AHEAD, DETAILS
 }
 
 /** What one sheet offers: each flag an entry it has; the counts, its team entries (Follow per side, #154, #62). */
@@ -371,6 +386,10 @@ internal data class SportsLiveMenuOffer(
     val teamReminders: Int = 0,
     val teamPages: Int = 0,
     val watchLater: Boolean = false,
+    /** A Replays card's own "Reveal result" (#686 W1), after Watch later. */
+    val revealReplay: Boolean = false,
+    /** A Replays card's "Start over" (#686 W3), before Choose stream. */
+    val startOver: Boolean = false,
     /** Results' "Reveal all for this day" (results redesign). */
     val revealDay: Boolean = false,
     val scoresAhead: Boolean = false,
@@ -381,23 +400,27 @@ internal data class SportsLiveMenuOffer(
  * The sheet's top level (Hold OK menu trim, docs/design/hold-ok-menu-trim.md; NN/g contextual menus: frequency order,
  * short enough never to scroll). Things for this game first, the teams' in one entry, info and support last:
  * (Add to favorites (a channel) sits after Reveal all for this day, #601) ·
- * Hide this ([SportsLiveMenuOffer.hideFirst]) · Watch postgame · Remind me · Choose stream… · Watch with another game
+ * Hide this ([SportsLiveMenuOffer.hideFirst]) · Watch postgame · Remind me · Start over (#686) · Choose stream… · Watch with another game
  * (before Choose stream where [SportsLiveMenuOffer.watchWithFirst], the player's "Watch both") · Game stats ·
- * Watch later · Reveal all for this day (Results) · **Teams…** · Scores ahead · Details · Hide from Live Now · Report a problem (last, always on screen).
+ * Watch later · Reveal result (a Replays card, #686) · Reveal all for this day (Results) · **Teams…** · Scores ahead · Details ·
+ * Hide from Live Now · Report a problem (last, always on screen).
  * Teams… holds Follow ‹team›, Remind me for every ‹team› game and the team pages when there is more than one of them;
  * a lone one is listed as itself. "Watch with the ‹team› game" (live.26 item 4) sits just before Watch with another
- * game; where it would make an 8th entry, Details (the least used) leaves the top level so the sheet never scrolls.
+ * game; where it (or a Replays card's Start over / Reveal result, #686) would make an 8th entry, Details (the least used)
+ * leaves the top level so the sheet never scrolls.
  */
 internal fun sportsLiveMenuSlots(offer: SportsLiveMenuOffer): List<SportsLiveMenuSlot> = buildList {
     if (offer.hide && offer.hideFirst) add(SportsLiveMenuSlot.HIDE)
     if (offer.postgame) add(SportsLiveMenuSlot.POSTGAME)
     if (offer.remind) add(SportsLiveMenuSlot.REMIND)
+    if (offer.startOver) add(SportsLiveMenuSlot.START_OVER)
     if (offer.watchWith && offer.watchWithFirst) add(SportsLiveMenuSlot.WATCH_WITH)
     if (offer.chooseStream) add(SportsLiveMenuSlot.CHOOSE_STREAM)
     if (offer.watchWith && offer.watchWithTeam) add(SportsLiveMenuSlot.WATCH_WITH_TEAM)
     if (offer.watchWith && !offer.watchWithFirst) add(SportsLiveMenuSlot.WATCH_WITH)
     if (offer.gameStats) add(SportsLiveMenuSlot.GAME_STATS)
     if (offer.watchLater) add(SportsLiveMenuSlot.WATCH_LATER)
+    if (offer.revealReplay) add(SportsLiveMenuSlot.REVEAL_REPLAY)
     if (offer.revealDay) add(SportsLiveMenuSlot.REVEAL_DAY)
     // #601: a toggle never takes the first focus; Add to favorites sits after what the menu was opened for.
     if (offer.favorite) add(SportsLiveMenuSlot.FAVORITE)
@@ -412,7 +435,9 @@ internal fun sportsLiveMenuSlots(offer: SportsLiveMenuOffer): List<SportsLiveMen
     if (offer.hide && !offer.hideFirst) add(SportsLiveMenuSlot.HIDE)
     // Report a problem last everywhere (user, live.25; NN/g and Android TV: most-used first, the rare one last, always shown).
     if (offer.report) add(SportsLiveMenuSlot.REPORT)
-    if (size > SPORTS_LIVE_MENU_MAX && SportsLiveMenuSlot.WATCH_WITH_TEAM in this) remove(SportsLiveMenuSlot.DETAILS)
+    if (size > SPORTS_LIVE_MENU_MAX && (SportsLiveMenuSlot.WATCH_WITH_TEAM in this || offer.revealReplay || offer.startOver)) {
+        remove(SportsLiveMenuSlot.DETAILS)
+    }
     // #601: a toggle (favorite, watch later / reveal, follow, team reminder) never takes the first focus while the menu has
     // another entry that only opens or plays something; that one moves to the front (Report, a rare action, never does).
     if (firstOrNull() in SPORTS_LIVE_TOGGLE_SLOTS) {
@@ -423,7 +448,8 @@ internal fun sportsLiveMenuSlots(offer: SportsLiveMenuOffer): List<SportsLiveMen
 
 /** Entries that change the user's data or reveal a hidden result: reading "OK" on them by reflex must not be the default (#601). */
 private val SPORTS_LIVE_TOGGLE_SLOTS = setOf(
-    SportsLiveMenuSlot.FAVORITE, SportsLiveMenuSlot.WATCH_LATER, SportsLiveMenuSlot.FOLLOW, SportsLiveMenuSlot.TEAM_REMINDER
+    SportsLiveMenuSlot.FAVORITE, SportsLiveMenuSlot.WATCH_LATER, SportsLiveMenuSlot.REVEAL_REPLAY, SportsLiveMenuSlot.FOLLOW,
+    SportsLiveMenuSlot.TEAM_REMINDER
 )
 
 /** What the Teams... page lists, in order (#601: the team pages, which only open, first; then Follow; then the reminders). */

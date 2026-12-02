@@ -463,8 +463,12 @@ class SportsLivePreferencesDataStore @Inject constructor(
         factory.get(pid, FEATURE).data.map { decodeReplayPositions(it[replayPositionsKey]) }
     }
 
-    suspend fun updateReplayPositions(change: (Map<String, ReplayPosition>) -> Map<String, ReplayPosition>) {
-        store().edit { prefs ->
+    suspend fun updateReplayPositions(change: (Map<String, ReplayPosition>) -> Map<String, ReplayPosition>) =
+        updateReplayPositions(profileManager.activeProfileId.value, change)
+
+    /** #686 W3: in [profileId]'s settings (the profile that started the replay, even after a switch). */
+    suspend fun updateReplayPositions(profileId: Int, change: (Map<String, ReplayPosition>) -> Map<String, ReplayPosition>) {
+        store(profileId).edit { prefs ->
             prefs[replayPositionsKey] = gson.toJson(SportsLiveReplayResume.encode(change(decodeReplayPositions(prefs[replayPositionsKey]))))
         }
     }

@@ -68,7 +68,9 @@ internal fun SportsLiveCardMenuHost(
     onOpenTeam: (SportsLiveTeamRequest) -> Unit,
     onHide: (SportsLiveItem) -> Unit,
     onToggleChannelFavorite: (SportsLiveItem, Boolean) -> Unit,
-    onReport: () -> Unit
+    onReport: () -> Unit,
+    /** #686 stage B: Reveal result and Start over on a Replays card. */
+    replayWayBack: SportsLiveReplayWayBack = SportsLiveReplayWayBack.None
 ) {
     val context = LocalContext.current
     var menuCardKey by menuCardKeyState
@@ -104,6 +106,15 @@ internal fun SportsLiveCardMenuHost(
     }
     val canRemind = SportsLiveMoreEntry.REMIND in entries
     val heading = rememberMoreHeading(item, boardRowOf[item.listKey] ?: stripRowOf(item.listKey))
+    // #686 W1 / W3: a Replays game card hidden for this profile reveals here; one left part-way starts over here.
+    val revealReplay = sportsLiveOffersReplayReveal(
+        tab = uiState.selectedTab,
+        item = item,
+        mode = replayWayBack.mode,
+        hidden = replayWayBack.hidden(item),
+        savedMatched = game != null && protection.isSaved(game.eventId)
+    )
+    val replayStartOver = uiState.selectedTab == SportsLiveTab.REPLAYS && item.apiType != "series" && replayWayBack.resumeAt(item) != null
     // #154: per matched side, hidden for a followed team while "Remind me for my teams" is On.
     val teamReminderTargets = targets.filter { GameReminders.offersTeamReminder(reminders, followedTeams, it.event, it.side) }
     // Gone from the list (hidden), or followed under ★ My teams: focus goes to the card in its place.
@@ -194,6 +205,28 @@ internal fun SportsLiveCardMenuHost(
             }
         },
         savedForLater = game != null && protection.isSaved(game.eventId),
+        onRevealReplay = if (revealReplay) {
+            {
+                menuCardKey = null
+                replayWayBack.onReveal(item)
+                // The row shows no score either way: say it happened (and what it means outside the section).
+                SportsLiveToasts.show(
+                    SportsLiveToastKind.INFO,
+                    context.getString(R.string.sports_live_replay_revealed_toast, heading.title),
+                    context.getString(R.string.sports_live_replay_revealed_toast_line)
+                )
+            }
+        } else {
+            null
+        },
+        onStartOver = if (replayStartOver) {
+            {
+                menuCardKey = null
+                replayWayBack.onStartOver(item)
+            }
+        } else {
+            null
+        },
         // Team page ‹team› (Decision 6): from the strict ESPN game, else (no game listed yet) from the team
         // directory, for pro leagues with ESPN's team id.
         teamPages = (

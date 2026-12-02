@@ -14,7 +14,6 @@ import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import java.io.File
-import java.security.MessageDigest
 import kotlin.math.abs
 
 /**
@@ -106,10 +105,7 @@ data class KnownReplay(
  * The short key a replay's per-profile record (Reveal, watched, resume) is stored under ([SpoilerProtection.REPLAY_PREFIX]
  * + this): a hash of its stream key, so no add-on id or address goes into synced settings.
  */
-fun replayKeyOf(streamKey: String): String {
-    val digest = MessageDigest.getInstance("SHA-256").digest(streamKey.toByteArray(Charsets.UTF_8))
-    return digest.take(8).joinToString("") { "%02x".format(it) }
-}
+fun replayKeyOf(streamKey: String): String = SpoilerProtection.replayKeyOf(streamKey)
 
 /** The replay gate's rules (#686, owner D1 option A). */
 object ReplayRule {
@@ -145,8 +141,8 @@ object ReplayRule {
         if (!rule.sectionOn) return false
         val protection = rule.protection
         val saved = protection.games.filter { it.endedAtMs == null && asOfMs - it.savedAtMs < SpoilerProtection.PROTECT_MS }
-        // 2. Saved for later beats any reveal of the same two teams.
-        if (!r.folder && savedForLater(r, saved)) return true
+        // 2. Saved for later beats any reveal of the same two teams (but not this card's own, for a save it cannot end).
+        if (!r.folder && savedForLater(r, saved, protection.games)) return true
         // 3. Never show: the whole keep.
         if (rule.mode == ScoresMode.OFF) return true
         // 4. A team folder holds future games too: never ended by a reveal; scoped by sport (owner D1, safe direction).
@@ -191,12 +187,28 @@ object ReplayRule {
     fun boundaries(r: KnownReplay, keepMs: Long = SportsLiveReplayGate.KEEP_MS): List<Long> =
         listOf(r.lastSeenMs + keepMs, windowStart(r) + WINDOW_MS)
 
-    private fun savedForLater(r: KnownReplay, saved: List<ProtectedGame>): Boolean {
+    /**
+     * [r] is a game saved for later: exactly its ESPN game, else the same two sides near its start
+     * ([SpoilerProtection.sameGame]). #686 fix 2: a save matched only by sides that [r]'s own reveal or watch cannot end
+     * ([SpoilerProtection.endedReplay] ends a save within [SAME_GAME_MS] with both starts known: not the same teams' game
+     * a day later, nor an undated pair) yields to [r]'s own exact record (its key, or its ESPN game, ended), so Reveal on
+     * its card is never a dead button; the save itself stays (saved for later still hides that other game).
+     */
+    fun savedForLater(r: KnownReplay, protection: SpoilerProtection, asOfMs: Long): Boolean {
+        if (r.folder) return false
+        val saved = protection.games.filter { it.endedAtMs == null && asOfMs - it.savedAtMs < SpoilerProtection.PROTECT_MS }
+        return savedForLater(r, saved, protection.games)
+    }
+
+    private fun savedForLater(r: KnownReplay, saved: List<ProtectedGame>, games: List<ProtectedGame>): Boolean {
         if (saved.isEmpty()) return false
         val event = r.espnEventId
         if (event != null && saved.any { it.eventId == event }) return true
         val item = r.leanItem ?: return true
-        return saved.any { SpoilerProtection.sameGame(it, item.copy(startMs = r.effectiveStartMs ?: r.startMs)) }
+        val dated = item.copy(startMs = r.effectiveStartMs ?: r.startMs)
+        val own = SpoilerProtection.REPLAY_PREFIX + r.replayKey
+        val ownEnded = games.any { it.endedAtMs != null && (it.eventId == own || it.eventId == event) }
+        return saved.any { SpoilerProtection.sameGame(it, dated) && !(ownEnded && !SpoilerProtection.sameGameExactly(it, dated)) }
     }
 
     /**
@@ -204,7 +216,7 @@ object ReplayRule {
      * copy's key, the same two sides with both starts known and within [SAME_GAME_MS], ended no earlier than 6 h before
      * its window (a reveal cannot predate the game): a back-to-back game of the same teams, or an undated pair, stays.
      */
-    private fun ended(r: KnownReplay, games: List<ProtectedGame>): Boolean {
+    internal fun ended(r: KnownReplay, games: List<ProtectedGame>): Boolean {
         val own = SpoilerProtection.REPLAY_PREFIX + r.replayKey
         val ended = games.filter { it.endedAtMs != null }
         if (ended.isEmpty()) return false
