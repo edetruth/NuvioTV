@@ -39,23 +39,39 @@ object SportsLiveReplayResume {
 
     private val eventOf = LinkedHashMap<String, String>()
     private val startOf = HashMap<String, Long>()
+    private val profileOf = HashMap<String, Int>()
 
-    /** Saves a replay's place: set by [SportsLiveReplayPositions]. */
+    /**
+     * Saves a replay's place for the profile that started it (null: the active one): set by [SportsLiveReplayPositions].
+     */
     @Volatile
-    var sink: ((eventId: String, positionMs: Long, durationMs: Long) -> Unit)? = null
+    var sink: ((profileId: Int?, eventId: String, positionMs: Long, durationMs: Long) -> Unit)? = null
 
-    /** OK on a replay card: its [contentIds] belong to [eventId], and start at [startMs] (null: from the beginning). */
+    /**
+     * The full player's progress on any Sports & Live replay (content id, length): #686 W2, a replay played past half
+     * counts as watched ([com.nuvio.tv.core.sportslive.scores.SpoilerProtectionStore.onProgress]).
+     */
+    @Volatile
+    var progress: ((contentId: String, durationMs: Long) -> Unit)? = null
+
+    /**
+     * OK on a replay card: its [contentIds] belong to [eventId] (an ESPN event id, or a replay's own key "replay:" + hash,
+     * #686 W3), and start at [startMs] (null: from the beginning); its place is saved for [profileId] (the profile that
+     * started it, even after a switch; null: the active one).
+     */
     @Synchronized
-    fun register(contentIds: Collection<String>, eventId: String, startMs: Long?) {
+    fun register(contentIds: Collection<String>, eventId: String, startMs: Long?, profileId: Int? = null) {
         contentIds.forEach { id ->
             eventOf.remove(id)
             eventOf[id] = eventId
             if (startMs != null && startMs > 0L) startOf[id] = startMs else startOf.remove(id)
+            if (profileId != null) profileOf[id] = profileId else profileOf.remove(id)
         }
         while (eventOf.size > MAX_IDS) {
             val oldest = eventOf.keys.first()
             eventOf.remove(oldest)
             startOf.remove(oldest)
+            profileOf.remove(oldest)
         }
     }
 
@@ -69,16 +85,17 @@ object SportsLiveReplayResume {
     /** The full player's progress on [contentId]: a registered replay's place is saved. */
     fun onProgress(contentId: String?, positionMs: Long, durationMs: Long) {
         if (contentId == null || durationMs <= 0L || positionMs <= 0L) return
-        val event = synchronized(this) {
+        progress?.invoke(contentId, durationMs)
+        val (event, profile) = synchronized(this) {
             val event = eventOf[contentId] ?: return
             val start = startOf[contentId]
             if (start != null) {
                 if (positionMs + SEEK_SLACK_MS < start) return
                 startOf.remove(contentId)
             }
-            event
+            event to profileOf[contentId]
         }
-        sink?.invoke(event, positionMs, durationMs)
+        sink?.invoke(profile, event, positionMs, durationMs)
     }
 
     /** Where a card offers to resume [position]; null: start over (too early, or done). */
@@ -118,7 +135,9 @@ object SportsLiveReplayResume {
     internal fun reset() {
         eventOf.clear()
         startOf.clear()
+        profileOf.clear()
         sink = null
+        progress = null
     }
 }
 
@@ -130,8 +149,8 @@ class SportsLiveReplayPositions @Inject constructor(private val prefs: SportsLiv
     val positions: Flow<Map<String, ReplayPosition>> = prefs.replayPositions
 
     init {
-        SportsLiveReplayResume.sink = { event, position, duration ->
-            scope.launch { save(event, ReplayPosition(position, duration, System.currentTimeMillis())) }
+        SportsLiveReplayResume.sink = { profile, event, position, duration ->
+            scope.launch { save(profile, event, ReplayPosition(position, duration, System.currentTimeMillis())) }
         }
         // Played to its end: nothing left to resume.
         scope.launch {
@@ -141,13 +160,23 @@ class SportsLiveReplayPositions @Inject constructor(private val prefs: SportsLiv
         }
     }
 
-    private suspend fun save(eventId: String, position: ReplayPosition?) {
+    private suspend fun save(profileId: Int?, eventId: String, position: ReplayPosition?) {
         val nowMs = System.currentTimeMillis()
-        prefs.updateReplayPositions { SportsLiveReplayResume.updated(it, eventId, position, nowMs) }
+        val profile = profileId ?: prefs.activeProfileId.value
+        prefs.updateReplayPositions(profile) { SportsLiveReplayResume.updated(it, eventId, position, nowMs) }
+    }
+
+    /**
+     * OK on a replay (#686 W3: the Replays tab, Results, Catch up): its [contentIds] start at [startMs] and save their
+     * place under [eventId] for the profile playing them now.
+     */
+    fun register(contentIds: Collection<String>, eventId: String, startMs: Long?) {
+        SportsLiveReplayResume.register(contentIds, eventId, startMs, prefs.activeProfileId.value)
     }
 
     /** Start over: the place is forgotten. */
     fun forget(eventId: String) {
-        scope.launch { save(eventId, null) }
+        val profile = prefs.activeProfileId.value
+        scope.launch { save(profile, eventId, null) }
     }
 }

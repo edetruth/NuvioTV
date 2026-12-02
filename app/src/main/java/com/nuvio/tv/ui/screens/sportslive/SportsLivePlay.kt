@@ -563,6 +563,11 @@ class SportsLivePlayViewModel @Inject constructor(
         job = viewModelScope.launch { playStream(picking.item, stream, token = token, spoilerSafe = picking.spoilerSafe) }
     }
 
+    /** #686: the open list [shown] is replaced by [masked] (its replay's result became hidden while it was open). */
+    fun remask(shown: SportsLivePlayState.Picking, masked: SportsLivePlayState.Picking) {
+        _state.compareAndSet(shown, masked)
+    }
+
     /**
      * Back on the picker or while a stream is looked up, or the screen stopped: nothing started
      * before plays later, including an event not yet collected.

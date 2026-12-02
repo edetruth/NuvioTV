@@ -185,6 +185,7 @@ internal fun SportsLiveSectionColumn(
     onOpenResult: (ResultRow, GameSection?) -> Unit,
     onToggleResultFollow: (ResultRow, ScoreSide) -> Unit,
     onWatchReplay: (SportsLiveItem, String) -> Unit,
+    replayWayBack: SportsLiveReplayWayBack = SportsLiveReplayWayBack.None,
     onOpenTeam: (SportsLiveTeamRequest) -> Unit,
     onToggleReminder: (SportsLiveItem) -> Unit,
     onPlayCatchUp: (CatchUpItem) -> Unit,
@@ -461,7 +462,8 @@ internal fun SportsLiveSectionColumn(
                 cardFocused = cardFocused,
                 onCardFocus = onCardFocus,
                 onOpenDetail = onOpenDetail,
-                onWatchReplay = onWatchReplay
+                onWatchReplay = onWatchReplay,
+                replayWayBack = replayWayBack
             )
             return@Column
         }

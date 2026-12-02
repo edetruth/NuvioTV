@@ -14,7 +14,6 @@ import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import java.io.File
-import java.security.MessageDigest
 import kotlin.math.abs
 
 /**
@@ -106,10 +105,7 @@ data class KnownReplay(
  * The short key a replay's per-profile record (Reveal, watched, resume) is stored under ([SpoilerProtection.REPLAY_PREFIX]
  * + this): a hash of its stream key, so no add-on id or address goes into synced settings.
  */
-fun replayKeyOf(streamKey: String): String {
-    val digest = MessageDigest.getInstance("SHA-256").digest(streamKey.toByteArray(Charsets.UTF_8))
-    return digest.take(8).joinToString("") { "%02x".format(it) }
-}
+fun replayKeyOf(streamKey: String): String = SpoilerProtection.replayKeyOf(streamKey)
 
 /** The replay gate's rules (#686, owner D1 option A). */
 object ReplayRule {

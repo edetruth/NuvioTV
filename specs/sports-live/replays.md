@@ -22,6 +22,12 @@ sources:
   - resource: issue:#362
   - resource: issue:#638
   - resource: notes:plan-117-256.md
+  - resource: issue:#686
+  - resource: issue:#705
+  - resource: notes:plan-live32-item1.md
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveReplayRecords.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveReplayWayBack.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveReplayResume.kt
 ---
 
 # Purpose
@@ -38,8 +44,9 @@ replays with their own lifetime rule (below).
 - A replay's day is the game's day (`GameDay`): its ESPN game's when strictly matched, as on the Game page and Results. A
   replay dated in the future reads as Today.
 - **Row**: the two sides with logos and league when strictly matched to ESPN (never its score), else the addon's clean
-  title. No Follow per side on this tab.
-- **Stage** (360 dp): the matchup and the buttons **Watch replay** (primary) and **More...**.
+  title. No Follow per side on this tab. A replay left part-way shows "Resume 40:00" in place of its time.
+- **Stage** (360 dp): the matchup and the buttons **Watch replay** (primary; "Resume from 40:00" on a replay left
+  part-way) and **More...**.
 - The sport filter applies (Replays is one of the three My-sports-scoped tabs; its header filter reads "My sports" while My sports scopes the tab, and "All sports" only when it does not: `SportsLiveScreen` checks `mySportsScoped` first).
 - **Empty**: "No replays yet" / "Finished games show here once your sources post them", action "See Results".
 - A team folder (a series-type item from an addon) opens its detail page; a game replay plays at once.
@@ -48,10 +55,10 @@ replays with their own lifetime rule (below).
 | Key | State | Does |
 |---|---|---|
 | Up / Down | list | row by row |
-| OK | row | plays the replay, spoiler-safe (a team folder opens its detail page instead) |
+| OK | row | plays the replay, spoiler-safe, from where it was left (a team folder opens its detail page instead) |
 | OK | stage **Watch replay** / **More...** | plays / opens the card menu |
 | CH+ / CH- (Page up / down) | row | previous / next day (shortcut only) |
-| Hold OK | row | the card menu (shared rules, 7-entry cap and `Teams...` in [Live Now](/sports-live/live-now.md)): Choose stream, Game stats and Team pages from the replay's strict ESPN game, Watch later (reads Reveal result on a saved game), Details, Report last; no Follow per side here |
+| Hold OK | row | the card menu (shared rules, 7-entry cap and `Teams...` in [Live Now](/sports-live/live-now.md)): Start over (a replay left part-way), Choose stream, Game stats and Team pages from the replay's strict ESPN game, Watch later (reads Reveal result on a saved game), **Reveal result** (any game whose result is hidden for the profile, below; never a team folder, never under Never show; never the first focus; a short "Result revealed" confirmation), Details, Report last; no Follow per side here. With Start over or Reveal result making an 8th entry, Details leaves the menu (it stays on the stage's More... of other tabs) |
 | Back | list | focus to the tab |
 
 # Rules
@@ -62,20 +69,35 @@ replays with their own lifetime rule (below).
   game). **Watch later** overrides all of these except "watched": it stays until the replay is watched or its protection
   ends (7 days after saving, `WATCH_LATER_MS`).
 - Saving a game for later hides its result for 7 days; "Reveal result" undoes it.
-- Replay link names must not leak the result while it is hidden (`sportsLiveHidesReplayLinks`, the same rule as Results).
+- Replay link names must not leak the result while it is hidden (`sportsLiveHidesReplayLinks`, the replay gate's own
+  rule, below). An open link list whose replay becomes hidden meanwhile is masked in place.
+- **The way back** (#686, owner D1): a hidden replay comes back (in the section and, with the gate, everywhere) when
+  1) Reveal result is picked on its Replays card (an unmatched replay gets its own record, named by a hash of its stream
+  key, never an add-on id; a matched one ends its ESPN game, as Results' Reveal does), 2) it is **watched**: played for
+  half of its length by time actually played (seeking past half never counts: the seek bar is blind, #364) or to its
+  end, recorded for the profile that started it even after a switch; or 3) its window ends (Show + my teams: 48 h from
+  the later of its start and when Sports & Live first listed it). A game saved for later stays hidden after a reveal or
+  watch of the same two teams' other game (both starts known and within 6 h, else only its strict ESPN game ends it).
+  Results' 1 s focus peek never brings a replay back. Never show: nothing brings it back for the whole keep.
+- **Resume** (#686 W3): Watch replay (Replays tab and Results) and Choose stream save the replay's place for the profile
+  that started it, by its ESPN game when strictly matched (the same place as Catch up) else by its own hashed key; OK
+  resumes there; Hold OK → Start over plays from the beginning.
 - A replay's player has no zap session, so Hold OK there opens the app-wide Hold OK sheet (Report a problem and Cancel only, `SportsLiveHoldOkHost`).
-- **Replay gate** (`SportsLiveReplayGate`, #117): every replay the Replays tab lists (and its other sources' copies) is
-  remembered on the device for 14 days after it was last listed (newest 3,000). Opened from anywhere else (Search, the
+- **Replay gate** (`SportsLiveReplayGate`, #117, #686): every replay the Replays tab lists (and its other sources' copies),
+  whether or not the section was opened (Home's background load teaches it too), is remembered on the device for 14 days
+  after it was last listed (newest 3,000), with its first listing, start, sides and strict ESPN game, the same after a
+  restart. Opened from anywhere else (Search, the
   Library, Continue Watching, Home rows, a back stack restored after the app was closed) it is masked whenever the
   active profile's Scores setting and protection would hide it: Detail page, Stream screen, player (titles, link names,
   file name, next episode, Sources, no length), no Add to Library, no watch progress, and its cards in Search, the Library,
   Home rows and Continue Watching show the title score-masked with no artwork, blurb or release info. The rule is the
-  section's own for a replay with no ESPN game: Hide until I reveal / Never show: masked; Show: masked only for a game
-  saved for later or a followed team under "my teams" protection. A team folder's episodes go with their folder.
-- The gate fails closed for a remembered replay: masked until the active profile's setting is read, right after a profile
-  switch, and (read back after the app was closed, without its card) under Show whenever any game could be hidden (the
-  team folder rule). A replay the section opened with its result shown (revealed on Results) stays unmasked elsewhere
-  until that profile's setting or protection changes. Titles the section never listed are never masked.
+  section's own (`ReplayRule.hidden`): Hide until I reveal: masked until revealed or watched; Never show: masked; Show:
+  masked only for a game saved for later, or a followed team's game under "my teams" protection inside its 48 h. A
+  profile with Sports & Live off hides nothing. A team folder (judged by sport: a followed team's sport, or any sport
+  when its sport is unknown) is never ended by a reveal; its episodes go with their folder.
+- The gate fails closed for a remembered replay: masked until the active profile's setting is read and right after a
+  profile switch. For a replay the gate knows, the gate alone decides: the section's day-long marks never outlive a
+  reveal, a window's end or a switch to a Show profile. Titles the section never listed are never masked.
 - The player masks by the video it plays when only that one is a hidden folder's (#638).
 
 # Decisions
@@ -87,6 +109,14 @@ replays with their own lifetime rule (below).
 - Search, Library and Continue Watching mask only replays the app has seen in Sports & Live, never other titles from a
   sports addon (owner, 2026-12-01, #117 #459 #362)
 - #117 re-aimed at the replay gate; the original per-screen refactor closed as done in live.29 (owner, 2026-12-01, #117)
+- D1 option A: a replay comes back by Reveal result on its card, by being watched past half (time played) or to its end,
+  or when its 48 h window ends (Show + my teams; from the later of its start and its first listing); saved for later
+  wins over a reveal of the same teams' other game (owner, 2026-12-01, #705 #686)
+- D4: no count anywhere; one fixed line "Sports replays you've chosen not to spoil are only in Sports & Live → Replays."
+  under Settings → Scores (help line and picker) (owner, 2026-12-01, #705)
+- D6: the Android TV launcher rows leave out a replay any profile hides (owner, 2026-12-01, #705)
+- A profile with Sports & Live off hides nothing; team folders are judged by sport (owner, 2026-12-01, #686)
+- Excluded outside the section, not masked; only replays Sports & Live knows are touched (owner, 2026-12-01, #686 #117)
 
 # Related specs
 * [Results](/sports-live/results.md)
@@ -95,6 +125,4 @@ replays with their own lifetime rule (below).
 * [Catch up](/sports-live/catch-up.md)
 
 # Known gaps
-* Not yet read from code: where a replay starts (start or last position), and resume for a partly watched replay (the Resume
-  chip is specified for Live now and Channels only).
 * Catch up's own selection rules (`CatchUp.select`) are in [Catch up](/sports-live/catch-up.md).

@@ -27,6 +27,7 @@ import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.home.SportsLiveHomeMeta
 import com.nuvio.tv.ui.screens.home.SportsLiveHomeRow
@@ -81,7 +82,16 @@ class SportsLiveCatchUpViewModel @Inject constructor(
      */
     fun prepareReplay(item: CatchUpItem, startOver: Boolean = false) {
         if (startOver) replayPositions.forget(item.key)
-        SportsLiveReplayResume.register(item.replays.map { it.id }, item.key, if (startOver) null else resume.value[item.key])
+        replayPositions.register(item.replays.map { it.id }, item.key, if (startOver) null else resume.value[item.key])
+    }
+
+    /**
+     * #686 W3: a Replays-tab or Results replay ([replays], one game's copies), just before it plays: it starts where it
+     * was left under [key] ([sportsLiveReplayResumeKey]), or from the beginning with [startOver] (the place forgotten).
+     */
+    fun prepareTabReplay(replays: List<SportsLiveItem>, key: String, startOver: Boolean = false) {
+        if (startOver) replayPositions.forget(key)
+        replayPositions.register(replays.map { it.id }, key, if (startOver) null else resume.value[key])
     }
 }
 

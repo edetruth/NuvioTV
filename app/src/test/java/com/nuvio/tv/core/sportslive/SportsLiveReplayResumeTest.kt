@@ -15,7 +15,7 @@ class SportsLiveReplayResumeTest {
     @Before
     fun setUp() {
         SportsLiveReplayResume.reset()
-        SportsLiveReplayResume.sink = { event, position, duration -> saved += Triple(event, position, duration) }
+        SportsLiveReplayResume.sink = { _, event, position, duration -> saved += Triple(event, position, duration) }
     }
 
     @After
