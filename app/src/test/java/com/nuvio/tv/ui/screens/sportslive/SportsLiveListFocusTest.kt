@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import androidx.compose.ui.focus.FocusRequester
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
@@ -221,5 +222,41 @@ class SportsLiveListFocusTest {
         assertFalse(sportsLiveFocusReturnRow("gone", 10, { list.focused }, { list.request("gone") }, {}))
         assertEquals(10, list.requests)
         assertNull(list.focused)
+    }
+
+    @Test
+    fun `the new-rows line is revealed only at the top before any row has focus`() {
+        assertEquals(true, sportsLiveRevealNewRowsLine(hasLine = true, firstVisibleIndex = 0, listHasFocus = false))
+        assertEquals(true, sportsLiveRevealNewRowsLine(hasLine = true, firstVisibleIndex = 1, listHasFocus = false))
+        // A row has focus: the line goes in above, nothing scrolls (#692).
+        assertEquals(false, sportsLiveRevealNewRowsLine(hasLine = true, firstVisibleIndex = 0, listHasFocus = true))
+        assertEquals(false, sportsLiveRevealNewRowsLine(hasLine = true, firstVisibleIndex = 5, listHasFocus = false))
+        assertEquals(false, sportsLiveRevealNewRowsLine(hasLine = false, firstVisibleIndex = 0, listHasFocus = false))
+    }
+
+    @Test
+    fun `Up from the first row aims at the line only while it is on screen, else the default search (RC3 review B2)`() {
+        val line = FocusRequester()
+        assertTrue(sportsLiveUpInList(line, onScreen = true) === line)
+        // Above the viewport (a row had focus when it came in): not composed, so never its requester.
+        assertTrue(sportsLiveUpInList(line, onScreen = false) === FocusRequester.Default)
+    }
+
+    @Test
+    fun `a fresh open changes the section's epoch, a return from a page does not`() {
+        val onOpen = SportsLiveFreshOpen.epoch
+        // Return from the player or Game page: nothing bumps, so the saved focus and scroll are restored.
+        assertEquals(onOpen, SportsLiveFreshOpen.epoch)
+        // Sidebar entry or profile switch: a fresh open, nothing restored (focus starts at the top).
+        SportsLiveFreshOpen.bump()
+        assertEquals(onOpen + 1, SportsLiveFreshOpen.epoch)
+    }
+
+    @Test
+    fun `a return from the player still aims at the game played`() {
+        val keys = listOf("a", "b", "c")
+        assertEquals("c", sportsLiveReturnTarget(keys, keys, focusedKey = "a", watchedKey = "c"))
+        // Nothing saved (a fresh open): no return target, the list starts at its top.
+        assertNull(sportsLiveReturnTarget(keys, emptyList(), focusedKey = null, watchedKey = null))
     }
 }

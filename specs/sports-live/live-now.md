@@ -110,7 +110,7 @@ Live now / Upcoming / Channels / Replays / Results. Reached from Home, the secti
 | OK | live or starting game | plays its best stream (or opens its Stream screen per setting) with a zap session over the tab |
 | OK | Just ended row with an ESPN-ended match | opens its Game page (box score) instead of playing; a "Probably ended" row plays as usual |
 | OK | More live row / See all | opens that view |
-| OK | Your teams strip card | a live one plays; a replay card plays the replay (`onPlayCatchUp`, spoiler-safe); a later-today card toggles its reminder, and once it reads Ready plays at once; Hold OK on it opens the card menu |
+| OK | Your teams strip card | a live one plays; a replay card plays the replay (`onPlayCatchUp`, spoiler-safe); a later-today card toggles its reminder, and once it reads Ready plays at once; one that cannot be reminded (`GameReminders.canRemind`, e.g. a Starting-soon game a source lists live early, #696) shows no bell and plays, as its Stage (Watch) and More… (no Remind me) do; Hold OK on it opens the card menu |
 | Back | list (`listHasFocus`) | focus goes to the active tab; a further Back leaves the section (default navigation) |
 | Back | More live view, from the list or the stage buttons | returns to Live now's list; never out of the section |
 | Hold OK | any row | the card menu (below) |
@@ -153,7 +153,9 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   rows join the list right away, each in its built place, but only below the focused (or last selected) row: nothing at
   or above the focus moves. A late row whose place is above the focus, a Just ended row, or a merged card standing for a
   row already shown waits behind "N new" as before; focus outside the list's rows (More live, another view) adds nothing.
-  Rows from any other load still wait behind "N new". Each catalog gets 15 s to answer; an addon that timed out in two
+  Rows from any other load still wait behind "N new". The "N new" line is scrolled into view only while no row has focus
+  (#692); with a row focused it goes in above it and Up from the first row reaches it (by its requester while it is on
+  screen, else the list's own search scrolls it in, `sportsLiveUpInList`). Each catalog gets 15 s to answer; an addon that timed out in two
   loads in a row (within 10 min of each other) gets 6 s for 10 min from its last timeout, then one full 15 s try; one load
   where all its catalogs answer in time gives it 15 s back (`SportsLiveSourceBudget`, in memory, keyed by the addon's
   address, never logged). The full load reuses the early list's described rows instead of describing them again.

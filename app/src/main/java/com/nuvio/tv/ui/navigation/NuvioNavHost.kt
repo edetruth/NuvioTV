@@ -400,7 +400,7 @@ private fun PlaybackNavHost(
             val heroRestoreToken by savedState.getStateFlow(
                 "heroRestoreToken", 0
             ).collectAsState()
-            val heroBackdropUrl = detailArgs?.getString("heroBackdropUrl")?.takeIf { it.isNotBlank() && !com.nuvio.tv.ui.screens.sportslive.sportsLiveHidesExtras(detailArgs?.getString("itemId")) } // Fork #117: no hidden replay's art
+            val heroBackdropUrl = detailArgs?.getString("heroBackdropUrl")?.takeIf { it.isNotBlank() }
             val playOnLoad = detailArgs?.getString("playOnLoad")?.toBooleanStrictOrNull() == true
             val manualSelection = detailArgs?.getString("manualSelection")?.toBooleanStrictOrNull() == true
             DetailChildHost(parentNavController = navController) { childNav ->

@@ -364,7 +364,7 @@ fun ClassicHomeContent(
         .apply { value = trailerPreviewAudioUrls }
     var focusedArtwork by remember { mutableStateOf<ClassicFocusArtwork?>(null) }
     var activeHeroItem by remember(uiState.heroItems.firstOrNull()?.id) {
-        mutableStateOf(uiState.heroItems.firstOrNull()?.let { com.nuvio.tv.ui.screens.sportslive.sportsLiveCardPreview(it) }) // Fork #117
+        mutableStateOf(uiState.heroItems.firstOrNull())
     }
     val savedHeroIndex = rememberSaveable { mutableIntStateOf(0) }
     val latestOnItemFocus by rememberUpdatedState(onItemFocus)
@@ -860,6 +860,7 @@ fun ClassicHomeContent(
                         focusedPosterBackdropExpandDelaySeconds = uiState.focusedPosterBackdropExpandDelaySeconds,
                         focusedPosterBackdropTrailerEnabled = uiState.focusedPosterBackdropTrailerEnabled,
                         focusedPosterBackdropTrailerMuted = uiState.focusedPosterBackdropTrailerMuted,
+                        descriptionAutoScrollEnabled = uiState.heroDescriptionAutoScrollEnabled,
                         trailerPreviewUrls = stableTrailerPreviewUrls.value,
                         trailerPreviewAudioUrls = stableTrailerPreviewAudioUrls.value,
                         onRequestTrailerPreview = onRequestTrailerPreview,

@@ -50,6 +50,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveReadyMark
+import com.nuvio.tv.core.sportslive.alerts.GameReminders
 import com.nuvio.tv.core.sportslive.scores.CatchUpItem
 import com.nuvio.tv.core.sportslive.scores.GameArt
 import com.nuvio.tv.core.sportslive.scores.GameArtTeam
@@ -143,8 +144,11 @@ internal object YourTeams {
             .map { YourTeamsEntry.Live(it) }
         val liveKeys = live.mapTo(HashSet()) { it.row.item.streamKey }
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
-        val later = upcomingRows.asSequence()
-            .filter { it.followed && it.group != ScoreboardGroup.LIVE && it.art != null && it.item.streamKey !in liveKeys && !it.item.isLive }
+        // #696: a followed game in Live now's Starting-soon group (a source lists it live early, ESPN says not started) is
+        // not in the live group above, and its item reads live so Upcoming's rows never carry it: take it here as soon.
+        val startingSoon = liveRows.filter { it.followed && it.group == ScoreboardGroup.STARTING_SOON && it.art != null }
+        val later = (upcomingRows.filter { !it.item.isLive } + startingSoon).asSequence()
+            .filter { it.followed && it.group != ScoreboardGroup.LIVE && it.art != null && it.item.streamKey !in liveKeys }
             .mapNotNull { row -> agendaStartOf(row)?.let { start -> YourTeamsEntry.LaterToday(row, start, started = start <= nowMs) } }
             .filter { it.startMs > nowMs - STARTED_KEEP_MS && Instant.ofEpochMilli(it.startMs).atZone(zone).toLocalDate() == today }
             .distinctBy { it.row.item.streamKey }
@@ -271,10 +275,19 @@ internal object YourTeams {
 
     /**
      * OK on a strip card plays (live, replay); on a game not started yet it plays only once its verified link is held
-     * ([mark] READY: "Watch now", the held link at once, 1b HARD RULE), else it sets the reminder.
+     * ([mark] READY: "Watch now", the held link at once, 1b HARD RULE), else it sets the reminder, as long as the game
+     * can be reminded ([remindable]); one that cannot (#696: a source lists it live early) plays, as its Stage's Watch,
+     * its More… menu (no Remind me) and its Live now row do.
      */
-    fun okPlays(entry: YourTeamsEntry, mark: SportsLiveReadyMark?): Boolean =
-        entry !is YourTeamsEntry.LaterToday || entry.started || mark == SportsLiveReadyMark.READY
+    fun okPlays(entry: YourTeamsEntry, mark: SportsLiveReadyMark?, nowMs: Long): Boolean =
+        entry !is YourTeamsEntry.LaterToday || mark == SportsLiveReadyMark.READY || !remindable(entry, nowMs)
+
+    /**
+     * RC3 review B3 (#696): whether a later-today card offers a reminder (its bell, OK as Remind me): not started, and by
+     * the rule its Stage and More… menu use ([GameReminders.canRemind]), so the card never shows a bell they do not.
+     */
+    fun remindable(entry: YourTeamsEntry.LaterToday, nowMs: Long): Boolean =
+        !entry.started && GameReminders.canRemind(entry.row.item, nowMs)
 
     /** From 5 pm local the day's games read "tonight", before it "today" (the heading and Home's line). */
     fun isEvening(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean =
@@ -477,12 +490,13 @@ internal fun SportsLiveYourTeamsStrip(
                             )
                         }
                         // Ready: OK is Watch now (the held link), the pill says so; else OK is Remind me, the bell.
-                        // Started (research Q17): no bell (nothing left to remind), OK plays.
+                        // Started (research Q17), or a game that cannot be reminded (#696: listed live early; its Stage leads with
+                        // Watch and its menu has no Remind me): no bell, OK plays.
                         is YourTeamsEntry.LaterToday -> SlimFace(
                             status = SlimStatus.Time(if (entry.started) startedWord else agendaTimeText(entry.startMs)),
                             corner = when {
                                 ready -> SlimCorner.Ready
-                                entry.started -> null
+                                !YourTeams.remindable(entry, System.currentTimeMillis()) -> null
                                 else -> SlimCorner.Bell(reminded(entry.row.item))
                             }
                         )

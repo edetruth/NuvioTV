@@ -5,6 +5,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.util.isRtlLayout
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -289,7 +290,7 @@ internal fun AddonFilterChips(
     /** How a source's chip names it (Sports & Live: in words, without emoji); the filter still uses the name. */
     chipLabel: (String) -> String = { it }
 ) {
-    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val isRtl = isRtlLayout()
     val chipMap = sourceChips.associateBy { it.name }
     val orderedNames = externalOrderedNames ?: remember(addons, sourceChips) {
         buildList {

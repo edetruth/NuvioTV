@@ -274,8 +274,6 @@ object SportsLiveExtraSources {
      */
     fun markSpoilerSafe(contentId: String?, safe: Boolean) {
         if (contentId == null) return
-        // #117: a known replay the section opens with its result shown stays so outside it too, while the rule holds.
-        SportsLiveReplayGate.markShown(contentId, shownNow = !safe)
         synchronized(spoilerSafeIds) {
             spoilerSafeIds.remove(contentId)
             spoilerSafeVideos.remove(contentId)
@@ -322,8 +320,6 @@ object SportsLiveExtraSources {
      * an episode already open. Blank ids are never registered.
      */
     fun markSpoilerSafeVideos(contentId: String, videoIds: Collection<String>) {
-        // #117: a known team folder's videos are masked with it wherever it is opened from.
-        SportsLiveReplayGate.rememberVideos(contentId, videoIds)
         synchronized(spoilerSafeIds) {
             val folder = contentId.takeIf { it in spoilerSafeIds }
                 ?: spoilerSafeVideos.entries.firstOrNull { contentId in it.value }?.key
@@ -333,16 +329,11 @@ object SportsLiveExtraSources {
         saveMasks()
     }
 
-    /**
-     * Whether [contentId] (a replay, or a video of a spoiler-safe team folder) lists and plays its links score-masked: as
-     * the section marked it, or (#117) a replay seen in Sports & Live whose result the active profile hides, wherever it
-     * is opened from ([SportsLiveReplayGate]).
-     */
+    /** Whether [contentId] (a replay, or a video of a spoiler-safe team folder) lists and plays its links score-masked. */
     fun isSpoilerSafe(contentId: String?): Boolean =
-        contentId != null && (
-            synchronized(spoilerSafeIds) { contentId in spoilerSafeIds || spoilerSafeVideos.values.any { contentId in it } } ||
-                SportsLiveReplayGate.hides(contentId)
-            )
+        contentId != null && synchronized(spoilerSafeIds) {
+            contentId in spoilerSafeIds || spoilerSafeVideos.values.any { contentId in it }
+        }
 
     /**
      * [stream] of [contentId] as the player names it, for a single link it shows or keeps (the next episode's, a redirect's
@@ -520,7 +511,6 @@ object SportsLiveExtraSources {
         maskStore = null
         fetcher = null
         resolveInvalidator = null
-        SportsLiveReplayGate.reset()
     }
 }
 
@@ -623,7 +613,7 @@ internal fun sportsLiveFallbackCandidate(
         stream.sourceFallbackKey() !in triedKeys &&
             !(failedInfoHash != null && stream.addonName == failedAddonName &&
                 stream.getEffectiveInfoHash().equals(failedInfoHash, ignoreCase = true)) &&
-            StreamAutoPlaySelector.isPlayable(stream)
+            !stream.isExternal() && StreamAutoPlaySelector.isPlayable(stream)
     }
     if (extras.isEmpty()) return pick(streams)
     // The Sources panel's list holds the extras too; they are tried as their own sources.

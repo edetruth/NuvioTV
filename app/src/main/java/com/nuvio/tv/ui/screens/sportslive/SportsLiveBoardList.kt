@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -156,9 +158,17 @@ internal fun SportsLiveBoardList(
 ) {
     // The "N new" line is inserted above the first row: with the list at its top, show it (live.25 review S3), as the
     // list would otherwise keep row 0 in place and leave the line above the viewport.
+    // #692 (owner 2026-12-01): only before any row has focus; once one has, the line goes in above the viewport and no
+    // row moves (Up reveals it).
     val hasNewRows = model.newRows > 0 || model.confirmedRows > 0
+    val listFocusedState = remember { mutableStateOf(false) }
     LaunchedEffect(hasNewRows) {
-        if (hasNewRows && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+        if (sportsLiveRevealNewRowsLine(hasNewRows, listState.firstVisibleItemIndex, listFocusedState.value)) listState.scrollToItem(0)
+    }
+    // RC3 review B2: Up onto the line or the add-sport card above the rows only by its requester while it is on screen;
+    // off screen it is not composed, and the default search scrolls it in (read when Up is pressed).
+    val upInList: (FocusRequester, Any?) -> FocusRequester = remember(listState) {
+        { target, key -> sportsLiveUpInList(target, key == null || listState.layoutInfo.visibleItemsInfo.any { it.key == key }) }
     }
     // Channels phase 2: the browse list keeps room at its right edge for its letter.
     Box(modifier = modifier) {
@@ -167,7 +177,10 @@ internal fun SportsLiveBoardList(
             modifier = Modifier
                 .fillMaxSize()
                 .sportsLiveFadingEdges(listState, LIST_FADE)
-                .onFocusChanged { actions.onListFocus(it.hasFocus) }
+                .onFocusChanged {
+                    listFocusedState.value = it.hasFocus
+                    actions.onListFocus(it.hasFocus)
+                }
                 .focusRestorer(restoreFocusRequester)
                 .dpadRepeatThrottle(),
             contentPadding = PaddingValues(
@@ -204,6 +217,7 @@ internal fun SportsLiveBoardList(
                 }
             }
             val aboveRows = if (lineShown) actions.newRowsRequester else upFocusRequester
+            val aboveRowsKey: Any? = if (lineShown) NEW_ROWS_KEY else null
             // The add-sport card (after a More live game): above the first row, never first focus.
             val addSportLabel = model.addSportLabel
             if (addSportLabel != null) {
@@ -213,7 +227,7 @@ internal fun SportsLiveBoardList(
                         onAdd = { actions.onAddSport() },
                         onNotNow = { actions.onDeclineSport() },
                         addRequester = actions.addSportRequester,
-                        up = aboveRows,
+                        up = { upInList(aboveRows, aboveRowsKey) },
                         right = stageFocusRequester
                     )
                 }
@@ -237,7 +251,7 @@ internal fun SportsLiveBoardList(
                             .focusRequester(actions.leagueStreamsRequester)
                             .focusProperties {
                                 right = stageFocusRequester
-                                if (leagueLineFirst) up = if (addSportLabel != null) actions.addSportRequester else aboveRows
+                                if (leagueLineFirst) up = if (addSportLabel != null) upInList(actions.addSportRequester, ADD_SPORT_KEY) else upInList(aboveRows, aboveRowsKey)
                             }
                     )
                 }
@@ -280,8 +294,8 @@ internal fun SportsLiveBoardList(
                                 if (index == 0) {
                                     up = when {
                                         leagueLineFirst -> actions.leagueStreamsRequester
-                                        addSportLabel != null -> actions.addSportRequester
-                                        else -> aboveRows
+                                        addSportLabel != null -> upInList(actions.addSportRequester, ADD_SPORT_KEY)
+                                        else -> upInList(aboveRows, aboveRowsKey)
                                     }
                                 }
                             }

@@ -47,6 +47,34 @@ class SportsLiveItemBucketerTest {
     }
 
     @Test
+    fun `a future kickoff with seconds keeps its start and is not live (694)`() {
+        val future = SportsLiveItemBucketer.describe(
+            meta("future", "Some Event", released = "2026-11-15T14:51:20Z"), // 21 min after now, seconds in it
+            highflyFootball,
+            now
+        )
+        assertEquals(Instant.parse("2026-11-15T14:51:20Z").toEpochMilli(), future.startMs)
+        assertFalse(future.isLive)
+    }
+
+    @Test
+    fun `a whole-second kickoff keeps its start at and after kickoff and is live by its clock (RC3 review B1)`() {
+        val kickoff = Instant.parse("2026-11-15T14:51:20Z").toEpochMilli()
+        // Five minutes in, on an events catalog: live by its start, never dropped to "Time TBA".
+        val fiveMinIn = SportsLiveItemBucketer.describe(
+            meta("k", "Team A vs Team B", released = "2026-11-15T14:51:20.000Z"), highflyFootball, kickoff + 5 * 60_000L
+        )
+        assertEquals(kickoff, fiveMinIn.startMs)
+        assertTrue(fiveMinIn.isLive)
+        // One minute before, on a catalog named live: its start is kept, so no live without a start ahead of kickoff.
+        val minuteBefore = SportsLiveItemBucketer.describe(
+            meta("k", "Team A vs Team B", released = "2026-11-15T14:51:20Z"), exampleEvents, kickoff - 60_000L
+        )
+        assertEquals(kickoff, minuteBefore.startMs)
+        assertFalse(minuteBefore.isLive)
+    }
+
+    @Test
     fun `a released stamp at the request time is no start and makes no false live`() {
         // 14:30:12.345 = now plus 12.345 s: not a whole minute, from released alone (#546).
         val stamped = SportsLiveItemBucketer.describe(

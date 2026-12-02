@@ -143,7 +143,7 @@ class SearchViewModel @Inject constructor(
                             discoverResults = emptyList(),
                             pendingDiscoverResults = emptyList(),
                             discoverHasMore = true,
-                            discoverPage = 1
+                            discoverNextSkip = 0
                         )
                     }
                 }
@@ -424,7 +424,7 @@ class SearchViewModel @Inject constructor(
                             posterScreen = com.nuvio.tv.core.poster.CustomPosterScreen.SEARCH
                         ).collect { result ->
                             if (result is NetworkResult.Success && _uiState.value.query.trim() == query) {
-                                val names = com.nuvio.tv.ui.screens.sportslive.sportsLiveSuggestionNames(result.data.items) // Fork #117: a hidden replay's title masked
+                                val names = result.data.items.map { it.name }
                                 val previous = namesByCatalog.put(catalogIndex, names)
                                 // Catalog results arrive independently and are merged, so a batch
                                 // whose titles all fail the filter ranks to nothing while the batch
@@ -980,7 +980,7 @@ class SearchViewModel @Inject constructor(
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
                 discoverHasMore = true,
-                discoverPage = 1
+                discoverNextSkip = 0
             )
         }
         selectedCatalog?.let { catalog ->
@@ -1006,7 +1006,7 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverGenre = selectedGenre,
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
-                discoverPage = 1,
+                discoverNextSkip = 0,
                 discoverHasMore = true
             )
         }
@@ -1027,7 +1027,7 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverGenre = null,
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
-                discoverPage = 1,
+                discoverNextSkip = 0,
                 discoverHasMore = true
             )
         }
@@ -1043,7 +1043,7 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverGenre = genre,
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
-                discoverPage = 1,
+                discoverNextSkip = 0,
                 discoverHasMore = true
             )
         }
@@ -1094,7 +1094,7 @@ class SearchViewModel @Inject constructor(
                         discoverLoading = true,
                         discoverResults = emptyList(),
                         pendingDiscoverResults = emptyList(),
-                        discoverPage = 1,
+                        discoverNextSkip = 0,
                         discoverHasMore = true
                     )
                 }
@@ -1102,8 +1102,7 @@ class SearchViewModel @Inject constructor(
                 _uiState.update { it.copy(discoverLoadingMore = true) }
             }
 
-            val currentPage = if (reset) 1 else state.discoverPage + 1
-            val skip = if (currentPage <= 1) 0 else (currentPage - 1) * selectedCatalog.skipStep
+            val skip = if (reset) 0 else state.discoverNextSkip
             val visibleCountBeforeRequest = state.discoverResults.size
             val extraArgs = buildMap<String, String> {
                 state.selectedDiscoverGenre?.takeIf { it.isNotBlank() }?.let { put("genre", it) }
@@ -1164,7 +1163,7 @@ class SearchViewModel @Inject constructor(
                                 discoverResults = visible,
                                 pendingDiscoverResults = pending,
                                 discoverHasMore = if (shouldStopPagination) false else result.data.hasMore,
-                                discoverPage = if (shouldStopPagination) it.discoverPage else currentPage
+                                discoverNextSkip = if (shouldStopPagination) it.discoverNextSkip else result.data.nextCatalogSkip()
                             )
                         }
                         revealBatchAfterNextDiscoverFetch = false

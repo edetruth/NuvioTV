@@ -169,7 +169,6 @@ event (Team page rows, Standings rows).
 - Player card last games reveal by dwell, not at once on focus: Down through the rows no longer flashes each score (2026-11-26, #549)
 - Results mid-dwell OK and a lone row use the Team page's key handler (2026-11-26, #553)
 - live.28 shipped with Search and Library unmasked; the fix is the data-layer gate in live.29 (2026-11-24, #459 #117)
-- The data-layer gate is built as the replay gate: replays seen in Sports & Live only, the active profile's rule read at call time, fail closed (2026-12-01, #117; see [Replays](/sports-live/replays.md))
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)
