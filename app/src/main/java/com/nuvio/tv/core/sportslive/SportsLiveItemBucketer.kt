@@ -756,7 +756,8 @@ object SportsLiveItemBucketer {
         val womenA = saysWomenCompetition(a)
         val womenB = saysWomenCompetition(b)
         if ((womenA && !menA && menB && !womenB) || (womenB && !menB && menA && !womenA)) return false
-        val asWomen = (womenA || womenB) && !menA && !menB
+        // #720 review B5: a catalog's women's word ("EPL & WSL") only vetoes; it never reads a copy's sides as women's.
+        val asWomen = (saysWomenOwn(a) || saysWomenOwn(b)) && !menA && !menB
         val x = if (asWomen) SportsLiveTeams.asWomen(teamsA) else teamsA
         val y = if (asWomen) SportsLiveTeams.asWomen(teamsB) else teamsB
         // Both sides must match. When both match only by prefix ("Brisbane W" / "Brisbane Heat Women" vs
@@ -913,6 +914,10 @@ object SportsLiveItemBucketer {
 
     // A men's game, as a whole word anywhere on a copy, its title included.
     private val MEN_WORDS = setOf("men", "mens", "ncaam", "mbb")
+
+    // A women's competition in a copy's own sport or genres, never its catalog (#720).
+    private fun saysWomenOwn(item: SportsLiveItem): Boolean =
+        saysWomenWords(SportsLiveTeams.knownSport(item)) || item.meta.genres.any(::saysWomenWords)
 
     private fun saysWomenCompetition(item: SportsLiveItem): Boolean =
         saysWomenWords(item.sport) || saysWomenWords(item.catalogName) || item.meta.genres.any(::saysWomenWords)

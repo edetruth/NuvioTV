@@ -624,6 +624,9 @@ class LiveScoresRepository internal constructor(
                 if (item.isChannel || item.teams == null || sources.any { SportsLiveSportKind.tagOf(it) != null }) return@mapNotNull null
                 val liveKeys = if (item.isLive) sources.filter { !it.isChannel }.map { it.streamKey } else emptyList()
                 val sports = sources.firstNotNullOfOrNull { source -> SportsLiveTeams.knownSport(source)?.let(EspnLeagueMap::espnSportsOf) }
+                // #719 review B2: a sport its sources state that no feed covers ("Handball"): never another sport's game by the
+                // team lists, whatever their clubs also play.
+                if (sports == null && sources.any(ScoreCard::statesOwnSport)) return@mapNotNull null
                 val slips = namesNoSport(item) && !SportsLiveNations.isNationalPair(card.teams.home, card.teams.away)
                 return@mapNotNull TrackedCard(
                     card, emptyList(), item.followed, live, fallback = null, liveKeys = liveKeys, piggyback = true, piggybackSports = sports,

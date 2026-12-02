@@ -61,6 +61,13 @@ object EspnLeagueMap {
     val COLLEGE_VOLLEYBALL = EspnLeague("volleyball", "mens-college-volleyball")
     val RUGBY_WORLD_CUP_WOMEN = EspnLeague("rugby", "289237")
 
+    /**
+     * #720 review B4: women's leagues whose teams go by names of their own, no men's team's ("Las Vegas Aces", "Portland
+     * Thorns"): a catalog naming one of them may route a plain card there, and its game fits a card under that catalog's
+     * women's veto ([ScoreMatcher]). The others (WSL, UWCL, NCAAW...) share the men's clubs' and schools' names.
+     */
+    val OWN_NAME_WOMEN_FEEDS = setOf(WNBA, NWSL)
+
     /** The women's feeds: a game on one is a women's game, whatever its teams are called. */
     val WOMEN_FEEDS = setOf(COLLEGE_BASKETBALL_WOMEN, WNBA, NWSL, COLLEGE_VOLLEYBALL_WOMEN, RUGBY_WORLD_CUP_WOMEN)
     val SOCCER_ALL = EspnLeague("soccer", "all")
@@ -333,7 +340,14 @@ object EspnLeagueMap {
         if (own.any { EXCLUDED.containsMatchIn(it) }) return emptyList()
         val sportRule = firstSport(texts)
         // A competition ESPN's league index names comes after the known ones, before the bare sport word (#169).
-        val named = firstCompetition(texts) ?: indexedLeague(texts, sportRule) ?: sportRule
+        var named = firstCompetition(texts) ?: indexedLeague(texts, sportRule) ?: sportRule
+        // #720 review B4: a women's feed only the catalog named ("UCL & UWCL", "NBA / WNBA", "Women's Super League") is not the
+        // card's: the catalog's men's competition routes it, else its sport; a women's league of its own names only from a
+        // catalog that is that league alone ("WNBA").
+        if (gender != Gender.WOMEN && named.orEmpty().any(::isWomenFeed)) {
+            val ownNamed = firstCompetition(own) ?: indexedLeague(own, sportRule)
+            if (ownNamed == null || ownNamed.none(::isWomenFeed)) named = catalogRoute(routingHints, sportRule) ?: ownNamed ?: sportRule
+        }
         val leagues = forGender(named.orEmpty(), gender, saysWomen = own.any(::saysWomenWord))
         val college = texts.any { COLLEGE.containsMatchIn(it) }
         return when {
@@ -343,6 +357,24 @@ object EspnLeagueMap {
             named == null -> forGender(COLLEGE_ONLY, gender, saysWomen = true)
             else -> leagues.filter { it in COLLEGE_FEEDS }
         }
+    }
+
+    // Where a catalog's name joins two competitions, as [SportsLiveSquad.ofCatalog] reads it.
+    private val CATALOG_JOINS = charArrayOf('&', '/', '|', ',', '+', ';')
+
+    /**
+     * #720 review B4: the feeds a catalog's own parts name for a card that does not say women's: its men's competitions
+     * when it names any ("UCL & UWCL" is the Champions League), else the women's leagues of own names ([OWN_NAME_WOMEN_FEEDS])
+     * it names alone ("WNBA"); null for a women's catalog of shared names ("Women's Super League").
+     */
+    private fun catalogRoute(routingHints: List<String>, sportRule: List<EspnLeague>?): List<EspnLeague>? {
+        val leagues = routingHints.flatMap { catalog ->
+            fold(catalog).split(*CATALOG_JOINS).flatMap { it.split(" and ") }.map(String::trim).filter(String::isNotEmpty)
+                .flatMap { piece -> firstCompetition(listOf(piece)) ?: indexedLeague(listOf(piece), sportRule).orEmpty() }
+        }.distinct()
+        val men = leagues.filterNot(::isWomenFeed)
+        if (men.isNotEmpty()) return men
+        return leagues.takeIf { it.isNotEmpty() && it.all { league -> league in OWN_NAME_WOMEN_FEEDS } }
     }
 
     // A college card that names no sport: any college feed.

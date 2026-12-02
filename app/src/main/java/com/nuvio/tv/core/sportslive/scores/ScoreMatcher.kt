@@ -3,6 +3,8 @@ package com.nuvio.tv.core.sportslive.scores
 import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.sportslive.Memo
+import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
+import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.SportsLiveSquad
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.TeamPair
@@ -41,7 +43,12 @@ data class ScoreCard(
      * False: the sport is unknown or only inferred, and the card takes a game only within [ScoreMatcher.TIE_BREAK_MS] of
      * its start (never the ±14 h time-off match); a later game is a start hint only ([ScoreMatcher.laterMeeting]).
      */
-    val sportStated: Boolean = true
+    val sportStated: Boolean = true,
+    /**
+     * #719 (review B3): no copy states the sport and the lists inferred one ([SportsLiveItem.sportInferred]): such a card
+     * can't be held to ±45 min when it has no time of day of its own, so an undated or date-only one takes no game.
+     */
+    val sportInferred: Boolean = false
 ) {
     companion object {
         /**
@@ -58,16 +65,33 @@ data class ScoreCard(
                 item.streamKey, teams, item.startMs, item.startHasTimeOfDay,
                 qualifier = SportsLiveSquad.ofItem(item) { text -> EspnLeagueMap.competitionOf(text) != null },
                 listingVeto = SportsLiveSquad.ofCatalog(item),
-                sportStated = statesSport(item)
+                sportStated = statesSport(item),
+                sportInferred = !statesSport(item) && (listOf(item) + item.alternates).any { it.sportInferred }
             )
         }
 
-        /** See [sportStated]. */
-        fun statesSport(item: SportsLiveItem): Boolean = (listOf(item) + item.alternates).any { copy ->
-            val sport = if (copy.sportInferred) null else SportsLiveTeams.knownSport(copy)
-            // An inferred copy's genres may carry the inferred league (SportsLiveTeamIdentity.identified): its title only.
+        /** See [sportStated]: any copy [statesOwnSport]. */
+        fun statesSport(item: SportsLiveItem): Boolean = (listOf(item) + item.alternates).any(::statesOwnSport)
+
+        /**
+         * True when [copy]'s own fields name its sport: its sport word names one ([namesSport]: not a decorated generic
+         * word such as "Other Sports" with a symbol, not "PPV", not its catalog's name; review B2) or its title or genres
+         * name a competition. A sport the lists inferred ([SportsLiveItem.sportInferred]) is not its own, nor are the
+         * genres such a copy may have been given; the lists mark a copy inferred only when this is false for it (review
+         * B1), so a stated sport is never lost to inference.
+         */
+        fun statesOwnSport(copy: SportsLiveItem): Boolean {
+            val sport = if (copy.sportInferred) null else SportsLiveTeams.knownSport(copy)?.takeIf(::namesSport)
             val genres = if (copy.sportInferred) emptyList() else copy.meta.genres
-            sport != null || EspnLeagueMap.leaguesFor(sport = null, hints = listOf(copy.meta.name) + genres).isNotEmpty()
+            return sport != null || EspnLeagueMap.leaguesFor(sport = null, hints = listOf(copy.meta.name) + genres).isNotEmpty()
+        }
+
+        /** True when [word] names a sport: a sport kind, a sport no feed covers ("Handball"), or one that routes to a feed. */
+        private fun namesSport(word: String): Boolean {
+            val label = SportsLiveDisplayText.label(word) ?: word
+            if (SportsLiveTeams.isGenericSport(label)) return false
+            return SportsLiveSportKind.of(word) != null || SportsLiveSportKind.namesOtherSport(word) ||
+                EspnLeagueMap.leaguesFor(sport = word, hints = emptyList()).isNotEmpty()
         }
     }
 }
@@ -154,6 +178,8 @@ class ScoreMatcher(
         val timed = start != null && card.hasTimeOfDay
         val home = side(card.teams.home, card)
         val away = side(card.teams.away, card)
+        // #719 review B3: a card whose sport is only inferred and that has no time of day can't be held to ±45 min.
+        if (card.sportInferred && !timed) return null
         // No start: never cached, so a later poll that brings today's meeting replaces yesterday's.
         if (start == null) return undated(home, away, events, Instant.ofEpochMilli(nowMs).atZone(EASTERN).toLocalDate())
         val day = when {
@@ -453,9 +479,10 @@ class ScoreMatcher(
         val eventAway = competitor(event.away, slugQualifier, isCollegeFeed(event))
         val least = if (unknownLeague(event, eventHome, eventAway)) bothStrong else minTotal
         val soccer = event.league.sport == SOCCER
+        val ownName = event.league in EspnLeagueMap.OWN_NAME_WOMEN_FEEDS
         return listOfNotNull(
-            pairScore(points(eventHome.level(home, women, soccer)), points(eventAway.level(away, women, soccer)), least),
-            pairScore(points(eventAway.level(home, women, soccer)), points(eventHome.level(away, women, soccer)), least)
+            pairScore(points(eventHome.level(home, women, soccer, ownName)), points(eventAway.level(away, women, soccer, ownName)), least),
+            pairScore(points(eventAway.level(home, women, soccer, ownName)), points(eventHome.level(away, women, soccer, ownName)), least)
         ).maxOrNull()
     }
 
@@ -540,8 +567,8 @@ class ScoreMatcher(
                 fullNames.any { SportsLiveTeams.matches(side.base, it) }
 
         /** [womenFeed]: the event is on a women's feed, where a card's women's marker is what the feed already says. */
-        fun score(side: Side, womenFeed: Boolean = false): Int = when {
-            !sameQualifier(side, womenFeed) -> 0
+        fun score(side: Side, womenFeed: Boolean = false, ownNameFeed: Boolean = false): Int = when {
+            !sameQualifier(side, womenFeed, ownNameFeed) -> 0
             code != null && code in side.codes -> STRONG
             side.keys.any { it in strongKeys } -> STRONG
             side.collegeKeys.any { it in strongKeys } -> STRONG
@@ -557,20 +584,22 @@ class ScoreMatcher(
          * city after it ("Sabah Baku" for ESPN's "Sabah", "Nasaf Qarshi" for "FC Nasaf"; [cityTail]). WEAK only: the
          * other side must still match STRONG.
          */
-        fun level(side: Side, womenFeed: Boolean, soccer: Boolean): Int {
-            val level = score(side, womenFeed)
+        fun level(side: Side, womenFeed: Boolean, soccer: Boolean, ownNameFeed: Boolean = false): Int {
+            val level = score(side, womenFeed, ownNameFeed)
             if (level > 0 || !soccer) return level
             val tail = side.cityTail ?: return 0
-            return if (sameQualifier(side, womenFeed) && tail in oneWordKeys) WEAK else 0
+            return if (sameQualifier(side, womenFeed, ownNameFeed) && tail in oneWordKeys) WEAK else 0
         }
 
         // On a women's feed every team is women's: a "W" on either name adds nothing (live.23: "Chelsea Women" in the WSL).
         // Otherwise identical squads only (#683 item 2): "u17 w" is neither "w" nor "u17". #707, #720: and the side's
-        // squad (with the women's feed's) has every part of its veto: "WSL Coventry" is never Coventry City's men.
-        private fun sameQualifier(side: Side, womenFeed: Boolean): Boolean {
+        // squad has every part of its veto: "WSL Coventry" is never Coventry City's men. A women's feed adds its women's
+        // part only when its teams go by names of their own ([ownNameFeed]: WNBA, NWSL; review B4): on any other women's
+        // feed (WSL, UWCL, NCAAW: the men's clubs' and schools' names) a vetoed side needs its own marker.
+        private fun sameQualifier(side: Side, womenFeed: Boolean, ownNameFeed: Boolean = false): Boolean {
             val same = if (womenFeed) SportsLiveSquad.withoutWomen(side.qualifier) == SportsLiveSquad.withoutWomen(qualifier) else side.qualifier == qualifier
             if (!same || side.veto == null) return same
-            val squad = if (womenFeed) SportsLiveSquad.union(side.qualifier, SportsLiveSquad.WOMEN) else side.qualifier
+            val squad = if (womenFeed && ownNameFeed) SportsLiveSquad.union(side.qualifier, SportsLiveSquad.WOMEN) else side.qualifier
             return SportsLiveSquad.covers(squad, side.veto)
         }
     }
@@ -869,8 +898,9 @@ class ScoreMatcher(
             val secondSide = sideOf(second)
             fun total(a: Int, b: Int) = if (a > 0 && b > 0) a + b else 0
             val soccer = event.league.sport == SOCCER
-            val asHome = total(home.level(firstSide, women, soccer), away.level(secondSide, women, soccer))
-            val asAway = total(away.level(firstSide, women, soccer), home.level(secondSide, women, soccer))
+            val ownName = event.league in EspnLeagueMap.OWN_NAME_WOMEN_FEEDS
+            val asHome = total(home.level(firstSide, women, soccer, ownName), away.level(secondSide, women, soccer, ownName))
+            val asAway = total(away.level(firstSide, women, soccer, ownName), home.level(secondSide, women, soccer, ownName))
             return when {
                 maxOf(asHome, asAway) < MIN_TOTAL || asHome == asAway -> null
                 else -> asHome > asAway

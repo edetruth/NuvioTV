@@ -94,10 +94,11 @@ class SportsLiveSquadVetoTest {
     }
 
     @Test
-    fun `a womens feed game still fits a plain card in a womens catalog, the feed says the squad`() {
-        // A WNBA or WSL feed's teams carry no marker; the feed, not the catalog, says the game is women's (as before #683).
+    fun `under a womens catalog only a feed of own-name teams fits a plain card (review B4)`() {
+        // The WNBA's and NWSL's teams go by names no men's team has; the WSL's are the men's clubs': a plain card there
+        // needs its own marker (the catalog only vetoes).
         val wsl = game("Arsenal", "Chelsea", engW1, "wsl")
-        assertEquals("wsl", match(item("Arsenal vs Chelsea", catalog = "WSL"), listOf(men, wsl)))
+        assertNull(match(item("Arsenal vs Chelsea", catalog = "WSL"), listOf(men, wsl)))
         val wnba = game("Las Vegas Aces", "Seattle Storm", EspnLeagueMap.WNBA, "wnba")
         assertEquals("wnba", match(item("Las Vegas Aces vs Seattle Storm", catalog = "WNBA", sport = "Basketball"), listOf(wnba)))
     }

@@ -6,6 +6,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveNations
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.ScoreCard
 import com.nuvio.tv.domain.model.SportsLiveItem
 
 /**
@@ -36,8 +37,10 @@ object SportsLiveTeamIdentity {
         // ESPN's live cricket list confirms a card no text names a sport for (two nations, or sides its teams suggested
         // cricket for): it takes the word (live.23 review A2: the only way two plain nations become cricket).
         if (!sportUnknown(item) && !(identity.sport == CRICKET && sportUnknownByText(item))) return item
-        // #719: a sport from a team search, not from the source: marked inferred for the matcher.
-        return item.copy(sport = TeamIdentityRules.sportWord(identity.sport), meta = item.meta.copy(genres = genres), sportInferred = true)
+        // #719: a sport from a team search, not from the source: marked inferred for the matcher, unless the copy's own
+        // fields already stated one (review B1).
+        val inferred = item.sportInferred || !ScoreCard.statesOwnSport(item)
+        return item.copy(sport = TeamIdentityRules.sportWord(identity.sport), meta = item.meta.copy(genres = genres), sportInferred = inferred)
     }
 
     /**
