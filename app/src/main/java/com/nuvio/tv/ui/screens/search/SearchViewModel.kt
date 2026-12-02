@@ -1050,9 +1050,10 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun loadNextDiscoverResults() {
-        if (_uiState.value.pendingDiscoverResults.isNotEmpty()) {
+        if (uiState.value.pendingDiscoverResults.isNotEmpty()) { // Fork #686: shown cards wait (not only hidden replays)
             showMoreDiscoverResults()
         } else {
+            com.nuvio.tv.ui.screens.sportslive.sportsLivePassHiddenPending(_uiState) // Fork #686 (claim 3): no press spent on hidden replays
             revealBatchAfterNextDiscoverFetch = true
             loadMoreDiscoverResults()
         }

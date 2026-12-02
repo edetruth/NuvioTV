@@ -32,10 +32,12 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
 
 /*
  * #686 stage C (owner 2026-12-01: EXCLUDE, don't mask). While a replay is hidden for the active profile
@@ -451,6 +453,75 @@ fun sportsLiveNoResultsSubtitle(subtitle: String): String {
     val shows = remember(change) { SportsLiveReplayGate.activeRuleCanHide() }
     return if (shows) subtitle + "\n" + stringResource(R.string.sports_live_replays_only_here) else subtitle
 }
+
+/**
+ * Stage C review claim 1: art a screen keeps showing after its item left (the Modern Home hero holds its last backdrop
+ * until a new non-blank one comes, in the composable and in HeroBackdropState across screens and profiles). Art held from
+ * before a gate change (a replay learned, a rule read, a profile switch) stays only while it is still what the screen
+ * asks for now ([current]); otherwise it gives way at once, to [current] or to nothing. Art set under the gate's current
+ * answers is untouched (the hero's own hold during enrichment and fast scrolling stays as it was).
+ */
+class SportsLiveHeldArt {
+    private var heldUrl: String? = null
+    private var heldAt: SportsLiveReplayGate.Stamp? = null
+
+    /** What to show: [held] (the art kept) or [current] (what the screen asks for now), judged under [stamp]. */
+    fun shown(held: String?, current: String?, stamp: SportsLiveReplayGate.Stamp = SportsLiveReplayGate.stamp()): String? {
+        if (held != heldUrl || heldAt == null) {
+            heldUrl = held
+            heldAt = stamp
+        }
+        if (heldAt == stamp || held == current) return held
+        heldUrl = current
+        heldAt = stamp
+        return current
+    }
+}
+
+/** [SportsLiveHeldArt] for a composable: [held] judged again on every gate change. */
+@Composable
+fun sportsLiveHeldArt(held: String?, current: String?): String? {
+    val changes = remember { SportsLiveReplayGate.changes }
+    changes.collectAsState().value
+    val art = remember { SportsLiveHeldArt() }
+    return art.shown(held, current)
+}
+
+/** HeroBackdropState's last shown art ([url], kept under [stamp]) only while no gate change came since (claim 1). */
+fun sportsLiveArtStillShown(url: String?, stamp: SportsLiveReplayGate.Stamp?): String? =
+    url?.takeIf { stamp == SportsLiveReplayGate.stamp() }
+
+/** The stamp HeroBackdropState keeps with the art it records. */
+fun sportsLiveArtStamp(): SportsLiveReplayGate.Stamp = SportsLiveReplayGate.stamp()
+
+/**
+ * Stage C review claim 3: whether See all asks for the next page: its shown cards near their end ([lastVisible] of
+ * [total] grid cells) as before, or none shown at all ([shown] 0: a loaded slice of only hidden replays). See all asks
+ * again after each load, so a page the gate empties is followed by the next one until a card shows or the source has
+ * no more (a page with nothing new ends the paging, CatalogRow.mergeCatalogPage).
+ */
+fun sportsLiveWantsNextPage(lastVisible: Int, total: Int, shown: Int): Boolean =
+    shown == 0 || (total > 0 && lastVisible >= total - 10)
+
+/**
+ * Claim 3: Discover with a catalog chosen whose [state] shows no card while the catalog has more (every loaded card a
+ * hidden replay): it shows the loading state and asks for the next page by itself, never "No content" with more pages.
+ */
+fun sportsLiveDiscoverKeepsPaging(state: SearchUiState): Boolean =
+    state.discoverInitialized && state.discoverResults.isEmpty() && !state.discoverLoading &&
+        (state.discoverLoadingMore || state.discoverHasMore)
+
+/**
+ * Claim 3: Discover's next press when no shown card waits (Search's own [state], before the filter): the cards still
+ * waiting (only hidden replays, or shown ones [sportsLiveSearchState] already moved up) join the loaded slice, so the
+ * press fetches the next page instead of revealing nothing. The cards on screen stay the same.
+ */
+fun sportsLivePassHiddenPending(state: MutableStateFlow<SearchUiState>) = state.update(::sportsLivePassedPending)
+
+/** [sportsLivePassHiddenPending] on one [state]. */
+fun sportsLivePassedPending(state: SearchUiState): SearchUiState =
+    if (state.pendingDiscoverResults.isEmpty()) state
+    else state.copy(discoverResults = state.discoverResults + state.pendingDiscoverResults, pendingDiscoverResults = emptyList())
 
 /**
  * The Stream screen's [state] as its route opened it, whoever built the route (an old launcher row, a restored back

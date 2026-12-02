@@ -17,6 +17,7 @@ import com.nuvio.tv.ui.screens.collection.FolderDetailUiState
 import com.nuvio.tv.ui.screens.collection.FolderTab
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
 import com.nuvio.tv.ui.screens.home.GridItem
+import com.nuvio.tv.ui.screens.home.HeroBackdropState
 import com.nuvio.tv.ui.screens.home.HeroCarouselRow
 import com.nuvio.tv.ui.screens.home.HeroPreview
 import com.nuvio.tv.ui.screens.home.HomeRow
@@ -528,5 +529,79 @@ class SportsLiveReplayExcludeTest {
         assertFalse("Sports & Live off for the profile: it hides nothing", SportsLiveReplayGate.activeRuleCanHide())
         profile = 2
         assertTrue("the active profile's rule not read: every known replay is hidden, so it shows", SportsLiveReplayGate.activeRuleCanHide())
+    }
+
+    // --- Stage C review (verifier, claims 1 and 3) ---
+
+    @Test
+    fun `R1 the hero art kept across screens is dropped after a gate change and after a profile switch`() {
+        try {
+            rule(ScoresMode.SHOW)
+            learnReplay()
+            HeroBackdropState.update("https://img.example.invalid/replay.jpg")
+            assertEquals("https://img.example.invalid/replay.jpg", HeroBackdropState.lastDisplayedUrl)
+            HeroBackdropState.update(null)
+            assertEquals("a blank update keeps the art under the same answers", "https://img.example.invalid/replay.jpg", HeroBackdropState.lastDisplayedUrl)
+            rule(ScoresMode.HIDE_UNTIL_FOCUSED)
+            assertNull("a rule read (the replay now hidden): the art is not reused", HeroBackdropState.lastDisplayedUrl)
+            HeroBackdropState.update("https://img.example.invalid/film.jpg")
+            assertEquals("https://img.example.invalid/film.jpg", HeroBackdropState.lastDisplayedUrl)
+            profile = 2
+            assertNull("another profile never starts on the art profile 1 last saw", HeroBackdropState.lastDisplayedUrl)
+        } finally {
+            HeroBackdropState.lastDisplayedUrl = null
+        }
+    }
+
+    @Test
+    fun `R1 the hero keeps its own hold under the same answers and gives held art up after a gate change`() {
+        rule(ScoresMode.SHOW)
+        val art = SportsLiveHeldArt()
+        assertEquals("replay.jpg", art.shown("replay.jpg", "replay.jpg"))
+        assertEquals("no gate change: the hero's hold (enrichment, no art yet) is untouched", "replay.jpg", art.shown("replay.jpg", null))
+        learnReplay()
+        rule(ScoresMode.HIDE_UNTIL_FOCUSED)
+        assertEquals("still what the hero asks for (its rows not filtered yet): kept", "replay.jpg", art.shown("replay.jpg", "replay.jpg"))
+        assertNull("the replay's card left and nothing replaced it: no art", art.shown("replay.jpg", null))
+        assertEquals("another card's art while it enriches: shown at once", "film.jpg", art.shown("replay.jpg", "film.jpg"))
+        assertEquals("art set under the new answers is held again", "film.jpg", art.shown("film.jpg", null))
+    }
+
+    @Test
+    fun `R3 See all asks for the next page near the end and also when the gate left no card`() {
+        assertTrue(sportsLiveWantsNextPage(lastVisible = 0, total = 0, shown = 0))
+        assertTrue(sportsLiveWantsNextPage(lastVisible = 25, total = 30, shown = 30))
+        assertFalse(sportsLiveWantsNextPage(lastVisible = 5, total = 40, shown = 40))
+        assertFalse("the grid not laid out yet with cards", sportsLiveWantsNextPage(lastVisible = 0, total = 0, shown = 3))
+    }
+
+    @Test
+    fun `R3 Discover whose loaded cards are all hidden replays keeps paging instead of No content, and a press passes hidden ones`() {
+        rule(ScoresMode.HIDE_UNTIL_FOCUSED)
+        learnReplay()
+        val hidden2 = preview("replay", "Team A 2-1 Team B").copy(rawType = "series")
+        val raw = SearchUiState(discoverInitialized = true, discoverResults = listOf(hidden), pendingDiscoverResults = listOf(hidden2), discoverHasMore = true)
+        val shown = sportsLiveSearchState(raw, SportsLiveSuggestionSources())
+        assertTrue(shown.discoverResults.isEmpty())
+        assertTrue(shown.pendingDiscoverResults.isEmpty())
+        assertTrue("more pages: loading, next page asked", sportsLiveDiscoverKeepsPaging(shown))
+        assertFalse("no more pages: No content", sportsLiveDiscoverKeepsPaging(shown.copy(discoverHasMore = false)))
+        assertFalse("a reset load runs", sportsLiveDiscoverKeepsPaging(shown.copy(discoverLoading = true)))
+        assertFalse("a card shows", sportsLiveDiscoverKeepsPaging(shown.copy(discoverResults = listOf(film))))
+        val passed = sportsLivePassedPending(raw)
+        assertTrue("the press fetches (nothing waits) instead of revealing hidden replays", passed.pendingDiscoverResults.isEmpty())
+        assertEquals(listOf(hidden, hidden2), passed.discoverResults)
+        assertSame(passed, sportsLivePassedPending(passed))
+    }
+
+    @Test
+    fun `R3 passing waiting cards keeps the cards on screen the same`() {
+        rule(ScoresMode.HIDE_UNTIL_FOCUSED)
+        learnReplay()
+        val raw = SearchUiState(discoverResults = listOf(hidden, film), pendingDiscoverResults = listOf(film2), discoverHasMore = true)
+        val before = sportsLiveSearchState(raw, SportsLiveSuggestionSources())
+        assertEquals(listOf(film, film2), before.discoverResults)
+        assertTrue("the only shown waiting card already moved up", before.pendingDiscoverResults.isEmpty())
+        assertEquals(before.discoverResults, sportsLiveSearchState(sportsLivePassedPending(raw), SportsLiveSuggestionSources()).discoverResults)
     }
 }

@@ -223,8 +223,11 @@ internal fun DiscoverSection(
             )
         }
 
+        // Fork #686 (claim 3): every loaded card a hidden replay and the catalog has more: ask for the next page by itself.
+        val keepsPaging = selectedCatalog != null && com.nuvio.tv.ui.screens.sportslive.sportsLiveDiscoverKeepsPaging(uiState) && !uiState.discoverLoadingMore
+        LaunchedEffect(keepsPaging, uiState.discoverNextSkip) { if (keepsPaging) onLoadMore() }
         when {
-            uiState.discoverLoading && uiState.discoverResults.isEmpty() -> {
+            (uiState.discoverLoading || (selectedCatalog != null && com.nuvio.tv.ui.screens.sportslive.sportsLiveDiscoverKeepsPaging(uiState))) && uiState.discoverResults.isEmpty() -> { // Fork #686: more pages, none shown yet
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

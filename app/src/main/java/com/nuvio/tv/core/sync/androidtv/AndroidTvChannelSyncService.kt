@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -88,7 +90,13 @@ class AndroidTvChannelSyncService @Inject constructor(
      * Reads the CW enrichment cache and reconciles the launcher channel.
      * Called both from the live observer and from [TvChannelRefreshJobService].
      */
-    suspend fun reconcileFromCache(settings: ChannelSettingsSnapshot? = null) {
+    suspend fun reconcileFromCache(settings: ChannelSettingsSnapshot? = null) = reconcileLock.withLock { reconcileNow(settings) } // Fork #686
+
+    // Fork #686 (claim 2): one run at a time, each reading the cache and the gate inside the lock, so an older run never
+    // publishes after a newer one (a hidden replay's tile put back, or the channel and Watch next written twice at once).
+    private val reconcileLock = Mutex()
+
+    private suspend fun reconcileNow(settings: ChannelSettingsSnapshot?) {
         val resolvedSettings = settings ?: run {
             val daysCap = traktSettingsDataStore.continueWatchingDaysCap.first()
             val dismissed = traktSettingsDataStore.dismissedNextUpKeys.first()

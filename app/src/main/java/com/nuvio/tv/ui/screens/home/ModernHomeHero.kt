@@ -147,6 +147,7 @@ internal fun ModernHeroMediaLayer(
     if (rawBackdrop != null && rawBackdrop != displayedBackdrop && !enriching) {
         displayedBackdrop = rawBackdrop!!
     }
+    displayedBackdrop = com.nuvio.tv.ui.screens.sportslive.sportsLiveHeldArt(displayedBackdrop, rawBackdrop) // Fork #686: no art held from before a gate change
     val imageModel = remember(
         localContext,
         displayedBackdrop,

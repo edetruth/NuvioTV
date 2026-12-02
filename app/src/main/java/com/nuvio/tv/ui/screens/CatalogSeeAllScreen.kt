@@ -143,7 +143,7 @@ fun CatalogSeeAllScreen(
     }
 
     // Load more when scrolling near the bottom
-    LaunchedEffect(gridState, catalogRow?.items?.size) {
+    LaunchedEffect(gridState, catalogRow?.items?.size, catalogRow?.isLoading) { // Fork #686: asked again after each load
         snapshotFlow {
             val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             val total = gridState.layoutInfo.totalItemsCount
@@ -151,7 +151,7 @@ fun CatalogSeeAllScreen(
         }
             .distinctUntilChanged()
             .collect { (lastVisible, total) ->
-                if (total > 0 && lastVisible >= total - 10) {
+                if (com.nuvio.tv.ui.screens.sportslive.sportsLiveWantsNextPage(lastVisible, total, catalogRow?.items?.size ?: 0)) { // Fork #686: also when no card shows
                     val row = catalogRow
                     if (row != null && row.hasMore && !row.isLoading) {
                         if (serverCatalog != null) {
