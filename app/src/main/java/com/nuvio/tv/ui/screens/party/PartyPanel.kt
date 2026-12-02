@@ -285,7 +285,7 @@ private fun PartyDetailsList(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
                 Text(
-                    text = stringResource(R.string.party_now_watching, party.media.displayTitle()),
+                    text = party.media.displayTitle().takeIf { it.isNotBlank() }?.let { stringResource(R.string.party_now_watching, it) } ?: stringResource(R.string.sports_live_party_watching_other), // Fork #725: a hidden replay's title is absent
                     style = MaterialTheme.typography.bodyLarge,
                     color = NuvioTheme.colors.TextPrimary,
                 )

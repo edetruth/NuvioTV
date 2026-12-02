@@ -65,13 +65,13 @@ class PartyRepository @Inject constructor(
     private val clock = PartyClock()
 
     private val _state = MutableStateFlow(PartyUiState())
-    val state: StateFlow<PartyUiState> = _state.asStateFlow()
+    val state: StateFlow<PartyUiState> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_state.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLivePartyState(it) } // Fork #725: a hidden replay's title and art absent, again on every gate change
 
     private val _playback = MutableStateFlow<PartyPlayback?>(null)
     val playback: StateFlow<PartyPlayback?> = _playback.asStateFlow()
 
     private val _events = MutableSharedFlow<PartyEvent>(extraBufferCapacity = 16)
-    val events: SharedFlow<PartyEvent> = _events.asSharedFlow()
+    val events: kotlinx.coroutines.flow.Flow<PartyEvent> = com.nuvio.tv.ui.screens.sportslive.sportsLivePartyEvents(_events.asSharedFlow()) // Fork #725
 
     private val _notices = MutableSharedFlow<PartyNotice>(extraBufferCapacity = 8)
     val notices: SharedFlow<PartyNotice> = _notices.asSharedFlow()
@@ -142,7 +142,7 @@ class PartyRepository @Inject constructor(
     suspend fun preview(code: String): PartyPreview =
         withContext(dispatcher) {
             try {
-                api.preview(normalizePartyCode(code))
+                com.nuvio.tv.ui.screens.sportslive.sportsLivePartyPreview(api.preview(normalizePartyCode(code))) // Fork #725
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {

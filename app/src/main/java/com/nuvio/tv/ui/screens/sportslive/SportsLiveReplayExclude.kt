@@ -7,9 +7,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.core.party.PartyEvent
+import com.nuvio.tv.core.party.PartyMedia
+import com.nuvio.tv.core.party.PartyPreview
+import com.nuvio.tv.core.party.PartyUiState
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.LibraryEntry
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.Stream
 import com.nuvio.tv.domain.model.WatchProgress
 import com.nuvio.tv.ui.screens.ambient.AmbientSlide
 import com.nuvio.tv.ui.screens.collection.FolderDetailUiState
@@ -37,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /*
@@ -568,6 +574,69 @@ internal fun sportsLivePlayerArgs(args: PlayerNavigationArgs): PlayerNavigationA
 /** R7 (rc3 F7): the media session's id for [filename] (system media controls, the debug log): a hidden replay's masked. */
 fun sportsLiveMediaId(contentId: String?, videoId: String?, filename: String?): String? =
     SportsLiveExtraSources.spoilerSafeText(sportsLiveSpoilerMaskId(contentId, videoId), filename)
+
+/*
+ * #725: a watch party's title comes from the server (the host's, on any device or profile), so no list owner filtered
+ * it. The party itself stays (members, sync, "Watch with the party"); a hidden replay's own text and art are absent from
+ * every Party surface. The repository publishes its state, events and previews through these; a copy a screen holds
+ * is judged again on every gate change where it is drawn ([sportsLiveShownPartyMedia]).
+ */
+
+/** Whether [media], what a watch party is watching, is a hidden replay's (by its title or its episode). */
+fun sportsLiveExcludedPartyMedia(media: PartyMedia): Boolean = excluded(media.metaId, media.videoId)
+
+/**
+ * [media] as every Party surface shows it: a hidden replay's title, episode name, blurb and art absent. Ids, season,
+ * episode and source stay, so sync, presence, the Stream screen and its "Party's source" match work as before. The same
+ * instance for anything else.
+ */
+fun sportsLivePartyMedia(media: PartyMedia): PartyMedia {
+    if (!sportsLiveExcludedPartyMedia(media)) return media
+    if (media.title.isEmpty() && media.episodeTitle == null && media.description == null && media.poster == null &&
+        media.background == null && media.logo == null
+    ) return media
+    return media.copy(title = "", episodeTitle = null, description = null, poster = null, background = null, logo = null)
+}
+
+/** The Party's published [state]: its party's media through [sportsLivePartyMedia]; the same instance when unchanged. */
+fun sportsLivePartyState(state: PartyUiState): PartyUiState {
+    val party = state.party ?: return state
+    val media = sportsLivePartyMedia(party.media)
+    return if (media === party.media) state else state.copy(party = party.copy(media = media))
+}
+
+/** A party's join [preview] (host, seats and media) with its media through [sportsLivePartyMedia]. */
+fun sportsLivePartyPreview(preview: PartyPreview): PartyPreview {
+    val media = preview.media ?: return preview
+    val shown = sportsLivePartyMedia(media)
+    return if (shown === media) preview else preview.copy(media = shown)
+}
+
+/** A Party [event] as the screens get it: the new media of a [PartyEvent.MediaChanged] through [sportsLivePartyMedia]. */
+fun sportsLivePartyEvent(event: PartyEvent): PartyEvent {
+    if (event !is PartyEvent.MediaChanged) return event
+    val shown = sportsLivePartyMedia(event.media)
+    return if (shown === event.media) event else event.copy(media = shown)
+}
+
+/** The Party's [events] as the screens and the player get them ([sportsLivePartyEvent] on each). */
+fun sportsLivePartyEvents(events: Flow<PartyEvent>): Flow<PartyEvent> = events.map(::sportsLivePartyEvent)
+
+/**
+ * The host's shared link on the Stream screen of [videoId] / [contentId] ("Shared by"): a spoiler-safe replay's link name
+ * and description go through the same rule as every other link on that screen ([sportsLiveStreamScreenOrder]).
+ */
+fun sportsLivePartySharedStream(videoId: String?, contentId: String?, stream: Stream): Stream {
+    val id = listOf(videoId, contentId).firstOrNull(SportsLiveExtraSources::isSpoilerSafe) ?: return stream
+    return SportsLiveExtraSources.spoilerSafeStream(id, stream)
+}
+
+/** A Party [media] a screen holds (the join preview, "You're in", the backdrop), judged again on every gate change. */
+@Composable
+fun sportsLiveShownPartyMedia(media: PartyMedia): PartyMedia {
+    val change = SportsLiveReplayGate.changes.collectAsState().value
+    return remember(media, change) { sportsLivePartyMedia(media) }
+}
 
 // The list without the elements [keep] rejects; the same list (no copy) when it keeps them all.
 private inline fun <T> List<T>.shownOnly(keep: (T) -> Boolean): List<T> {

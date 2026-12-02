@@ -182,7 +182,7 @@ class StreamScreenViewModel @Inject constructor(
         } else {
             SharedStream(
                 hostName = current.member(current.hostMemberId)?.displayName.orEmpty(),
-                stream = stream.toStream()
+                stream = com.nuvio.tv.ui.screens.sportslive.sportsLivePartySharedStream(videoId, contentId, stream.toStream()) // Fork #725: the host's link name as every other link here
             )
         }
     }

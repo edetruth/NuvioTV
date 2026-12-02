@@ -102,7 +102,7 @@ fun PartyScreen(
     }
     val shown = joined ?: party
     var previewMedia by remember { mutableStateOf<PartyMedia?>(null) }
-    val backdropMedia = if (mode == PartyScreenMode.Join) previewMedia else shown?.media
+    val backdropMedia = (if (mode == PartyScreenMode.Join) previewMedia else shown?.media)?.let { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownPartyMedia(it) } // Fork #725
 
     BackHandler { onBackPress() }
 
@@ -393,7 +393,8 @@ private fun PreviewCard(preview: PartyPreview) {
 }
 
 @Composable
-private fun MediaHeader(media: PartyMedia) {
+private fun MediaHeader(held: PartyMedia) {
+    val media = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownPartyMedia(held) // Fork #725: the preview and the party's media, again on every gate change
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
         MediaTitle(media)
         media.description?.takeIf { it.isNotBlank() }?.let { description ->
@@ -472,7 +473,7 @@ private fun JoinedContent(party: ActiveParty) {
             color = NuvioTheme.colors.TextPrimary,
         )
         MediaTitle(
-            media = party.media,
+            media = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownPartyMedia(party.media), // Fork #725
             centered = true,
         )
     }
