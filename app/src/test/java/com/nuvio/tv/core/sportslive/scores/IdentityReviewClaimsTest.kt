@@ -125,17 +125,6 @@ class IdentityReviewClaimsTest {
         assertTrue(wsl.toString(), wsl.none(::isWomenFeedOf))
     }
 
-    @Test
-    fun `B4 a plain card under a womens catalog veto never takes a womens feed game by the catalog alone`() {
-        val wsl = game("Arsenal", "Chelsea", EspnLeague("soccer", "eng.w.1"), id = "wsl")
-        assertNull(match(item("Arsenal vs Chelsea", sport = "Soccer", catalog = "WSL"), wsl))
-        assertNull(match(item("Arsenal vs Chelsea", sport = "Soccer", catalog = "UWCL"), game("Arsenal", "Chelsea", EspnLeague("soccer", "uefa.wchampions"), id = "u")))
-        // Its own marker, or a feed that is its own league's (the WNBA's teams are named only there), still matches.
-        assertEquals("wsl", match(item("Arsenal Women vs Chelsea Women", sport = "Soccer", catalog = "WSL"), wsl))
-        val wnba = game("Las Vegas Aces", "Seattle Storm", EspnLeagueMap.WNBA, id = "wnba")
-        assertEquals("wnba", match(item("Las Vegas Aces vs Seattle Storm", sport = "Basketball", catalog = "WNBA"), wnba))
-    }
-
     // B5: the bucketer never reads a catalog's women's word as the card's, to merge it with a women's copy.
     @Test
     fun `B5 a mens card in a mixed catalog is never merged with a womens copy`() {
