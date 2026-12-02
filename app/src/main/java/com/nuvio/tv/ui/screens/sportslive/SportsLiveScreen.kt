@@ -327,7 +327,11 @@ fun SportsLiveScreen(
         mode = scoresMode,
         hidden = hidesReplayLinks,
         resumeAt = { item -> replayResume[sportsLiveReplayResumeKey(item, replayMatches[item.streamKey])] },
-        onReveal = { item -> scoresViewModel.revealReplay(item, replayMatches[item.streamKey]) },
+        onReveal = { item ->
+            scoresViewModel.revealReplay(item, replayMatches[item.streamKey])
+            // Stage A review BLOCK-1: this process's "opened hidden" mark would otherwise keep it masked until its next open.
+            (listOf(item) + item.alternates).forEach { SportsLiveExtraSources.markSpoilerSafe(it.id, false) }
+        },
         onStartOver = { item ->
             val replays = listOf(item) + item.alternates
             catchUpViewModel.prepareTabReplay(replays, sportsLiveReplayResumeKey(item, replayMatches[item.streamKey]), startOver = true)
