@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import androidx.compose.ui.focus.FocusRequester
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
@@ -231,6 +232,14 @@ class SportsLiveListFocusTest {
         assertEquals(false, sportsLiveRevealNewRowsLine(hasLine = true, firstVisibleIndex = 0, listHasFocus = true))
         assertEquals(false, sportsLiveRevealNewRowsLine(hasLine = true, firstVisibleIndex = 5, listHasFocus = false))
         assertEquals(false, sportsLiveRevealNewRowsLine(hasLine = false, firstVisibleIndex = 0, listHasFocus = false))
+    }
+
+    @Test
+    fun `Up from the first row aims at the line only while it is on screen, else the default search (RC3 review B2)`() {
+        val line = FocusRequester()
+        assertTrue(sportsLiveUpInList(line, onScreen = true) === line)
+        // Above the viewport (a row had focus when it came in): not composed, so never its requester.
+        assertTrue(sportsLiveUpInList(line, onScreen = false) === FocusRequester.Default)
     }
 
     @Test

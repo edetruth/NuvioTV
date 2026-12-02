@@ -175,6 +175,27 @@ class SportsLiveYourTeamsTest {
     }
 
     @Test
+    fun `a Starting-soon game listed live early plays on OK with no bell, as its Stage and menu (RC3 review B3, #696)`() {
+        // ESPN's start on the art, the source's item live with no start of its own (the case the review traced).
+        for (early in listOf(
+            soonFollowed.copy(item = soonFollowed.item.copy(isLive = true)),
+            soonFollowed.copy(item = soonFollowed.item.copy(isLive = true, startMs = null, startHasTimeOfDay = false))
+        )) {
+            val entry = YourTeams.strip(listOf(early), emptyList(), emptyList(), now, zone).single() as YourTeamsEntry.LaterToday
+            // The strip card: no bell, OK plays (never a reminder toggle its Stage and More… do not offer).
+            assertFalse(YourTeams.remindable(entry, now))
+            assertTrue(YourTeams.okPlays(entry, null, now))
+            // Its Stage leads with Watch and More… has no Remind me: the same rule.
+            assertFalse(com.nuvio.tv.core.sportslive.alerts.GameReminders.canRemind(entry.row.item, now))
+            assertEquals(UpcomingStageButton.WATCH, upcomingStageButtons(entry.row.item, agendaStartOf(entry.row), now).first())
+        }
+        // A game that is not listed live keeps its bell and OK as Remind me.
+        val upcoming = YourTeams.strip(emptyList(), listOf(soonFollowed), emptyList(), now, zone).single() as YourTeamsEntry.LaterToday
+        assertTrue(YourTeams.remindable(upcoming, now))
+        assertFalse(YourTeams.okPlays(upcoming, null, now))
+    }
+
+    @Test
     fun `an empty strip when nothing qualifies`() {
         assertTrue(YourTeams.strip(listOf(liveOther), listOf(tomorrow, notFollowed, longStarted), emptyList(), now, zone).isEmpty())
     }
@@ -185,7 +206,7 @@ class SportsLiveYourTeamsTest {
         val entry = strip.first() as YourTeamsEntry.LaterToday
         assertEquals("today|a|started", entry.key)
         assertTrue(entry.started)
-        assertTrue(YourTeams.okPlays(entry, null))
+        assertTrue(YourTeams.okPlays(entry, null, now))
         assertFalse((strip[1] as YourTeamsEntry.LaterToday).started)
         // Three hours on it leaves: by then it is live (in the list) or not happening.
         assertTrue(YourTeams.strip(emptyList(), listOf(longStarted), emptyList(), now, zone).isEmpty())
@@ -242,11 +263,11 @@ class SportsLiveYourTeamsTest {
     fun `OK on a game not started is Watch now once Ready, else Remind me`() {
         val strip = YourTeams.strip(listOf(liveFollowed), listOf(evening), listOf(replay("r", 5.0)), now, zone)
         val later = strip.first { it is YourTeamsEntry.LaterToday }
-        assertTrue(YourTeams.okPlays(later, SportsLiveReadyMark.READY))
-        assertFalse(YourTeams.okPlays(later, null))
-        assertFalse(YourTeams.okPlays(later, SportsLiveReadyMark.NO_STREAM))
+        assertTrue(YourTeams.okPlays(later, SportsLiveReadyMark.READY, now))
+        assertFalse(YourTeams.okPlays(later, null, now))
+        assertFalse(YourTeams.okPlays(later, SportsLiveReadyMark.NO_STREAM, now))
         // Live games and replays always play.
-        assertTrue(strip.filter { it !is YourTeamsEntry.LaterToday }.all { YourTeams.okPlays(it, null) })
+        assertTrue(strip.filter { it !is YourTeamsEntry.LaterToday }.all { YourTeams.okPlays(it, null, now) })
     }
 
     @Test

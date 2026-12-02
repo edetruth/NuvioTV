@@ -34,14 +34,16 @@ object SportsLiveTimeParser {
 
     /**
      * #546: one add-on puts the time of the request in `released` on live rows without a kickoff, so the value differs on
-     * every fetch and always sits at "now". A start taken from `released` alone ([releaseInfo] gives none) that is not
-     * on a whole minute (no kickoff is) and lies within [REQUEST_TIME_WINDOW_MS] before [nowMs] (or at most [REQUEST_CLOCK_SKEW_MS] after it: clock skew) is that
-     * request time, never a start. A start further in the future is a real kickoff with seconds in it (#694), never dropped.
+     * every fetch and always sits at "now". A start taken from `released` alone ([releaseInfo] gives none) with a
+     * fraction of a second in it (the request clock's milliseconds; a kickoff is listed on a whole second, #694's
+     * "01:01:20.000Z" too) that lies within [REQUEST_TIME_WINDOW_MS] before [nowMs] (or at most [REQUEST_CLOCK_SKEW_MS]
+     * after it: clock skew) is that request time, never a start. A whole-second start is a real kickoff at any distance
+     * from now, before, at and after it (#694, RC3 review B1), and a start further in the future is never dropped.
      */
     fun parseStart(releaseInfo: String?, released: String?, nowMs: Long): SportsLiveStart? {
         val start = parseStart(releaseInfo, released) ?: return null
         val fromReleased = parseStart(releaseInfo, null) == null
-        val requestTime = fromReleased && start.hasTimeOfDay && start.startMs % 60_000L != 0L &&
+        val requestTime = fromReleased && start.hasTimeOfDay && start.startMs % 1_000L != 0L &&
             start.startMs - nowMs <= REQUEST_CLOCK_SKEW_MS && nowMs - start.startMs <= REQUEST_TIME_WINDOW_MS
         return if (requestTime) null else start
     }

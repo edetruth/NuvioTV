@@ -165,6 +165,11 @@ internal fun SportsLiveBoardList(
     LaunchedEffect(hasNewRows) {
         if (sportsLiveRevealNewRowsLine(hasNewRows, listState.firstVisibleItemIndex, listFocusedState.value)) listState.scrollToItem(0)
     }
+    // RC3 review B2: Up onto the line or the add-sport card above the rows only by its requester while it is on screen;
+    // off screen it is not composed, and the default search scrolls it in (read when Up is pressed).
+    val upInList: (FocusRequester, Any?) -> FocusRequester = remember(listState) {
+        { target, key -> sportsLiveUpInList(target, key == null || listState.layoutInfo.visibleItemsInfo.any { it.key == key }) }
+    }
     // Channels phase 2: the browse list keeps room at its right edge for its letter.
     Box(modifier = modifier) {
         LazyColumn(
@@ -212,6 +217,7 @@ internal fun SportsLiveBoardList(
                 }
             }
             val aboveRows = if (lineShown) actions.newRowsRequester else upFocusRequester
+            val aboveRowsKey: Any? = if (lineShown) NEW_ROWS_KEY else null
             // The add-sport card (after a More live game): above the first row, never first focus.
             val addSportLabel = model.addSportLabel
             if (addSportLabel != null) {
@@ -221,7 +227,7 @@ internal fun SportsLiveBoardList(
                         onAdd = { actions.onAddSport() },
                         onNotNow = { actions.onDeclineSport() },
                         addRequester = actions.addSportRequester,
-                        up = aboveRows,
+                        up = { upInList(aboveRows, aboveRowsKey) },
                         right = stageFocusRequester
                     )
                 }
@@ -245,7 +251,7 @@ internal fun SportsLiveBoardList(
                             .focusRequester(actions.leagueStreamsRequester)
                             .focusProperties {
                                 right = stageFocusRequester
-                                if (leagueLineFirst) up = if (addSportLabel != null) actions.addSportRequester else aboveRows
+                                if (leagueLineFirst) up = if (addSportLabel != null) upInList(actions.addSportRequester, ADD_SPORT_KEY) else upInList(aboveRows, aboveRowsKey)
                             }
                     )
                 }
@@ -288,8 +294,8 @@ internal fun SportsLiveBoardList(
                                 if (index == 0) {
                                     up = when {
                                         leagueLineFirst -> actions.leagueStreamsRequester
-                                        addSportLabel != null -> actions.addSportRequester
-                                        else -> aboveRows
+                                        addSportLabel != null -> upInList(actions.addSportRequester, ADD_SPORT_KEY)
+                                        else -> upInList(aboveRows, aboveRowsKey)
                                     }
                                 }
                             }
