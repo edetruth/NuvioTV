@@ -56,7 +56,7 @@ internal fun sportsLiveStreamScreenOrder(videoId: String?, streams: List<Stream>
     val shown = SportsLiveExtraSources.spoilerSafeStreams(id, streams)
     val sports = SportsLiveExtraSources.isSportsPlayback(videoId) || SportsLiveExtraSources.isSportsPlayback(contentId)
     // #704: a link listed twice (plain and decorated) is one link here too, as in the picker and the Sources panel.
-    return if (!sports) shown else sportsLiveNoticesLast(SportsLiveStreamDedupe.dedupe(shown, SportsLiveZapResolver::isNoticeEntry), SportsLiveZapResolver::isNoticeEntry)
+    return if (!sports) shown else sportsLiveNoticesLast(SportsLiveStreamDedupe.dedupe(shown, isNotice = SportsLiveZapResolver::isNoticeEntry), SportsLiveZapResolver::isNoticeEntry)
 }
 
 /**

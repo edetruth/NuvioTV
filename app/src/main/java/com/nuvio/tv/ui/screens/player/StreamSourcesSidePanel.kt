@@ -125,7 +125,7 @@ internal fun StreamSourcesSidePanel(
     // Sports & Live (#156): links that failed for the game go to a trailing "Didn't work" group, protected
     // ones too unless hidden (#166); the link playing is never hidden.
     val orderedStreams = remember(uiState.sourceFilteredStreams, linkMarks, uiState.currentStreamUrl) {
-        val listed = if (sportsLinks) SportsLiveStreamDedupe.dedupe(uiState.sourceFilteredStreams, isNotice, keep = { uiState.currentStreamUrl != null && it.getStreamUrl() == uiState.currentStreamUrl }) else uiState.sourceFilteredStreams
+        val listed = if (sportsLinks) SportsLiveStreamDedupe.dedupe(uiState.sourceFilteredStreams, isNotice = isNotice, keep = { uiState.currentStreamUrl != null && it.getStreamUrl() == uiState.currentStreamUrl }) else uiState.sourceFilteredStreams
         val noticesLast = sportsLiveNoticesLast(listed, isNotice)
         linkMarks?.group(noticesLast, isNotice, keep = { it.getStreamUrl() == uiState.currentStreamUrl })?.items ?: noticesLast
     }

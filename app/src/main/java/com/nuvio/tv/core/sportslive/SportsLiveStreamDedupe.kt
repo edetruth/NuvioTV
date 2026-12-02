@@ -13,7 +13,7 @@ import java.util.Locale
  */
 object SportsLiveStreamDedupe {
 
-    fun dedupe(streams: List<Stream>, isNotice: (Stream) -> Boolean, keep: (Stream) -> Boolean = { false }): List<Stream> {
+    fun dedupe(streams: List<Stream>, keep: (Stream) -> Boolean = { false }, isNotice: (Stream) -> Boolean): List<Stream> {
         val kept = ArrayList<Stream>(streams.size)
         val byKey = HashMap<String, MutableList<Stream>>()
         // [keep] (the link playing) is never dropped: its twins are, whichever comes first.

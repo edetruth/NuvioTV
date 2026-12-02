@@ -39,7 +39,7 @@ internal fun SportsLiveStreamPickerDialog(
 ) {
     val context = LocalContext.current
     // #704: a link a source lists twice (plain and decorated) is one link for the rows, the counts and the starts hint.
-    val streams = remember(streams) { SportsLiveStreamDedupe.dedupe(streams, SportsLiveZapResolver::isNoticeEntry) }
+    val streams = remember(streams) { SportsLiveStreamDedupe.dedupe(streams, isNotice = SportsLiveZapResolver::isNoticeEntry) }
     val notices = remember(streams) { streams.filter(SportsLiveZapResolver::isNoticeEntry).toSet() }
     // Links that failed for this game (#156) go to a trailing "Didn't work" group; protected ones too, unless hidden (#166).
     val linkMarks = rememberSportsLiveLinkMarks(item.id, gameKey = item.streamKey, knownSports = true)
