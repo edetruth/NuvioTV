@@ -19,7 +19,8 @@ import org.junit.Test
  * read against every board of the step, as the app reads the boards polled), whether it states its sport, the old rule's
  * event and state (sport treated as stated: ±3 h, ±14 h time-off, a slip served in any state), the new rule's, and the
  * minutes from the listed start to the old event's start. The old rule is the new code with [ScoreCard.sportStated] true,
- * which is exactly the matcher before #719. Inferred sports are not replayed (the lab holds no team lists).
+ * which is exactly the matcher before #719. Inferred sports are not replayed (the lab holds no team lists), and slips are
+ * an upper bound (no competition name in the series for the women's/youth check).
  * The output holds listing text: keep it out of the repo and out of public reports.
  */
 class IdentityRuleReplayRun {
@@ -61,8 +62,9 @@ class IdentityRuleReplayRun {
                                 ?.takeIf { it.startMs != null && kotlin.math.abs(it.startMs - start) <= LiveScoresRepository.PIGGYBACK_NEAR_MS }
                             fun slip(c: ScoreCard, ahead: Long, preOnly: Boolean): ScoreSnapshot? {
                                 if (!card.isLive || now.sportStated) return null
+                                // The series carries no ESPN competition name, so the app's women's/youth check
+                                // (ScoreMatcher.uncertainCompetition) can't be read here: slips are an upper bound.
                                 val meeting = newMatcher.slippedMeeting(c, all, ahead) ?: return null
-                                if (ScoreMatcher.uncertainCompetition(meeting)) return null
                                 return meeting.takeIf { !preOnly || it.state == ScoreState.PRE }
                             }
                             Triple(
