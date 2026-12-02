@@ -53,9 +53,10 @@ class SportsLiveScoresViewModel @Inject constructor(
 
     val tracking: LiveScoreTracking get() = repo
 
-    private val reveal = ResultSpoilerReveal(viewModelScope)
+    // #744: tied to the Scores setting: a dwell counts only under Hide, and a setting change hides every card again.
+    private val reveal = ResultSpoilerReveal(viewModelScope, repo.mode)
 
-    /** Card keys revealed under Hide until focused; they stay revealed while the screen lives. */
+    /** Card keys revealed under Hide until focused; they stay revealed while the screen lives and the setting holds. */
     val revealed: StateFlow<Set<String>> = reveal.revealed
 
     /** The focused card's key, or null when no card is focused. */
@@ -74,9 +75,12 @@ class SportsLiveScoresViewModel @Inject constructor(
         viewModelScope.launch { spoilers.reveal(event) }
     }
 
-    /** #686 W1: Reveal result on a Replays card ([replay], [event] its strict ESPN game when it has one). */
+    /**
+     * #686 W1: Reveal result on a Replays card ([replay], [event] its strict ESPN game when it has one). #743: the game
+     * the gate knows for it ([sportsLiveReplayEventId]) ends too, so Catch up, Results and the Game page follow.
+     */
     fun revealReplay(replay: SportsLiveItem, event: ScoreSnapshot?) {
-        viewModelScope.launch { spoilers.revealReplay(replay, event) }
+        viewModelScope.launch { spoilers.revealReplay(replay, event, sportsLiveReplayEventId(replay, event)) }
     }
 }
 

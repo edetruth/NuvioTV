@@ -281,10 +281,7 @@ class SportsLiveGameViewModel internal constructor(
         endProtection = protection::reveal,
         saveForLater = protection::saveForLater,
         // #686: through the one replay entry point (resume under the game's id, as Catch up; watched record).
-        replayStarted = { replay, event ->
-            val key = sportsLiveReplayResumeKey(replay, event)
-            replayStarts.start(listOf(replay) + replay.alternates, event, key, replayStarts.resumeAt(key))
-        },
+        replayStarted = { replay, event -> replayStarts.startResuming(listOf(replay) + replay.alternates, event) },
         loadRanks = rankings::ranks,
         loadSummaryScoresOff = { league, eventId ->
             withContext(Dispatchers.Default) { summaries.load(league, eventId, scoresOff = true) }

@@ -25,6 +25,7 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -41,7 +42,7 @@ class SportsLiveResultsTest {
 
     @Test
     fun `hide until focused reveals a row's score after 1 s of focus`() = runTest {
-        val reveal = ResultSpoilerReveal(backgroundScope)
+        val reveal = ResultSpoilerReveal(backgroundScope, flowOf(ScoresMode.HIDE_UNTIL_FOCUSED))
         reveal.onFocus("a")
         advanceTimeBy(999); runCurrent()
         assertFalse(ResultSpoilerReveal.showsScore(ScoresMode.HIDE_UNTIL_FOCUSED, reveal.revealed.value, "a"))
@@ -55,7 +56,7 @@ class SportsLiveResultsTest {
 
     @Test
     fun `moving on before 1 s reveals nothing`() = runTest {
-        val reveal = ResultSpoilerReveal(backgroundScope)
+        val reveal = ResultSpoilerReveal(backgroundScope, flowOf(ScoresMode.HIDE_UNTIL_FOCUSED))
         reveal.onFocus("a")
         advanceTimeBy(600); runCurrent()
         reveal.onFocus("b")
@@ -67,7 +68,7 @@ class SportsLiveResultsTest {
 
     @Test
     fun `refocusing the same row does not restart its timer`() = runTest {
-        val reveal = ResultSpoilerReveal(backgroundScope)
+        val reveal = ResultSpoilerReveal(backgroundScope, flowOf(ScoresMode.HIDE_UNTIL_FOCUSED))
         reveal.onFocus("a")
         advanceTimeBy(700); runCurrent()
         reveal.onFocus("a")
@@ -361,7 +362,7 @@ class SportsLiveResultsTest {
         val mine = ResultRow(event, followed = true, note = FinalNote.FT)
         val followed = listOf(FollowedTeam("Boston Celtics", "Basketball", espnId = "7", league = "basketball/nba"))
         // The dwell reveal ran (focus long enough): still hidden, as on open and after a replay.
-        val reveal = ResultSpoilerReveal(backgroundScope)
+        val reveal = ResultSpoilerReveal(backgroundScope, flowOf(ScoresMode.HIDE_UNTIL_FOCUSED))
         reveal.onFocus("g")
         advanceTimeBy(ResultSpoilerReveal.REVEAL_AFTER_MS); runCurrent()
         assertEquals(setOf("g"), reveal.revealed.value)
@@ -512,7 +513,7 @@ class SportsLiveResultsTest {
 
     @Test
     fun `553 F1 - OK on a row mid-dwell stops its reveal, so it never lands during the exit fade`() = runTest {
-        val reveal = ResultSpoilerReveal(backgroundScope)
+        val reveal = ResultSpoilerReveal(backgroundScope, flowOf(ScoresMode.HIDE_UNTIL_FOCUSED))
         val guard = ResultsRevealGuard()
         val focus: (String?) -> Unit = reveal::onFocus
         // Down arms the guard, the next row takes focus and starts its dwell.
@@ -529,7 +530,7 @@ class SportsLiveResultsTest {
 
     @Test
     fun `553 F3 - a lone row focused on entry reveals after a D-pad press on it, never after OK`() = runTest {
-        val reveal = ResultSpoilerReveal(backgroundScope)
+        val reveal = ResultSpoilerReveal(backgroundScope, flowOf(ScoresMode.HIDE_UNTIL_FOCUSED))
         val guard = ResultsRevealGuard()
         val focus: (String?) -> Unit = reveal::onFocus
         // Focused by itself on entry: nothing starts.

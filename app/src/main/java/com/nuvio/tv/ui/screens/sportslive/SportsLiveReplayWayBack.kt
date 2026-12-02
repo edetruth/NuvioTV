@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import com.nuvio.tv.core.sportslive.SportsLiveReplayStarts
+import com.nuvio.tv.core.sportslive.scores.CatchUpItem
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
@@ -13,12 +15,61 @@ import com.nuvio.tv.domain.model.SportsLiveTab
  */
 
 /**
- * Where [item]'s place is kept and what its watched / revealed record is named by: its strict ESPN game's id ([match]:
- * the place Catch up keeps for the same game), else its own key ([SpoilerProtection.REPLAY_PREFIX] + a hash of its
- * stream key: never an add-on id in synced settings).
+ * #743: the one answer to "which ESPN game is this replay", for every surface (the Replays tab, Results, Home's Catch up,
+ * Live Now's strip, the Game page, the Full-Time alert): its strict match where the surface has one ([match]), else the
+ * game Catch up already attached to the gate's record of the card or one of its copies
+ * ([SportsLiveReplayGate.attachEspnMatches]); null: no ESPN game is known. Resume, the watched record and Reveal all key
+ * by it, so one replay never has two places or two reveal states.
+ */
+internal fun sportsLiveReplayEventId(item: SportsLiveItem, match: ScoreSnapshot?): String? =
+    match?.eventId ?: (listOf(item) + item.alternates).firstNotNullOfOrNull { SportsLiveReplayGate.recordOf(it.id)?.espnEventId }
+
+/**
+ * Where [item]'s place is kept and what its watched / revealed record is named by: its ESPN game's id
+ * ([sportsLiveReplayEventId]: the place Catch up keeps for the same game), else its own key
+ * ([SpoilerProtection.REPLAY_PREFIX] + a hash of its stream key: never an add-on id in synced settings).
  */
 internal fun sportsLiveReplayResumeKey(item: SportsLiveItem, match: ScoreSnapshot?): String =
-    match?.eventId ?: (SpoilerProtection.REPLAY_PREFIX + SpoilerProtection.replayKeyOf(item.streamKey))
+    sportsLiveReplayEventId(item, match) ?: sportsLiveReplayOwnKey(item)
+
+/** [item]'s own key ([SpoilerProtection.REPLAY_PREFIX] + a hash of its stream key). */
+private fun sportsLiveReplayOwnKey(item: SportsLiveItem): String =
+    SpoilerProtection.REPLAY_PREFIX + SpoilerProtection.replayKeyOf(item.streamKey)
+
+/**
+ * Where a replay resumes: under [key] ([resumeAt], null: from the start), and the [oldKeys] a place was kept under before
+ * its ESPN game was known (#743: read old, write new; the start moves the place to [key] and forgets these).
+ */
+internal data class SportsLiveReplayPlace(val key: String, val resumeAt: Long?, val oldKeys: List<String>)
+
+/**
+ * [replays] (one game's copies, [match] their strict game) in [offered] (the places worth offering, by key): under their
+ * one key ([sportsLiveReplayResumeKey]), else under a copy's own key from before the game was known.
+ */
+internal fun sportsLiveReplayPlace(replays: List<SportsLiveItem>, match: ScoreSnapshot?, offered: Map<String, Long>): SportsLiveReplayPlace {
+    val first = replays.first()
+    val key = sportsLiveReplayResumeKey(first, match)
+    val old = (replays + first.alternates).map(::sportsLiveReplayOwnKey).distinct().filter { it != key && it in offered }
+    return SportsLiveReplayPlace(key, offered[key] ?: old.firstNotNullOfOrNull(offered::get), old)
+}
+
+/**
+ * #743: Catch up's places by event id ([offered], every place worth offering), with each card's place kept under a copy's
+ * own key before its game was known (the Replays tab, live.32 stage B) read under the card's event id.
+ */
+internal fun sportsLiveCatchUpResume(offered: Map<String, Long>, items: List<CatchUpItem>): Map<String, Long> {
+    if (offered.isEmpty()) return offered
+    val aliases = items.filter { it.key !in offered }.mapNotNull { item ->
+        sportsLiveReplayPlace(item.replays, item.event, offered).resumeAt?.let { item.key to it }
+    }
+    return if (aliases.isEmpty()) offered else offered + aliases
+}
+
+/** #743: [replays] start through the one entry point under their one key, resuming where kept (an old place moves). */
+internal suspend fun SportsLiveReplayStarts.startResuming(replays: List<SportsLiveItem>, matched: ScoreSnapshot?) {
+    val place = sportsLiveReplayPlace(replays, matched, offered())
+    start(replays, matched, place.key, place.resumeAt, oldKeys = place.oldKeys)
+}
 
 /**
  * "Reveal result" on a Replays-tab card (#686 W1): a game (never a team folder, which holds future games too) whose
