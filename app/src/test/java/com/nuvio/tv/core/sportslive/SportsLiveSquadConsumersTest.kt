@@ -112,7 +112,9 @@ class SportsLiveSquadConsumersTest {
         assertNull(match("Bayern Munich vs VfL Wolfsburg", senior, listing = "w"))
         assertEquals("w", match("Bayern Munich vs VfL Wolfsburg", women, listing = "w"))
         assertEquals("w", ScoreCard.from(item("Bayern Munich vs VfL Wolfsburg", genres = listOf("Frauen-Bundesliga")))!!.qualifier)
-        assertEquals("u17", ScoreCard.from(item("Mexico vs Argentina", catalog = "Mundial Sub-17"))!!.qualifier)
+        // #720: a catalog's squad only vetoes, it never stands in for a side's.
+        assertNull(ScoreCard.from(item("Mexico vs Argentina", catalog = "Mundial Sub-17"))!!.qualifier)
+        assertEquals("u17", ScoreCard.from(item("Mexico vs Argentina", catalog = "Mundial Sub-17"))!!.listingVeto)
         assertNull(ScoreCard.from(item("Bayern Munich vs VfL Wolfsburg", genres = listOf("Bundesliga")))!!.qualifier)
     }
 

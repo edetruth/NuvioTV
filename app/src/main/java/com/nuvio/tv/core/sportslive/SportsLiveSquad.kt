@@ -35,16 +35,47 @@ object SportsLiveSquad {
     fun ofCompetition(text: String): String? = competitions(text)
 
     /**
-     * The squad [item]'s listing names for its game: its sport, genres and catalog, and every merged copy's
-     * ([ofCompetition] of each copy's texts together, so a copy that says men's and women's says neither), joined.
+     * #720: the squad [item]'s own texts name for its game, which may stand in for a side with no marker of its own: each
+     * copy's own sport ([SportsLiveTeams.knownSport], never its catalog's name) and genres, read together ([ofCompetition]:
+     * a copy that says men's and women's says neither), joined over the copies. A copy whose texts also name a
+     * competition of no squad ([namesCompetition]: genres "EPL" and "WSL" given to every card of a catalog) names none:
+     * its card may be either game. The catalog is never read here ([ofCatalog]).
      */
-    fun ofListing(item: SportsLiveItem): String? {
+    fun ofItem(item: SportsLiveItem, namesCompetition: (String) -> Boolean): String? {
         var qualifier: String? = null
         for (copy in listOf(item) + item.alternates) {
-            val text = (listOfNotNull(copy.sport, copy.catalogName) + copy.meta.genres).joinToString(" | ")
-            qualifier = union(qualifier, ofCompetition(text))
+            val texts = (listOfNotNull(SportsLiveTeams.knownSport(copy)) + copy.meta.genres).filter { it.isNotBlank() }
+            val squad = ofCompetition(texts.joinToString(" | ")) ?: continue
+            if (texts.any { ofCompetition(it) == null && namesCompetition(it) }) continue
+            qualifier = union(qualifier, squad)
         }
         return qualifier
+    }
+
+    /**
+     * #720: the squad [item]'s catalog names, read only to veto ([covers]), never to select one: a catalog is a
+     * listing-wide text, and "EPL & WSL" holds men's and women's games. A catalog names a squad only when every part of
+     * it does ("WSL", "NWSL / Liga F"; not "EPL & WSL", "NBA / WNBA", "Football, WSL"); any copy's catalog counts.
+     */
+    fun ofCatalog(item: SportsLiveItem): String? {
+        var veto: String? = null
+        for (copy in listOf(item) + item.alternates) veto = union(veto, catalogs(copy.catalogName))
+        return veto
+    }
+
+    /**
+     * #707: the squad words [name] carries where [split] does not read them: before the team or in a "League:" heading
+     * ("WSL Coventry", "U-21 Championship Coventry", "NWSL: Portland Thorns"), as a qualifier; null when none. Read only to
+     * veto ([covers]): such a side never stands for a team of another squad, at any match level. Not "Juniors" ("Boca
+     * Juniors" is a senior club) and not a lone "W" or "B".
+     */
+    fun unread(name: String): String? = unreads(name)
+
+    /** True when [qualifier] includes every part of [veto] (no [veto]: always). */
+    fun covers(qualifier: String?, veto: String?): Boolean {
+        if (veto == null) return true
+        val have = qualifier?.let(::parts).orEmpty()
+        return parts(veto).all { it in have }
     }
 
     /** True when [qualifier] includes the women's part. */
@@ -108,6 +139,24 @@ object SportsLiveSquad {
 
     private val splits = Memo(8_192) { name: String -> splitUncached(name) }
     private val competitions = Memo(4_096) { text: String -> competitionUncached(text) }
+    private val catalogs = Memo(1_024) { text: String -> catalogUncached(text) }
+    private val unreads = Memo(8_192) { name: String -> competitionUncached(splits(name).base, side = true) }
+
+    // Where a catalog's name joins two competitions ("EPL & WSL", "NBA / WNBA", "Football, WSL", "MLS and NWSL").
+    private val CATALOG_JOINS = charArrayOf('&', '/', '|', ',', '+', ';')
+
+    private fun catalogUncached(catalog: String): String? {
+        val pieces = fold(catalog).split(*CATALOG_JOINS).flatMap { it.split(" and ") }.filter { piece -> piece.any(Char::isLetterOrDigit) }
+        if (pieces.isEmpty()) return null
+        var common: Set<String>? = null
+        for (piece in pieces) {
+            val squad = ofCompetition(piece) ?: return null
+            common = common?.intersect(parts(squad).toSet()) ?: parts(squad).toSet()
+        }
+        // The whole name too: "Men's & Women's" names neither.
+        if (ofCompetition(catalog) == null) return null
+        return common?.let(::join)
+    }
 
     private fun parts(qualifier: String): List<String> = qualifier.split(' ').filter { it.isNotEmpty() }
 
@@ -175,7 +224,8 @@ object SportsLiveSquad {
         return Split(tokens.joinToString(" "), join(found))
     }
 
-    private fun competitionUncached(text: String): String? {
+    /** [side]: a team's name ([unread]), where "Juniors" is a senior club's word and "Reserves" a squad's. */
+    private fun competitionUncached(text: String, side: Boolean = false): String? {
         val words = ArrayList<String>()
         val word = StringBuilder()
         for (c in fold(text) + " ") {
@@ -199,7 +249,8 @@ object SportsLiveSquad {
             age(w)?.let { found += "u$it" }
             if (w in AGE_PREFIXES && next != null) digits(next)?.let { found += "u$it" }
             if (w == "youth") found += "u19"
-            if (w in YOUTH_COMPETITION_WORDS) found += YOUTH
+            if (w in (if (side) YOUTH_WORDS else YOUTH_COMPETITION_WORDS)) found += YOUTH
+            if (side && w == "reserves") found += RESERVES
         }
         if (women && !men) found += WOMEN
         // An age says more than a bare youth word ("U19 Juniors" is under-19).
