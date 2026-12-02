@@ -487,14 +487,19 @@ class SportsLiveReplayWayBackTest {
         assertTrue("60% played: watched", protection.games.isNotEmpty())
         SportsLiveReplayGate.onRule(SportsLiveReplayGate.Rule(1, ScoresMode.HIDE_UNTIL_FOCUSED, protection.copy(nowMs = now)))
         assertFalse("the gate shows it everywhere else", SportsLiveReplayGate.hides(card.id))
-        assertTrue("the open player stays masked", SportsLiveExtraSources.isSpoilerSafe(card.id))
-        assertTrue(SportsLiveExtraSources.spoilerSafeStream(card.id, Stream(
+        assertTrue("the open player stays masked", SportsLiveExtraSources.isMaskedInPlayer(card.id))
+        val link = Stream(
             name = "Team A 2-1 Team B", title = null, description = null, url = "https://cdn.example.invalid/r.m3u8", ytId = null,
             infoHash = null, fileIdx = null, externalUrl = null, behaviorHints = null, addonName = "Sports", addonLogo = null
-        )).name.orEmpty().contains("2-1").not())
+        )
+        val maskId = sportsLiveSpoilerMaskId(card.id, null, inPlayer = true)
+        assertFalse(SportsLiveExtraSources.spoilerSafeStream(maskId, link, inPlayer = true).name.orEmpty().contains("2-1"))
+        // The pin never leaks outside the player: Detail or the Stream screen under it redraws unmasked at once.
+        assertFalse("other screens see the gate alone", SportsLiveExtraSources.isSpoilerSafe(card.id))
+        assertTrue(SportsLiveExtraSources.spoilerSafeStream(card.id, link).name.orEmpty().contains("2-1"))
 
         SportsLiveExtraSources.unpinPlaying(pins)
-        assertFalse("the next open is unmasked", SportsLiveExtraSources.isSpoilerSafe(card.id))
+        assertFalse("the next open is unmasked", SportsLiveExtraSources.isMaskedInPlayer(card.id))
     }
 
     @Test
@@ -602,5 +607,27 @@ class SportsLiveReplayWayBackTest {
         assertFalse(SportsLiveReplayGate.hides(card.id))
         // Again: an ended game stays as it is.
         assertEquals(protection.games, SpoilerProtection.endedReplay(protection.games, card, null, now + h, "401747"))
+    }
+
+    @Test
+    fun `the player's Sources list masks by the video of a hidden folder when its content id is not known (638)`() {
+        val folderId = "rv-638-folder"
+        val videoId = "rv-638-episode-7"
+        SportsLiveExtraSources.markSpoilerSafe(folderId, true)
+        SportsLiveExtraSources.markSpoilerSafeVideos(folderId, listOf(videoId))
+        val contentId = "rv-638-other-content-id"
+        assertFalse(SportsLiveExtraSources.isSpoilerSafe(contentId))
+        val link = Stream(
+            name = "Team A 2-1 Team B", title = null, description = null, url = "https://cdn.example.invalid/e.m3u8", ytId = null,
+            infoHash = null, fileIdx = null, externalUrl = null, behaviorHints = null, addonName = "Sports", addonLogo = null
+        )
+        val groups = listOf(com.nuvio.tv.domain.model.AddonStreams("Sports", null, listOf(link)))
+        val maskId = sportsLiveSpoilerMaskId(contentId, videoId, inPlayer = true)
+        assertEquals(videoId, maskId)
+        val shown = SportsLiveExtraSources.orderGroups(contentId, groups, maskId = maskId, inPlayer = true)
+        assertFalse(shown.single().streams.single().name.orEmpty().contains("2-1"))
+        // The player's Sources loader passes that id (as its neighbouring sites do).
+        val streams = java.io.File("src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerStreams.kt").readText()
+        assertTrue(streams.contains("maskId = com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId, inPlayer = true)"))
     }
 }

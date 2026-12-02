@@ -2505,7 +2505,7 @@ internal fun PlayerRuntimeController.buildStreamInfoData(): StreamInfoData {
         addonLogo = currentAddonLogo,
         streamName = state.currentStreamName,
         streamDescription = currentStreamDescription,
-        filename = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.spoilerSafeText(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId), currentFilename), // Sports & Live S7, #638
+        filename = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.spoilerSafeText(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId, inPlayer = true), currentFilename, inPlayer = true), // Sports & Live S7, #638
         fileSize = currentVideoSize,
         videoCodec = videoCodec,
         videoWidth = videoWidth,

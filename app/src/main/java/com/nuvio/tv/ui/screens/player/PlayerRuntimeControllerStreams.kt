@@ -255,7 +255,9 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
                     val addonStreams = SportsLiveExtraSources.orderGroups(
                         contentId,
                         StreamAutoPlaySelector.orderAddonStreams(result.data, sourceOrder, preferredServerNames),
-                        shown = _uiState.value.sourceAvailableAddons
+                        shown = _uiState.value.sourceAvailableAddons,
+                        maskId = com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId, inPlayer = true), // #638
+                        inPlayer = true // #686
                     )
                     val allStreams = addonStreams.flatMap { it.streams }
                     val availableAddons = addonStreams.map { it.addonName }
@@ -752,7 +754,7 @@ internal fun PlayerRuntimeController.handleStreamRedirect(requestedUrl: String, 
                 }
             }
         // Sports & Live F2-2: the cached lists are the addons' own; a hidden replay's target is named with any score masked.
-        val target = found?.let { SportsLiveExtraSources.spoilerSafeStream(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId), it) }
+        val target = found?.let { SportsLiveExtraSources.spoilerSafeStream(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId, inPlayer = true), it, inPlayer = true) }
         if (target == null) {
             Log.d(PlayerRuntimeController.TAG, "Stream redirect matched no listed stream")
             return@launch
@@ -1440,7 +1442,7 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(
             when (result) {
                 is NetworkResult.Success -> {
                     val addonStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, sourceOrder, preferredServerNames)
-                    val allStreams = SportsLiveExtraSources.spoilerSafeStreams(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId), addonStreams.flatMap { it.streams })
+                    val allStreams = SportsLiveExtraSources.spoilerSafeStreams(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId, inPlayer = true), addonStreams.flatMap { it.streams }, inPlayer = true)
                     val availableAddons = addonStreams.map { it.addonName }
                     val currentFilter = _uiState.value.episodeSelectedAddonFilter
                     val filteredStreams = if (currentFilter == null) {
@@ -2384,7 +2386,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
             val streamToPlay = resolveRun?.resolved
             if (streamToPlay != null) {
                 // Sports & Live F2-1: a hidden replay's next episode is named with any score masked.
-                val shownStream = SportsLiveExtraSources.spoilerSafeStream(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId), streamToPlay)
+                val shownStream = SportsLiveExtraSources.spoilerSafeStream(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId, inPlayer = true), streamToPlay, inPlayer = true)
                 val sourceName = (shownStream.name?.takeIf { it.isNotBlank() } ?: shownStream.addonName).trim()
                 for (remaining in 3 downTo 1) {
                     _uiState.update { current ->
@@ -2411,7 +2413,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                     stream = shownStream,
                     forcedTargetVideo = nextVideo,
                     isAutoPlay = !userInitiated,
-                    fallbackStreams = SportsLiveExtraSources.spoilerSafeStreams(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId), StreamAutoPlaySelector.orderAddonStreams(lastSuccessData.orEmpty(), sourceOrder).flatMap { it.streams }),
+                    fallbackStreams = SportsLiveExtraSources.spoilerSafeStreams(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId, inPlayer = true), StreamAutoPlaySelector.orderAddonStreams(lastSuccessData.orEmpty(), sourceOrder).flatMap { it.streams }, inPlayer = true),
                     // Auto source selection picked it whether or not the user asked for the episode.
                     autoSelection = SourceFallbackHandoff.TriedSources(
                         keys = resolveRun.triedKeys,

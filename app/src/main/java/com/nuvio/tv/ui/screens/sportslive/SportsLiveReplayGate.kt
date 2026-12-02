@@ -643,10 +643,11 @@ class SportsLiveReplayGateFeed @Inject constructor(
 
 /**
  * #638: the id a player masks by: its content, or the video it plays when only that one is a hidden replay's (a team
- * folder's episode under another content id); [contentId] when neither is.
+ * folder's episode under another content id); [contentId] when neither is. [inPlayer]: as the open player masks
+ * ([SportsLiveExtraSources.isMaskedInPlayer], #686).
  */
-fun sportsLiveSpoilerMaskId(contentId: String?, videoId: String?): String? =
-    listOf(contentId, videoId).firstOrNull(SportsLiveExtraSources::isSpoilerSafe) ?: contentId
+fun sportsLiveSpoilerMaskId(contentId: String?, videoId: String?, inPlayer: Boolean = false): String? =
+    listOf(contentId, videoId).firstOrNull { if (inPlayer) SportsLiveExtraSources.isMaskedInPlayer(it) else SportsLiveExtraSources.isSpoilerSafe(it) } ?: contentId
 
 /**
  * [item], a card in Search, the Library or a Home row, as it shows: a hidden replay's ([SportsLiveExtraSources.isSpoilerSafe])
