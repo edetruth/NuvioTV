@@ -11,6 +11,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveLinkGroups
+import com.nuvio.tv.core.sportslive.SportsLiveStreamDedupe
 import com.nuvio.tv.core.sportslive.SportsLiveStreamStart
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.domain.model.SportsLiveItem
@@ -37,6 +38,8 @@ internal fun SportsLiveStreamPickerDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    // #704: a link a source lists twice (plain and decorated) is one link for the rows, the counts and the starts hint.
+    val streams = remember(streams) { SportsLiveStreamDedupe.dedupe(streams, isNotice = SportsLiveZapResolver::isNoticeEntry) }
     val notices = remember(streams) { streams.filter(SportsLiveZapResolver::isNoticeEntry).toSet() }
     // Links that failed for this game (#156) go to a trailing "Didn't work" group; protected ones too, unless hidden (#166).
     val linkMarks = rememberSportsLiveLinkMarks(item.id, gameKey = item.streamKey, knownSports = true)

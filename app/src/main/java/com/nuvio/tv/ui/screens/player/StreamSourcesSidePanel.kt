@@ -69,6 +69,7 @@ import com.nuvio.tv.ui.screens.sportslive.SportsLiveLinkMarksView
 import com.nuvio.tv.ui.screens.sportslive.sportsLivePlainTitle
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveNoticesLast
+import com.nuvio.tv.core.sportslive.SportsLiveStreamDedupe
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
 import androidx.compose.ui.platform.LocalContext
 
@@ -84,6 +85,8 @@ internal fun StreamSourcesSidePanel(
     onExpandStreams: () -> Unit = {},
     // Sports & Live (C1): an addon's informational entry, listed as a notice row that does not play.
     isNotice: (Stream) -> Boolean = { false },
+    /** #704: a Sports & Live game: a link listed twice (plain and decorated) is one link. */
+    sportsLinks: Boolean = false,
     // Sports & Live (#156, #166): what each link did for the game; null for movies and shows.
     linkMarks: SportsLiveLinkMarksView? = null,
     modifier: Modifier = Modifier
@@ -123,7 +126,8 @@ internal fun StreamSourcesSidePanel(
     // Sports & Live (#156): links that failed for the game go to a trailing "Didn't work" group, protected
     // ones too unless hidden (#166); the link playing is never hidden.
     val orderedStreams = remember(uiState.sourceFilteredStreams, linkMarks, uiState.currentStreamUrl) {
-        val noticesLast = sportsLiveNoticesLast(uiState.sourceFilteredStreams, isNotice)
+        val listed = if (sportsLinks) SportsLiveStreamDedupe.dedupe(uiState.sourceFilteredStreams, isNotice = isNotice, keep = { uiState.currentStreamUrl != null && it.getStreamUrl() == uiState.currentStreamUrl }) else uiState.sourceFilteredStreams
+        val noticesLast = sportsLiveNoticesLast(listed, isNotice)
         linkMarks?.group(noticesLast, isNotice, keep = { it.getStreamUrl() == uiState.currentStreamUrl })?.items ?: noticesLast
     }
     val playingIndex = remember(

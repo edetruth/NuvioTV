@@ -18,6 +18,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveNoticeEntries
 import com.nuvio.tv.core.sportslive.SportsLiveSourceCooldown
+import com.nuvio.tv.core.sportslive.SportsLiveStreamDedupe
 import com.nuvio.tv.core.sportslive.SportsLiveToastKind
 import com.nuvio.tv.core.sportslive.SportsLiveToasts
 import com.nuvio.tv.domain.model.Stream
@@ -54,7 +55,8 @@ internal fun sportsLiveStreamScreenOrder(videoId: String?, streams: List<Stream>
     val id = listOf(videoId, contentId).firstOrNull(SportsLiveExtraSources::isSpoilerSafe) ?: videoId
     val shown = SportsLiveExtraSources.spoilerSafeStreams(id, streams)
     val sports = SportsLiveExtraSources.isSportsPlayback(videoId) || SportsLiveExtraSources.isSportsPlayback(contentId)
-    return if (!sports) shown else sportsLiveNoticesLast(shown, SportsLiveZapResolver::isNoticeEntry)
+    // #704: a link listed twice (plain and decorated) is one link here too, as in the picker and the Sources panel.
+    return if (!sports) shown else sportsLiveNoticesLast(SportsLiveStreamDedupe.dedupe(shown, isNotice = SportsLiveZapResolver::isNoticeEntry), SportsLiveZapResolver::isNoticeEntry)
 }
 
 /**
