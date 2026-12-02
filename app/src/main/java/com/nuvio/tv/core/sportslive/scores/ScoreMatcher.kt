@@ -24,11 +24,18 @@ data class ScoreCard(
     /** False when [startMs] is a bare date (midnight UTC), which is matched by day, not ±3 h. */
     val hasTimeOfDay: Boolean,
     /**
-     * #683 item 2: the squad the listing's competition names (its sport, genres or catalog, any merged copy's:
-     * "Frauen-Bundesliga" → "w", "Mundial Sub-17" → "u17"; [SportsLiveSquad.ofListing]), standing in for a side that
-     * carries no marker of its own. Null: the listing says none.
+     * #683 item 2, #720: the squad the card's own texts name (its own sport and genres, any merged copy's:
+     * "Frauen-Bundesliga" → "w", "Mundial Sub-17" → "u17"; [SportsLiveSquad.ofItem]), standing in for a side that
+     * carries no marker of its own. Never its catalog's. Null: they say none.
      */
-    val qualifier: String? = null
+    val qualifier: String? = null,
+    /**
+     * #720: the squad the card's catalog names ([SportsLiveSquad.ofCatalog]: "WSL", never "EPL & WSL") and the squad words
+     * its titles carry anywhere ([SportsLiveSquad.ofTitles]: "WSL - Arsenal vs Chelsea", "UEFA Youth League - Barcelona vs
+     * Benfica", whose headings no side keeps). It only vetoes: a side whose own squad lacks it takes no game but one on a
+     * feed of that squad (a women's feed), and it never stands in for the side's squad. Null: none.
+     */
+    val listingVeto: String? = null
 ) {
     companion object {
         /**
@@ -41,7 +48,11 @@ data class ScoreCard(
             } else {
                 item.teams ?: SportsLiveTeams.parse(item.meta.name)
             } ?: return null
-            return ScoreCard(item.streamKey, teams, item.startMs, item.startHasTimeOfDay, SportsLiveSquad.ofListing(item))
+            return ScoreCard(
+                item.streamKey, teams, item.startMs, item.startHasTimeOfDay,
+                qualifier = SportsLiveSquad.ofItem(item, EspnLeagueMap::namesCompetition),
+                listingVeto = SportsLiveSquad.union(SportsLiveSquad.ofCatalog(item), SportsLiveSquad.ofTitles(item))
+            )
         }
     }
 }
@@ -59,6 +70,9 @@ data class ScoreCard(
  * - A women's, youth or reserve qualifier ([SportsLiveSquad]: "(W)", "Frauen", "U21", "Sub-17", "II", "Jong"...) must be
  *   identical: the card's (its side's own, else its listing's competition) against the competitor's names or, when they
  *   carry none, the event's league slug (`eng.w.1`, `fifa.friendly_u21`) or competition name ("Frauen-Bundesliga").
+ *   #720, #707: a squad only the card's catalog or title names, or a squad word its side carries where it is no marker
+ *   ("WSL Coventry", "WSL - Arsenal vs Chelsea"), only vetoes: that side takes no game of another squad, and the word
+ *   never selects one (a women's feed, whose every game is women's, still fits it).
  * - Time: within ±3 h of a timed card's start; with no game there at all, the pair's one meeting within ±14 h when
  *   both sides match STRONG and the pair meets no other time within ±38 h (#181, a timezone slip). A card with a
  *   bare date is matched on that day first, ranked by distance from mid-day, and on the day before only when that
@@ -107,10 +121,15 @@ class ScoreMatcher(
     }
 
     // [teams], [startMs]: the card's sides and start when it was matched (#682: a listing id an add-on reuses for another game,
-    // both teams other at another start, is another card).
-    private data class Cached(val day: LocalDate, val eventId: String, val teams: TeamPair, val startMs: Long?) {
+    // both teams other at another start, is another card). [squad], [veto]: the card's squad and veto when it was matched (#720).
+    private data class Cached(
+        val day: LocalDate, val eventId: String, val teams: TeamPair, val startMs: Long?, val squad: String?, val veto: String?
+    ) {
         fun sameListing(card: ScoreCard): Boolean =
             startMs == card.startMs || teams.home == card.teams.home || teams.away == card.teams.away
+
+        // #720: only while the card's squad and veto are the ones it was matched with (a copy merged in may change them).
+        fun sameSquad(card: ScoreCard): Boolean = squad == card.qualifier && veto == card.listingVeto
     }
 
     private val cache = ConcurrentHashMap<String, Cached>()
@@ -119,8 +138,8 @@ class ScoreMatcher(
         val zoneId = zone()
         val start = card.startMs
         val timed = start != null && card.hasTimeOfDay
-        val home = side(card.teams.home, card.qualifier)
-        val away = side(card.teams.away, card.qualifier)
+        val home = side(card.teams.home, card)
+        val away = side(card.teams.away, card)
         // No start: never cached, so a later poll that brings today's meeting replaces yesterday's.
         if (start == null) return undated(home, away, events, Instant.ofEpochMilli(nowMs).atZone(EASTERN).toLocalDate())
         val day = when {
@@ -132,7 +151,7 @@ class ScoreMatcher(
         // another start), and that game must never keep the first one's score. A listing renamed at kick-off keeps its start
         // ("Crewe Alexandra vs Grimsby Town" to "Crewe vs Grimsby") or one side's name ("Tampines Rovers" to "Tampines" while
         // its "LIVE" clock moves): either keeps the match.
-        cache[card.key]?.takeIf { it.day == day && it.sameListing(card) }?.let { cached ->
+        cache[card.key]?.takeIf { it.day == day && it.sameListing(card) && it.sameSquad(card) }?.let { cached ->
             events.firstOrNull { it.eventId == cached.eventId }?.let { return it.takeUnless { doubleHeader(home, away, it, events) } }
         }
         // The day before is tried only when the day has no candidate at all, not when it is ambiguous.
@@ -149,7 +168,7 @@ class ScoreMatcher(
             return null
         }
         if (cache.size >= MAX_CACHED) cache.clear()
-        cache[card.key] = Cached(day, best.eventId, card.teams, card.startMs)
+        cache[card.key] = Cached(day, best.eventId, card.teams, card.startMs, card.qualifier, card.listingVeto)
         return best
     }
 
@@ -193,7 +212,7 @@ class ScoreMatcher(
             .distinctBy { it.eventId }
         val only = meetings.singleOrNull() ?: return null
         if (abs(only.startMs!! - start) > OFFSET_WINDOW_MS) return null
-        if (isWomenFeed(only) && !SportsLiveSquad.isWomen(home.qualifier) && !SportsLiveSquad.isWomen(away.qualifier)) return null
+        if (isWomenFeed(only) && !saysWomen(home) && !saysWomen(away)) return null
         if ((score(home, away, only) ?: 0) < bothStrong) return null
         if (BuildConfig.IS_DEBUG_BUILD) Log.d(TAG, "time-off match: ${home.base} / ${away.base}")
         return Pick(only)
@@ -204,8 +223,8 @@ class ScoreMatcher(
      * pairing today keeps the card off its women's counterpart).
      */
     fun meets(card: ScoreCard, events: List<ScoreSnapshot>): Boolean {
-        val home = side(card.teams.home, card.qualifier)
-        val away = side(card.teams.away, card.qualifier)
+        val home = side(card.teams.home, card)
+        val away = side(card.teams.away, card)
         return events.any { score(home, away, it) != null }
     }
 
@@ -216,8 +235,8 @@ class ScoreMatcher(
      */
     fun meetsInSeveralSports(card: ScoreCard, events: List<ScoreSnapshot>): Boolean {
         val start = card.startMs?.takeIf { card.hasTimeOfDay } ?: return false
-        val home = side(card.teams.home, card.qualifier)
-        val away = side(card.teams.away, card.qualifier)
+        val home = side(card.teams.home, card)
+        val away = side(card.teams.away, card)
         return events.asSequence()
             .filter { event -> event.startMs != null && abs(event.startMs - start) <= windowMs && score(home, away, event) != null }
             .map { it.league.sport }
@@ -266,13 +285,19 @@ class ScoreMatcher(
 
     /** The pair's only meeting among [events], both sides STRONG; a women's-feed game only for a card naming a women's side. */
     private fun onlyMeeting(card: ScoreCard, events: List<ScoreSnapshot>): ScoreSnapshot? {
-        val home = side(card.teams.home, card.qualifier)
-        val away = side(card.teams.away, card.qualifier)
+        val home = side(card.teams.home, card)
+        val away = side(card.teams.away, card)
         val only = events.filter { it.startMs != null && score(home, away, it) != null }.distinctBy { it.eventId }.singleOrNull() ?: return null
-        if (isWomenFeed(only) && !SportsLiveSquad.isWomen(home.qualifier) && !SportsLiveSquad.isWomen(away.qualifier)) return null
+        if (isWomenFeed(only) && !saysWomen(home) && !saysWomen(away)) return null
         if ((score(home, away, only) ?: 0) < bothStrong) return null
         return only
     }
+
+    /**
+     * True when [side] names a women's side: its own or its card's squad ([Side.qualifier]), or a women's squad it may only
+     * be ([Side.veto]: a "WNBA" catalog, an "NWSL:" heading; #720 keeps those off [Side.qualifier], not off a women's feed).
+     */
+    private fun saysWomen(side: Side): Boolean = SportsLiveSquad.isWomen(side.qualifier) || SportsLiveSquad.isWomen(side.veto)
 
     private fun bestOnDay(home: Side, away: Side, events: List<ScoreSnapshot>, day: LocalDate, zoneId: ZoneId): Pick? {
         val from = day.atStartOfDay(zoneId).toInstant().toEpochMilli()
@@ -372,27 +397,36 @@ class ScoreMatcher(
          */
         val codes: Set<String> = emptySet(),
         /** live.29 step 3: [cityTail] of the name, for a soccer team's one-word name ("Sabah Baku" is Sabah). */
-        val cityTail: String? = null
+        val cityTail: String? = null,
+        /**
+         * #707, #720: a squad this side must have to match at all ([SportsLiveSquad.covers]): the squad words its name
+         * carries where they are no marker ([SportsLiveSquad.unread]: "WSL Coventry") and its card's catalog's and
+         * titles' ([ScoreCard.listingVeto]). Null: none.
+         */
+        val veto: String? = null
     ) {
-        fun withQualifier(other: String?): Side = Side(base, keys, other, collegeKeys, looseKeys, exact, codes, cityTail)
+        fun with(qualifier: String?, veto: String?): Side = Side(base, keys, qualifier, collegeKeys, looseKeys, exact, codes, cityTail, veto)
     }
 
     private fun side(name: String): Side = sideOf(name)
 
     /**
-     * #683 item 2: [name]'s side with its [listing]'s squad when the name carries no marker of its own ("Bayern Munich" on
-     * a "Frauen-Bundesliga" listing is Bayern's women); a side's own youth or reserve marker stays, and a women's listing
-     * adds its women's part ("Brazil U17" on a women's listing is the women's under-17s).
+     * #683 item 2: [name]'s side with its [card]'s own squad ([ScoreCard.qualifier]) when the name carries no marker of its
+     * own ("Bayern Munich" with a "Frauen-Bundesliga" genre is Bayern's women); a side's own youth or reserve marker stays,
+     * and a women's card adds its women's part ("Brazil U17" on a women's card is the women's under-17s). #720: the
+     * card's catalog squad ([ScoreCard.listingVeto]) only joins the side's veto.
      */
-    private fun side(name: String, listing: String?): Side {
+    private fun side(name: String, card: ScoreCard): Side {
         val side = sideOf(name)
+        val listing = card.qualifier
         val qualifier = when {
-            listing == null -> return side
+            listing == null -> side.qualifier
             side.qualifier == null -> listing
             SportsLiveSquad.isWomen(listing) -> SportsLiveSquad.union(side.qualifier, SportsLiveSquad.WOMEN)
             else -> side.qualifier
         }
-        return if (qualifier == side.qualifier) side else side.withQualifier(qualifier)
+        val veto = SportsLiveSquad.union(side.veto, card.listingVeto)
+        return if (qualifier == side.qualifier && veto == side.veto) side else side.with(qualifier, veto)
     }
 
     /**
@@ -520,9 +554,14 @@ class ScoreMatcher(
         }
 
         // On a women's feed every team is women's: a "W" on either name adds nothing (live.23: "Chelsea Women" in the WSL).
-        // Otherwise identical squads only (#683 item 2): "u17 w" is neither "w" nor "u17".
-        private fun sameQualifier(side: Side, womenFeed: Boolean): Boolean =
-            if (womenFeed) SportsLiveSquad.withoutWomen(side.qualifier) == SportsLiveSquad.withoutWomen(qualifier) else side.qualifier == qualifier
+        // Otherwise identical squads only (#683 item 2): "u17 w" is neither "w" nor "u17". #707, #720: and the side's
+        // squad (with the women's feed's) has every part of its veto: "WSL Coventry" is never Coventry City's men.
+        private fun sameQualifier(side: Side, womenFeed: Boolean): Boolean {
+            val same = if (womenFeed) SportsLiveSquad.withoutWomen(side.qualifier) == SportsLiveSquad.withoutWomen(qualifier) else side.qualifier == qualifier
+            if (!same || side.veto == null) return same
+            val squad = if (womenFeed) SportsLiveSquad.union(side.qualifier, SportsLiveSquad.WOMEN) else side.qualifier
+            return SportsLiveSquad.covers(squad, side.veto)
+        }
     }
 
     companion object {
@@ -598,7 +637,8 @@ class ScoreMatcher(
                 innerWordDropped(SportsLiveTeams.normalise(team)) - keys,
                 exact = SportsLiveTeams.normalise(team),
                 codes = if (code == null) emptySet() else setOf(code) + ALTERNATE_CODES[code].orEmpty(),
-                cityTail = cityTail(SportsLiveTeams.normalise(team))
+                cityTail = cityTail(SportsLiveTeams.normalise(team)),
+                veto = SportsLiveSquad.unread(name)
             )
         }
 

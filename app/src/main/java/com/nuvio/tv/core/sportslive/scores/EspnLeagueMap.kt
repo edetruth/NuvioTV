@@ -31,9 +31,8 @@ object EspnLeagueMap {
         own.none { EXCLUDED.containsMatchIn(it) || WOMEN_MARK.containsMatchIn(it) || saysWomenWord(it) } &&
             texts.none { COLLEGE.containsMatchIn(it) }
     }
-    private val genders = Memo(CARD_CACHE_SIZE) { (sport, hints, routing): CardTexts ->
-        genderOf((listOfNotNull(sport) + hints + routing).map(::fold))
-    }
+    private val genders = Memo(CARD_CACHE_SIZE) { (sport, hints, routing): CardTexts -> genderOfCard(sport, hints, routing) }
+    private val competitions = Memo(4_096) { text: String -> competitionOfUncached(text) }
 
     /**
      * The sport tag of a college basketball game whose gender is not known (item 4: a bare "Basketball" card of two
@@ -238,11 +237,40 @@ object EspnLeagueMap {
     private fun genderOf(texts: List<String>): Gender? {
         val women = texts.any { WOMEN_MARK.containsMatchIn(it) || saysWomenWord(it) }
         val men = texts.any { MEN_MARK.containsMatchIn(it) }
-        return when {
-            women && !men -> Gender.WOMEN
-            men && !women -> Gender.MEN
-            else -> null
+        return genderOf(women, men)
+    }
+
+    private fun genderOf(women: Boolean, men: Boolean): Gender? = when {
+        women && !men -> Gender.WOMEN
+        men && !women -> Gender.MEN
+        else -> null
+    }
+
+    /**
+     * #720: whose game a card is, from its [sport], its [hints] (title first, then genres) and its catalog ([routing]). Its
+     * own texts first: its title's women's or men's words, and its sport and genres read together
+     * ([SportsLiveSquad.ofTexts]): sibling leagues given to every card of a catalog ("EPL" and "WSL", "NBA" and "WNBA") say
+     * neither. Only when they say nothing, the catalog, when every part of it says one ("WSL", "Women's Basketball", "NCAA
+     * Men's Basketball"; never "EPL & WSL"): a listing-wide text never makes a men's card women's.
+     */
+    private fun genderOfCard(sport: String?, hints: List<String>, routing: List<String>): Gender? {
+        val title = hints.firstOrNull()?.let(::fold)
+        val listing = listOfNotNull(sport) + hints.drop(1)
+        val folded = listing.map(::fold)
+        val listingSquadWomen = SportsLiveSquad.isWomen(SportsLiveSquad.ofTexts(listing, ::namesCompetition))
+        // A women's word the sibling-league rule set aside: the listing's men's words are as listing-wide.
+        val mixed = !listingSquadWomen && folded.any(::saysWomenWord)
+        val women = (title != null && (WOMEN_MARK.containsMatchIn(title) || saysWomenWord(title))) ||
+            listingSquadWomen || folded.any { WOMEN_MARK.containsMatchIn(it) }
+        val men = (title != null && MEN_MARK.containsMatchIn(title)) || (!mixed && folded.any { MEN_MARK.containsMatchIn(it) })
+        if (women || men) return genderOf(women, men)
+        var catalog: Gender? = null
+        for (piece in routing.flatMap(SportsLiveSquad::pieces)) {
+            val gender = genderOf(listOf(piece)) ?: return null
+            if (catalog != null && catalog != gender) return null
+            catalog = gender
         }
+        return catalog
     }
 
     /**
@@ -285,7 +313,7 @@ object EspnLeagueMap {
      * for a card that says men's or women's, or names no such league.
      */
     fun womenFallbackFor(item: SportsLiveItem): EspnLeague? {
-        if (genderOf(item) != null) return null
+        if (ownGenderOf(item) != null) return null
         return leaguesFor(item).singleOrNull()?.let(WOMEN_COUNTERPARTS::get)
     }
 
@@ -325,6 +353,8 @@ object EspnLeagueMap {
     internal fun leaguesForUncached(sport: String?, hints: List<String>, routingHints: List<String>): List<EspnLeague> {
         val own = (listOfNotNull(sport) + hints).map(::fold).filter { it.isNotEmpty() }
         val texts = own + routingHints.map(::fold).filter { it.isNotEmpty() }
+        // #720: the gender the card's own texts say, else its catalog's when all of it says one ([genderOfCard]: "Women's
+        // Basketball" routes to the women's feeds; "EPL & WSL", which holds men's games too, decides none).
         val gender = genders(Triple(sport, hints, routingHints))
         // Rugby union's named competitions (#169) before the exclusions, which still keep every other rugby card out.
         rugbyLeague(texts, women = gender == Gender.WOMEN)?.let { return it }
@@ -358,6 +388,10 @@ object EspnLeagueMap {
 
     /** True when [item] says it is a women's game ("Women's", "W" sides, NCAAW, WNBA...), live.18. */
     fun saysWomen(item: SportsLiveItem): Boolean = genderOf(item) == Gender.WOMEN
+
+    // #720: the gender [item]'s own texts say (sport, title, genres), its catalog's aside.
+    private fun ownGenderOf(item: SportsLiveItem): Gender? =
+        genders(Triple(SportsLiveTeams.knownSport(item), listOf(item.meta.name) + item.meta.genres, emptyList()))
 
     private fun genderOf(item: SportsLiveItem): Gender? =
         genders(Triple(SportsLiveTeams.knownSport(item), listOf(item.meta.name) + item.meta.genres, listOf(item.catalogName)))
@@ -450,9 +484,14 @@ object EspnLeagueMap {
     /**
      * The one competition [text] names ("EPL", "Premier League" and "English Premier League" are all `soccer/eng.1`),
      * or null: a name no rule or league index entry knows, one that names several feeds, and any sport word alone
-     * ("Football") are none. For comparing league names; never routes a card.
+     * ("Football") are none. For comparing league names; never routes a card. Kept per text (#720 reads it for every card).
      */
-    fun competitionOf(text: String): EspnLeague? {
+    fun competitionOf(text: String): EspnLeague? = competitions(text)
+
+    /** True when [text] names one competition ([competitionOf]): what tells a league's name from a bare squad tag (#720). */
+    fun namesCompetition(text: String): Boolean = competitions(text) != null
+
+    private fun competitionOfUncached(text: String): EspnLeague? {
         val folded = fold(text)
         if (folded.isEmpty()) return null
         val named = firstCompetition(listOf(folded)) ?: EspnLeagueIndex.find(folded)?.let { listOf(it) }
