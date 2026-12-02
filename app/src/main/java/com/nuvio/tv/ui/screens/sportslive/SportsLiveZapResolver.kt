@@ -985,9 +985,13 @@ class SportsLiveZapResolver @Inject constructor(
         return (result as? NetworkResult.Success)?.data.orEmpty() to finished
     }
 
-    /** The user's autoplay choice; in MANUAL mode (no autoplay choice exists) the first playable stream. */
-    private fun preferredStream(streams: List<Stream>, settings: PlayerSettings, installedNames: Set<String>): Stream? =
-        if (settings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL) {
+    /**
+     * The user's autoplay choice; in MANUAL mode (no autoplay choice exists) the first playable stream.
+     * External links (incl. nuvio:// pages, auto-playable upstream since the live.31 merge) never start a game.
+     */
+    private fun preferredStream(all: List<Stream>, settings: PlayerSettings, installedNames: Set<String>): Stream? {
+        val streams = all.filterNot(Stream::isExternal)
+        return if (settings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL) {
             streams.firstOrNull(StreamAutoPlaySelector::isPlayable)
         } else {
             StreamAutoPlaySelector.selectAutoPlayStream(
@@ -1000,4 +1004,5 @@ class SportsLiveZapResolver @Inject constructor(
                 selectedPlugins = settings.streamAutoPlaySelectedPlugins
             )
         }
+    }
 }
