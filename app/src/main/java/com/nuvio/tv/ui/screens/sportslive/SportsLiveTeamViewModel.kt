@@ -199,7 +199,7 @@ class SportsLiveTeamViewModel internal constructor(
 
     // #538: the Last 5 rows reveal under Hide until I reveal as Results rows do: after 1 s of focus, and only once a
     // key was pressed in the list (the screen's [ResultsRevealGuard]); a revealed row stays revealed while the page lives.
-    private val recentReveal = ResultSpoilerReveal(viewModelScope)
+    private val recentReveal = ResultSpoilerReveal(viewModelScope, settings.map { it.mode })
 
     /** The last results revealed by focus, by event id. */
     val recentRevealed: StateFlow<Set<String>> = recentReveal.revealed

@@ -53,9 +53,10 @@ class SportsLiveScoresViewModel @Inject constructor(
 
     val tracking: LiveScoreTracking get() = repo
 
-    private val reveal = ResultSpoilerReveal(viewModelScope)
+    // #744: tied to the Scores setting: a dwell counts only under Hide, and a setting change hides every card again.
+    private val reveal = ResultSpoilerReveal(viewModelScope, repo.mode)
 
-    /** Card keys revealed under Hide until focused; they stay revealed while the screen lives. */
+    /** Card keys revealed under Hide until focused; they stay revealed while the screen lives and the setting holds. */
     val revealed: StateFlow<Set<String>> = reveal.revealed
 
     /** The focused card's key, or null when no card is focused. */

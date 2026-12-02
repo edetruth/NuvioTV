@@ -28,10 +28,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -293,8 +295,8 @@ class SportsLiveResultsViewModel internal constructor(
 
     /** The day's load on screen (null: loading, nothing shown). */
     internal val shownLoad: StateFlow<ResultsLoad?> = load.asStateFlow()
-    private val revealer = ResultSpoilerReveal(viewModelScope)
     private val mode = prefs.scoreSettings.map { it.mode }.distinctUntilChanged()
+    private val revealer = ResultSpoilerReveal(viewModelScope, mode)
 
     /** The other sports' rows of the day on screen; null while not fetched for it. */
     private val otherRows = combine(load, other) { load, other ->
@@ -857,12 +859,33 @@ private const val YOUR_TEAMS_KEY = "your_teams"
 /**
  * Hide until focused: a row's score shows once the row has stayed focused for [revealAfterMs], and
  * stays shown while the Results view is open. Moving on before then reveals nothing.
+ *
+ * #744: the set belongs to the Scores [mode] it was made under. A dwell is recorded only under Hide until I reveal (under
+ * Show or Never show focus reveals nothing), and every change of the setting empties the set, so a card focused under
+ * one setting never shows its score under a later Hide.
  */
-internal class ResultSpoilerReveal(private val scope: CoroutineScope, private val revealAfterMs: Long = REVEAL_AFTER_MS) {
+internal class ResultSpoilerReveal(
+    private val scope: CoroutineScope,
+    mode: Flow<ScoresMode?>,
+    private val revealAfterMs: Long = REVEAL_AFTER_MS
+) {
     private val _revealed = MutableStateFlow<Set<String>>(emptySet())
     val revealed: StateFlow<Set<String>> = _revealed.asStateFlow()
     private var focused: String? = null
     private var job: Job? = null
+
+    @Volatile
+    private var modeNow: ScoresMode? = null
+
+    init {
+        scope.launch {
+            mode.distinctUntilChanged().catch { }.collect { next ->
+                val before = modeNow
+                modeNow = next
+                if (before != null && before != next) clear()
+            }
+        }
+    }
 
     fun onFocus(id: String?) {
         if (id == focused) return
@@ -872,7 +895,7 @@ internal class ResultSpoilerReveal(private val scope: CoroutineScope, private va
         if (id == null || id in _revealed.value) return
         job = scope.launch {
             delay(revealAfterMs)
-            _revealed.update { it + id }
+            if (modeNow == ScoresMode.HIDE_UNTIL_FOCUSED) _revealed.update { it + id }
         }
     }
 
