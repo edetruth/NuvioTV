@@ -160,36 +160,6 @@ class SportsLiveReplayGateTest {
         assertTrue(SportsLiveExtraSources.isSpoilerSafe("replay"))
     }
 
-    // --- The section's own decision (a revealed game) ---
-
-    @Test
-    fun `a replay the section opens with its result shown stays unmasked while the setting is unchanged`() {
-        SportsLiveReplayGate.remember(listOf(replay))
-        SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED))
-        // Revealed on Results, then Watch replay: the section marks it shown.
-        sportsLiveOpenDetail(replay, hidden = false) {}
-        assertFalse(SportsLiveExtraSources.isSpoilerSafe("replay"))
-        // Any change of the setting or protection: the gate decides again.
-        SportsLiveReplayGate.onRule(rule(ScoresMode.OFF))
-        assertTrue(SportsLiveExtraSources.isSpoilerSafe("replay"))
-        SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED))
-        assertTrue(SportsLiveExtraSources.isSpoilerSafe("replay"))
-        // Hidden again by the section: masked.
-        sportsLiveOpenDetail(replay, hidden = false) {}
-        sportsLiveOpenDetail(replay, hidden = true) {}
-        assertTrue(SportsLiveExtraSources.isSpoilerSafe("replay"))
-    }
-
-    @Test
-    fun `the section's shown mark of one profile never unmasks for another`() {
-        SportsLiveReplayGate.remember(listOf(replay))
-        SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED, profileId = 1))
-        sportsLiveOpenDetail(replay, hidden = false) {}
-        profile = 2
-        SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED, profileId = 2))
-        assertTrue(SportsLiveExtraSources.isSpoilerSafe("replay"))
-    }
-
     @Test
     fun `a live game the section plays is never marked shown as a replay`() {
         SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED))
@@ -337,14 +307,17 @@ class SportsLiveReplayGateTest {
         SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED))
         assertTrue(SportsLiveExtraSources.isSpoilerSafe("replay"))
         assertTrue(SportsLiveExtraSources.isSpoilerSafe("folder"))
-        // Restored without its card, under Show, it fails closed whenever any game could be hidden.
+        // #686: restored with its card, so under Show another team's follow no longer hides it (critique B3); its own does.
         SportsLiveReplayGate.onRule(rule(ScoresMode.SHOW))
         assertFalse(SportsLiveExtraSources.isSpoilerSafe("replay"))
         SportsLiveReplayGate.onRule(rule(ScoresMode.SHOW, SpoilerProtection(followed = listOf(FollowedTeam("Team C")), myTeamsResults = true, nowMs = now)))
+        assertFalse(SportsLiveExtraSources.isSpoilerSafe("replay"))
+        SportsLiveReplayGate.onRule(rule(ScoresMode.SHOW, SpoilerProtection(followed = listOf(FollowedTeam("Team A")), myTeamsResults = true, nowMs = now)))
         assertTrue(SportsLiveExtraSources.isSpoilerSafe("replay"))
-        // Past the keep time it is forgotten.
+        // Past the keep time it is forgotten (at the next app-to-front).
         SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED))
         now = start + SportsLiveReplayGate.KEEP_MS
+        SportsLiveReplayGate.onForeground(now)
         assertFalse(SportsLiveExtraSources.isSpoilerSafe("replay"))
     }
 

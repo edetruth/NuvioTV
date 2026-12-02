@@ -234,6 +234,21 @@ class SportsLiveAlertCardsTest {
     }
 
     @Test
+    fun `an alerts pass running when a profile switch lands queues nothing for the new profile (681)`() {
+        val alerts = SportsLiveAlerts(mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val now = System.currentTimeMillis()
+        alerts.onProfile(1)
+        // The pass reads its profile, then the switch lands before it queues what it raised.
+        val epoch = alerts.currentEpoch()
+        alerts.onProfile(2)
+        assertFalse(alerts.enqueueFor(epoch, listOf(otherScore()), now))
+        assertEquals(null, alerts.current.value)
+        // A pass of the new profile queues as before.
+        assertTrue(alerts.enqueueFor(alerts.currentEpoch(), listOf(otherScore()), now))
+        assertTrue(alerts.current.value != null)
+    }
+
+    @Test
     fun `a profile switch drops the profile before's held kickoffs and alert memory (256 C7)`() = kotlinx.coroutines.test.runTest {
         val alerts = SportsLiveAlerts(mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
         alerts.onProfile(1)

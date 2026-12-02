@@ -292,7 +292,6 @@ fun SportsLiveScreen(
             replay = item.kind == SportsLiveKind.REPLAY || uiState.selectedTab == SportsLiveTab.REPLAYS,
             mode = scoresMode,
             match = replayMatches[item.streamKey],
-            revealed = resultsState.revealed,
             protection = protection
         )
     }

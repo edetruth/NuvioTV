@@ -39,6 +39,9 @@ class ProfileManager @Inject constructor(
         .map { true }
         .stateIn(scope, SharingStarted.Eagerly, false)
 
+    /** Fork #686 (D3): the active profile once the store is read; null before (the default 1 may not be it). */
+    val activeProfileIdOrNull: StateFlow<Int?> = profileDataStore.activeProfileId.stateIn(scope, SharingStarted.Eagerly, null)
+
     val hasEverSelectedProfile: StateFlow<Boolean> = profileDataStore.hasEverSelectedProfile
         .stateIn(scope, SharingStarted.Eagerly, false)
 
@@ -55,6 +58,9 @@ class ProfileManager @Inject constructor(
         .stateIn(scope, SharingStarted.Eagerly, listOf(
             UserProfile(id = 1, name = context.getString(R.string.profile_default_name, 1), avatarColorHex = "#1E88E5")
         ))
+
+    /** Fork #686 (D6): the profiles once the store is read; null before (the default list is no real one). */
+    val profilesOrNull: StateFlow<List<UserProfile>?> = profileDataStore.profilesList.stateIn(scope, SharingStarted.Eagerly, null)
 
     val activeProfile: UserProfile?
         get() = profiles.value.find { it.id == activeProfileId.value }

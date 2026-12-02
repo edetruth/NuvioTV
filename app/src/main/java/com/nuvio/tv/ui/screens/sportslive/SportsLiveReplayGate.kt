@@ -1,63 +1,98 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import android.app.Activity
+import android.app.Application
+import android.os.Bundle
 import androidx.annotation.VisibleForTesting
 import com.nuvio.tv.core.profile.ProfileManager
+import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
+import com.nuvio.tv.domain.model.ClaimedCatalog
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.SportsLiveItem
+import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.domain.repository.SportsLiveLoad
+import com.nuvio.tv.domain.repository.SportsLiveRepository
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * The replay gate (#117, #459, #362): one question asked where a title is opened, wherever from (Search, the Library,
- * Continue Watching, a restored back stack): "is this a sports replay whose result the active profile hides?". Only
- * replays the app has listed in Sports & Live ([remember]) are known; any other title is never touched (owner,
- * 2026-12-01). [SportsLiveExtraSources.isSpoilerSafe] asks it, so the Detail page, Stream screen, player, next episode,
- * Sources and the Library button mask as from the section, and nothing is recorded as watch progress.
+ * The replay gate (#117, #686): one question asked about a title wherever it shows or opens outside Sports & Live
+ * (Search, the Library, Continue Watching, Home, a restored back stack): "is this a sports replay whose result the active
+ * profile hides?". Only replays the app has listed in Sports & Live ([remember]) are known; any other title is never
+ * touched (owner, 2026-12-01). [SportsLiveExtraSources.isSpoilerSafe] asks it, so the Detail page, Stream screen, player,
+ * next episode, Sources and the Library button mask as from the section, and nothing is recorded as watch progress.
  *
- * The answer is the section's own rule for a replay with no ESPN game ([sportsLiveHidesReplayLinks]) under the active
- * profile's Scores setting and protection ([Rule]), read at call time. It fails closed for a known replay: masked while
- * that setting is not read yet or belongs to another profile (a switch), and, restored from disk without its card, by
- * the team folder rule. The section's own "result shows" decision for a replay (a game revealed on Results,
- * [markShown]) holds while that profile's setting and protection are unchanged.
+ * The answer is [ReplayRule.hidden] (owner D1; the section uses the same one) for what the gate keeps of each replay
+ * ([KnownReplay], gate data v2: the same after a restart) under the active profile's [Rule]. It fails closed: a known
+ * replay is hidden while that profile's rule is not read (start, a switch, a failed read). Answers change only at a gate
+ * change ([changes]: a replay learned, a rule read, a profile switch) or when the app comes to the front ([onForeground]),
+ * so every surface judges with the same clock ([stamp]).
  */
 object SportsLiveReplayGate {
     /** A seen replay is known this long after it was last listed (a Library or Continue Watching open days later). */
     const val KEEP_MS = 14 * 24 * 60 * 60_000L
 
-    /** At most this many replays are known; the ones listed longest ago go first. */
+    /** At most this many replays are known; the ones listed longest ago go first (never one listed now). */
     const val MAX_KNOWN = 3_000
 
-    // A known replay listed again is saved again (its keep time renewed) once its last save is this old.
+    /** A question asked before the file is read waits for it this long at most (then answers from what is read). */
+    const val INSTALL_WAIT_MS = 2_000L
+
+    // A known replay listed again has its keep time renewed (and saved) once its last listing is this old.
     private const val RESAVE_MS = 24 * 60 * 60_000L
 
-    // At most this many "result shows" marks; each is the section's decision for one replay it opened.
-    private const val MAX_SHOWN = 50
+    /**
+     * A profile's ([profileId]) rule: its Scores setting [mode], its [protection] (followed teams, my-teams switches,
+     * saved and ended games) and whether its Sports & Live is on ([sectionOn]).
+     */
+    data class Rule(val profileId: Int, val mode: ScoresMode, val protection: SpoilerProtection, val sectionOn: Boolean = true)
 
-    /** The active profile's rule: whose ([profileId]) Scores setting [mode] and [protection]. */
-    data class Rule(val profileId: Int, val mode: ScoresMode, val protection: SpoilerProtection)
-
-    // [item]: the card as the section listed it (this process); null when read back from disk.
-    private class Known(val folder: Boolean, val seenAtMs: Long, val item: SportsLiveItem?)
+    /** What every answer depends on: caches outside key on it, so a read after a switch misses them (rc3 B9). */
+    data class Stamp(val changes: Long, val activeProfile: Int?, val ruleEpoch: Long)
 
     private val lock = Any()
-    private val known = LinkedHashMap<String, Known>()
-    // A known team folder's videos (its Detail page's episodes), to their folder; this process only.
-    private val videos = HashMap<String, String>()
-    private val shown = LinkedHashMap<String, Rule>()
+    private val known = LinkedHashMap<String, KnownReplay>()
+    // A known team folder's video id to its folder id.
+    private val videoFolders = HashMap<String, String>()
+    private val memo = HashMap<String, Boolean>()
+    private var memoKey: Pair<Stamp, Long>? = null
+
+    // Every profile's rule (null value: not read, or its read failed); null: the profile list itself is not read.
+    @Volatile
+    private var rules: Map<Int, Rule?>? = null
 
     @Volatile
-    private var rule: Rule? = null
+    private var ruleEpoch = 0L
 
     @Volatile
     internal var activeProfile: () -> Int? = { null }
@@ -65,164 +100,438 @@ object SportsLiveReplayGate {
     @Volatile
     internal var nowMs: () -> Long = { System.currentTimeMillis() }
 
+    // The decision clock: moved only by a change ([bump]) and by [onForeground].
+    @Volatile
+    private var asOfMs = 0L
+
     @Volatile
     private var store: SportsLiveMaskStore? = null
 
-    /** App start: the replays known by the last process, still in their keep time, read back; every change saved to [store]. */
-    fun install(store: SportsLiveMaskStore) {
+    // #117's v1 store: emptied after the first good v2 write.
+    @Volatile
+    private var legacy: SportsLiveMaskStore? = null
+
+    @Volatile
+    private var saveOn: (() -> Unit) -> Unit = { it() }
+
+    @Volatile
+    private var loaded = CountDownLatch(0)
+
+    // Replaced (not reset) by [reset]: collectors left by an earlier test's dead scope never see a later test's change.
+    @Volatile
+    private var changeCount = MutableStateFlow(0L)
+
+    /**
+     * Counts every change that may turn an answer: replays read back or newly known, a team folder's videos, a rule
+     * read, a profile switch, a window or keep end found at [onForeground]. Lists outside the section filter again on each.
+     */
+    val changes: StateFlow<Long> get() = changeCount.asStateFlow()
+
+    /** The decision clock moves to now and every answer may change. */
+    internal fun bump() {
+        asOfMs = nowMs()
+        changeCount.update { it + 1 }
+    }
+
+    /** What every answer depends on now ([Stamp]); a profile switch changes it at once, before any rule is read. */
+    fun stamp(): Stamp = Stamp(changeCount.value, activeProfile(), ruleEpoch)
+
+    /**
+     * App start: the replays known by the last process are read back on [readOn] (never the main thread; a question
+     * asked meanwhile waits up to [INSTALL_WAIT_MS]), from [store] (v2), else from #117's [legacy] v1 store (fail closed,
+     * no card); every change is saved to [store] through [saveOn] (the app's waits 2 s, so a burst costs one write).
+     */
+    fun install(
+        store: SportsLiveMaskStore,
+        legacy: SportsLiveMaskStore? = null,
+        readOn: (Runnable) -> Unit = { it.run() },
+        saveOn: (() -> Unit) -> Unit = { it() }
+    ) {
         this.store = store
-        val now = nowMs()
-        val lines = store.read()?.split('\n') ?: return
-        if (lines.firstOrNull() != VERSION) return
-        synchronized(lock) {
-            for (line in lines.drop(1)) {
-                val fields = line.split(SEP)
-                if (fields.size != 3 || fields[0].isBlank()) continue
-                val seenAt = fields[1].toLongOrNull() ?: continue
-                if (now - seenAt !in 0L until KEEP_MS || fields[0] in known) continue
-                known[fields[0]] = Known(folder = fields[2] == FOLDER, seenAtMs = seenAt, item = null)
+        this.legacy = legacy
+        this.saveOn = saveOn
+        val latch = CountDownLatch(1)
+        loaded = latch
+        readOn(Runnable {
+            val startedAt = System.nanoTime()
+            try {
+                read(store, legacy)
+            } catch (_: Exception) {
+                // Unreadable: start empty and learn again from the first load (as a first install).
+            } finally {
+                installMs = (System.nanoTime() - startedAt) / 1_000_000
+                latch.countDown()
+                bump()
             }
+        })
+    }
+
+    /** How long the last [install] read took (TV check 7 reads it from the debug log). */
+    @Volatile
+    var installMs: Long = -1L
+        private set
+
+    private fun read(store: SportsLiveMaskStore, legacy: SportsLiveMaskStore?) {
+        val records = KnownReplayCodec.decode(store.read()) ?: KnownReplayCodec.decodeV1(legacy?.read())
+        synchronized(lock) {
+            for (r in records) {
+                // Kept whatever the clock says (#688: a wrong clock at boot loses nothing); expired ones go at the next save.
+                val mine = known[r.id]
+                known[r.id] = mine?.copy(
+                    firstSeenMs = minOf(mine.firstSeenMs, r.firstSeenMs),
+                    espnEventId = mine.espnEventId ?: r.espnEventId,
+                    videos = r.videos + mine.videos
+                ) ?: r
+            }
+            rebuildVideoIndex()
         }
     }
 
-    /** The active profile's rule, as it changes ([SportsLiveReplayGateFeed]); null: not read yet. */
-    fun onRule(rule: Rule?) {
-        this.rule = rule
+    private fun awaitLoaded() {
+        val latch = loaded
+        if (latch.count > 0L) latch.await(INSTALL_WAIT_MS, TimeUnit.MILLISECONDS)
+    }
+
+    /** Every profile's rule as read ([SportsLiveReplayGateFeed]); null: the profile list is not read yet. */
+    fun onRules(rules: Map<Int, Rule?>?) {
+        this.rules = rules
+        ruleEpoch++
+        bump()
+    }
+
+    /** One profile's rule only (tests); null: nothing read. */
+    @VisibleForTesting
+    internal fun onRule(rule: Rule?) = onRules(rule?.let { mapOf(it.profileId to it) })
+
+    /**
+     * The app came to the front at [now]: the decision clock moves, and the lists filter again only when a replay's
+     * window or keep (or a saved game's protection) ended since the last move.
+     */
+    fun onForeground(now: Long = nowMs()) {
+        val before = asOfMs
+        if (now <= before) return
+        val crossed = synchronized(lock) {
+            known.values.any { r -> ReplayRule.boundaries(r).any { it in (before + 1)..now } }
+        } || rules?.values.orEmpty().any { rule ->
+            rule?.protection?.games.orEmpty().any { it.endedAtMs == null && it.savedAtMs + SpoilerProtection.PROTECT_MS in (before + 1)..now }
+        }
+        asOfMs = now
+        if (crossed) changeCount.update { it + 1 }
     }
 
     /**
-     * [replays], the Replays tab as the section lists it (newest first): known from now on, with their alternates.
-     * Saved only when one is new or its keep time needs renewing.
+     * [replays], the Replays tab as the section lists it (newest first): known from now on, with their alternates. A
+     * replay's first listing never moves; saved only on a real change (a new replay, its card or start, a daily renewal).
      */
     fun remember(replays: List<SportsLiveItem>) {
         if (replays.isEmpty()) return
+        awaitLoaded()
         val now = nowMs()
         var changed = false
         synchronized(lock) {
+            val listed = HashSet<String>()
             // The oldest first, so the newest are the last to go over the cap.
             for (card in replays.asReversed()) {
                 for (item in listOf(card) + card.alternates) {
-                    val id = item.id.takeIf(::storable) ?: continue
+                    val id = item.id.takeIf(KnownReplayCodec::storable) ?: continue
+                    listed += id
                     val before = known.remove(id)
-                    if (before == null || now - before.seenAtMs >= RESAVE_MS) changed = true
-                    val seenAt = if (before == null || now - before.seenAtMs >= RESAVE_MS) now else before.seenAtMs
-                    // Followed teams are read from the profile at call time, never from the card.
-                    known[id] = Known(item.apiType == SERIES, seenAt, item.copy(followed = false, alternates = emptyList()))
+                    val fresh = KnownReplay.of(item, now)
+                    val next = if (before == null) fresh else before.copy(
+                        folder = fresh.folder,
+                        // #688: a first listing stamped by a clock ahead (a wrong boot clock) restarts now, so it can end.
+                        firstSeenMs = if (before.firstSeenMs > now) now else before.firstSeenMs,
+                        lastSeenMs = if (now - before.lastSeenMs >= RESAVE_MS || before.lastSeenMs > now) now else before.lastSeenMs,
+                        startMs = fresh.startMs,
+                        effectiveStartMs = fresh.effectiveStartMs,
+                        lean = fresh.lean,
+                        replayKey = fresh.replayKey
+                    )
+                    if (next != before) changed = true
+                    known[id] = next
                 }
             }
-            while (known.size > MAX_KNOWN) {
-                val oldest = known.keys.first()
-                known.remove(oldest)
-                videos.values.removeAll { it == oldest }
+            if (known.size > MAX_KNOWN) {
                 changed = true
+                val over = known.size - MAX_KNOWN
+                known.values.filter { it.id !in listed }.sortedBy { it.lastSeenMs }.take(over).forEach { known.remove(it.id) }
+                // The listing alone is over the cap: its oldest go.
+                while (known.size > MAX_KNOWN) known.remove(known.keys.first())
+                rebuildVideoIndex()
             }
         }
-        if (changed) save()
-    }
-
-    /** [videoIds], the videos of [id] (a known team folder, or one of its videos): masked with their folder. */
-    fun rememberVideos(id: String, videoIds: Collection<String>) {
-        synchronized(lock) {
-            val folder = id.takeIf { it in known } ?: videos[id] ?: return
-            videoIds.filter { it.isNotBlank() && it != folder }.forEach { videos[it] = folder }
+        if (changed) {
+            save()
+            bump()
         }
     }
 
     /**
-     * The section opened known replay [id] with its result [shownNow] (a game revealed on Results) or hidden: the first
-     * holds while the active profile's rule is the one read now; anything else is the gate's own answer again.
+     * Strict ESPN matches made in the section or Catch up ([ids]: replay id to ESPN event id): a Results or Game page
+     * reveal of that game then ends the replay's hide exactly.
      */
-    fun markShown(id: String, shownNow: Boolean) {
-        val current = currentRule()
+    fun attachEspnMatches(ids: Map<String, String>) {
+        if (ids.isEmpty()) return
+        awaitLoaded()
+        var changed = false
         synchronized(lock) {
-            shown.remove(id)
-            if (!shownNow || current == null || id !in known) return
-            shown[id] = current
-            while (shown.size > MAX_SHOWN) shown.remove(shown.keys.first())
-        }
-    }
-
-    /** Whether [id] (a known replay, or a video of a known team folder) is masked for the active profile. */
-    fun hides(id: String?): Boolean {
-        if (id.isNullOrBlank()) return false
-        val now = nowMs()
-        val (entry, shownUnder) = synchronized(lock) {
-            val key = id.takeIf { it in known } ?: videos[id] ?: return false
-            val entry = known[key] ?: return false
-            entry to shown[key]
-        }
-        if (now - entry.seenAtMs >= KEEP_MS) return false
-        val current = currentRule() ?: return true
-        // The very rule read when the section decided: any later read (a setting, a protection change) decides again.
-        if (shownUnder === current) return false
-        val protection = current.protection
-        val item = entry.item
-        if (item == null || entry.folder) return sportsLiveReplayFolderHides(current.mode, protection)
-        return sportsLiveHidesReplayLinks(item, replay = true, mode = current.mode, match = null, revealed = emptySet(), protection = protection)
-    }
-
-    // The rule, when it is the active profile's.
-    private fun currentRule(): Rule? = rule?.takeIf { it.profileId == activeProfile() }
-
-    private fun save() {
-        val store = store ?: return
-        val text = synchronized(lock) {
-            buildString {
-                append(VERSION)
-                known.forEach { (id, entry) ->
-                    append('\n').append(id).append(SEP).append(entry.seenAtMs).append(SEP).append(if (entry.folder) FOLDER else GAME)
+            ids.forEach { (id, event) ->
+                val r = known[id] ?: return@forEach
+                if (event.isNotBlank() && r.espnEventId != event) {
+                    known[id] = r.copy(espnEventId = event)
+                    changed = true
                 }
             }
         }
-        store.write(text)
+        if (changed) {
+            save()
+            bump()
+        }
     }
 
-    private fun storable(id: String): Boolean = id.isNotBlank() && '\n' !in id && SEP !in id
+    /** [videoIds], the videos of [id] (a known team folder, or one of its videos): hidden with their folder. */
+    fun rememberVideos(id: String, videoIds: Collection<String>) {
+        awaitLoaded()
+        synchronized(lock) {
+            val folderId = id.takeIf { it in known } ?: videoFolders[id] ?: return
+            val folder = known[folderId] ?: return
+            val added = videoIds.filter { KnownReplayCodec.storable(it) && it != folderId && it !in folder.videos }
+            if (added.isEmpty()) return
+            val videos = (folder.videos + added).toList().takeLast(SportsLiveMasks.MAX_VIDEOS).toSet()
+            known[folderId] = folder.copy(videos = videos)
+            rebuildVideoIndex()
+        }
+        save()
+        bump()
+    }
 
-    private const val VERSION = "v1"
-    private const val SEP = '\u001F'
-    private const val FOLDER = "f"
-    private const val GAME = "g"
-    private const val SERIES = "series"
+    /** Whether [id] (a known replay, or a video of a known team folder) is hidden for the active profile. */
+    fun hides(id: String?): Boolean = answer(id) == true
+
+    /**
+     * The gate's answer for [id]: true hidden, false shown, null when the gate does not know it (never listed, or past
+     * its keep): then it is not the gate's to decide.
+     */
+    fun answer(id: String?): Boolean? {
+        if (id.isNullOrBlank()) return null
+        awaitLoaded()
+        val stamp = stamp()
+        val asOf = asOfMs
+        synchronized(lock) {
+            val r = known[id] ?: videoFolders[id]?.let { known[it] } ?: return null
+            if (asOf - r.lastSeenMs >= KEEP_MS) return null
+            val key = stamp to asOf
+            if (memoKey != key) {
+                memo.clear()
+                memoKey = key
+            }
+            return memo.getOrPut(r.id) { ReplayRule.hidden(r, currentRule(stamp.activeProfile), asOf) }
+        }
+    }
+
+    /**
+     * D6 (the Android TV launcher rows, shared by every profile): whether [id] is hidden for any profile. A profile whose
+     * rule is not read counts as hiding it, and so does every known replay while the profile list is not read.
+     */
+    fun hidesForAnyProfile(id: String?): Boolean {
+        if (id.isNullOrBlank()) return false
+        awaitLoaded()
+        val asOf = asOfMs
+        val r = synchronized(lock) { known[id] ?: videoFolders[id]?.let { known[it] } } ?: return false
+        if (asOf - r.lastSeenMs >= KEEP_MS) return false
+        val rules = rules ?: return true
+        if (rules.isEmpty()) return true
+        return rules.values.any { ReplayRule.hidden(r, it, asOf) }
+    }
+
+    /** The record the gate keeps for [id] (the section's own decision; tests). */
+    fun recordOf(id: String): KnownReplay? {
+        awaitLoaded()
+        return synchronized(lock) { known[id] }
+    }
+
+    /** The decision clock (the section judges a replay with the same one). */
+    fun asOf(): Long = asOfMs
+
+    // The rule of the active profile [pid]; null when no profile is known yet or its rule is not read.
+    private fun currentRule(pid: Int?): Rule? = pid?.let { rules?.get(it) }
+
+    private fun rebuildVideoIndex() {
+        videoFolders.clear()
+        known.values.forEach { r -> r.videos.forEach { videoFolders[it] = r.id } }
+    }
+
+    private fun save() {
+        if (store == null) return
+        saveOn {
+            val target = store ?: return@saveOn
+            val now = nowMs()
+            val text = synchronized(lock) {
+                // Past their keep: dropped from the file (a wrong clock in the past keeps them: #688).
+                KnownReplayCodec.encode(known.values.filter { now - it.lastSeenMs < KEEP_MS })
+            }
+            target.write(text)
+            val old = legacy
+            if (old != null && target.read() == text) {
+                old.write("")
+                legacy = null
+            }
+        }
+    }
 
     @VisibleForTesting
     internal fun reset() {
         synchronized(lock) {
             known.clear()
-            videos.clear()
-            shown.clear()
+            videoFolders.clear()
+            memo.clear()
+            memoKey = null
         }
-        rule = null
+        rules = null
+        ruleEpoch = 0L
         store = null
+        legacy = null
+        saveOn = { it() }
+        loaded = CountDownLatch(0)
+        asOfMs = 0L
+        changeCount = MutableStateFlow(0L)
         activeProfile = { null }
         nowMs = { System.currentTimeMillis() }
     }
 }
 
 /**
- * The active profile's Scores setting and protection for [SportsLiveReplayGate], tagged with that profile; started at app
- * start. A profile switch restarts the read, so until the new profile's setting arrives the old rule no longer matches
- * the active profile and known replays stay masked.
+ * The Replays tab's cards of [load] for the catalogs [claimedKeys] at [nowMs] (newest first), [addonOrder] the user's:
+ * what Catch up matches and the gate learns in the background ([sportsLiveReplayLearner]), as the section lists it.
+ */
+fun sportsLiveReplaysOf(load: SportsLiveLoad, claimedKeys: Set<String>, addonOrder: List<String>, nowMs: Long): List<SportsLiveItem> =
+    SportsLiveItemBucketer.bucketTab(load.items.filter { it.catalogKey in claimedKeys }, SportsLiveTab.REPLAYS, nowMs, addonOrder)
+
+/**
+ * rc3 B6: every load published ([latest]), the early (partial) one too, as the Replays tab would list it, whether or not
+ * the section is ever opened: Home's background load teaches the gate its replays before Search or Home show them.
+ */
+internal fun sportsLiveReplayLearner(
+    latest: Flow<SportsLiveLoad?>,
+    claimed: Flow<List<ClaimedCatalog>>,
+    nowMs: () -> Long
+): Flow<List<SportsLiveItem>> =
+    combine(latest, claimed) { load, catalogs -> load?.takeIf { it.servesInstallsOf(catalogs) }?.let { it to catalogs } }
+        .filterNotNull()
+        .distinctUntilChanged { a, b ->
+            a.first.loadedAtMs == b.first.loadedAtMs && a.first.partial == b.first.partial &&
+                a.second.map { it.key } == b.second.map { it.key }
+        }
+        .map { (load, catalogs) ->
+            sportsLiveReplaysOf(load, catalogs.mapTo(HashSet()) { it.key }, catalogs.map { it.addon.id }.distinct(), nowMs())
+        }
+
+/**
+ * Every profile's rule for the gate (D6): for each profile in [profiles] (null: the list is not read yet, so no rule)
+ * its [ruleOf] read; a read that fails is that profile's null (fail closed), read again after [retryMs] (#688: a failed
+ * settings read once ended the process).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun sportsLiveGateRules(
+    profiles: Flow<List<Int>?>,
+    ruleOf: (Int) -> Flow<SportsLiveReplayGate.Rule>,
+    retryMs: Long = 30_000L
+): Flow<Map<Int, SportsLiveReplayGate.Rule?>?> =
+    profiles.distinctUntilChanged().flatMapLatest { ids ->
+        when {
+            ids == null -> flowOf<Map<Int, SportsLiveReplayGate.Rule?>?>(null)
+            ids.isEmpty() -> flowOf<Map<Int, SportsLiveReplayGate.Rule?>?>(emptyMap())
+            else -> combine(ids.map { pid -> retrying(pid, ruleOf, retryMs) }) { read -> ids.zip(read.toList()).toMap() }
+        }
+    }
+
+private fun retrying(pid: Int, ruleOf: (Int) -> Flow<SportsLiveReplayGate.Rule>, retryMs: Long): Flow<SportsLiveReplayGate.Rule?> = flow {
+    while (true) {
+        try {
+            emitAll(ruleOf(pid))
+            return@flow
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emit(null)
+            delay(retryMs)
+        }
+    }
+}
+
+/**
+ * Starts the gate at app start ([start]): its file read off the main thread, every profile's rule (D6, fail closed), the
+ * active profile once it is known (D3: never the default before the store is read), the background learner, and the
+ * app-to-front clock.
  */
 @Singleton
 class SportsLiveReplayGateFeed @Inject constructor(
     private val prefs: SportsLivePreferencesDataStore,
-    private val profileManager: ProfileManager
+    private val profileManager: ProfileManager,
+    private val sportsLive: dagger.Lazy<SportsLiveRepository>
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    fun start() {
-        SportsLiveReplayGate.activeProfile = {
-            if (profileManager.activeProfileReady.value) profileManager.activeProfileId.value else null
+    fun start(app: Application) {
+        val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "sports-live-replays").apply { isDaemon = true } }
+        SportsLiveReplayGate.install(
+            store = SportsLiveReplayFile(File(app.filesDir, "sports_live/known_replays.v2")),
+            legacy = SportsLiveMaskPrefs(app, SportsLiveMaskPrefs.REPLAYS_FILE),
+            readOn = { worker.execute(it) },
+            saveOn = Debounced(worker, SAVE_DELAY_MS)
+        )
+        SportsLiveReplayGate.activeProfile = { profileManager.activeProfileIdOrNull.value }
+        // A switch (or the active profile becoming known at start) turns every answer at once, before any rule is read.
+        scope.launch { profileManager.activeProfileIdOrNull.collect { SportsLiveReplayGate.bump() } }
+        scope.launch {
+            sportsLiveGateRules(profileManager.profilesOrNull.map { list -> list?.map { it.id } }, ::ruleOf)
+                .collect { SportsLiveReplayGate.onRules(it) }
         }
         scope.launch {
-            profileManager.activeProfileId.flatMapLatest { pid ->
-                combine(prefs.scoreSettings, prefs.spoilerProtection) { settings, protection ->
-                    SportsLiveReplayGate.Rule(pid, settings.mode, protection)
-                }
-            }.collect { SportsLiveReplayGate.onRule(it) }
+            val repo = sportsLive.get()
+            sportsLiveReplayLearner(repo.latest, repo.claimedCatalogs, System::currentTimeMillis)
+                .collect { SportsLiveReplayGate.remember(it) }
         }
+        app.registerActivityLifecycleCallbacks(ForegroundClock())
+    }
+
+    private fun ruleOf(pid: Int): Flow<SportsLiveReplayGate.Rule> =
+        combine(prefs.scoreSettingsOf(pid), prefs.spoilerProtectionOf(pid), prefs.showSectionOf(pid)) { settings, protection, on ->
+            SportsLiveReplayGate.Rule(pid, settings.mode, protection, sectionOn = on)
+        }
+
+    /** Runs a save [delayMs] after the first ask of a burst, once. */
+    private class Debounced(private val worker: ScheduledExecutorService, private val delayMs: Long) : (() -> Unit) -> Unit {
+        private var pending: ScheduledFuture<*>? = null
+
+        @Synchronized
+        override fun invoke(block: () -> Unit) {
+            if (pending?.isDone == false) return
+            pending = worker.schedule(Runnable { block() }, delayMs, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /** The app comes to the front (its first activity starts): the gate's clock moves ([SportsLiveReplayGate.onForeground]). */
+    private class ForegroundClock : Application.ActivityLifecycleCallbacks {
+        private var started = 0
+
+        override fun onActivityStarted(activity: Activity) {
+            if (started++ == 0) SportsLiveReplayGate.onForeground()
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+            if (started > 0) started--
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+
+    private companion object {
+        const val SAVE_DELAY_MS = 2_000L
     }
 }
 

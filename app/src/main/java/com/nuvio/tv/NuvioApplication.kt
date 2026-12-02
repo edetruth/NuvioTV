@@ -119,7 +119,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         serverUserStateProjection.start()
         SportsLiveExtraSources.install { card, source -> sportsLiveZapResolver.get().resolveAlternate(card, source) }
         SportsLiveExtraSources.installMaskStore(com.nuvio.tv.ui.screens.sportslive.SportsLiveMaskPrefs(this)) // Fork #458: masks survive process death
-        com.nuvio.tv.ui.screens.sportslive.SportsLiveReplayGate.install(com.nuvio.tv.ui.screens.sportslive.SportsLiveMaskPrefs(this, com.nuvio.tv.ui.screens.sportslive.SportsLiveMaskPrefs.REPLAYS_FILE)).also { sportsLiveReplayGateFeed.start() } // Fork #117: the replay gate
+        sportsLiveReplayGateFeed.start(this) // Fork #117 #686: the replay gate (its file read off the main thread)
         SportsLiveExtraSources.installResolveInvalidator { contentId ->
             sportsLiveZapResolver.get().invalidateByContentId(contentId)
         }

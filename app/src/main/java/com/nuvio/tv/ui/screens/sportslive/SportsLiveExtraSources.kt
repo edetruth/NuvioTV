@@ -274,8 +274,6 @@ object SportsLiveExtraSources {
      */
     fun markSpoilerSafe(contentId: String?, safe: Boolean) {
         if (contentId == null) return
-        // #117: a known replay the section opens with its result shown stays so outside it too, while the rule holds.
-        SportsLiveReplayGate.markShown(contentId, shownNow = !safe)
         synchronized(spoilerSafeIds) {
             spoilerSafeIds.remove(contentId)
             spoilerSafeVideos.remove(contentId)
@@ -334,15 +332,16 @@ object SportsLiveExtraSources {
     }
 
     /**
-     * Whether [contentId] (a replay, or a video of a spoiler-safe team folder) lists and plays its links score-masked: as
-     * the section marked it, or (#117) a replay seen in Sports & Live whose result the active profile hides, wherever it
-     * is opened from ([SportsLiveReplayGate]).
+     * Whether [contentId] (a replay, or a video of a spoiler-safe team folder) lists and plays its links score-masked: for
+     * a replay seen in Sports & Live, as the active profile's rule decides wherever it is opened from ([SportsLiveReplayGate],
+     * #117; #686: the gate alone, so a reveal, a window's end or a switch to a Show profile is never outlived by the
+     * section's day-long mark); for any other, as the section marked it.
      */
-    fun isSpoilerSafe(contentId: String?): Boolean =
-        contentId != null && (
-            synchronized(spoilerSafeIds) { contentId in spoilerSafeIds || spoilerSafeVideos.values.any { contentId in it } } ||
-                SportsLiveReplayGate.hides(contentId)
-            )
+    fun isSpoilerSafe(contentId: String?): Boolean {
+        contentId ?: return false
+        SportsLiveReplayGate.answer(contentId)?.let { return it }
+        return synchronized(spoilerSafeIds) { contentId in spoilerSafeIds || spoilerSafeVideos.values.any { contentId in it } }
+    }
 
     /**
      * [stream] of [contentId] as the player names it, for a single link it shows or keeps (the next episode's, a redirect's

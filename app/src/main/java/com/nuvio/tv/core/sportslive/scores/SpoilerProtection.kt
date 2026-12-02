@@ -118,6 +118,18 @@ data class SpoilerProtection(
         /** Ended entries are kept this long (so they sync and are not protected again), then dropped. */
         const val KEEP_ENDED_MS = PROTECT_MS + 24 * 60 * 60_000L
 
+        /**
+         * #686: a replay's own record (Reveal result or watched, for a replay with no ESPN game) is an ended entry whose
+         * event id is this prefix and the replay's hashed key; never an ESPN id (ESPN ids are digits).
+         */
+        const val REPLAY_PREFIX = "replay:"
+
+        /** #686: a replay's own record is kept as long as the replay gate knows the replay (its keep, plus a day). */
+        const val KEEP_REPLAY_MS = 15 * 24 * 60 * 60_000L
+
+        /** #686: at most this many replay records per profile (they ride along the profile's synced settings). */
+        const val MAX_REPLAY_RECORDS = 200
+
         /** A replay is listed up to a day and a half after its game started. */
         const val REPLAY_WINDOW_MS = 36 * 60 * 60_000L
 
@@ -161,9 +173,20 @@ data class SpoilerProtection(
         fun endedIds(games: List<ProtectedGame>, eventIds: Set<String>, nowMs: Long): List<ProtectedGame> =
             pruned(games.map { if (it.eventId in eventIds && it.endedAtMs == null) it.copy(endedAtMs = nowMs) else it }, nowMs)
 
-        /** [games] without entries saved or ended over [KEEP_ENDED_MS] ago. */
-        fun pruned(games: List<ProtectedGame>, nowMs: Long): List<ProtectedGame> =
-            games.filter { nowMs - maxOf(it.savedAtMs, it.endedAtMs ?: 0L) < KEEP_ENDED_MS }
+        /**
+         * [games] without entries saved or ended over [KEEP_ENDED_MS] ago ([KEEP_REPLAY_MS] for a replay's own record, so
+         * a reveal holds as long as the replay is known), and no more than [MAX_REPLAY_RECORDS] replay records (the newest).
+         */
+        fun pruned(games: List<ProtectedGame>, nowMs: Long): List<ProtectedGame> {
+            val kept = games.filter {
+                val keep = if (it.eventId.startsWith(REPLAY_PREFIX)) KEEP_REPLAY_MS else KEEP_ENDED_MS
+                nowMs - maxOf(it.savedAtMs, it.endedAtMs ?: 0L) < keep
+            }
+            val replays = kept.filter { it.eventId.startsWith(REPLAY_PREFIX) }
+            if (replays.size <= MAX_REPLAY_RECORDS) return kept
+            val dropped = replays.sortedByDescending { maxOf(it.savedAtMs, it.endedAtMs ?: 0L) }.drop(MAX_REPLAY_RECORDS).toSet()
+            return kept.filterNot { it in dropped }
+        }
 
         private fun sideName(team: ScoreTeam): String? =
             listOf(team.displayName, team.shortDisplayName, team.name).firstOrNull { !it.isNullOrBlank() }?.trim()
@@ -229,7 +252,8 @@ class SpoilerProtectionStore internal constructor(
         if (events.isEmpty()) return
         // #256 H7: the profile that watched, read before the wait below; the write goes to it after a switch too.
         val profile = prefs.activeProfileId.value
-        val current = prefs.spoilerProtection.first()
+        // #681 (2): that profile's protection, not the active one's after a switch while this waited.
+        val current = prefs.spoilerProtectionOf(profile).first()
         val fresh = events.filter { event -> current.games.none { it.eventId == event.eventId && it.endedAtMs != null } }
         if (fresh.isEmpty()) return
         prefs.updateProtectedGames(profile) { games -> fresh.fold(games) { acc, event -> SpoilerProtection.ended(acc, event, now()) } }

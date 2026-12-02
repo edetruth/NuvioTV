@@ -369,15 +369,24 @@ object SportsLiveTeams {
      * a college "Pittsburgh Panthers" and an NBA "Kings" never an NBL "Sydney Kings".
      */
     fun followsSide(team: FollowedTeam, side: String, item: SportsLiveItem): Boolean {
+        val espnLeague = espnLeagueOf(team)
+        return sportAgrees(team, item) && matches(team.name, side) && !(isCollegeTeam(team, espnLeague) && isNicknameOf(team.name, side))
+    }
+
+    /**
+     * True when [team]'s sport may be [item]'s, by [followsSide]'s sport rule (whatever the names): its ESPN feed is among
+     * the card's, or, for a name-only follow, the sport words agree or either is unknown. #686: a replay team folder is
+     * kept inside Sports & Live for a followed team of its sport.
+     */
+    fun sportAgrees(team: FollowedTeam, item: SportsLiveItem): Boolean {
         val itemSport = if (item.isChannel) null else knownSport(item)
         val espnLeague = espnLeagueOf(team)
-        val sportsAgree = if (espnLeague != null) {
+        return if (espnLeague != null) {
             item.isChannel || cardMatchesLeague(item, itemSport, espnLeague)
         } else {
             val teamSport = team.sport?.takeUnless(::isGenericSport)
             teamSport == null || itemSport == null || teamSport.equals(itemSport, ignoreCase = true)
         }
-        return sportsAgree && matches(team.name, side) && !(isCollegeTeam(team, espnLeague) && isNicknameOf(team.name, side))
     }
 
     /**

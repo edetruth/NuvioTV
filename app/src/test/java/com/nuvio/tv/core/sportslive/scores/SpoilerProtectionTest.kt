@@ -264,6 +264,51 @@ class SpoilerProtectionTest {
     }
 
     @Test
+    fun `a game watched live is checked against the watching profile's own protection, not the one switched to (681)`() = runTest {
+        val one = TestPreferencesStore()
+        val two = TestPreferencesStore()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val slowOne = object : androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> by one {
+            override val data = kotlinx.coroutines.flow.flow {
+                gate.await()
+                emitAll(one.data)
+            }
+        }
+        val active = MutableStateFlow(2)
+        val factory = mockk<ProfileDataStoreFactory> {
+            every { get(1, SportsLivePreferencesDataStore.FEATURE) } returns slowOne
+            every { get(2, SportsLivePreferencesDataStore.FEATURE) } returns two
+        }
+        val profiles = mockk<ProfileManager> { every { activeProfileId } returns active }
+        val prefs = SportsLivePreferencesDataStore(factory, profiles).also { it.nowMs = { now } }
+        val store = SpoilerProtectionStore(prefs, SportsLivePlayedTime { 0L }, { now }, backgroundScope)
+        // Profile 2 already watched it; profile 1 watches it now and the switch to profile 2 lands during its read.
+        store.onWatchedLive(listOf(final))
+        active.value = 1
+        val watched = async { store.onWatchedLive(listOf(final)) }
+        runCurrent()
+        active.value = 2
+        gate.complete(Unit)
+        watched.await()
+        active.value = 1
+        assertEquals(listOf(final.eventId), prefs.spoilerProtection.first().games.filter { it.endedAtMs != null }.map { it.eventId })
+    }
+
+    @Test
+    fun `a replay's own record is kept as long as the gate knows the replay, at most 200 per profile (686)`() {
+        val record = ProtectedGame(eventId = SpoilerProtection.REPLAY_PREFIX + "abc", home = "A", away = "B", startMs = now, savedAtMs = now, endedAtMs = now)
+        val espn = ProtectedGame(eventId = "401", home = "A", away = "B", startMs = now, savedAtMs = now, endedAtMs = now)
+        val later = now + SpoilerProtection.KEEP_ENDED_MS
+        assertEquals(listOf(record), SpoilerProtection.pruned(listOf(record, espn), later))
+        assertTrue(SpoilerProtection.pruned(listOf(record), now + SpoilerProtection.KEEP_REPLAY_MS).isEmpty())
+        val many = (0 until 210).map { record.copy(eventId = SpoilerProtection.REPLAY_PREFIX + it, endedAtMs = now + it) }
+        val kept = SpoilerProtection.pruned(many + espn, now + 300)
+        assertEquals(SpoilerProtection.MAX_REPLAY_RECORDS, kept.count { it.eventId.startsWith(SpoilerProtection.REPLAY_PREFIX) })
+        assertTrue(espn in kept)
+        assertFalse(many.first() in kept)
+    }
+
+    @Test
     fun `Reveal result ends protection through the store`() = runTest {
         val (store, prefs, _) = store { now }
         store.saveForLater(final)

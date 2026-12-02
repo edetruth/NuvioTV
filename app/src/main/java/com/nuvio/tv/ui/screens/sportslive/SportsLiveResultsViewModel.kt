@@ -401,6 +401,9 @@ class SportsLiveResultsViewModel internal constructor(
                         val loaded = results.load(days) as? ResultsLoad.Loaded ?: continue
                         putAll(replayMatchesOf(loaded.events, loaded.date, replays, now))
                     }
+                }.also { matches ->
+                    // #686: the gate keeps each replay's strict game, so a reveal of it ends the replay's hide exactly.
+                    SportsLiveReplayGate.attachEspnMatches(replays.mapNotNull { r -> matches[r.streamKey]?.let { r.id to it.eventId } }.toMap())
                 }
             }
             .flowOn(computeDispatcher)
