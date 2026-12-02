@@ -39,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -396,9 +395,26 @@ private fun PreviewCard(preview: PartyPreview) {
     }
 }
 
+/** The focusable status line, in the same row look as the screen's other rows (OK does nothing). */
 @Composable
-private fun MediaHeader(media: PartyMedia, lineModifier: Modifier = Modifier) {
-    if (com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(media)) return com.nuvio.tv.ui.screens.sportslive.SportsLivePartyAbsentLine(lineModifier) // Fork #725: only the line, no title, S/E, blurb or art
+private fun PartyStatusRow(modifier: Modifier) {
+    androidx.tv.material3.Card(
+        onClick = {},
+        modifier = modifier.fillMaxWidth(),
+        colors = com.nuvio.tv.ui.screens.settings.settingsRowColors(),
+        border = com.nuvio.tv.ui.screens.settings.settingsRowBorder(),
+        shape = androidx.tv.material3.CardDefaults.shape(com.nuvio.tv.ui.screens.settings.settingsRowShape()),
+        scale = androidx.tv.material3.CardDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 18.dp, vertical = NuvioTheme.spacing.md)) {
+            com.nuvio.tv.ui.screens.sportslive.SportsLivePartyAbsentLine()
+        }
+    }
+}
+
+@Composable
+private fun MediaHeader(media: PartyMedia, statusModifier: Modifier? = null) {
+    if (com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(media)) return if (statusModifier != null) PartyStatusRow(statusModifier) else com.nuvio.tv.ui.screens.sportslive.SportsLivePartyAbsentLine() // Fork #725: only the line, no title, S/E, blurb or art
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
         MediaTitle(media)
         media.description?.takeIf { it.isNotBlank() }?.let { description ->
@@ -518,7 +534,7 @@ private fun PartyContent(
                 .fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl),
         ) {
-            MediaHeader(party.media, Modifier.focusRequester(statusFocusRequester).focusable())
+            MediaHeader(party.media, Modifier.focusRequester(statusFocusRequester))
             CodeSection(
                 code = party.code,
                 connected = party.connected,

@@ -154,7 +154,7 @@ class SportsLiveReplayPartyTest {
         val screen = source("ui/screens/party/PartyScreen.kt")
         for (
             seam in listOf(
-                "private fun MediaHeader(media: PartyMedia, lineModifier: Modifier = Modifier) {\n    if (${g}sportsLivePartyAbsentNow(media)) return ${g}SportsLivePartyAbsentLine(lineModifier)",
+                "private fun MediaHeader(media: PartyMedia, statusModifier: Modifier? = null) {\n    if (${g}sportsLivePartyAbsentNow(media)) return if (statusModifier != null) PartyStatusRow(statusModifier) else ${g}SportsLivePartyAbsentLine()",
                 "if (${g}sportsLivePartyAbsentNow(party.media)) ${g}SportsLivePartyAbsentLine(centered = true) else MediaTitle(",
                 "?.takeUnless { ${g}sportsLivePartyAbsentNow(it) }",
                 "if (!${g}sportsLivePartyAbsent(current.media)) onWatch(current.media)",
@@ -185,7 +185,7 @@ class SportsLiveReplayPartyTest {
         assertTrue("first focus only when the screen opens", focus.contains("LaunchedEffect(Unit) { (if (absent) firstWithoutWatch else watchFocusRequester).requestFocusAfterFrames() }"))
         assertTrue("a focused Watch hands focus to the host's first setting, else the status line, only when it had focus", focus.contains("if (absent && showWatch && watchFocused) {") && focus.contains("val firstWithoutWatch = if (party.isHost) hostFocusRequester else statusFocusRequester") && focus.contains("runCatching { firstWithoutWatch.requestFocus() }"))
         assertFalse("never Leave or End party, as first focus or as a fallback", listOf("leaveFocusRequester", "endFocusRequester", "leaveModifier", "endModifier").any { focus.contains(it) || source("ui/screens/party/PartyDetails.kt").contains(it) })
-        assertTrue("the status line takes the focus (OK does nothing)", focus.contains("MediaHeader(party.media, Modifier.focusRequester(statusFocusRequester).focusable())"))
+        assertTrue("the status line takes the focus (OK does nothing)", focus.contains("MediaHeader(party.media, Modifier.focusRequester(statusFocusRequester))") && focus.contains("settingsRowColors()") && focus.contains("onClick = {},"))
         assertTrue(stream.contains("sportsLivePartySharedStream(videoId, contentId ?: videoId.substringBefore(\":\"), stream.toStream())"))
 
         // Any file that reads the party item's text or art, or opens it, must ask the gate (a new surface cannot skip it).
