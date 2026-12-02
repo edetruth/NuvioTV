@@ -194,6 +194,12 @@ object ReplayRule {
      * a day later, nor an undated pair) yields to [r]'s own exact record (its key, or its ESPN game, ended), so Reveal on
      * its card is never a dead button; the save itself stays (saved for later still hides that other game).
      */
+    fun savedForLater(r: KnownReplay, protection: SpoilerProtection, asOfMs: Long): Boolean {
+        if (r.folder) return false
+        val saved = protection.games.filter { it.endedAtMs == null && asOfMs - it.savedAtMs < SpoilerProtection.PROTECT_MS }
+        return savedForLater(r, saved, protection.games)
+    }
+
     private fun savedForLater(r: KnownReplay, saved: List<ProtectedGame>, games: List<ProtectedGame>): Boolean {
         if (saved.isEmpty()) return false
         val event = r.espnEventId

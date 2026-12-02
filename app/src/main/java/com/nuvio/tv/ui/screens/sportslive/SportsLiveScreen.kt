@@ -281,7 +281,7 @@ fun SportsLiveScreen(
     // The board's inputs from here (#71), with the Replays of games saved for later (#151) listed first.
     val replaysTabItems = uiState.tabs[SportsLiveTab.REPLAYS].orEmpty()
     LaunchedEffect(scores, scoresMode, revealed, protection, replayMatches, replaysTabItems) {
-        val saved = protection.savedReplayKeys(replaysTabItems, replayMatches)
+        val saved = sportsLiveSavedReplayKeys(replaysTabItems, replayMatches, protection)
         viewModel.setBoardScores(SportsLiveBoardScores(scores, scoresMode, revealed, protection, saved, replayMatches))
     }
     // A replay whose result is hidden for the user lists and plays its links with the score masked (#223), as its Results

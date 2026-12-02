@@ -343,6 +343,8 @@ object SportsLiveExtraSources {
      */
     fun isSpoilerSafe(contentId: String?): Boolean {
         contentId ?: return false
+        // #686: an open player keeps the mask it opened with (a watch past half never unmasks the unwatched half).
+        if (synchronized(pinned) { contentId in pinned }) return true
         val gate = SportsLiveReplayGate.answer(contentId)
         if (gate == true) return true
         val folder = synchronized(spoilerSafeIds) {
@@ -359,6 +361,27 @@ object SportsLiveExtraSources {
 
     // The ids the section opened hidden in this process, with the profile active then (review BLOCK-1).
     private val sessionMarks = LinkedHashMap<String, Int?>()
+
+    // #686: the masked ids of the players open now, with how many players hold each.
+    private val pinned = HashMap<String, Int>()
+
+    /**
+     * #686: a player opens [ids] (its content id and video id): those masked now ([isSpoilerSafe]) stay masked until
+     * [unpinPlaying], so its length and links never unmask mid-playback (a reveal or a watch past half ends the mask
+     * at the next open, not in the open player). Returns the ids pinned, for [unpinPlaying].
+     */
+    fun pinPlaying(ids: Collection<String?>): List<String> {
+        val masked = ids.filterNotNull().distinct().filter(::isSpoilerSafe)
+        synchronized(pinned) { masked.forEach { pinned[it] = (pinned[it] ?: 0) + 1 } }
+        return masked
+    }
+
+    /** #686: the player that [pinPlaying] [ids] is gone. */
+    fun unpinPlaying(ids: Collection<String>) {
+        synchronized(pinned) {
+            ids.forEach { id -> val left = (pinned[id] ?: 0) - 1; if (left > 0) pinned[id] = left else pinned.remove(id) }
+        }
+    }
 
     /**
      * [stream] of [contentId] as the player names it, for a single link it shows or keeps (the next episode's, a redirect's
@@ -530,6 +553,7 @@ object SportsLiveExtraSources {
             spoilerSafeVideos.clear()
         }
         synchronized(sessionMarks) { sessionMarks.clear() }
+        synchronized(pinned) { pinned.clear() }
         synchronized(sourceNames) { sourceNames.clear() }
         synchronized(streamSources) { streamSources.clear() }
         synchronized(seeds) { seeds.clear() }
