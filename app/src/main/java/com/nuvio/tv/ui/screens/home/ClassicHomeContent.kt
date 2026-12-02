@@ -363,6 +363,7 @@ fun ClassicHomeContent(
     val stableTrailerPreviewAudioUrls = remember { androidx.compose.runtime.mutableStateOf(trailerPreviewAudioUrls) }
         .apply { value = trailerPreviewAudioUrls }
     var focusedArtwork by remember { mutableStateOf<ClassicFocusArtwork?>(null) }
+    com.nuvio.tv.ui.screens.sportslive.SportsLiveCloseWhenHidden(focusedArtwork?.seed?.substringBefore('|')) { focusedArtwork = null } // Fork #686: a hidden replay's focus artwork clears
     var activeHeroItem by remember(uiState.heroItems.firstOrNull()?.id) {
         mutableStateOf(uiState.heroItems.firstOrNull()?.let { com.nuvio.tv.ui.screens.sportslive.sportsLiveCardPreview(it) }) // Fork #117
     }
@@ -494,7 +495,7 @@ fun ClassicHomeContent(
             .background(backgroundColor)
     ) {
     if (heroVisible) {
-        activeHeroItem?.let { item ->
+        com.nuvio.tv.ui.screens.sportslive.sportsLiveListedSlide(activeHeroItem, uiState.heroItems)?.let { item -> // Fork #686 (rc3 B1): only a slide still listed
             Box(
                 modifier = Modifier
                     .fillMaxSize()

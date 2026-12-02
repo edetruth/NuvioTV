@@ -72,6 +72,7 @@ fun GridContinueWatchingSection(
     if (items.isEmpty()) return
 
     var optionsItem by remember { mutableStateOf<ContinueWatchingItem?>(null) }
+    com.nuvio.tv.ui.screens.sportslive.SportsLiveCloseWhenHidden(optionsItem, { com.nuvio.tv.ui.screens.sportslive.sportsLiveExcludedContinueWatching(it) }) { optionsItem = null } // Fork #686
     var lastRequestedFocusIndex by remember { mutableIntStateOf(-1) }
     var pendingFocusIndex by remember { mutableStateOf<Int?>(null) }
 

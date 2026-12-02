@@ -279,7 +279,7 @@ internal fun DiscoverSection(
             uiState.discoverInitialized && !uiState.discoverLoading && selectedCatalog != null -> {
                 EmptyScreenState(
                     title = stringResource(R.string.discover_empty_no_content_title),
-                    subtitle = stringResource(R.string.discover_empty_no_content_subtitle),
+                    subtitle = com.nuvio.tv.ui.screens.sportslive.sportsLiveNoResultsSubtitle(stringResource(R.string.discover_empty_no_content_subtitle)), // Fork #686 D4
                     icon = Icons.Default.Search
                 )
             }
@@ -514,11 +514,11 @@ internal fun DiscoverGrid(
     }
     var localRestoreFocusedItemIndex by remember { mutableStateOf(-1) }
     var localShouldRestoreFocusedItem by remember { mutableStateOf(false) }
-    val effectiveFocusedItemIndex = if (localShouldRestoreFocusedItem) {
+    val effectiveFocusedItemIndex = com.nuvio.tv.ui.screens.sportslive.sportsLiveFocusIndex(if (localShouldRestoreFocusedItem) { // Fork #686: a card may have left
         localRestoreFocusedItemIndex
     } else {
         focusedItemIndex
-    }
+    }, items.size)
     val effectiveShouldRestoreFocusedItem = shouldRestoreFocusedItem || localShouldRestoreFocusedItem
     val actionType = when {
         pendingCount > 0 -> DiscoverGridAction.ShowMore

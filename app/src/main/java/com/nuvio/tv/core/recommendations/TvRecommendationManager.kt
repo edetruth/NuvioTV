@@ -93,7 +93,7 @@ class TvRecommendationManager @Inject constructor(
             withContext(Dispatchers.IO) {
                 try {
                     val posterPattern = recommendationPosterPattern()
-                    val decorated = items.withCustomPosterArt(posterPattern)
+                    val decorated = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownProgress(items).withCustomPosterArt(posterPattern) // Fork #686 (D6): no replay any profile hides
                     val currentInternalIds = decorated.map { programBuilder.watchNextId(it) }.toSet()
                     val existingInternalIds = programBuilder.getAllWatchNextInternalIds()
 
@@ -164,6 +164,10 @@ class TvRecommendationManager @Inject constructor(
         withContext(Dispatchers.IO) {
             if (isPlaybackActive.value) {
                 pendingWatchNext = progress
+                return@withContext
+            }
+            if (com.nuvio.tv.ui.screens.sportslive.sportsLiveExcludedProgress(progress)) { // Fork #686 (D6): checked here, so a deferred write is checked too; an existing tile goes
+                runCatching { programBuilder.watchNextId(progress).let { programBuilder.removeWatchNextProgram(it); syncedFingerprints.remove(it) } }
                 return@withContext
             }
             try {

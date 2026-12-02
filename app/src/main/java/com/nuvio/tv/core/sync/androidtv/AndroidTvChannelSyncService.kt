@@ -79,6 +79,9 @@ class AndroidTvChannelSyncService @Inject constructor(
                     reconcileFromCache(settings)
                 }
         }
+        // Fork #686 (rc3 B7): a gate change (a replay learned, a profile's rule read or switched) reconciles on its own,
+        // not behind the first CW snapshot, so a hidden replay's tile leaves the launcher at once.
+        scope.launch { com.nuvio.tv.ui.screens.sportslive.sportsLiveGateChanges().debounce(DEBOUNCE_MS).collect { runCatching { reconcileFromCache() } } }
     }
 
     /**
@@ -105,6 +108,7 @@ class AndroidTvChannelSyncService @Inject constructor(
         )
         val channelItems = buildChannelItems(inProgressItems, nextUpItems, resolvedSettings)
             .withCustomPosterArt(posterPattern)
+            .let { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownProgress(it) } // Fork #686 (D6): no replay any profile hides
 
         Log.d(
             TAG,
