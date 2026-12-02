@@ -165,16 +165,18 @@ class ScoreMatcherLeadingLeagueTest {
     }
 
     @Test
-    fun `a listing id reused for another game that day never keeps the first game's score`() {
+    fun `a listing id reused for another game that day never keeps the first game's score, a renamed listing does`() {
         // Feed lab 2026-11-30: one add-on listed "TANSKAN SUPERLIIGA SILKEBORG vs AGF", then reused its id for another game.
         val matcher = ScoreMatcher(zone = { ZoneOffset.UTC })
         val silkeborg = team("10", "Silkeborg IF", short = "Silkeborg")
         val agf = team("11", "AGF", short = "AGF")
         val game = unknown("s1", silkeborg, agf)
-        fun reused(title: String) = ScoreCard("addon|same-id", SportsLiveTeams.parse(title)!!, ms(start), hasTimeOfDay = true)
+        fun reused(title: String, at: String = start) = ScoreCard("addon|same-id", SportsLiveTeams.parse(title)!!, ms(at), hasTimeOfDay = true)
         assertEquals("s1", matcher.match(reused("TANSKAN SUPERLIIGA SILKEBORG vs AGF"), listOf(game), ms(start))?.eventId)
-        assertNull(matcher.match(reused("OSTERSUND vs BRAHE"), listOf(game), ms(start)))
-        // The first game's own title still finds it.
+        // The id reused for another game (other teams, another start) the same day: not the cached game.
+        assertNull(matcher.match(reused("OSTERSUND vs BRAHE", "2026-11-28T13:50:00Z"), listOf(game), ms(start)))
+        // The same listing renamed at kick-off (same start, shorter names no longer STRONG here) keeps its match.
+        assertEquals("s1", matcher.match(reused("Silkeborg FC vs Aarhus"), listOf(game), ms(start))?.eventId)
         assertEquals("s1", matcher.match(reused("TANSKAN SUPERLIIGA SILKEBORG vs AGF"), listOf(game), ms(start))?.eventId)
     }
 

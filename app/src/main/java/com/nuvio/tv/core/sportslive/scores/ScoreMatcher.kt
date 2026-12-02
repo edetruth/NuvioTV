@@ -106,8 +106,9 @@ class ScoreMatcher(
         else -> 0
     }
 
-    // [teams]: the card's sides when it was matched (#682: a listing id an add-on reuses for another game is another card).
-    private data class Cached(val day: LocalDate, val eventId: String, val teams: TeamPair)
+    // [teams], [startMs]: the card's sides and start when it was matched (#682: a listing id an add-on reuses for another game,
+    // other teams at another start, is another card).
+    private data class Cached(val day: LocalDate, val eventId: String, val teams: TeamPair, val startMs: Long?)
 
     private val cache = ConcurrentHashMap<String, Cached>()
 
@@ -124,9 +125,10 @@ class ScoreMatcher(
             // A bare date is midnight UTC of that date.
             else -> Instant.ofEpochMilli(start).atZone(ZoneOffset.UTC).toLocalDate()
         }
-        // #682: only while the card still names the same two sides: an add-on may reuse a listing's id for another game the
-        // same day (feed lab 2026-11-30), and that game must never keep the first one's score.
-        cache[card.key]?.takeIf { it.day == day && it.teams == card.teams }?.let { cached ->
+        // #682: an add-on may reuse a listing's id for another game the same day (feed lab 2026-11-30: other teams, another
+        // start), and that game must never keep the first one's score. A listing renamed at kick-off ("Crewe Alexandra" to
+        // "Crewe") keeps its start, and one whose start moves keeps its teams: either keeps the match.
+        cache[card.key]?.takeIf { it.day == day && (it.teams == card.teams || it.startMs == card.startMs) }?.let { cached ->
             events.firstOrNull { it.eventId == cached.eventId }?.let { return it.takeUnless { doubleHeader(home, away, it, events) } }
         }
         // The day before is tried only when the day has no candidate at all, not when it is ambiguous.
@@ -143,7 +145,7 @@ class ScoreMatcher(
             return null
         }
         if (cache.size >= MAX_CACHED) cache.clear()
-        cache[card.key] = Cached(day, best.eventId, card.teams)
+        cache[card.key] = Cached(day, best.eventId, card.teams, card.startMs)
         return best
     }
 
