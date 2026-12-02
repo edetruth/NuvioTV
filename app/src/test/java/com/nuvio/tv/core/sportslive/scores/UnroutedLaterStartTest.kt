@@ -216,7 +216,12 @@ class UnroutedLaterStartTest {
             repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(valencia, simba))
             runCurrent()
             val now = at + testScheduler.currentTime
-            assertAsListed(repo, simba, now)
+            // As listed: no score and classic LIVE by its listing; ESPN-first by its listing alone (5 h after its listed
+            // start that may read Probably live or Probably ended), never ESPN's in-play or final game.
+            assertNull(repo.scores.value[simba.streamKey])
+            assertEquals(ScoreboardGroup.LIVE, classic(repo, simba, now).second)
+            val (truth, _) = espnFirst(repo, simba, now)
+            assertTrue("$state: $truth", truth !is GameStatus.Live && truth !is GameStatus.Final && truth !is GameStatus.JustEnded)
             assertNull(starts.startOf(simba.streamKey, now))
             repo.untrack(LiveScoresRepository.SCREEN_SECTION)
         }
