@@ -184,7 +184,7 @@ internal fun SportsLiveSectionColumn(
     onResultFocus: (String?) -> Unit,
     onOpenResult: (ResultRow, GameSection?) -> Unit,
     onToggleResultFollow: (ResultRow, ScoreSide) -> Unit,
-    onWatchReplay: (SportsLiveItem, String) -> Unit,
+    onWatchReplay: (SportsLiveItem, String, ScoreSnapshot?) -> Unit,
     replayWayBack: SportsLiveReplayWayBack = SportsLiveReplayWayBack.None,
     onOpenTeam: (SportsLiveTeamRequest) -> Unit,
     onToggleReminder: (SportsLiveItem) -> Unit,
@@ -349,7 +349,7 @@ internal fun SportsLiveSectionColumn(
                 onOpen = { row -> onOpenResult(row, null) },
                 actions = resultsActions,
                 onWatchReplay = { row, replay ->
-                    onWatchReplay(replay, resultsReplayTitle(row))
+                    onWatchReplay(replay, resultsReplayTitle(row), row.event)
                 },
                 isFollowed = { row, side ->
                     TeamFollows.followersOf(followedTeams, row.event, if (side == ScoreSide.HOME) row.event.home else row.event.away).isNotEmpty()

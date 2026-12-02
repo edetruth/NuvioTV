@@ -77,11 +77,16 @@ replays with their own lifetime rule (below).
   half of its length by time actually played (seeking past half never counts: the seek bar is blind, #364) or to its
   end, recorded for the profile that started it even after a switch; or 3) its window ends (Show + my teams: 48 h from
   the later of its start and when Sports & Live first listed it). A game saved for later stays hidden after a reveal or
-  watch of the same two teams' other game (both starts known and within 6 h, else only its strict ESPN game ends it).
-  Results' 1 s focus peek never brings a replay back. Never show: nothing brings it back for the whole keep.
-- **Resume** (#686 W3): Watch replay (Replays tab and Results) and Choose stream save the replay's place for the profile
-  that started it, by its ESPN game when strictly matched (the same place as Catch up) else by its own hashed key; OK
-  resumes there; Hold OK → Start over plays from the beginning.
+  watch of the same two teams' other game (both starts known and within 6 h, else only its strict ESPN game ends it);
+  the card revealed or watched itself comes back even so (its own record beats a save its reveal cannot end: the same
+  teams' game a day later, or an undated card), so Reveal is never a dead button. A Full-Time alert that shows the
+  score ends the game's protection too (as Reveal result). Results' 1 s focus peek never brings a replay back. Never
+  show: nothing brings it back for the whole keep.
+- **Resume** (#686 W3): every replay start (Replays tab, Results, Live Now's strip, Home's Catch up, the Game page, the
+  Full-Time alert; OK, Choose stream, Start over) goes through one entry point (`SportsLiveReplayStarts`): it saves the
+  replay's place for the profile that started it, by its ESPN game when strictly matched (the same place as Catch up;
+  Results passes its row's game) else by its own hashed key, resumes there, and counts the watch; Hold OK → Start over
+  plays from the beginning.
 - A replay's player has no zap session, so Hold OK there opens the app-wide Hold OK sheet (Report a problem and Cancel only, `SportsLiveHoldOkHost`).
 - **Replay gate** (`SportsLiveReplayGate`, #117, #686): every replay the Replays tab lists (and its other sources' copies),
   whether or not the section was opened (Home's background load teaches it too), is remembered on the device for 14 days
@@ -97,7 +102,8 @@ replays with their own lifetime rule (below).
   when its sport is unknown) is never ended by a reveal; its episodes go with their folder.
 - The gate fails closed for a remembered replay: masked until the active profile's setting is read and right after a
   profile switch. For a replay the gate knows, the gate alone decides: the section's day-long marks never outlive a
-  reveal, a window's end or a switch to a Show profile. Titles the section never listed are never masked.
+  reveal, a window's end or a switch to a Show profile; a replay opened hidden this session stays masked for that
+  profile only until its result is revealed or watched (an ended entry, wherever it was written). Titles the section never listed are never masked.
 - The player masks by the video it plays when only that one is a hidden folder's (#638).
 
 # Decisions

@@ -209,7 +209,7 @@ internal fun SportsLiveReplaysBody(
     cardFocused: (SportsLiveItem) -> Unit,
     onCardFocus: (String?) -> Unit,
     onOpenDetail: (SportsLiveItem) -> Unit,
-    onWatchReplay: (SportsLiveItem, String) -> Unit,
+    onWatchReplay: (SportsLiveItem, String, ScoreSnapshot?) -> Unit,
     /** #686 W3: a replay left part-way reads "Resume …" on its row and stage. */
     replayWayBack: SportsLiveReplayWayBack = SportsLiveReplayWayBack.None
 ) {
@@ -235,7 +235,7 @@ internal fun SportsLiveReplaysBody(
     }
     val watchReplay: (SportsLiveItem) -> Unit = { item ->
         // A team folder lists its videos on the detail page; a replay plays at once, spoiler-safe.
-        if (item.apiType == "series") onOpenDetail(item) else onWatchReplay(item, replayTitleOf(boardRowOf[item.listKey] ?: selectedRow))
+        if (item.apiType == "series") onOpenDetail(item) else onWatchReplay(item, replayTitleOf(boardRowOf[item.listKey] ?: selectedRow), null)
     }
     // The row with the stage's bar and OK's action, read outside the list (#143): a focus move in the list leaves
     // its rows alone.

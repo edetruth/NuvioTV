@@ -1,11 +1,15 @@
 package com.nuvio.tv.core.sportslive
 
 import androidx.annotation.VisibleForTesting
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtectionStore
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
+import com.nuvio.tv.domain.model.SportsLiveItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -179,4 +183,26 @@ class SportsLiveReplayPositions @Inject constructor(private val prefs: SportsLiv
         val profile = prefs.activeProfileId.value
         scope.launch { save(profile, eventId, null) }
     }
+}
+
+/**
+ * #686: the one way a replay starts from Sports & Live, wherever it is started (the Replays tab, Results, Live Now's
+ * strip, Home's Catch up, the Game page, the Full-Time alert; OK, Choose stream or Start over), just before it plays:
+ * [replays] (one game's copies, [matched] their strict ESPN game) start at [resumeAt] and save their place under [key]
+ * (with [startOver]: from the beginning, the place forgotten), and the one played past half or to its end counts as
+ * watched for the profile that started it ([SpoilerProtectionStore.onReplayStarted]).
+ */
+@Singleton
+class SportsLiveReplayStarts @Inject constructor(
+    private val positions: SportsLiveReplayPositions,
+    private val spoilers: SpoilerProtectionStore
+) {
+    fun start(replays: List<SportsLiveItem>, matched: ScoreSnapshot?, key: String, resumeAt: Long?, startOver: Boolean = false) {
+        if (startOver) positions.forget(key)
+        positions.register(replays.map { it.id }, key, if (startOver) null else resumeAt)
+        spoilers.onReplayStarted(replays, matched)
+    }
+
+    /** Where [key]'s replay resumes for the active profile, as its card offers it (null: from the start). */
+    suspend fun resumeAt(key: String): Long? = positions.positions.first()[key]?.let(SportsLiveReplayResume::resumeAt)
 }

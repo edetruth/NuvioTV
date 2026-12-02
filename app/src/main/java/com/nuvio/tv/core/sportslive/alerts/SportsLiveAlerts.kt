@@ -669,7 +669,14 @@ class SportsLiveAlerts @Inject constructor(
             // A Full time card showing its score: the result is known (live.20 1c). Recorded as it shows, never as it is
             // raised (l24 polish): a waiting one may still show as "result hidden" or not at all, and a known result
             // takes its replay out of Catch up and Your teams.
-            if (next is SportsLiveAlert.FullTime && !next.namesOnly) ResultSeen.shared.finalScoreShown(next.snapshot.eventId)
+            if (next is SportsLiveAlert.FullTime && !next.namesOnly) {
+                ResultSeen.shared.finalScoreShown(next.snapshot.eventId)
+                // #686 W4: and the profile's protection of it ends (an ended entry, as Reveal result writes), so its replay
+                // and Results row show again everywhere, not only Catch up.
+                val profile = lastProfile
+                val event = next.snapshot
+                holdsScope.launch { spoilers.onWatchedLive(listOf(event), profile) }
+            }
             val liveScoreOf = SportsLiveAlertEngine.snapshotOf(next)?.eventId?.takeIf { showsLiveScore(next) }
             if (liveScoreOf != null) {
                 if (liveScoreShown.size >= MAX_ENDED) liveScoreShown.remove(liveScoreShown.first())

@@ -5,6 +5,7 @@ import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.sportslive.SportsLivePlayedTime
 import com.nuvio.tv.core.sportslive.SportsLiveReplayPositions
 import com.nuvio.tv.core.sportslive.SportsLiveReplayResume
+import com.nuvio.tv.core.sportslive.SportsLiveReplayStarts
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.core.sportslive.scores.ProtectedGame
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
@@ -355,5 +356,106 @@ class SportsLiveReplayWayBackTest {
         assertNull(sportsLiveRemaskedPick(open, { false }) { it })
         assertNull(sportsLiveRemaskedPick(open.copy(spoilerSafe = true), { true }) { it })
         assertNull(sportsLiveRemaskedPick(SportsLivePlayState.Idle, { true }) { it })
+    }
+
+    // --- Stage B fix round: one entry point for every replay start ---
+
+    @Test
+    fun `the one replay entry point keeps the place under the ESPN game and writes the watched record for it`() = runTest {
+        val p = profiles()
+        val played = SportsLivePlayedTime { 0L }
+        val store = store(p, played)
+        runCurrent()
+        val starts = SportsLiveReplayStarts(SportsLiveReplayPositions(p.prefs), store)
+        val final = AlertFixtures.final(101, 99)
+        val card = game("rv-start-matched-1")
+        val key = sportsLiveReplayResumeKey(card, final)
+        starts.start(listOf(card), final, key, resumeAt = 40 * min)
+        assertEquals(final.eventId, SportsLiveReplayResume.eventFor(card.id))
+        assertEquals(40 * min, SportsLiveReplayResume.startFor(card.id))
+        starts.start(listOf(card), final, key, resumeAt = 40 * min, startOver = true)
+        assertNull("Start over plays from 0", SportsLiveReplayResume.startFor(card.id))
+
+        played.onFinished(card.id)
+        runCurrent()
+        val protection = p.prefs.spoilerProtectionOf(1).first()
+        assertTrue("watched: its ESPN game ended, as Results reads it", protection.revealed(final.eventId))
+        assertTrue(protection.games.none { it.eventId.startsWith(SpoilerProtection.REPLAY_PREFIX) })
+    }
+
+    @Test
+    fun `every replay start in the app goes through the one entry point, and Results' Watch replay names its own game`() {
+        val root = java.io.File("src/main/java/com/nuvio/tv")
+        assertTrue("run from the app module", root.isDirectory)
+        val plays = Regex("""\b(playReplay|onPlayCatchUpReplay)\(""")
+        val entry = Regex("""\b(startReplay|prepareReplay|replayStarts\.start|onReplayStarted)\(""")
+        val missing = ArrayList<String>()
+        root.walkTopDown().filter { it.isFile && it.extension == "kt" && it.name != "SportsLiveNavGraph.kt" }.forEach { file ->
+            val lines = file.readLines()
+            lines.forEachIndexed { i, line ->
+                if (!plays.containsMatchIn(line) || line.contains("fun playReplay(")) return@forEachIndexed
+                if ((maxOf(0, i - 8)..i).none { entry.containsMatchIn(lines[it]) }) missing += "${file.name} line ${i + 1}"
+            }
+        }
+        assertEquals(emptyList<String>(), missing)
+        // Results' row passes its game: Replays' own matches are read only while the Replays tab is shown.
+        val column = java.io.File(root, "ui/screens/sportslive/SportsLiveSectionColumn.kt").readText()
+        assertTrue(column.contains("onWatchReplay(replay, resultsReplayTitle(row), row.event)"))
+    }
+
+    // --- Stage B fix round: Reveal is never a dead button ---
+
+    @Test
+    fun `Reveal on game 1 or an undated card brings it back though the same teams' game a day later stays saved`() = runTest {
+        val p = profiles()
+        val store = store(p, SportsLivePlayedTime { 0L })
+        val game2Start = t0 + 24 * h
+        p.prefs.updateProtectedGames(1) {
+            listOf(ProtectedGame(eventId = "402", home = "Team B", away = "Team A", startMs = game2Start, savedAtMs = now))
+        }
+        val game1 = game("rv-dead-g1", start = t0)
+        val game2 = game("rv-dead-g2", start = game2Start)
+        val undated = game("rv-dead-undated", start = null)
+        SportsLiveReplayGate.remember(listOf(game1, game2, undated))
+        suspend fun protection() = p.prefs.spoilerProtectionOf(1).first().copy(nowMs = now)
+        SportsLiveReplayGate.onRule(SportsLiveReplayGate.Rule(1, ScoresMode.SHOW, protection()))
+        // Saved game 2 names the same two sides within a day and a half: both cards are hidden and offer Reveal.
+        assertTrue(SportsLiveReplayGate.hides(game1.id))
+        assertTrue(SportsLiveReplayGate.hides(undated.id))
+
+        store.revealReplay(game1, matched = null)
+        store.revealReplay(undated, matched = null)
+
+        val after = protection()
+        assertEquals("game 2 stays saved", listOf("402"), after.saved.map { it.eventId })
+        SportsLiveReplayGate.onRule(SportsLiveReplayGate.Rule(1, ScoresMode.SHOW, after))
+        assertFalse(SportsLiveReplayGate.hides(game1.id))
+        assertFalse(SportsLiveReplayGate.hides(undated.id))
+        assertTrue(SportsLiveReplayGate.hides(game2.id))
+        listOf(game1, undated).forEach { card ->
+            val hidden = sportsLiveHidesReplayLinks(card, replay = true, mode = ScoresMode.SHOW, match = null, protection = after)
+            assertFalse("no Reveal offered again", sportsLiveOffersReplayReveal(SportsLiveTab.REPLAYS, card, ScoresMode.SHOW, hidden, savedMatched = false))
+        }
+    }
+
+    // --- Stage B fix round: the session's "opened hidden" mark ends with every reveal or watch ---
+
+    @Test
+    fun `a replay opened hidden this session is unmasked by its reveal or watch, wherever that was written`() {
+        val card = game("rv-mark-1")
+        val other = game("rv-mark-2", name = "Team C vs Team D")
+        SportsLiveReplayGate.remember(listOf(card, other))
+        SportsLiveReplayGate.onRule(rule(ScoresMode.SHOW))
+        SportsLiveExtraSources.markSpoilerSafe(card.id, true)
+        SportsLiveExtraSources.markSpoilerSafe(other.id, true)
+        assertTrue("opened hidden while the gate shows it: masked this session", SportsLiveExtraSources.isSpoilerSafe(card.id))
+        assertTrue(SportsLiveExtraSources.isSpoilerSafe(other.id))
+
+        // Its own record (Reveal on its card, watched past half) and an ESPN game ended elsewhere (Results, the Game page,
+        // the Player card, the Full-Time alert, watched live).
+        val espnReveal = ProtectedGame(eventId = "401", home = "Team C", away = "Team D", startMs = t0, savedAtMs = now, endedAtMs = now)
+        SportsLiveReplayGate.onRule(rule(ScoresMode.SHOW, games = listOf(SpoilerProtection.replayRecord(card, now), espnReveal)))
+        assertFalse(SportsLiveExtraSources.isSpoilerSafe(card.id))
+        assertFalse(SportsLiveExtraSources.isSpoilerSafe(other.id))
     }
 }

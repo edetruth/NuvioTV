@@ -12,7 +12,9 @@ import com.nuvio.tv.core.sportslive.scores.ScoreSide
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtectionStore
 import com.nuvio.tv.domain.model.FollowedTeam
+import io.mockk.coVerify
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -213,6 +215,23 @@ class SportsLiveAlertCardsTest {
         shownNow.enqueue(listOf(fullTime), now)
         assertEquals(fullTime, shownNow.current.value!!.alert)
         assertTrue(fullTime.snapshot.eventId in ResultSeen.shared.known.value)
+    }
+
+    @Test
+    fun `a full time card showing its score ends the game's protection for its profile, a names-only one does not (686 W4)`() {
+        val store = mockk<SpoilerProtectionStore>(relaxed = true)
+        val alerts = SportsLiveAlerts(mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), store)
+        val now = System.currentTimeMillis()
+        alerts.onProfile(1)
+        val namesOnly = SportsLiveAlert.FullTime(pacers, final(101, 99).copy(eventId = "w4-names-$now"), namesOnly = true)
+        alerts.enqueue(listOf(namesOnly), now)
+        assertEquals(namesOnly, alerts.current.value!!.alert)
+        alerts.close(alerts.current.value!!, AlertAnswer.TIMEOUT)
+        val scored = SportsLiveAlert.FullTime(lakers, final(101, 99).copy(eventId = "w4-score-$now"), namesOnly = false)
+        alerts.enqueue(listOf(scored), now + 1_000)
+        assertEquals(scored, alerts.current.value!!.alert)
+        coVerify(timeout = 5_000) { store.onWatchedLive(listOf(scored.snapshot), 1) }
+        coVerify(exactly = 0) { store.onWatchedLive(listOf(namesOnly.snapshot), any()) }
     }
 
     @Test

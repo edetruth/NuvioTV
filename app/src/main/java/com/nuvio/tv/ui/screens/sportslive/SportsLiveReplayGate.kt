@@ -349,6 +349,23 @@ object SportsLiveReplayGate {
     }
 
     /**
+     * #686: whether known replay [id]'s result is revealed or watched for the active profile (an ended entry for it,
+     * [ReplayRule.ended], wherever it was written: Reveal on its card, Results, the Game page, the Player card, the
+     * Full-Time alert, watched past half, watched live, another TV). Never for a team folder (it holds future games too).
+     */
+    fun revealed(id: String?): Boolean {
+        if (id.isNullOrBlank()) return false
+        awaitLoaded()
+        val profile = activeProfile()
+        synchronized(lock) {
+            val r = known[id] ?: videoFolders[id]?.let { known[it] } ?: return false
+            if (r.folder) return false
+            val rule = currentRule(profile) ?: return false
+            return ReplayRule.ended(r, rule.protection.games)
+        }
+    }
+
+    /**
      * D6 (the Android TV launcher rows, shared by every profile): whether [id] is hidden for any profile. A profile whose
      * rule is not read counts as hiding it, and so does every known replay while the profile list is not read.
      */

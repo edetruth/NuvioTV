@@ -351,8 +351,10 @@ object SportsLiveExtraSources {
         if (gate == null) return true
         // Review BLOCK-1: a replay the gate shows but the section opened hidden this process (Catch up, a Game page
         // hiding its result) stays masked for the profile that opened it; a day-long mark from disk or another profile's
-        // never outlives the gate's answer (critique B4).
-        return synchronized(sessionMarks) { folder in sessionMarks && sessionMarks[folder] == SportsLiveReplayGate.activeProfile() }
+        // never outlives the gate's answer (critique B4). #686: nor the profile's reveal or watch of it, wherever written
+        // (its card, Results, the Game page, the Player card, the Full-Time alert, watched past half, another TV).
+        val marked = synchronized(sessionMarks) { folder in sessionMarks && sessionMarks[folder] == SportsLiveReplayGate.activeProfile() }
+        return marked && !SportsLiveReplayGate.revealed(folder)
     }
 
     // The ids the section opened hidden in this process, with the profile active then (review BLOCK-1).

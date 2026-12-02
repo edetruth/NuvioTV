@@ -18,9 +18,11 @@ import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveReplayPositions
 import com.nuvio.tv.core.sportslive.SportsLiveReplayResume
+import com.nuvio.tv.core.sportslive.SportsLiveReplayStarts
 import com.nuvio.tv.core.sportslive.scores.CatchUpItem
 import com.nuvio.tv.core.sportslive.scores.CatchUpRepository
 import com.nuvio.tv.core.sportslive.scores.GameArt
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreTeam
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtectionStore
 import com.nuvio.tv.domain.model.CatalogRow
@@ -44,7 +46,8 @@ import javax.inject.Inject
 class SportsLiveCatchUpViewModel @Inject constructor(
     private val repository: CatchUpRepository,
     private val spoilers: SpoilerProtectionStore,
-    private val replayPositions: SportsLiveReplayPositions
+    private val replayPositions: SportsLiveReplayPositions,
+    private val replayStarts: SportsLiveReplayStarts
 ) : ViewModel() {
     /** The row (Home) and strip (Live Now); empty while Sports & Live, its Home row or the row is off. */
     val items: StateFlow<List<CatchUpItem>> = repository.items
@@ -80,18 +83,16 @@ class SportsLiveCatchUpViewModel @Inject constructor(
      * OK on [item]'s card, just before its replay plays: the player starts it where it was left (what the card said), and
      * saves its place as it plays. [startOver] (More… → Start over) starts from the beginning and forgets the place.
      */
-    fun prepareReplay(item: CatchUpItem, startOver: Boolean = false) {
-        if (startOver) replayPositions.forget(item.key)
-        replayPositions.register(item.replays.map { it.id }, item.key, if (startOver) null else resume.value[item.key])
-    }
+    fun prepareReplay(item: CatchUpItem, startOver: Boolean = false) = startReplay(item.replays, item.event, startOver)
 
     /**
-     * #686 W3: a Replays-tab or Results replay ([replays], one game's copies), just before it plays: it starts where it
-     * was left under [key] ([sportsLiveReplayResumeKey]), or from the beginning with [startOver] (the place forgotten).
+     * #686: any Sports & Live replay ([replays], one game's copies; [matched] their strict ESPN game), just before it
+     * plays: it starts where it was left ([sportsLiveReplayResumeKey]), or from the beginning with [startOver] (the place
+     * forgotten), and counts as watched once played past half ([SportsLiveReplayStarts], the one entry point).
      */
-    fun prepareTabReplay(replays: List<SportsLiveItem>, key: String, startOver: Boolean = false) {
-        if (startOver) replayPositions.forget(key)
-        replayPositions.register(replays.map { it.id }, key, if (startOver) null else resume.value[key])
+    fun startReplay(replays: List<SportsLiveItem>, matched: ScoreSnapshot?, startOver: Boolean = false) {
+        val key = sportsLiveReplayResumeKey(replays.first(), matched)
+        replayStarts.start(replays, matched, key, resume.value[key], startOver)
     }
 }
 

@@ -78,11 +78,6 @@ class SportsLiveScoresViewModel @Inject constructor(
     fun revealReplay(replay: SportsLiveItem, event: ScoreSnapshot?) {
         viewModelScope.launch { spoilers.revealReplay(replay, event) }
     }
-
-    /** [replays] of [event] (when known) start: one played past half or to its end counts as watched (#686 W2). */
-    fun onReplayStarted(replays: List<SportsLiveItem>, event: ScoreSnapshot? = null) {
-        viewModelScope.launch { spoilers.onReplayStarted(replays, event) }
-    }
 }
 
 /**
