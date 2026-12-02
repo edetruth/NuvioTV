@@ -33,8 +33,8 @@ data class ScoreCard(
     val qualifier: String? = null,
     /**
      * #720: the squad the card's catalog names ([SportsLiveSquad.ofCatalog]: "WSL", never "EPL & WSL") and the squad words
-     * its titles carry anywhere ([SportsLiveSquad.ofTitles]: "WSL - Arsenal vs Chelsea", "UEFA Youth League - Barcelona vs
-     * Benfica", whose headings no side keeps). It only vetoes: a side whose own squad lacks it takes no game but one on a
+     * its titles carry where no side keeps them ([SportsLiveSquad.ofTitles]: "WSL - Arsenal vs Chelsea", "UEFA Youth League -
+     * Barcelona vs Benfica"; #748: never a side's own "U21"). It only vetoes: a side whose own squad lacks it takes no game but one on a
      * feed of that squad (a women's feed), and it never stands in for the side's squad. Null: none.
      */
     val listingVeto: String? = null,
@@ -327,6 +327,59 @@ class ScoreMatcher(
         val start = card.startMs?.takeIf { card.hasTimeOfDay } ?: return null
         val only = onlyMeeting(card, events) ?: return null
         return only.takeIf { it.timeValid && it.startMs!! - start > aheadMs && it.startMs - start <= OFFSET_WINDOW_MS }
+    }
+
+    /**
+     * #749 (owner 2026-12-02): a card whose sport is not stated ([ScoreCard.sportStated]; such a card takes a game within
+     * [TIE_BREAK_MS] only, #719) may take the pair's game within [windowMs] of its timed start when that is the pair's ONLY
+     * meeting that ESPN day in any sport: a listing source whose clock is a fixed 1-3 h off ESPN's. [among]: the boards the
+     * card may take a game from; the game must be its one meeting there, both sides STRONG, never a women's-feed game for a
+     * plain card. [slate]: every board loaded, of every sport and league; on each ESPN day of the window the pair may meet
+     * there only in that game, its names read loosely (any squad, a WEAK name too: a men's and a women's game, or a second
+     * sport, are two meetings). Fails closed: every board that could hold a second meeting must have answered for each of
+     * those days ([loaded]): the whole soccer slate (soccer/all) for a soccer game or a soccer league in [held], else the
+     * game's own league, its women's college counterpart, and each league of [held] (whose loaded team lists hold the pair).
+     * Never cached: the slate may change on the next poll. Null otherwise.
+     */
+    fun soleMeetingNear(
+        card: ScoreCard,
+        among: List<ScoreSnapshot>,
+        slate: List<ScoreSnapshot>,
+        held: Collection<EspnLeague>,
+        loaded: (EspnLeague, LocalDate) -> Boolean
+    ): ScoreSnapshot? {
+        if (card.sportStated || !card.hasTimeOfDay) return null
+        val start = card.startMs ?: return null
+        val home = side(card.teams.home, card)
+        val away = side(card.teams.away, card)
+        val only = among
+            .filter { event -> event.startMs != null && abs(event.startMs - start) <= windowMs && score(home, away, event) != null }
+            .distinctBy { it.eventId }
+            .singleOrNull() ?: return null
+        if ((score(home, away, only) ?: 0) < bothStrong) return null
+        if (isWomenFeed(only) && !saysWomen(home) && !saysWomen(away)) return null
+        val first = EspnDay.of(start - windowMs)
+        val last = EspnDay.of(start + windowMs)
+        val days = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
+        val boards = (held + only.league).flatMap(::slateOf).distinct()
+        if (days.any { day -> boards.any { !loaded(it, day) } }) return null
+        val from = first.atStartOfDay(EASTERN).toInstant().toEpochMilli()
+        val until = last.plusDays(1).atStartOfDay(EASTERN).toInstant().toEpochMilli()
+        val bareHome = side(card.teams.home)
+        val bareAway = side(card.teams.away)
+        val second = slate.any { event ->
+            event.eventId != only.eventId && event.startMs != null && event.startMs >= from && event.startMs < until &&
+                namesPair(bareHome, bareAway, event)
+        }
+        return only.takeUnless { second }
+    }
+
+    /** True when [home] and [away] each name a different team of [event], in either order, whatever their squad ([touches]). */
+    private fun namesPair(home: Side, away: Side, event: ScoreSnapshot): Boolean {
+        val college = isCollegeFeed(event)
+        val first = competitor(event.home, null, college)
+        val second = competitor(event.away, null, college)
+        return (first.names(home) && second.names(away)) || (second.names(home) && first.names(away))
     }
 
     /** The pair's only meeting among [events], both sides STRONG; a women's-feed game only for a card naming a women's side. */
@@ -653,6 +706,17 @@ class ScoreMatcher(
 
         private fun competitor(team: ScoreTeam, qualifier: String?, college: Boolean = false): Competitor =
             competitors(Triple(team, qualifier, college))
+
+        /**
+         * #749: the boards that hold [league]'s whole slate of a day: soccer/all for any soccer league; else the league and,
+         * for men's college basketball, the women's (the same schools meet the same day). A women's league of another sport
+         * (WNBA) never has the men's pair's names.
+         */
+        private fun slateOf(league: EspnLeague): List<EspnLeague> = when {
+            league.sport == SOCCER -> listOf(EspnLeagueMap.SOCCER_ALL)
+            league == EspnLeagueMap.COLLEGE_BASKETBALL -> listOf(league, EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN)
+            else -> listOf(league)
+        }
 
         /** A college feed (item 4): a team's location is its school. */
         private fun isCollegeFeed(event: ScoreSnapshot): Boolean = event.league in COLLEGE_FEEDS

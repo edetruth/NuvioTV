@@ -85,10 +85,11 @@ object SportsLiveSquad {
     fun ofCatalogName(catalog: String): String? = catalogs(catalog)
 
     /**
-     * #720, #707: every squad word written anywhere in [title] (a game's title, its competition heading or tail included:
-     * "WSL - Arsenal vs Chelsea", "Barcelona vs Benfica - UEFA Youth League", "Arsenal Women vs Chelsea Women"), read as
-     * [unread] reads a side: never "Juniors", a lone "W" or "B". Read only to veto ([covers]): the title's game is of that
-     * squad, so neither side stands for a team of another. Null when none.
+     * #720, #707: every squad word written in [title] where no side keeps it (its competition heading or tail: "WSL - Arsenal
+     * vs Chelsea", "Barcelona vs Benfica - UEFA Youth League"), read as [unread] reads a side: never "Juniors", a lone "W" or
+     * "B". #748: a word one side carries ("Fleetwood Town vs Leeds United U21") is that side's own marker, never the other
+     * side's. Read only to veto ([covers]): the title's game is of that squad, so neither side stands for a team of another.
+     * Null when none.
      */
     fun ofTitle(title: String): String? = titles(title)
 
@@ -206,7 +207,15 @@ object SportsLiveSquad {
     private val competitions = Memo(4_096) { text: String -> competitionUncached(text) }
     private val catalogs = Memo(1_024) { text: String -> catalogUncached(text) }
     private val unreads = Memo(8_192) { name: String -> competitionUncached(splits(name).base, side = true) }
-    private val titles = Memo(8_192) { title: String -> competitionUncached(title, side = true) }
+    private val titles = Memo(8_192) { title: String -> titleUncached(title) }
+
+    // #748: a title's squad words, less those its two sides carry themselves ("Leeds United U21" is that side's marker only).
+    private fun titleUncached(title: String): String? {
+        val all = competitionUncached(title, side = true) ?: return null
+        val (first, second) = SportsLiveTeams.writtenOrder(title) ?: return all
+        val own = union(competitionUncached(first, side = true), competitionUncached(second, side = true)) ?: return all
+        return join(parts(all) - parts(own).toSet())
+    }
 
     // Where a listing joins two competitions ("EPL & WSL", "NBA / WNBA", "Football, WSL", "MLS and NWSL", "EPL - WSL",
     // "Premier League · WSL", "NBA • WNBA"): single characters, and words or dashes with a space either side.
