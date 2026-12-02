@@ -233,7 +233,7 @@ internal fun DetailChildHost(
                     val nestedArgs = nestedEntry.arguments
                     MetaDetailsScreen(
                         viewModel = hiltViewModel(nestedEntry),
-                        heroBackdropUrl = nestedArgs?.getString("heroBackdropUrl")?.takeIf { it.isNotBlank() },
+                        heroBackdropUrl = nestedArgs?.getString("heroBackdropUrl")?.takeIf { it.isNotBlank() && !com.nuvio.tv.ui.screens.sportslive.sportsLiveHidesExtras(nestedArgs?.getString("itemId")) }, // Fork #686 (rc3 F9): as NuvioNavHost
                         playOnLoad = nestedArgs?.getString("playOnLoad")?.toBooleanStrictOrNull() == true,
                         playOnLoadManually = nestedArgs?.getString("manualSelection")?.toBooleanStrictOrNull() == true,
                         onBackPress = { childNav.popBackStack() },

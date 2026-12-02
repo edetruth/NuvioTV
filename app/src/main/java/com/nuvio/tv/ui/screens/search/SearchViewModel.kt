@@ -63,7 +63,8 @@ class SearchViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
-    val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
+    private val sportsLiveSuggestions = com.nuvio.tv.ui.screens.sportslive.SportsLiveSuggestionSources(MAX_SUGGESTIONS) // Fork #686
+    val uiState: StateFlow<SearchUiState> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_uiState.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLiveSearchState(it, sportsLiveSuggestions) } // Fork #686: no hidden replay, again on every gate change
 
     /** Saved focus state for restoring scroll/focus position after returning from details. */
     var savedFocusRowKey: String? = null
@@ -356,7 +357,7 @@ class SearchViewModel @Inject constructor(
             .mapNotNull { name -> suggestionRank(name, queryLower)?.let { name to it } }
             .sortedBy { it.second }
             .map { it.first }
-            .take(MAX_SUGGESTIONS)
+            .take(sportsLiveSuggestions.pool(MAX_SUGGESTIONS)) // Fork #686 (rc3 F2): the strip is cut to MAX_SUGGESTIONS after hidden replays leave
 
     /**
      * Every catalog's titles, taken one position at a time: each catalog's first title, then each
@@ -424,7 +425,7 @@ class SearchViewModel @Inject constructor(
                             posterScreen = com.nuvio.tv.core.poster.CustomPosterScreen.SEARCH
                         ).collect { result ->
                             if (result is NetworkResult.Success && _uiState.value.query.trim() == query) {
-                                val names = com.nuvio.tv.ui.screens.sportslive.sportsLiveSuggestionNames(result.data.items) // Fork #117: a hidden replay's title masked
+                                val names = sportsLiveSuggestions.names(result.data.items) // Fork #117 masked; #686: a hidden replay's left out where published
                                 val previous = namesByCatalog.put(catalogIndex, names)
                                 // Catalog results arrive independently and are merged, so a batch
                                 // whose titles all fail the filter ranks to nothing while the batch
@@ -481,11 +482,9 @@ class SearchViewModel @Inject constructor(
         val state = _uiState.value
         val query = state.submittedQuery.trim().ifBlank { state.query.trim() }
         if (query.length < MIN_SEARCH_QUERY_LENGTH) return
-        val hasRealResults = state.catalogRows.any { row ->
-            row.items.any { item -> !item.id.startsWith("__placeholder_") }
-        } || catalogsMap.values.any { row ->
-            row.items.any { item -> !item.id.startsWith("__placeholder_") }
-        }
+        // Fork #686 (rc3 F8): a hidden replay is not a result.
+        val hasRealResults = com.nuvio.tv.ui.screens.sportslive.sportsLiveSearchShowsResults(state.catalogRows) ||
+            com.nuvio.tv.ui.screens.sportslive.sportsLiveSearchShowsResults(catalogsMap.values)
         if (!hasRealResults) return
         viewModelScope.launch {
             searchHistoryDataStore.saveRecentSearch(query, MAX_RECENT_SEARCHES)
@@ -617,7 +616,7 @@ class SearchViewModel @Inject constructor(
                 // An explicit submit that lands on a query the live search already finished still
                 // counts as a search the user confirmed, so remember it instead of skipping out
                 // of the history save below.
-                if (rememberToHistory && catalogsMap.values.any { row -> row.items.isNotEmpty() }) {
+                if (rememberToHistory && com.nuvio.tv.ui.screens.sportslive.sportsLiveSearchShowsResults(catalogsMap.values)) { // Fork #686 (rc3 F8): never for hidden-only results
                     viewModelScope.launch {
                         searchHistoryDataStore.saveRecentSearch(query, MAX_RECENT_SEARCHES)
                     }
@@ -735,7 +734,7 @@ class SearchViewModel @Inject constructor(
                     // rememberSearchFromTextInput)
                     // writes history. Live search fires per keystroke and would otherwise record
                     // every prefix ("do", "dog") even when the user never confirmed the search.
-                    if (rememberToHistory && catalogsMap.values.any { row -> row.items.isNotEmpty() }) {
+                    if (rememberToHistory && com.nuvio.tv.ui.screens.sportslive.sportsLiveSearchShowsResults(catalogsMap.values)) { // Fork #686 (rc3 F8): never for hidden-only results
                         viewModelScope.launch {
                             searchHistoryDataStore.saveRecentSearch(query, MAX_RECENT_SEARCHES)
                         }
@@ -1051,9 +1050,10 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun loadNextDiscoverResults() {
-        if (_uiState.value.pendingDiscoverResults.isNotEmpty()) {
+        if (uiState.value.pendingDiscoverResults.isNotEmpty()) { // Fork #686: shown cards wait (not only hidden replays)
             showMoreDiscoverResults()
         } else {
+            com.nuvio.tv.ui.screens.sportslive.sportsLivePassHiddenPending(_uiState) // Fork #686 (claim 3): no press spent on hidden replays
             revealBatchAfterNextDiscoverFetch = true
             loadMoreDiscoverResults()
         }

@@ -147,6 +147,8 @@ internal fun ModernHeroMediaLayer(
     if (rawBackdrop != null && rawBackdrop != displayedBackdrop && !enriching) {
         displayedBackdrop = rawBackdrop!!
     }
+    val artStamp = com.nuvio.tv.ui.screens.sportslive.sportsLiveArtStamp() // Fork #686: read before the art is judged, so a later change only fails closed
+    displayedBackdrop = com.nuvio.tv.ui.screens.sportslive.sportsLiveHeldArt(displayedBackdrop, rawBackdrop) // Fork #686: no art held from before a gate change
     val imageModel = remember(
         localContext,
         displayedBackdrop,
@@ -161,8 +163,9 @@ internal fun ModernHeroMediaLayer(
         }
     }
     // Keep HeroBackdropState in sync for navigation transitions.
-    LaunchedEffect(displayedBackdrop) {
-        displayedBackdrop?.let { HeroBackdropState.update(it) }
+    // Fork #686: also when the art went (no art handed to the next screen) and with the stamp it was chosen under.
+    LaunchedEffect(displayedBackdrop, artStamp) {
+        HeroBackdropState.update(displayedBackdrop, artStamp)
     }
 
     var heroMediaRect by remember { mutableStateOf<Rect?>(null) }

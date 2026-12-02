@@ -190,7 +190,7 @@ class StreamScreenViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _uiState = MutableStateFlow(
-        StreamScreenUiState(
+        com.nuvio.tv.ui.screens.sportslive.sportsLiveStreamRoute(StreamScreenUiState( // Fork #686: whoever built the route (an old launcher row, a restored back stack)
             videoId = videoId,
             contentId = contentId ?: videoId.substringBefore(":"),
             contentType = contentType,
@@ -204,7 +204,7 @@ class StreamScreenViewModel @Inject constructor(
             runtime = runtime,
             genres = genres,
             year = year
-        )
+        ))
     )
     val uiState: StateFlow<StreamScreenUiState> = _uiState.asStateFlow()
     val watchProgress = run {

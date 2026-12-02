@@ -31,6 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -143,7 +144,8 @@ fun CatalogSeeAllScreen(
     }
 
     // Load more when scrolling near the bottom
-    LaunchedEffect(gridState, catalogRow?.items?.size) {
+    val latestCatalogRow by rememberUpdatedState(catalogRow) // Fork #686: the row as it is now, not as the effect started
+    LaunchedEffect(gridState, com.nuvio.tv.ui.screens.sportslive.sportsLiveSeeAllPagingKey(catalogRow)) { // Fork #686: asked again after each page that landed, never after a failed load
         snapshotFlow {
             val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             val total = gridState.layoutInfo.totalItemsCount
@@ -151,8 +153,8 @@ fun CatalogSeeAllScreen(
         }
             .distinctUntilChanged()
             .collect { (lastVisible, total) ->
-                if (total > 0 && lastVisible >= total - 10) {
-                    val row = catalogRow
+                val row = latestCatalogRow
+                if (com.nuvio.tv.ui.screens.sportslive.sportsLiveWantsNextPage(lastVisible, total, row?.items?.size ?: 0)) { // Fork #686: also when no card shows
                     if (row != null && row.hasMore && !row.isLoading) {
                         if (serverCatalog != null) {
                             serverCatalog.loadMore()

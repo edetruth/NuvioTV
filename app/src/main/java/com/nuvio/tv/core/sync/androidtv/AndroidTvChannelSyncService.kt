@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -79,13 +81,22 @@ class AndroidTvChannelSyncService @Inject constructor(
                     reconcileFromCache(settings)
                 }
         }
+        // Fork #686 (rc3 B7): a gate change (a replay learned, a profile's rule read or switched) reconciles on its own,
+        // not behind the first CW snapshot, so a hidden replay's tile leaves the launcher at once.
+        scope.launch { com.nuvio.tv.ui.screens.sportslive.sportsLiveGateChanges().debounce(DEBOUNCE_MS).collect { runCatching { reconcileFromCache() } } }
     }
 
     /**
      * Reads the CW enrichment cache and reconciles the launcher channel.
      * Called both from the live observer and from [TvChannelRefreshJobService].
      */
-    suspend fun reconcileFromCache(settings: ChannelSettingsSnapshot? = null) {
+    suspend fun reconcileFromCache(settings: ChannelSettingsSnapshot? = null) = reconcileLock.withLock { reconcileNow(settings) } // Fork #686
+
+    // Fork #686 (claim 2): one run at a time, each reading the cache and the gate inside the lock, so an older run never
+    // publishes after a newer one (a hidden replay's tile put back, or the channel and Watch next written twice at once).
+    private val reconcileLock = Mutex()
+
+    private suspend fun reconcileNow(settings: ChannelSettingsSnapshot?) {
         val resolvedSettings = settings ?: run {
             val daysCap = traktSettingsDataStore.continueWatchingDaysCap.first()
             val dismissed = traktSettingsDataStore.dismissedNextUpKeys.first()
@@ -105,6 +116,7 @@ class AndroidTvChannelSyncService @Inject constructor(
         )
         val channelItems = buildChannelItems(inProgressItems, nextUpItems, resolvedSettings)
             .withCustomPosterArt(posterPattern)
+            .let { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownProgress(it) } // Fork #686 (D6): no replay any profile hides
 
         Log.d(
             TAG,

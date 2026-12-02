@@ -111,6 +111,14 @@ fun HeroCarousel(
     val currentOnItemFocus by rememberUpdatedState(onItemFocus)
     val currentOnActiveItemChanged by rememberUpdatedState(onActiveItemChanged)
     var activeIndex by remember { mutableIntStateOf(initialActiveIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))) }
+    // Fork #686 (rc3 B1): slides can leave (a replay hidden): the same slide stays when still listed, else the one in its
+    // place; never an index past the end.
+    val slideIds = items.map { it.id }
+    val shownSlideIds = remember { arrayOf(slideIds) }
+    if (shownSlideIds[0] != slideIds) {
+        activeIndex = com.nuvio.tv.ui.screens.sportslive.sportsLiveHeroIndex(shownSlideIds[0], slideIds, activeIndex)
+        shownSlideIds[0] = slideIds
+    }
     var isFocused by remember { mutableStateOf(false) }
     // Slide whose description is still on its first scroll pass, or -1.
     var descriptionScrollHoldIndex by remember { mutableIntStateOf(-1) }

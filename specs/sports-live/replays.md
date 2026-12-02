@@ -28,6 +28,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveReplayRecords.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveReplayWayBack.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveReplayResume.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveReplayExclude.kt
 ---
 
 # Purpose
@@ -105,6 +106,20 @@ replays with their own lifetime rule (below).
   reveal, a window's end or a switch to a Show profile; a replay opened hidden this session stays masked for that
   profile only until its result is revealed or watched (an ended entry, wherever it was written). Titles the section never listed are never masked.
 - The player masks by the video it plays when only that one is a hidden folder's (#638).
+- **Hidden replays are left out outside the section** (`SportsLiveReplayExclude.kt`, #686 stage C): while the gate hides
+  a replay for the active profile it is not listed in Search (results, suggestions, See all), Discover, the Library
+  (grid, type counts, genre and year chips), folders, Home (rows, hero, grid, Continue Watching, Up next; Modern,
+  Classic and Grid) or the ambient slideshow. The Android TV Watch next and channel rows leave out a replay ANY profile
+  hides (D6: the launcher is shared; every known replay before the profiles' settings are read). It stays watchable in
+  Sports & Live > Replays. Each list owner keeps what it loaded and publishes it filtered, again on every gate change
+  and in the same read as a profile switch, so it disappears at once and comes back when shown again, without a reload.
+  A row left with no card is dropped (a loading row stays); Home's own Sports & Live rows are never filtered. An open
+  long-press dialog, the Classic focus artwork, a trailer and the ambient slide on screen of a replay that becomes hidden
+  close at once. Search and Discover's no-results message adds "Sports replays you've chosen not to spoil are only in
+  Sports & Live > Replays." for a profile with sports add-ons whose Scores rule can hide a replay (never a count, never
+  depending on whether something was hidden). A route built before (an old launcher row, a restored back stack) still
+  opens: the Stream screen, both players (an external one too) and the system media controls get its title, episode
+  and file name masked and no art, year or length.
 
 # Decisions
 - Hide Add to Library on hidden replays only; other titles unchanged (2026-11-24, #426)
@@ -123,6 +138,8 @@ replays with their own lifetime rule (below).
 - D6: the Android TV launcher rows leave out a replay any profile hides (owner, 2026-12-01, #705)
 - A profile with Sports & Live off hides nothing; team folders are judged by sport (owner, 2026-12-01, #686)
 - Excluded outside the section, not masked; only replays Sports & Live knows are touched (owner, 2026-12-01, #686 #117)
+- D4 also under Search's and Discover's no-results message, for a profile with sports add-ons whose rule can hide a
+  replay (owner, 2026-12-01, #705 #686)
 
 # Related specs
 * [Results](/sports-live/results.md)

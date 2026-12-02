@@ -43,7 +43,8 @@ internal fun HomeViewModel.createShuffleHomeState(): StateFlow<HomeUiState> {
                     season = video.season, episode = video.episode, overview = video.overview, available = video.available)
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
+    }.let { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownHomeState(it) } // Fork #686: no hidden replay in any Home list, again on every gate change
+        .stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 }
 
 private fun HomeViewModel.finishedShuffleSeeds() = combine(

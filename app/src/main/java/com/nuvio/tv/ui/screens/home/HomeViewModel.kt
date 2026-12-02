@@ -140,7 +140,7 @@ class HomeViewModel @Inject constructor(
     }
 
     internal val _modernHomePresentation = MutableStateFlow(ModernHomePresentationState())
-    val modernHomePresentation: StateFlow<ModernHomePresentationState> = _modernHomePresentation.asStateFlow()
+    val modernHomePresentation: StateFlow<ModernHomePresentationState> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_modernHomePresentation.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownPresentation(it) } // Fork #686: no hidden replay's card in the same read as the gate change
 
     internal val _movieWatchedStatus = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val movieWatchedStatus: StateFlow<Map<String, Boolean>> = _movieWatchedStatus.asStateFlow()
@@ -154,7 +154,7 @@ class HomeViewModel @Inject constructor(
         .map(StreamAutoPlayPolicy::isEffectivelyEnabled)
         .distinctUntilChanged()
     internal val _fullCatalogRows = MutableStateFlow<List<CatalogRow>>(emptyList())
-    val fullCatalogRows: StateFlow<List<CatalogRow>> = _fullCatalogRows.asStateFlow()
+    val fullCatalogRows: StateFlow<List<CatalogRow>> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_fullCatalogRows.asStateFlow()) { rows -> rows.map { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownRow(it) } } // Fork #686: See all (an emptied row shows its empty state)
 
     private val _focusState = MutableStateFlow(HomeScreenFocusState())
     val focusState: StateFlow<HomeScreenFocusState> = _focusState.asStateFlow()
@@ -188,10 +188,10 @@ class HomeViewModel @Inject constructor(
     internal fun setEnrichingItemId(id: String?) { _enrichingItemId.value = id }
 
     internal val _lastEnrichedPreview = MutableStateFlow<MetaPreview?>(null)
-    val lastEnrichedPreview: StateFlow<MetaPreview?> = _lastEnrichedPreview.asStateFlow()
+    val lastEnrichedPreview: StateFlow<MetaPreview?> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_lastEnrichedPreview.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownPreview(it) } // Fork #686
 
     internal val _enrichedPreviews = MutableStateFlow<Map<String, MetaPreview>>(emptyMap())
-    val enrichedPreviews: StateFlow<Map<String, MetaPreview>> = _enrichedPreviews.asStateFlow()
+    val enrichedPreviews: StateFlow<Map<String, MetaPreview>> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_enrichedPreviews.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownById(it) } // Fork #686
 
     internal fun addEnrichedPreview(id: String, preview: MetaPreview) {
         _enrichedPreviews.update { current ->
@@ -384,9 +384,9 @@ class HomeViewModel @Inject constructor(
     )
     internal val placeholderDescriptors = mutableListOf<PlaceholderDescriptor>()
     val trailerPreviewUrls: Map<String, String>
-        get() = trailerPreviewUrlsState
+        get() = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownById(trailerPreviewUrlsState) // Fork #686: a hidden replay's trailer stops
     val trailerPreviewAudioUrls: Map<String, String>
-        get() = trailerPreviewAudioUrlsState
+        get() = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownById(trailerPreviewAudioUrlsState) // Fork #686
 
     init {
         viewModelScope.launch {

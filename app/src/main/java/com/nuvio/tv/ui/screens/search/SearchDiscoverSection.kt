@@ -223,8 +223,11 @@ internal fun DiscoverSection(
             )
         }
 
+        // Fork #686 (claim 3): every loaded card a hidden replay and the catalog has more: ask for the next page by itself.
+        val keepsPaging = selectedCatalog != null && com.nuvio.tv.ui.screens.sportslive.sportsLiveDiscoverKeepsPaging(uiState) && !uiState.discoverLoadingMore
+        LaunchedEffect(keepsPaging, uiState.discoverNextSkip) { if (keepsPaging) onLoadMore() }
         when {
-            uiState.discoverLoading && uiState.discoverResults.isEmpty() -> {
+            (uiState.discoverLoading || (selectedCatalog != null && com.nuvio.tv.ui.screens.sportslive.sportsLiveDiscoverKeepsPaging(uiState))) && uiState.discoverResults.isEmpty() -> { // Fork #686: more pages, none shown yet
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -279,7 +282,7 @@ internal fun DiscoverSection(
             uiState.discoverInitialized && !uiState.discoverLoading && selectedCatalog != null -> {
                 EmptyScreenState(
                     title = stringResource(R.string.discover_empty_no_content_title),
-                    subtitle = stringResource(R.string.discover_empty_no_content_subtitle),
+                    subtitle = com.nuvio.tv.ui.screens.sportslive.sportsLiveNoResultsSubtitle(stringResource(R.string.discover_empty_no_content_subtitle)), // Fork #686 D4
                     icon = Icons.Default.Search
                 )
             }
@@ -514,11 +517,11 @@ internal fun DiscoverGrid(
     }
     var localRestoreFocusedItemIndex by remember { mutableStateOf(-1) }
     var localShouldRestoreFocusedItem by remember { mutableStateOf(false) }
-    val effectiveFocusedItemIndex = if (localShouldRestoreFocusedItem) {
+    val effectiveFocusedItemIndex = com.nuvio.tv.ui.screens.sportslive.sportsLiveFocusIndex(if (localShouldRestoreFocusedItem) { // Fork #686: a card may have left
         localRestoreFocusedItemIndex
     } else {
         focusedItemIndex
-    }
+    }, items.size)
     val effectiveShouldRestoreFocusedItem = shouldRestoreFocusedItem || localShouldRestoreFocusedItem
     val actionType = when {
         pendingCount > 0 -> DiscoverGridAction.ShowMore

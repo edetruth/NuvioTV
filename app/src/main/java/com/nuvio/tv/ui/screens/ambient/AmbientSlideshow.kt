@@ -93,6 +93,7 @@ fun AmbientSlideshow(
     var motion by remember { mutableStateOf(nextAmbientMotion(null)) }
 
     val latestSlides by rememberUpdatedState(slides)
+    com.nuvio.tv.ui.screens.sportslive.SportsLiveCloseWhenHidden(current?.slide, { com.nuvio.tv.ui.screens.sportslive.sportsLiveExcludedSlide(it) }) { current = null } // Fork #686: the slide on screen goes at once
 
     LaunchedEffect(Unit) {
         coroutineScope {
@@ -109,7 +110,7 @@ fun AmbientSlideshow(
                 }
                 val loaded = (pending ?: async {
                     loadSlide(context, available[index % available.size], screenWidthPx, screenHeightPx)
-                }).await()
+                }).await()?.takeUnless { com.nuvio.tv.ui.screens.sportslive.sportsLiveExcludedSlide(it.slide) } // Fork #686 (rc3 F6): a prefetched slide hidden since
                 index += 1
                 val upcoming = latestSlides
                 pending = upcoming.takeIf { it.isNotEmpty() }?.let { list ->

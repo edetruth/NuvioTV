@@ -47,6 +47,8 @@ import com.nuvio.tv.core.poster.withCustomPosterUrls
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -143,7 +145,8 @@ class FolderDetailViewModel @Inject constructor(
     private val folderId: String = savedStateHandle["folderId"] ?: ""
 
     private val _uiState = MutableStateFlow(FolderDetailUiState())
-    val uiState: StateFlow<FolderDetailUiState> = _uiState.asStateFlow()
+    private val sportsLiveHome = com.nuvio.tv.ui.screens.sportslive.SportsLiveHomeFilter() // Fork #686
+    val uiState: StateFlow<FolderDetailUiState> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_uiState.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLiveFolderState(it, sportsLiveHome) } // Fork #686: tabs, follow layout and its Modern presentation without hidden replays, in the same read as a gate change
 
     private var movieWatchedJob: Job? = null
     private var enrichFocusJob: Job? = null
@@ -152,16 +155,19 @@ class FolderDetailViewModel @Inject constructor(
     private val _enrichingItemId = MutableStateFlow<String?>(null)
     val enrichingItemId: StateFlow<String?> = _enrichingItemId.asStateFlow()
     private val _enrichedPreviews = MutableStateFlow<Map<String, MetaPreview>>(emptyMap())
-    val enrichedPreviews: StateFlow<Map<String, MetaPreview>> = _enrichedPreviews.asStateFlow()
+    val enrichedPreviews: StateFlow<Map<String, MetaPreview>> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_enrichedPreviews.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownById(it) } // Fork #686
     private val _trailerPreviewUrls = MutableStateFlow<Map<String, String>>(emptyMap())
-    val trailerPreviewUrls: StateFlow<Map<String, String>> = _trailerPreviewUrls.asStateFlow()
+    val trailerPreviewUrls: StateFlow<Map<String, String>> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_trailerPreviewUrls.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownById(it) } // Fork #686: a hidden replay's trailer stops
     private val _trailerPreviewAudioUrls = MutableStateFlow<Map<String, String>>(emptyMap())
-    val trailerPreviewAudioUrls: StateFlow<Map<String, String>> = _trailerPreviewAudioUrls.asStateFlow()
+    val trailerPreviewAudioUrls: StateFlow<Map<String, String>> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_trailerPreviewAudioUrls.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownById(it) } // Fork #686
     private val trailerPreviewLoadingIds = mutableSetOf<String>()
     private val trailerPreviewNegativeCache = mutableSetOf<String>()
     private val trailerPreviewYoutubeKeys = mutableMapOf<String, String>()
     private var continueTrailerInDetails = false
     private val modernCarouselRowBuildCache = ModernCarouselRowBuildCache()
+    // Fork #686 (rc3 B3): one Modern build at a time (the cache is not thread-safe); a newer build replaces an older one.
+    private val followLayoutBuildLock = kotlinx.coroutines.sync.Mutex()
+    private var followLayoutBuildJob: Job? = null
     private var activeTrailerPreviewItemId: String? = null
     private var trailerPreviewRequestVersion: Long = 0L
     private var trailerPreviewJob: Job? = null
@@ -552,14 +558,15 @@ class FolderDetailViewModel @Inject constructor(
         // Build modern presentation off the main thread to avoid jank.
         val needsModernPresentation = _uiState.value.homeLayout == HomeLayout.MODERN
         if (needsModernPresentation) {
-            viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            followLayoutBuildJob?.cancel() // Fork #686
+            followLayoutBuildJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
                 val tmdbSettings = tmdbSettingsDataStore.settings.first()
                 val currentHomeLayout = _uiState.value.homeLayout
                 val tmdbEnabledForModern = tmdbSettings.enabled &&
                     (currentHomeLayout != HomeLayout.MODERN || tmdbSettings.modernHomeEnabled)
                 val externalMetaEnabled = layoutPreferenceDataStore.preferExternalMetaAddonDetail.first()
                 val computedHeroEnrichmentEnabled = tmdbEnabledForModern || externalMetaEnabled
-                val modernPresentation = buildModernHomePresentation(
+                val modernPresentation = followLayoutBuildLock.withLock { buildModernHomePresentation( // Fork #686: one build at a time
                     input = ModernHomePresentationInput(
                         homeRows = homeRows,
                         catalogRows = allRows,
@@ -573,7 +580,8 @@ class FolderDetailViewModel @Inject constructor(
                     ),
                     cache = modernCarouselRowBuildCache,
                     context = appContext
-                )
+                ) }
+                ensureActive() // Fork #686: a newer build replaced this one
                 _uiState.update { s ->
                     val homeState = HomeUiState(
                         catalogRows = allRows,
