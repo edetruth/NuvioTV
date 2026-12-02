@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -491,7 +492,21 @@ private fun PartyContent(
     val watchFocusRequester = remember { FocusRequester() }
     val absent = com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(party.media) // Fork #725: no "Watch with the party" for a hidden replay
     val leaveFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(absent) { (if (absent) leaveFocusRequester else watchFocusRequester).requestFocusAfterFrames() } // Fork #725: Leave is first when there is no "Watch with the party"
+    val endFocusRequester = remember { FocusRequester() }
+    val hostFocusRequester = remember { FocusRequester() }
+    var watchFocused by remember { mutableStateOf(false) }
+    var showWatch by remember { mutableStateOf(!absent) }
+    // Fork #725: first focus only when the screen opens (Leave when there is no "Watch with the party"; no confirmation on Leave, so it is never a fallback).
+    LaunchedEffect(Unit) { (if (absent) leaveFocusRequester else watchFocusRequester).requestFocusAfterFrames() }
+    // Fork #725: the party switches while the screen is open. The row stays one frame so a focused Watch hands its focus to the
+    // nearest remaining control (End, else the host's first setting; never Leave); elsewhere focus does not move.
+    LaunchedEffect(absent) {
+        if (absent && showWatch && watchFocused) {
+            val next = if (party.isHost && party.members.size > 1) endFocusRequester else if (party.isHost) hostFocusRequester else null
+            runCatching { next?.requestFocus() }
+        }
+        showWatch = !absent
+    }
 
     Row(
         modifier = Modifier.fillMaxSize(),
@@ -523,18 +538,19 @@ private fun PartyContent(
             ) {
                 item(key = "party_actions") {
                     SettingsGroupCard {
-                        if (!absent) SettingsActionRow( // Fork #725
+                        if (showWatch) SettingsActionRow( // Fork #725
                             title = stringResource(R.string.party_watch_with_party),
                             subtitle = null,
-                            onClick = { onWatch(party.media) },
+                            onClick = { if (!absent) onWatch(party.media) },
                             leadingIcon = Icons.Rounded.PlayArrow,
-                            modifier = Modifier.focusRequester(watchFocusRequester),
+                            modifier = Modifier.focusRequester(watchFocusRequester).onFocusChanged { watchFocused = it.hasFocus },
                         )
                         PartyActions(
                             party = party,
                             onLeave = repository::leave,
                             onEnd = repository::end,
                             leaveModifier = Modifier.focusRequester(leaveFocusRequester),
+                            endModifier = Modifier.focusRequester(endFocusRequester),
                         )
                     }
                 }
@@ -555,6 +571,7 @@ private fun PartyContent(
                                 party = party,
                                 onHostOnlyChange = repository::setHostOnly,
                                 onSharingChange = repository::setSharing,
+                                firstModifier = Modifier.focusRequester(hostFocusRequester),
                             )
                         }
                     }

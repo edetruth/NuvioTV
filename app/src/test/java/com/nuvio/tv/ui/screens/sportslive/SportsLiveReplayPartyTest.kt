@@ -134,6 +134,8 @@ class SportsLiveReplayPartyTest {
         learnReplay()
         assertTrue("by the episode", sportsLivePartyScreenAbsent("replay", "folder"))
         assertTrue("by the title", sportsLivePartyScreenAbsent("replay:1:2", "replay"))
+        assertTrue("a sibling's screen: the party's own item is the hidden one", sportsLivePartyAbsent(bare))
+        assertFalse("a shown sibling is unaffected", sportsLivePartyAbsent(sibling.copy(metaId = "tt9", videoId = "tt9:1:1")))
         assertFalse("another film", sportsLivePartyScreenAbsent("tt1", "tt1"))
     }
 
@@ -156,9 +158,10 @@ class SportsLiveReplayPartyTest {
                 "if (${g}sportsLivePartyAbsentNow(party.media)) ${g}SportsLivePartyAbsentLine(centered = true) else MediaTitle(",
                 "?.takeUnless { ${g}sportsLivePartyAbsentNow(it) }",
                 "if (!${g}sportsLivePartyAbsent(current.media)) onWatch(current.media)",
+                "onClick = { if (!absent) onWatch(party.media) }",
                 "if (!isValidPartyCode(code) || state.busy || blockedError != null || previewAbsent) return",
                 "canSubmit = isValidPartyCode(code) && !previewAbsent &&",
-                "if (!absent) SettingsActionRow(",
+                "if (showWatch) SettingsActionRow(",
             )
         ) assertTrue("PartyScreen: $seam", screen.contains(seam))
         assertEquals("MediaTitle drawn only from MediaHeader and the guarded You're in", 2, Regex("""\bMediaTitle\(""").findAll(screen).count() - 1)
@@ -177,7 +180,11 @@ class SportsLiveReplayPartyTest {
         val stream = source("ui/screens/stream/StreamScreenViewModel.kt")
         assertTrue(stream.contains("combine(party.state, party.sharedStream, ${g}SportsLiveReplayGate.changes)"))
         assertTrue(stream.contains("sportsLivePartyScreenAbsent(videoId, contentId ?: videoId.substringBefore(\":\"))"))
-        assertTrue(source("ui/screens/party/PartyScreen.kt").contains("LaunchedEffect(absent) { (if (absent) leaveFocusRequester else watchFocusRequester)"))
+        assertTrue(stream.contains("|| ${g}sportsLivePartyAbsent(current.media)"))
+        val focus = source("ui/screens/party/PartyScreen.kt")
+        assertTrue("first focus only when the screen opens", focus.contains("LaunchedEffect(Unit) { (if (absent) leaveFocusRequester else watchFocusRequester).requestFocusAfterFrames() }"))
+        assertTrue("a focused Watch hands focus to End or the host's first setting, only when it had focus", focus.contains("if (absent && showWatch && watchFocused) {") && focus.contains("endFocusRequester else if (party.isHost) hostFocusRequester else null"))
+        assertEquals("Leave requester: declared, used on open, attached to Leave and nowhere else", 3, focus.split("leaveFocusRequester").size - 1)
         assertTrue(stream.contains("sportsLivePartySharedStream(videoId, contentId ?: videoId.substringBefore(\":\"), stream.toStream())"))
 
         // Any file that reads the party item's text or art, or opens it, must ask the gate (a new surface cannot skip it).
