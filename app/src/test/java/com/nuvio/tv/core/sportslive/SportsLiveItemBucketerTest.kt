@@ -47,6 +47,17 @@ class SportsLiveItemBucketerTest {
     }
 
     @Test
+    fun `a future kickoff with seconds keeps its start and is not live (694)`() {
+        val future = SportsLiveItemBucketer.describe(
+            meta("future", "Some Event", released = "2026-11-15T14:51:20Z"), // 21 min after now, seconds in it
+            highflyFootball,
+            now
+        )
+        assertEquals(Instant.parse("2026-11-15T14:51:20Z").toEpochMilli(), future.startMs)
+        assertFalse(future.isLive)
+    }
+
+    @Test
     fun `a released stamp at the request time is no start and makes no false live`() {
         // 14:30:12.345 = now plus 12.345 s: not a whole minute, from released alone (#546).
         val stamped = SportsLiveItemBucketer.describe(

@@ -69,7 +69,7 @@ always second.
 # Rules
 - Reminders and what they raise: [Alerts](/sports-live/alerts.md). A reminder is offered only for a game with a timed start.
 - Upcoming refreshes every 10 minutes while open (`SportsLiveRefreshPlan`); opening it with a stale sort sorts again at once.
-- A start time never comes from an add-on's `released` when that is the time of the request (not on a whole minute, within 30 min of now, no start in releaseInfo): such a row has no start, so it is never live by the clock (`SportsLiveTimeParser.parseStart` with nowMs, #546).
+- A start time never comes from an add-on's `released` when that is the time of the request (not on a whole minute, at most 2 min after now and at most 30 min before it, no start in releaseInfo; a start further ahead is a real kickoff, #694): such a row has no start, so it is never live by the clock (`SportsLiveTimeParser.parseStart` with nowMs, #546).
 - Scores, where any apply, follow [Scores modes](/sports-live/scores-modes.md).
 - Games hidden with Hide from Live Now are filtered out of Live now and Upcoming only.
 - **ESPN-first list** (live.29 step 7c, #524; classic unchanged): a game leaves Upcoming once the truth pass serves its ESPN

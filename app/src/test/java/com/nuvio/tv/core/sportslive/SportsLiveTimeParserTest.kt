@@ -82,4 +82,42 @@ class SportsLiveTimeParserTest {
         assertNull(SportsLiveTimeParser.parseStartMs("   ", null, now))
         assertNull(SportsLiveTimeParser.parseStartMs(null, null, now))
     }
+
+    // #694 / #546: a start with seconds in `released` is a request time only when it sits at or just before now.
+    private val kickoff = Instant.parse("2026-12-02T01:01:20Z").toEpochMilli() // 7:01:20 PM CST, whole minute is not 20 s
+    private fun parseAt(released: String, nowMs: Long) = SportsLiveTimeParser.parseStart("TBD", released, nowMs)?.startMs
+
+    @Test
+    fun `a future start with seconds is kept (listing 21 min before kickoff)`() {
+        val now = Instant.parse("2026-12-02T00:40:00Z").toEpochMilli()
+        assertEquals(kickoff, parseAt("2026-12-02T01:01:20Z", now))
+    }
+
+    @Test
+    fun `a future start with seconds is kept 1 min and 29 min before kickoff`() {
+        assertEquals(kickoff, parseAt("2026-12-02T01:01:20Z", kickoff - 60_000L))
+        assertEquals(kickoff, parseAt("2026-12-02T01:01:20Z", kickoff - 29 * 60_000L))
+    }
+
+    @Test
+    fun `a request time at now or just before now is dropped`() {
+        val now = Instant.parse("2026-12-02T01:01:20Z").toEpochMilli()
+        assertNull(parseAt("2026-12-02T01:01:20Z", now))
+        assertNull(parseAt("2026-12-02T01:01:20Z", now + 5_000L)) // fetched 5 s ago
+        assertNull(parseAt("2026-12-02T01:01:20Z", now + 10 * 60_000L)) // cached 10 min
+    }
+
+    @Test
+    fun `request time boundaries - 2 min clock skew and 30 min age`() {
+        assertNull(parseAt("2026-12-02T01:01:20Z", kickoff - 2 * 60_000L)) // start exactly 2 min ahead: skew
+        assertEquals(kickoff, parseAt("2026-12-02T01:01:20Z", kickoff - 2 * 60_000L - 1L)) // just beyond: real start
+        assertNull(parseAt("2026-12-02T01:01:20Z", kickoff + 30 * 60_000L)) // exactly 30 min old: request time
+        assertEquals(kickoff, parseAt("2026-12-02T01:01:20Z", kickoff + 30 * 60_000L + 1L)) // older: a start
+    }
+
+    @Test
+    fun `a whole minute start is never a request time`() {
+        val k = Instant.parse("2026-12-02T01:00:00Z").toEpochMilli()
+        assertEquals(k, parseAt("2026-12-02T01:00:00Z", k))
+    }
 }
