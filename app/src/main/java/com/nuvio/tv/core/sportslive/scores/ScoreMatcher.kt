@@ -577,7 +577,11 @@ class ScoreMatcher(
         private fun sideOf(name: String): Side = sides(name)
 
         private fun sideOfUncached(name: String): Side {
-            val (base, qualifier) = splitQualifier(fold(name))
+            val (base, own) = splitQualifier(fold(name))
+            // #682 review B3: a squad named in a heading before ": " ("UEFA Youth League: Real Madrid") is the side's squad,
+            // so the team after it never takes the senior game (and still takes its own: a women's or youth board).
+            val headingCut = base.lastIndexOf(": ")
+            val qualifier = SportsLiveSquad.union(own, if (headingCut > 0) SportsLiveSquad.ofCompetition(base.substring(0, headingCut)) else null)
             val team = withoutHeading(base)
             // #682: a competition written before the team ("Bundesliga Hertha BSC") is one more key of this one side.
             val club = withoutLeague(team, base, qualifier)
@@ -720,6 +724,9 @@ class ScoreMatcher(
             if (qualifier != null || SportsLiveSquad.ofCompetition(base) != null) return null
             val (league, club) = EspnLeagueIndex.leadingName(team) ?: return null
             if (EspnLeagueIndex.isWomen(league) || slugQualifier(league.league) != null) return null
+            // #682 review B2: a number right after the league is part of its name ("English Premier League 2" is the under-21
+            // league), never a club; "1. FC Koln" (a numbered club, the dot written) stays.
+            if (club.substringBefore(' ').all(Char::isDigit)) return null
             val words = SportsLiveTeams.normalise(club).split(' ').filter { it.isNotEmpty() }
             if (words.any { it in SportsLiveSquad.SIDE_WORDS }) return null
             if (words.none { word -> word.length >= 3 && word.any(Char::isLetter) && word !in CLUB_FILLER }) return null

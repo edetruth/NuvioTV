@@ -134,6 +134,46 @@ class ScoreMatcherLeadingLeagueTest {
     }
 
     @Test
+    fun `review B2 - a number after the league is the league's, a numbered club stays`() {
+        // "English Premier League 2" is the under-21 league: no senior key, no senior game where both sides must be STRONG.
+        assertNull(ScoreMatcher.withoutLeague("English Premier League 2 Aston Villa"))
+        assertNull(ScoreMatcher.withoutLeague("Bundesliga 2 Hertha Berlin"))
+        assertNull(match("English Premier League 2 Aston Villa vs Chelsea", listOf(unknown("u1", astonVilla, chelsea))))
+        // A club whose name starts with a number written with its dot keeps the key.
+        assertEquals("1. FC Union Berlin", ScoreMatcher.withoutLeague("Bundesliga 1. FC Union Berlin"))
+        assertEquals("u2", match("Bundesliga 1. FC Union Berlin vs Hertha Berlin", listOf(unknown("u2", union, hertha))))
+    }
+
+    @Test
+    fun `review B3 - a squad heading before a colon is the side's squad`() {
+        // No trailing tags: the old colon rule alone gave "Real Madrid" a senior key.
+        val title = "UEFA Youth League: Real Madrid vs Barcelona"
+        assertNull(match(title, listOf(known("k1", "esp.1", realMadrid, barcelona))))
+        assertNull(match(title, listOf(unknown("u1", realMadrid, barcelona))))
+        // A women's heading still takes its own women's board (the heading's squad is what the board already says).
+        val jamaica = team("j", "Jamaica", short = "Jamaica")
+        val costaRica = team("c", "Costa Rica", short = "Costa Rica")
+        assertEquals(
+            "w1",
+            match("2026 Concacaf Women's World Cup Quarterfinals: Jamaica vs Costa Rica", listOf(known("w1", "fifa.wwc", jamaica, costaRica)))
+        )
+        // A heading with no squad is as before ("Kosarka: NBA: Minnesota Timberwolves").
+        assertEquals("u2", match("Bundesliga: Hertha Berlin vs Union Berlin", listOf(unknown("u2", hertha, union))))
+    }
+
+    @Test
+    fun `review F1 - a no-sport headed card finds no sport through the team lists`() {
+        // Production's no-sport path (LiveScoresRepository.piggybackMatch) asks the loaded lists which sport holds both
+        // sides (TeamDirectory.leaguesHolding), and the lists do not read the heading: such a card gets no sport and no
+        // game there. The heading key counts only where the card has a sport (its source routes it, or names one).
+        val directory = TeamDirectory().apply {
+            put(EspnLeague("soccer", "eng.1"), listOf(listed("388", "Coventry City", "Coventry"), listed("373", "Ipswich Town", "Ipswich")), 0L)
+        }
+        assertTrue(directory.leaguesHolding("VALIOLIIGA COVENTRY", "IPSWICH").isEmpty())
+        assertEquals(listOf(EspnLeague("soccer", "eng.1")), directory.leaguesHolding("Coventry", "Ipswich"))
+    }
+
+    @Test
     fun `B3 and B5 - nothing is cut off the end of a name`() {
         for (name in listOf("North Carolina Wilmington", "Aston Villa PL2", "Manchester City EDS", "Manchester United Legends",
             "Real Madrid Baloncesto", "HERTHA BSC NORDICS", "BAYERN MÜNCHEN")) {
