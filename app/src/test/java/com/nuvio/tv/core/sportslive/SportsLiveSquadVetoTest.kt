@@ -382,4 +382,29 @@ class SportsLiveSquadVetoTest {
         assertNull(match(item("Brazil Sub-17 vs Argentina Sub-17"), listOf(senior)))
         assertNull(match(item("Barcelona Youth vs Benfica Youth"), listOf(game("Barcelona", "Benfica", EspnLeague("soccer", "uefa.champions"), "b"))))
     }
+
+    // --- #748: a squad word on one side is that side's marker only -------------------------------------------------
+
+    @Test
+    fun `748 a squad word on one side never vetoes the other side`() {
+        // Feed-lab final replay 2026-12-02: a routed card titled exactly as ESPN's EFL Trophy game lost it to the title veto.
+        val trophy = game("Fleetwood Town", "Leeds United U21", EspnLeagueMap.SOCCER_ALL, "trophy", slug = "eng.trophy")
+        val senior = game("Fleetwood Town", "Leeds United", EspnLeague("soccer", "eng.3"), "senior")
+        assertNull(SportsLiveSquad.ofTitle("Fleetwood Town vs Leeds United U21"))
+        assertNull(ScoreCard.from(item("Fleetwood Town vs Leeds United U21"))!!.listingVeto)
+        assertEquals("trophy", match(item("Fleetwood Town vs Leeds United U21"), listOf(trophy)))
+        assertEquals("trophy", match(item("⏱️ Fleetwood Town vs Leeds United U21"), listOf(trophy, senior)))
+        assertEquals("trophy", match(item("Leeds United U21 vs Fleetwood Town"), listOf(trophy, senior)))
+        // The marked side still never stands for the senior team, nor a plain side for the U21s.
+        assertNull(match(item("Fleetwood Town vs Leeds U21"), listOf(senior)))
+        assertNull(match(item("Fleetwood Town vs Leeds United U21"), listOf(senior)))
+        assertNull(match(item("Leeds U21 vs Fleetwood Town"), listOf(senior)))
+        assertNull(match(item("Fleetwood Town vs Leeds United"), listOf(trophy)))
+        // Merging: the U21 copy and the senior copy stay two games, two U21 copies are one.
+        assertNotNull(SportsLiveItemBucketer.splitReason(item("Fleetwood Town vs Leeds United U21"), item("Fleetwood Town vs Leeds United"), ms(start)))
+        assertNull(SportsLiveItemBucketer.splitReason(item("Fleetwood Town vs Leeds United U21"), item("Fleetwood Town vs Leeds United U21", catalog = "EFL"), ms(start)))
+        // A heading or tail no side keeps still vetoes both sides (B3), also beside a side's own marker.
+        assertEquals("u21", SportsLiveSquad.ofTitle("U21 Premier League - Arsenal vs Chelsea"))
+        assertEquals("w", SportsLiveSquad.ofTitle("Arsenal vs Chelsea U21 - Women's FA Cup"))
+    }
 }
