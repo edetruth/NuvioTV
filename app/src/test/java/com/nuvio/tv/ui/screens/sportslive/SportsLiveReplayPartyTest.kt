@@ -154,7 +154,7 @@ class SportsLiveReplayPartyTest {
         val screen = source("ui/screens/party/PartyScreen.kt")
         for (
             seam in listOf(
-                "private fun MediaHeader(media: PartyMedia) {\n    if (${g}sportsLivePartyAbsentNow(media)) return ${g}SportsLivePartyAbsentLine()",
+                "private fun MediaHeader(media: PartyMedia, lineModifier: Modifier = Modifier) {\n    if (${g}sportsLivePartyAbsentNow(media)) return ${g}SportsLivePartyAbsentLine(lineModifier)",
                 "if (${g}sportsLivePartyAbsentNow(party.media)) ${g}SportsLivePartyAbsentLine(centered = true) else MediaTitle(",
                 "?.takeUnless { ${g}sportsLivePartyAbsentNow(it) }",
                 "if (!${g}sportsLivePartyAbsent(current.media)) onWatch(current.media)",
@@ -183,7 +183,9 @@ class SportsLiveReplayPartyTest {
         assertTrue(stream.contains("|| ${g}sportsLivePartyAbsent(current.media)"))
         val focus = source("ui/screens/party/PartyScreen.kt")
         assertTrue("first focus only when the screen opens", focus.contains("LaunchedEffect(Unit) { (if (absent) leaveFocusRequester else watchFocusRequester).requestFocusAfterFrames() }"))
-        assertTrue("a focused Watch hands focus to End or the host's first setting, only when it had focus", focus.contains("if (absent && showWatch && watchFocused) {") && focus.contains("endFocusRequester else if (party.isHost) hostFocusRequester else null"))
+        assertTrue("a focused Watch hands focus to the host's first setting, else the status line, only when it had focus", focus.contains("if (absent && showWatch && watchFocused) {") && focus.contains("val next = if (party.isHost) hostFocusRequester else statusFocusRequester"))
+        assertFalse("never End party", focus.contains("endFocusRequester") || source("ui/screens/party/PartyDetails.kt").contains("endModifier"))
+        assertTrue("the status line takes the focus (OK does nothing)", focus.contains("MediaHeader(party.media, Modifier.focusRequester(statusFocusRequester).focusable())"))
         assertEquals("Leave requester: declared, used on open, attached to Leave and nowhere else", 3, focus.split("leaveFocusRequester").size - 1)
         assertTrue(stream.contains("sportsLivePartySharedStream(videoId, contentId ?: videoId.substringBefore(\":\"), stream.toStream())"))
 

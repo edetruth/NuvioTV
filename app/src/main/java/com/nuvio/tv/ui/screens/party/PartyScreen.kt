@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -396,8 +397,8 @@ private fun PreviewCard(preview: PartyPreview) {
 }
 
 @Composable
-private fun MediaHeader(media: PartyMedia) {
-    if (com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(media)) return com.nuvio.tv.ui.screens.sportslive.SportsLivePartyAbsentLine() // Fork #725: only the line, no title, S/E, blurb or art
+private fun MediaHeader(media: PartyMedia, lineModifier: Modifier = Modifier) {
+    if (com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(media)) return com.nuvio.tv.ui.screens.sportslive.SportsLivePartyAbsentLine(lineModifier) // Fork #725: only the line, no title, S/E, blurb or art
     Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
         MediaTitle(media)
         media.description?.takeIf { it.isNotBlank() }?.let { description ->
@@ -492,18 +493,18 @@ private fun PartyContent(
     val watchFocusRequester = remember { FocusRequester() }
     val absent = com.nuvio.tv.ui.screens.sportslive.sportsLivePartyAbsentNow(party.media) // Fork #725: no "Watch with the party" for a hidden replay
     val leaveFocusRequester = remember { FocusRequester() }
-    val endFocusRequester = remember { FocusRequester() }
+    val statusFocusRequester = remember { FocusRequester() }
     val hostFocusRequester = remember { FocusRequester() }
     var watchFocused by remember { mutableStateOf(false) }
     var showWatch by remember { mutableStateOf(!absent) }
     // Fork #725: first focus only when the screen opens (Leave when there is no "Watch with the party"; no confirmation on Leave, so it is never a fallback).
     LaunchedEffect(Unit) { (if (absent) leaveFocusRequester else watchFocusRequester).requestFocusAfterFrames() }
     // Fork #725: the party switches while the screen is open. The row stays one frame so a focused Watch hands its focus to the
-    // nearest remaining control (End, else the host's first setting; never Leave); elsewhere focus does not move.
+    // first non-destructive control (the host's first setting, else the status line, where OK does nothing); never Leave or End party; elsewhere focus does not move.
     LaunchedEffect(absent) {
         if (absent && showWatch && watchFocused) {
-            val next = if (party.isHost && party.members.size > 1) endFocusRequester else if (party.isHost) hostFocusRequester else null
-            runCatching { next?.requestFocus() }
+            val next = if (party.isHost) hostFocusRequester else statusFocusRequester
+            runCatching { next.requestFocus() }
         }
         showWatch = !absent
     }
@@ -518,7 +519,7 @@ private fun PartyContent(
                 .fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl),
         ) {
-            MediaHeader(party.media)
+            MediaHeader(party.media, Modifier.focusRequester(statusFocusRequester).focusable())
             CodeSection(
                 code = party.code,
                 connected = party.connected,
@@ -550,7 +551,6 @@ private fun PartyContent(
                             onLeave = repository::leave,
                             onEnd = repository::end,
                             leaveModifier = Modifier.focusRequester(leaveFocusRequester),
-                            endModifier = Modifier.focusRequester(endFocusRequester),
                         )
                     }
                 }

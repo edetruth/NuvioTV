@@ -326,7 +326,7 @@ internal fun HostSettings(
     onHostOnlyChange: (Boolean) -> Unit,
     onSharingChange: (Boolean) -> Unit,
     sharingNote: String? = null,
-    firstModifier: Modifier = Modifier, // Fork #725: where a focused Watch hands its focus (host, no End row)
+    firstModifier: Modifier = Modifier, // Fork #725: where a focused Watch hands its focus 
 ) {
     Column {
         SettingsToggleRow(
@@ -387,7 +387,6 @@ internal fun PartyActions(
     onLeave: () -> Unit,
     onEnd: () -> Unit,
     leaveModifier: Modifier = Modifier, // Fork #725: first focus when "Watch with the party" is hidden
-    endModifier: Modifier = Modifier, // Fork #725: where a focused Watch hands its focus
 ) {
     var confirmEnd by remember { mutableStateOf(false) }
     Column {
@@ -404,7 +403,6 @@ internal fun PartyActions(
                 subtitle = null,
                 onClick = { confirmEnd = true },
                 leadingIcon = Icons.Rounded.StopCircle,
-                modifier = endModifier,
             )
         }
         PartyHint(
