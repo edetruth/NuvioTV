@@ -205,23 +205,51 @@ class UnroutedLaterStartTest {
     }
 
     @Test
-    fun `once ESPN has the game in play the card is LIVE with its score, classic and ESPN-first`() = runTest {
-        val at = ms("2026-11-29T13:05:00Z")
-        val inPlay = soccerAll.map {
-            if (it.eventId == SIMBA) it.copy(state = ScoreState.IN, clockText = "5'", home = it.home.copy(score = 0), away = it.away.copy(score = 0)) else it
+    fun `once ESPN has the slipped game in play or final the card is shown as listed, no score, classic and ESPN-first (719)`() = runTest {
+        // #719 (owner 2026-12-02): a slip is a start hint only; the card's own game may be another sport ESPN does not cover.
+        for (state in listOf(ScoreState.IN, ScoreState.POST)) {
+            val at = ms("2026-11-29T13:05:00Z")
+            val played = soccerAll.map {
+                if (it.eventId == SIMBA) it.copy(state = state, clockText = "5'", home = it.home.copy(score = 2), away = it.away.copy(score = 1)) else it
+            }
+            val (repo, _) = repository(soccerBoard(played), at = at)
+            repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(valencia, simba))
+            runCurrent()
+            val now = at + testScheduler.currentTime
+            // As listed: no score and classic LIVE by its listing; ESPN-first by its listing alone (5 h after its listed
+            // start that may read Probably live or an estimated end), never ESPN's game, start or score.
+            assertNull(repo.scores.value[simba.streamKey])
+            assertEquals(ScoreboardGroup.LIVE, classic(repo, simba, now).second)
+            val (truth, _) = espnFirst(repo, simba, now)
+            val fromEspn = (truth is GameStatus.Live && truth.event != null) || truth is GameStatus.Final ||
+                (truth is GameStatus.JustEnded && truth.ended.event != null) || truth is GameStatus.Upcoming || truth is GameStatus.StartingSoon
+            assertTrue("$state: $truth", !fromEspn)
+            assertNull(starts.startOf(simba.streamKey, now))
+            repo.untrack(LiveScoresRepository.SCREEN_SECTION)
         }
-        val (repo, _) = repository(soccerBoard(inPlay), at = at)
-        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(valencia, simba))
+    }
+
+    @Test
+    fun `a two-sport derby listed live with no sport never reads the later football game's score (719)`() = runTest {
+        // The basketball derby is live at 08:00 (a league ESPN does not serve); the same clubs play football at 13:00.
+        val listedAt = ms("2026-11-29T08:00:00Z")
+        val football = simbaGame
+        // Before kick-off: the later game's start only (as #659).
+        run {
+            val (repo, _) = repository(soccerBoard())
+            repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(simba))
+            runCurrent()
+            val now = base + testScheduler.currentTime
+            assertEquals(ScoreState.PRE, repo.scores.value[simba.streamKey]?.state)
+            assertEquals(ScoreboardGroup.STARTING_SOON, classic(repo, simba, now).second)
+            repo.untrack(LiveScoresRepository.SCREEN_SECTION)
+        }
+        // From kick-off: never the football score or LIVE clock.
+        val inPlay = soccerAll.map { if (it.eventId == football.eventId) it.copy(state = ScoreState.IN, home = it.home.copy(score = 3), away = it.away.copy(score = 0)) else it }
+        val (repo, _) = repository(soccerBoard(inPlay), at = (football.startMs ?: listedAt) + 60_000L)
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(simba))
         runCurrent()
-        val now = at + testScheduler.currentTime
-        assertEquals(ScoreState.IN, repo.scores.value[simba.streamKey]?.state)
-        val (status, group) = classic(repo, simba, now)
-        assertTrue(status.toString(), status is GameStatus.Live)
-        assertEquals(ScoreboardGroup.LIVE, group)
-        val (truth, lane) = espnFirst(repo, simba, now)
-        assertTrue(truth.toString(), truth is GameStatus.Live)
-        assertEquals(ScoreboardGroup.LIVE, lane)
-        assertNull(starts.startOf(simba.streamKey, now))
+        assertNull(repo.scores.value[simba.streamKey])
     }
 
     @Test
@@ -316,6 +344,21 @@ class UnroutedLaterStartTest {
         runCurrent()
         // Two meetings of the same names: neither is told to be the card's.
         assertAsListed(repo, simba, base + testScheduler.currentTime)
+    }
+
+    @Test
+    fun `B2 a Handball card whose clubs a soccer list holds never takes the soccer game near its start`() = runTest {
+        // Review l32-720 B2: a stated sport ESPN has no feed for must never fall back to the team lists' sport (+-3 h).
+        val handball = listing("hb", "🔴 LIVE: | Simba vs Orlando Pirates", "Nov 29, 06:30", "2026-11-29T12:30:00.000Z", "🤾 Handball", "Handball")
+        val directory = TeamDirectory().apply {
+            put(EspnLeague("soccer", "caf.champions"), listOf(
+                DirectoryTeam("s", "Simba SC", "Simba", null, null, null, ""), DirectoryTeam("o", "Orlando Pirates", "Orlando Pirates", null, null, null, "")
+            ), 0L)
+        }
+        val (repo, _) = repository(soccerBoard(), logos = TeamLogoBook(directory = directory))
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(valencia, handball))
+        runCurrent()
+        assertNull(repo.scores.value[handball.streamKey])
     }
 
     @Test

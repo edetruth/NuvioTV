@@ -42,6 +42,8 @@ object SportsLiveSquad {
     fun ofItem(item: SportsLiveItem, namesCompetition: (String) -> Boolean): String? {
         var qualifier: String? = null
         for (copy in listOf(item) + item.alternates) {
+            // #719: a sport or genre the lists inferred is not the copy's own (SportsLiveItem.sportInferred).
+            if (copy.sportInferred) continue
             val squad = ofTexts(listOfNotNull(SportsLiveTeams.knownSport(copy)) + copy.meta.genres, namesCompetition) ?: continue
             qualifier = union(qualifier, squad)
         }

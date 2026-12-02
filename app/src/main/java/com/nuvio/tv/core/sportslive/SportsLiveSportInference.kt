@@ -4,6 +4,7 @@ import com.nuvio.tv.core.sportslive.identify.SportsLiveTeamIdentity
 import com.nuvio.tv.core.sportslive.identify.TeamIdentityRules
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.ScoreCard
 import com.nuvio.tv.core.sportslive.scores.TeamDirectory
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
@@ -171,12 +172,17 @@ object SportsLiveSportInference {
     /** [item] as its inferred league's card (its sport set to that league's name), else [item] unchanged. */
     fun infer(item: SportsLiveItem, directory: TeamDirectory): SportsLiveItem {
         // Two schools on a bare "Basketball" card whose gender is not known: the neutral college tag, both college feeds.
-        collegeLeaguesOf(item, directory)?.takeIf { it.size > 1 }?.let { return item.copy(sport = EspnLeagueMap.COLLEGE_BASKETBALL_EITHER) }
+        // #719: a sport the copy's own fields did not state is marked inferred, for the matcher ([ScoreCard.sportStated]);
+        // review B1: a stated one ("Soccer" made "Premier League") is never marked, so it keeps its own windows.
+        val inferred = item.sportInferred || !ScoreCard.statesOwnSport(item)
+        collegeLeaguesOf(item, directory)?.takeIf { it.size > 1 }?.let {
+            return item.copy(sport = EspnLeagueMap.COLLEGE_BASKETBALL_EITHER, sportInferred = inferred)
+        }
         val league = leagueOf(item, directory) ?: heldLeague(item, directory)
-            ?: return heldSport(item, directory)?.let { item.copy(sport = it) } ?: item
+            ?: return heldSport(item, directory)?.let { item.copy(sport = it, sportInferred = inferred) } ?: item
         // The league's tag ("NHL", "NCAAM"), never the generic sport word.
         val sport = (LEAGUES + COLLEGE + HELD_ONLY).first { it.first == league }.second
-        return item.copy(sport = sport)
+        return item.copy(sport = sport, sportInferred = inferred)
     }
 
     /**

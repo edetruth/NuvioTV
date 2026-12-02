@@ -96,7 +96,12 @@ data class SportsLiveItem(
      * #683: the start its addon listed, when it has a time of day, kept as is when the lists correct [startMs] (ESPN's start,
      * a source's learned clock offset: SportsLiveSourceClock), so a correction is worked out from the listing every time.
      */
-    val listedStartMs: Long? = startMs.takeIf { startHasTimeOfDay }
+    val listedStartMs: Long? = startMs.takeIf { startHasTimeOfDay },
+    /**
+     * #719: true when [sport] was put on this copy by the lists (inferred from the teams ESPN's lists hold, or a team
+     * search's answer), not written by its source: the matcher treats such a card as one whose sport is not stated.
+     */
+    val sportInferred: Boolean = false
 ) {
     val id: String get() = meta.id
     val apiType: String get() = meta.apiType

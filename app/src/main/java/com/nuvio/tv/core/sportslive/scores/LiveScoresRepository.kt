@@ -624,6 +624,9 @@ class LiveScoresRepository internal constructor(
                 if (item.isChannel || item.teams == null || sources.any { SportsLiveSportKind.tagOf(it) != null }) return@mapNotNull null
                 val liveKeys = if (item.isLive) sources.filter { !it.isChannel }.map { it.streamKey } else emptyList()
                 val sports = sources.firstNotNullOfOrNull { source -> SportsLiveTeams.knownSport(source)?.let(EspnLeagueMap::espnSportsOf) }
+                // #719 review B2: a sport its sources state that no feed covers ("Handball"): never another sport's game by the
+                // team lists, whatever their clubs also play.
+                if (sports == null && sources.any(ScoreCard::statesOwnSport)) return@mapNotNull null
                 val slips = namesNoSport(item) && !SportsLiveNations.isNationalPair(card.teams.home, card.teams.away)
                 return@mapNotNull TrackedCard(
                     card, emptyList(), item.followed, live, fallback = null, liveKeys = liveKeys, piggyback = true, piggybackSports = sports,
@@ -1688,7 +1691,9 @@ class LiveScoresRepository internal constructor(
      * A [TrackedCard.piggyback] card's game among the [polled] feeds (#206, release review): only for a card with a
      * start time, only on the feeds of its sport (the one a source names, else the sport whose loaded team list holds
      * both its sides), and only a game starting within [PIGGYBACK_NEAR_MS] of the card. A wrong sport's score is
-     * worse than none, so a card no sport can be told for gets nothing.
+     * worse than none, so a card no sport can be told for gets nothing. #719: a card whose sport no source states
+     * ([ScoreCard.sportStated]) is matched only within [ScoreMatcher.TIE_BREAK_MS] (the matcher's own rule); a later game
+     * is [slippedMatch]'s start hint.
      */
     private fun piggybackMatch(entry: TrackedCard, polled: List<ScoreFeed>): ScoreSnapshot? {
         val card = entry.card
@@ -1708,13 +1713,16 @@ class LiveScoresRepository internal constructor(
     /**
      * #659 (owner decision 2026-11-30, the simpler design): a live-listed no-sport card ([TrackedCard.slips]) whose clock is
      * hours early ("Simba vs Orlando Pirates" LIVE at 08:00Z, ESPN's kick-off 13:00Z) is served the pair's game ESPN has
-     * later, as any matched card: Starting soon at ESPN's start while ESPN has it scheduled, LIVE once in play. Found again
+     * later for its start only: Starting soon at ESPN's start while ESPN has it scheduled. #719 (owner decision 2026-12-02):
+     * never LIVE or a score from it: once ESPN has it in play or final the card is shown as listed (no guard can see a
+     * second sport ESPN does not cover: the truly live basketball derby must never read the football score). Found again
      * on every refresh and never kept ([espnStarts] untouched), so the card stays listed as it is (Live now, tracked) and
      * its alerts and keys are its listing's. Only when the game can be told to be the card's; otherwise none (classic LIVE,
      * ESPN-first Probably live):
      * - the loaded team lists do not hold the pair in two sports (a multi-sport club);
      * - among every board at hand ([boards]: the card's own soccer/all days, [slipFeeds], and the feeds polled for other
-     *   cards, answered afresh), of every sport and day, the pair meets once, both sides STRONG, more than [PIGGYBACK_NEAR_MS] and at most 14 h after the listed start
+     *   cards, answered afresh), of every sport and day, the pair meets once, both sides STRONG, more than
+     *   [ScoreMatcher.TIE_BREAK_MS] (#719; was 3 h) and at most 14 h after the listed start
      *   ([ScoreMatcher.slippedMeeting]); nearer, [piggybackMatch] decides;
      * - its competition is surely not a women's or youth one ([ScoreMatcher.uncertainCompetition]);
      * - the game is on the card's own boards, every one of them answered afresh ([slipFeeds]: it asks for them itself), so
@@ -1725,7 +1733,7 @@ class LiveScoresRepository internal constructor(
         val ownFeeds = slipFeeds(entry) ?: return null
         if (boards.isEmpty()) return null
         if (logos.directory.leaguesHolding(card.teams.home, card.teams.away).distinctBy { it.sport }.size > 1) return null
-        val meeting = matcher.slippedMeeting(card, boards.flatMap { it.events }, PIGGYBACK_NEAR_MS) ?: return null
+        val meeting = matcher.slippedMeeting(card, boards.flatMap { it.events }, ScoreMatcher.TIE_BREAK_MS) ?: return null
         // Only from the card's own boards ([slipFeeds], every one answered), whatever other cards poll: the answer never
         // hangs on them (other boards at hand can only veto, as a second meeting).
         val held = boards.associateBy { it.feed }
@@ -1733,13 +1741,13 @@ class LiveScoresRepository internal constructor(
         val board = ownFeeds.firstNotNullOfOrNull { feed -> held[feed]?.takeIf { b -> b.events.any { it.eventId == meeting.eventId } } } ?: return null
         val own = board.events.first { it.eventId == meeting.eventId }
         if (ScoreMatcher.uncertainCompetition(own)) return null
-        // A board's held-over answer ([SlipBoard.fresh] false) stands only for a game not started: never a stale score.
-        if (!board.fresh && own.state != ScoreState.PRE) return null
+        // #719: a start hint only: a game in play or over is never served from a slip (nor, so, a held-over board's score).
+        if (own.state != ScoreState.PRE) return null
         return own
     }
 
-    /** #659: a board [slippedMatch] reads: its [events], and whether they are [fresh] (else its last good answer, held over). */
-    private class SlipBoard(val feed: ScoreFeed, val events: List<ScoreSnapshot>, val fresh: Boolean)
+    /** #659: a board [slippedMatch] reads: its [events], fresh or its last good answer held over ([slipBoard]). */
+    private class SlipBoard(val feed: ScoreFeed, val events: List<ScoreSnapshot>)
 
     /**
      * #659 (review): [feed]'s board for [slippedMatch]: fresh as for any card, or, while a retry is due or failing (not
@@ -1748,9 +1756,9 @@ class LiveScoresRepository internal constructor(
      */
     private fun slipBoard(feed: ScoreFeed, state: FeedState, nowMs: Long): SlipBoard? {
         if (!state.fetched || state.paused) return null
-        if (state.isFresh(nowMs)) return SlipBoard(feed, state.events, fresh = true)
+        if (state.isFresh(nowMs)) return SlipBoard(feed, state.events)
         val success = state.lastSuccessAt ?: return null
-        return SlipBoard(feed, state.events, fresh = false).takeIf { nowMs - success <= SLIP_STALE_MS }
+        return SlipBoard(feed, state.events).takeIf { nowMs - success <= SLIP_STALE_MS }
     }
 
     /**
