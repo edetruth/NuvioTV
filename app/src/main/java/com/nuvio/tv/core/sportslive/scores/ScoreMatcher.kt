@@ -118,7 +118,7 @@ class ScoreMatcher(
         else -> 0
     }
 
-    private data class Cached(val day: LocalDate, val eventId: String)
+    private data class Cached(val day: LocalDate, val eventId: String, val squad: String? = null, val veto: String? = null)
 
     private val cache = ConcurrentHashMap<String, Cached>()
 
@@ -135,10 +135,9 @@ class ScoreMatcher(
             // A bare date is midnight UTC of that date.
             else -> Instant.ofEpochMilli(start).atZone(ZoneOffset.UTC).toLocalDate()
         }
-        cache[card.key]?.takeIf { it.day == day }?.let { cached ->
-            // #720: re-scored, so a card whose squad or veto changed since (a copy merged in) never keeps a game it no longer fits.
-            events.firstOrNull { it.eventId == cached.eventId }?.takeIf { score(home, away, it) != null }
-                ?.let { return it.takeUnless { doubleHeader(home, away, it, events) } }
+        // #720: only while the card's squad and veto are the ones it was matched with (a copy merged in may change them).
+        cache[card.key]?.takeIf { it.day == day && it.squad == card.qualifier && it.veto == card.listingVeto }?.let { cached ->
+            events.firstOrNull { it.eventId == cached.eventId }?.let { return it.takeUnless { doubleHeader(home, away, it, events) } }
         }
         // The day before is tried only when the day has no candidate at all, not when it is ambiguous.
         val pick = if (timed) {
@@ -154,7 +153,7 @@ class ScoreMatcher(
             return null
         }
         if (cache.size >= MAX_CACHED) cache.clear()
-        cache[card.key] = Cached(day, best.eventId)
+        cache[card.key] = Cached(day, best.eventId, card.qualifier, card.listingVeto)
         return best
     }
 

@@ -29,6 +29,8 @@ sources:
   - resource: issue:#244
   - resource: issue:#459
   - resource: issue:#256
+  - resource: issue:#720
+  - resource: issue:#707
 ---
 
 # Purpose
@@ -154,6 +156,13 @@ event (Team page rows, Standings rows).
   list is not loaded is never vetoed. College and women's fallbacks count (a misfiled women's game stays covered through its
   women's league), but a card on a fallback alone is matched with both sides STRONG, and on a women's league only to its game near
   the card's start, as the fallback always was (#629). When a scoreboard teaches a league new teams, or a list loads, vetoed cards are routed again.
+- Squads a card does not state (#720, #707): a card's women's, youth or reserve squad comes from its own texts only (its
+  sides' markers, its own sport and genres; a genre list naming a competition with no squad beside it, "EPL" and "WSL",
+  names none). Its catalog's squad only vetoes, and only when every part of the catalog names it ("WSL", not "EPL & WSL"):
+  such a card never takes another squad's game, and the catalog never makes a plain side women's. A squad word a side carries
+  where it is no marker ("WSL Coventry", "U-21 Championship Coventry", a "League:" heading) vetoes the same way, at every
+  match level. A game on a women's feed (WNBA, NWSL, WSL), whose teams carry no marker, still fits a plain card: the feed
+  says the squad. Routing reads a card's gender from its own texts; the catalog still routes by the competition it names.
 - Held-final gate fails closed (#654): when the gate (`ResultsRepository.heldFinals`, used by Results, the Team page, the
   Player card and the Game page) cannot read the score settings, it holds a just-ended final by the longest Score delay
   (90 s, longer while video plays), never by none. A failed read in Settings > Scores status > Retry now skips that retry
