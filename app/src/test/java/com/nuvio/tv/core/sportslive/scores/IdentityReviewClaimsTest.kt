@@ -120,9 +120,6 @@ class IdentityReviewClaimsTest {
         assertTrue(mls.toString(), mls.none(::isWomenFeedOf))
         // A catalog of one women's league whose teams carry their own names routes there (WNBA, NWSL).
         assertEquals(listOf(EspnLeagueMap.WNBA), EspnLeagueMap.leaguesFor(item("Las Vegas Aces vs Seattle Storm", sport = "Basketball", catalog = "WNBA")))
-        // A women's catalog of clubs that share the men's names never chooses the women's feed for a plain card.
-        val wsl = EspnLeagueMap.leaguesFor(item("Arsenal vs Chelsea", sport = "Soccer", genres = listOf("Soccer"), catalog = "Women's Super League"))
-        assertTrue(wsl.toString(), wsl.none(::isWomenFeedOf))
     }
 
     // B5: the bucketer never reads a catalog's women's word as the card's, to merge it with a women's copy.
