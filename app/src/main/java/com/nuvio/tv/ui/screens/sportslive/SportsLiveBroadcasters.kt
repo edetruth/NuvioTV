@@ -86,7 +86,7 @@ internal val SPORTS_LIVE_BROADCASTER: Regex = Regex(
  */
 internal fun sportsLiveChannelWithoutNumber(value: String): String? {
     val (channel, match) = BROADCASTERS_BY_LENGTH.firstNotNullOfOrNull { c -> c.exact.matchEntire(value)?.let { c to it } } ?: return value
-    val number = match.groups[1]?.takeIf { it.value.any(Char::isDigit) }
+    val number = match.groups.takeIf { it.size > 1 }?.get(1)?.takeIf { it.value.any(Char::isDigit) }
     if (number == null && !channel.needsChannel) return value
     if (channel.needsChannel) return null
     return value.substring(0, number!!.range.first).trimEnd(' ', '.', '_', '-')
