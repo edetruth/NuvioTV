@@ -319,6 +319,8 @@ object SportsLiveTokens {
         val BottomOverVideo = Player.CornerBottom
         val PaddingHorizontal = 12.dp
         val PaddingVertical = 9.dp
+        /** Title and line each wrap to this many lines before an ellipsis (#761: "No streams found for this game right now"). */
+        const val MaxLines = 2
         val IconColumn = 20.dp
         val IconGap = 10.dp
         val Radius = 10.dp

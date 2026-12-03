@@ -105,7 +105,11 @@ internal fun SportsLiveCardMenuHost(
         SportsLiveSecondGame.teamPairName(pair) { a, b -> context.getString(R.string.sports_live_matchup, a, b) }
     }
     val canRemind = SportsLiveMoreEntry.REMIND in entries
-    val heading = rememberMoreHeading(item, boardRowOf[item.listKey] ?: stripRowOf(item.listKey))
+    val replayNow = System.currentTimeMillis()
+    val replayWhen = if (uiState.selectedTab == SportsLiveTab.REPLAYS && !item.isChannel) {
+        replayWhenText(item, replayNow, replayListDay(item, replayGame, replayNow))
+    } else null
+    val heading = rememberMoreHeading(item, boardRowOf[item.listKey] ?: stripRowOf(item.listKey), replayWhen)
     // #686 W1 / W3: a Replays game card hidden for this profile reveals here; one left part-way starts over here.
     val revealReplay = sportsLiveOffersReplayReveal(
         tab = uiState.selectedTab,

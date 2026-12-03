@@ -228,15 +228,44 @@ internal fun replayTimeText(item: com.nuvio.tv.domain.model.SportsLiveItem, zone
  * is [day], the one the list puts it under (#210: a replay under Today read "Yesterday" on its stage), else [GameDay]'s.
  */
 @Composable
-internal fun replayWhenText(item: com.nuvio.tv.domain.model.SportsLiveItem, nowMs: Long, day: LocalDate? = null): String? {
-    val zone = ZoneId.systemDefault()
+internal fun replayWhenText(item: com.nuvio.tv.domain.model.SportsLiveItem, nowMs: Long, day: LocalDate? = null): String? =
+    replayWhenLabel(
+        item, nowMs, day,
+        today = stringResource(R.string.sports_live_agenda_today),
+        yesterday = stringResource(R.string.sports_live_agenda_yesterday)
+    )
+
+/** [replayWhenText] with its words given, so it can be tested; one source for every replay date (#761). */
+internal fun replayWhenLabel(
+    item: com.nuvio.tv.domain.model.SportsLiveItem,
+    nowMs: Long,
+    day: LocalDate?,
+    today: String,
+    yesterday: String,
+    zone: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault()
+): String? {
     val date = day ?: com.nuvio.tv.core.sportslive.scores.GameDay.of(item, null, zone) ?: return null
     val label = when (replayWhenDay(date, nowMs, zone)) {
-        AgendaDayKind.TODAY -> stringResource(R.string.sports_live_agenda_today)
-        AgendaDayKind.YESTERDAY -> stringResource(R.string.sports_live_agenda_yesterday)
-        else -> agendaDateText(date)
+        AgendaDayKind.TODAY -> today
+        AgendaDayKind.YESTERDAY -> yesterday
+        else -> agendaDateText(date, locale)
     }
-    return listOfNotNull(label, replayTimeText(item, zone)).joinToString(" Â· ")
+    return listOfNotNull(label, replayTimeText(item, zone, locale)).joinToString(" · ")
+}
+
+/**
+ * The day the Replays list files [item] under: ESPN's game day when the replay matches a game, else the card's own
+ * ([GameDay]); a date ahead reads as today. The More... menu uses it too (#761).
+ */
+internal fun replayListDay(
+    item: com.nuvio.tv.domain.model.SportsLiveItem,
+    match: com.nuvio.tv.core.sportslive.scores.ScoreSnapshot?,
+    nowMs: Long,
+    zone: ZoneId = ZoneId.systemDefault()
+): LocalDate? {
+    val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+    return com.nuvio.tv.core.sportslive.scores.GameDay.of(item, match, zone)?.let { minOf(it, today) }
 }
 
 /** How a replay's stage names its [date]: Today (a date ahead too, as the list), Yesterday, else the date. */
