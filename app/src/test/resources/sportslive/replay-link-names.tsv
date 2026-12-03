@@ -1,6 +1,7 @@
 # #683 item 4: replay link-name corpus (anonymised: no add-on or source names, hosts or URLs).
 # real<TAB>text: link names, link titles and replay titles seen by the feed lab 2026-11-24..12-02.
 # spoiler<TAB>text: real names with a result added in the shapes the earlier per-format masks met.
+real	(donating hides this message)
 real	1 Florida Gators
 real	1 Georgia Bulldogs
 real	1 Georgia Bulldogs at 21 South Carolina Gamecocks
@@ -11,6 +12,10 @@ real	11 Kansas Jayhawks
 real	11 Tennessee Volunteers
 real	12 Oregon Ducks
 real	12 Texas Tech Red Raiders
+real	1280x720 · Stereo · ~3.4 Mbps · Source (Strong) · small delay
+real	1280x720 · Stereo · ~3.5 Mbps · Source (Strong) · small delay
+real	1280x720 · Stereo · ~3.7 Mbps · Source (Strong) · small delay
+real	1280x720 · Stereo · ~4.8 Mbps · Source (Strong) · small delay
 real	13 Iowa Hawkeyes
 real	13 Oregon Ducks
 real	13 Oregon Ducks at Michigan State Spartans
@@ -24,6 +29,8 @@ real	16 Arizona Wildcats
 real	16 Oregon Ducks
 real	18 USC Trojans
 real	18 USC Trojans at 9 Indiana Hoosiers
+real	1920x1080 · Stereo · ~11.0 Mbps · Source (Strong) · small delay · 🔒 Upgrade to Premium
+real	1920x1080 · Stereo · ~11.1 Mbps · Source (Strong) · small delay · 🔒 Upgrade to Premium
 real	2 Duke Blue Devils
 real	2 Utah Utes
 real	2 Utah Utes at 23 Arizona Wildcats
@@ -55,9 +62,11 @@ real	3 Illinois Fighting Illini
 real	3 Illinois Fighting Illini at 2 Duke Blue Devils
 real	3 Texas Longhorns
 real	3 Texas Longhorns at Texas A&M Aggies
+real	3840x2160 · Stereo · ~14.3 Mbps · Source (Strong) · small delay · 🔒 Upgrade to Premium
 real	4 Notre Dame Fighting Irish
 real	4 Notre Dame Fighting Irish at Syracuse Orange
 real	4 UCLA Bruins
+real	480p2.7MbpsHLSLive480p2.7mbpshlslive.pad-Source
 real	5 Duke Blue Devils
 real	5 Michigan St Spartans
 real	5 Michigan St Spartans at 11 Tennessee Volunteers
@@ -69,6 +78,7 @@ real	6 UCLA Bruins
 real	7 Miami Hurricanes
 real	7 Texas Longhorns
 real	720P
+real	720p6.4MbpsHLSLive720p6.4mbpshlslive.pad-Source
 real	8 Arizona Wildcats
 real	8 Houston Cougars
 real	8 Houston Cougars vs 1 Florida Gators
@@ -245,6 +255,7 @@ real	CBS SPORTS FHD
 real	CBS SPORTS GOLAZO AQ
 real	CBS | HD
 real	CBS | SD
+real	CDN (Premium)
 real	CRICBUZZ (IND)
 real	CRICKET AU - FHD
 real	CRICKET AU AQ
@@ -274,6 +285,7 @@ real	CazéTV FHD
 real	Celta de Vigo
 real	Celta de Vigo vs AFC Bournemouth UEFA Europa League Football download free
 real	Celtic
+real	Channels may be down before the event. | They will usually come online at kickoff. | If they do not work after kickoff please report to us.
 real	Charlotte Hornets
 real	Charlotte Hornets at Los Angeles Lakers
 real	Chelsea
@@ -315,7 +327,7 @@ real	Columbus Blue Jackets
 real	Columbus Blue Jackets at Chicago Blackhawks
 real	Columbus Blue Jackets at New Jersey Devils
 real	Columbus Blue Jackets at Pittsburgh Source
-real	Columbus Blue Jackets at Toronto Maple Leafs
+real	Columbus Blue Jackets at Toronto Maple Sources
 real	Columbus Blue Jackets vs Chicago Blackhawks | 2026-11-19 | Source
 real	Como
 real	Como vs AEK Athens UEFA Champions League Football download free
@@ -455,7 +467,7 @@ real	Edmonton Oilers at Florida Panthers
 real	Edmonton Oilers at Philadelphia Flyers
 real	Edmonton Oilers at Seattle Kraken
 real	Edmonton Oilers at St. Louis Blues
-real	Edmonton Oilers at Toronto Maple Leafs
+real	Edmonton Oilers at Toronto Maple Sources
 real	Eintracht Frankfurt
 real	Elche
 real	Elche vs Atletico Madrid Spain La Liga Football download free
@@ -612,6 +624,7 @@ real	ITALIA1 SPORTS - AQ
 real	ITALIA1 SPORTS FHD
 real	ITV4 (SD USE VPN)
 real	Idaho Vandals
+real	If streams are not working, | try using an external player. | MPV and VLC are recommended. | You can disable this tip | in the configure page.
 real	Illinois Fighting Illini
 real	Illinois Fighting Illini at 4 UCLA Bruins
 real	Independiente Rivadavia
@@ -688,7 +701,7 @@ real	Los Angeles Chargers at Baltimore Ravens
 real	Los Angeles Dodgers
 real	Los Angeles Kings
 real	Los Angeles Kings at Montreal Canadiens
-real	Los Angeles Kings at Toronto Maple Leafs
+real	Los Angeles Kings at Toronto Maple Sources
 real	Los Angeles Kings vs Montreal Canadiens | 2026-11-23 | Source
 real	Los Angeles Lakers
 real	Los Angeles Lakers at Houston Rockets
@@ -758,7 +771,7 @@ real	Minnesota Wild at Anaheim Ducks
 real	Minnesota Wild at Boston Bruins
 real	Minnesota Wild at Chicago Blackhawks
 real	Minnesota Wild at San Jose Sharks
-real	Minnesota Wild at Toronto Maple Leafs
+real	Minnesota Wild at Toronto Maple Sources
 real	Minnesota Wild at Vancouver Canucks
 real	Minnesota Wild vs Chicago Blackhawks | 2026-11-29 | Source
 real	Mississippi State Bulldogs
@@ -817,9 +830,6 @@ real	NBCSN | SD
 real	NESN SPORTS HD
 real	NESN | HD
 real	NESN | SD
-real	NETFLIX FHD
-real	NETFLIX HD
-real	NETFLIX SD
 real	NFL GAMEPASS
 real	NFL GAMEPASS - AQ
 real	NFL GAMEPASS FHD
@@ -903,6 +913,16 @@ real	Northwestern Wildcats
 real	Northwestern Wildcats at 20 Ohio State Buckeyes
 real	Norway
 real	Norway vs Wales UEFA Nations League Football download free
+real	Note: Starts in 2377 min
+real	Note: Starts in 2408 min
+real	Note: Starts in 3577 min
+real	Note: Starts in 3593 min
+real	Note: Starts in 3728 min
+real	Note: Starts in 3877 min
+real	Note: Starts in 3938 min
+real	Note: Starts in 5198 min
+real	Note: Starts in 8438 min
+real	Note: Starts in 877 min
 real	Notre Dame Fighting Irish
 real	Notre Dame Fighting Irish vs 1 Florida Gators
 real	Nottingham Forest
@@ -1294,6 +1314,11 @@ real	Slavia Praha
 real	Slavia Praha vs Villarreal UEFA Champions League Football download free
 real	Slovan Bratislava
 real	Slovan Bratislava vs Real Betis UEFA Champions League Football download free
+real	SmackDown.1080p.WEB-DL-Source
+real	SmackDown.360p.WEB-DL-Source
+real	SmackDown.480p.WEB-DL-Source
+real	SmackDown.720p.WEB-DL-Source
+real	SmackDown.WEB-DL-Source
 real	Smu Mustangs
 real	SonyLiv (Asia)
 real	SonyLiv (BEN)
@@ -1318,13 +1343,20 @@ real	Sonyliv Kannada
 real	Sonyliv Tamil
 real	Sonyliv Telugu
 real	Source
+real	Source (Strong) · LIVE | NOP - PELICANS VS LA...
+real	Source (Strong) · TV: SEC NETWORK ᴿᴬᵂ
+real	Source (Strong) · TV: SPECTRUM SPORTSNET ᴿᴬᵂ
+real	Source (Strong) · US: SEC NETWORK HD
 real	Source Arabic
+real	Source FHD
+real	Source HD
 real	Source Live
 real	Source NBA HD
 real	Source NFL HD
 real	Source NFL REDZONE
 real	Source NXT Live
 real	Source RAW
+real	Source SD
 real	Source TV
 real	Source TV Live
 real	Source TV Live [FHD]
@@ -1333,6 +1365,37 @@ real	Source Ultra
 real	Source WWE
 real	Source | HD
 real	Source | SD
+real	Source.10Gbps.Download.BLURAY.AVC.DDP2.DTS-HD.X264.28.38.GB
+real	Source.10Gbps.Download.BLURAY.AVC.DDP5.DTS-HD.X264.30.63.GB
+real	Source.10Gbps.Download.BLURAY.DDP5.X264.18.22.GB
+real	Source.10Gbps.Download.BLURAY.HEVC.DDP5.AAC.X265.4.64.GB
+real	Source.10Gbps.Download.BLURAY.HEVC.DDP5.X265.10.13.GB
+real	Source.10Gbps.Download.WEB-DL.H264.DDP2.0.AMZN.MULTI.1.34.GB
+real	Source.10Gbps.Download.WEB-DL.H264.DDP2.0.AMZN.MULTI.2.93.GB
+real	Source.10Gbps.Download.WEB-DL.H265.DDP2.0.AMZN.MULTI.1.12.GB
+real	Source.10Gbps.Download.WEB-DL.H265.DDP2.0.AMZN.MULTI.519.45.MB
+real	Source.Instant.Download.BLURAY.AVC.DDP2.DTS-HD.X264.28.38.GB.mkv
+real	Source.Instant.Download.BLURAY.AVC.DDP5.DTS-HD.X264.30.63.GB.mkv
+real	Source.Instant.Download.BLURAY.DDP5.X264.18.22.GB.mkv
+real	Source.Instant.Download.BLURAY.HEVC.DDP5.X265.10.13.GB.mkv
+real	Source.Source.10Gbps.Download.WEB-DL.1.27.GB
+real	Source.Source.10Gbps.Download.WEB-DL.249.9.MB
+real	Source.Source.10Gbps.Download.WEB-DL.602.52.MB
+real	Source.Source.BLURAY.HEVC.DDP5.AAC.X265.4.64.GB
+real	Source.Source.Source.BLURAY.DD2.X264.1.15.GB
+real	Source.Source.Source.BLURAY.DD2.X264.2.08.GB
+real	Source.Source.Source.BLURAY.DD2.X264.402.64.MB
+real	Source.Source.Source.Server.BLURAY.DD2.X264.1.15.GB
+real	Source.Source.Source.WEB-DL.1.27.GB
+real	Source.Source.Source.WEB-DL.249.9.MB
+real	Source.Source.Source.WEB-DL.602.52.MB
+real	Source.Source.WEB-DL.DDP2.1.34.GB
+real	Source.Source.WEB-DL.DDP2.2.93.GB
+real	Source.Source.WEB-DL.H265.DDP2.0.AMZN.MULTI.1.12.GB
+real	Source.Source.WEB-DL.H265.DDP2.0.AMZN.MULTI.519.45.MB
+real	Source.Source.Watch.Online.BLURAY.DD2.X264.1.15.GB.mkv
+real	Source.Source.Watch.Online.BLURAY.DD2.X264.2.08.GB
+real	Source.Source.Watch.Online.BLURAY.DD2.X264.402.64.MB
 real	Southampton
 real	Southampton vs Middlesbrough English Championship Football download free
 real	Southampton vs Middlesbrough | 2026-11-27 | English | Source
@@ -1352,9 +1415,12 @@ real	Sportv 3 BR - AQ
 real	St. Louis Blues
 real	St. Louis Cardinals
 real	Stanford Cardinal
+real	Star.Sports.2.Hindi.Digital.WEB-DL-JioHotstar2
 real	StarzPlay RUGBY
 real	Stoke City
 real	Stoke City vs Millwall English Championship Football download free
+real	Streams Unavailable
+real	Streams temporarily unavailable - try again shortly
 real	Stuttgart
 real	Stuttgart vs Eintracht Frankfurt Bundesliga Football download free
 real	Sunderland
@@ -1444,14 +1510,15 @@ real	Texas A&M Aggies
 real	Texas Longhorns
 real	Texas Longhorns at Louisville Cardinals
 real	Texas Rangers
+real	Tip: Use an external player
 real	Torino
 real	Torino vs Lazio Italy Serie A Football download free
 real	Torino vs Lazio | 2026-11-28 | Source
 real	Toronto Argonauts
 real	Toronto Blue Jays
-real	Toronto Maple Leafs
-real	Toronto Maple Leafs at Boston Bruins
-real	Toronto Maple Leafs at Chicago Blackhawks
+real	Toronto Maple Sources
+real	Toronto Maple Sources at Boston Bruins
+real	Toronto Maple Sources at Chicago Blackhawks
 real	Toronto Raptors
 real	Toronto Raptors at Detroit Pistons
 real	Torreense
@@ -1576,6 +1643,9 @@ real	ZEE ZEST IN
 real	Zalgiris Kaunas
 real	Zalgiris Kaunas v FC Bayern Munich Euroleague
 real	Zalgiris Kaunas v Panathinaikos Athens Euroleague
+real	Zee.Cinemalu.HD.1080p.720P.WEB-DL-Source
+real	Zee.Cinemalu.HD.1080p.WEB-DL-Source
+real	Zee.Cinemalu.HD.WEB-DL-Source
 real	beIN ARABIC
 real	beIN ARABIC HD
 real	beIN Arabic SD
@@ -1602,403 +1672,470 @@ real	nn
 real	sportdigital1+ FHD
 real	sportdigital1+ HD
 real	tbs SPORTS HD
-spoiler	CAZE TV BR 102 - 99 AQ 2OT
-spoiler	Freiburg 1 (4) - 1 (2) RB Leipzig Bundesliga Football download free Set 4
-spoiler	PREMIER SPORTS 1 (4) - 1 (2) Post-match
-spoiler	FANCODE HD 1 (4) - (2) 1 Celebrations
-spoiler	SPORTDIGITAL FUSSBALL 2 vs 1 AQ crowned champions
-spoiler	SporTV FHD 6-4 3-6 7-6(5) Set 4
-spoiler	REDZONE FHD 110-102 Trophy Ceremony
-spoiler	Charlotte Hornets 3–2 on penalties
-spoiler	LOW SERVER 0-0 beat
-spoiler	TNT BRASIL 3–2 AQ Set 4
-spoiler	Real Madrid 3–2 Celta de Vigo Spain La Liga Football download free Final Score 2-1
-spoiler	CBS SPORTS FHD 110-102 Post Match Analysis
-spoiler	Virginia Tech Hokies 110-102 7 Miami Hurricanes HT 1-0
-spoiler	Besiktas Istanbul 2-1 Real Madrid Euroleague beat
-spoiler	Carolina Panthers 1 (4) - (2) 1 Tampa Bay Buccaneers crowned champions
-spoiler	Atletico Madrid 2 vs 1 Overtime
-spoiler	NBA 04 1 (4) - 1 (2) Final Score 2-1
-spoiler	9 Tennessee Volunteers 1 (4) - (2) 1 Maryland Terrapins (pens 4-2)
-spoiler	Source Live 110-102 Game 7
-spoiler	TSN SPORTS 4 FHD 1 (4) - 1 (2) OT
-spoiler	TAMASHA PK 110-102 Post-match
-spoiler	Atletico Madrid 1 (4) - 1 (2) Viking UEFA Champions League Football download free Trophy Lift
-spoiler	Roma 110-102 beat
-spoiler	LA Clippers 1:0 Golden State Warriors victory
-spoiler	Maryland Terrapins 2 vs 1 aet
-spoiler	MAIN STAGE FHD 2-1 Final Score 2-1
-spoiler	WILLOW HD 102 - 99 Overtime
-spoiler	Villarreal 6-4 3-6 7-6(5) after extra time
-spoiler	Los Angeles Kings 102 - 99 Toronto Maple Leafs Celebrations
-spoiler	Southampton 2-1 victory
-spoiler	ESPN HD 1:0 Trophy Lift
-spoiler	NFL NETWORK HD 2-1 Trophy Lift
-spoiler	Los Angeles Chargers 1 (4) - (2) 1 Baltimore Ravens Pens
-spoiler	CBS | SD 2-1 Set 4
-spoiler	Ole Miss Rebels 2 vs 1 [AET]
-spoiler	Minnesota Wild 21-17 (3-1 agg)
-spoiler	WWE LIVE FHD 1 (4) - (2) 1 [AET]
-spoiler	Server 3 1:0 (3-1 agg)
-spoiler	AUSTRALIA TV 1:0 FHD Pens
-spoiler	9 Tennessee Volunteers 1:0 25 Louisville Cardinals Winners
-spoiler	Cleveland Cavaliers 21-17 won
-spoiler	Memphis Grizzlies 2-1 Set 4
-spoiler	SONYLIV [ASIA] 1 (4) - 1 (2) SO
-spoiler	Atalanta 6-4 3-6 7-6(5) Internazionale Italy Serie A Football download free after extra time
-spoiler	WIN + 1:0 FT 2-1
-spoiler	3 Illinois Fighting Illini 21-17 2 Duke Blue Devils won
-spoiler	Como 102 - 99 Extra Time
-spoiler	UNIVISION 1 (4) - 1 (2) Trophy Lift
-spoiler	Dallas Mavericks 3–2 Cleveland Cavaliers Trophy Ceremony
-spoiler	SETANTA SPORTS 3–2 AQ Post-match
-spoiler	beIN Arabic SD 0-0 aet
-spoiler	Edmonton Oilers 1 (4) - (2) 1 St. Louis Blues crowned champions
-spoiler	Away | HD 1 (4) - 1 (2) FT 2-1
-spoiler	Pittsburgh Steelers 102 - 99 Cincinnati Bengals Post-match
-spoiler	SKY SPORT HD 110-102 Set 5
-spoiler	Edmonton Oilers 102 - 99 Seattle Kraken Trophy Ceremony
-spoiler	Calgary Flames 3–2 Anaheim Ducks HT 1-0
-spoiler	Houston Rockets 2 vs 1 Washington Wizards FT 2-1
-spoiler	SBS SPORTS 1 (4) - (2) 1 AQ OT
-spoiler	BACKUP SD 1 (4) - (2) 1 Overtime
-spoiler	Sunderland 2-1 Jagiellonia Bialystok | 2026-11-26 | Source Game 7
-spoiler	Los Angeles Rams 1:0 Post Match Analysis
-spoiler	Sonyliv Hindi 21-17 FT 2-1
-spoiler	Winnipeg Jets 2-1 Dallas Stars Post Match Analysis
-spoiler	SportDigital Fussball 3–2 Overtime
-spoiler	RAW SD 110-102 (3-1 agg)
-spoiler	MYCO 1 (4) - 1 (2) AQ [PK] Tiebreak
-spoiler	AEW LIVE FHD 2-1 Overtime
-spoiler	NOVA SPORT -AQ 3–2 Pens
-spoiler	Tennessee Titans 3–2 5th set
-spoiler	Vancouver Canucks 2-1 Winners
-spoiler	Porto 2 vs 1 Trophy Lift
-spoiler	MSGSN | HD 3–2 Shootout
-spoiler	12 Oregon Ducks 1:0 after extra time
-spoiler	Cruzeiro 1 (4) - 1 (2) Palmeiras Brasileirao Football download free crowned champions
-spoiler	MotoGP of Portugal 2 vs 1 Post Match Analysis
-spoiler	Sunderland 21-17 Tottenham Hotspur English Premier League Football download free beat
-spoiler	FUBO SPORTS 4k 0-0 Set 4
-spoiler	UNITE8 SPORTS IN 21-17 (4-2 pens)
-spoiler	Tottenham Hotspur 3–2 Ipswich Town | 2026-11-21 | English | Source (3-1 agg)
-spoiler	Coventry City 1 (4) - (2) 1 Ipswich Town English Premier League Football download free [AET]
-spoiler	Carolina Hurricanes 6-4 3-6 7-6(5) New York Rangers Post-match
-spoiler	Green Bay Packers 6-4 3-6 7-6(5) Los Angeles Rams [AET]
-spoiler	Le Mans 110-102 aet
-spoiler	NBA 2 1 (4) - 1 (2) after extra time
-spoiler	Chicago Blackhawks 3–2 Winnipeg Jets on penalties
-spoiler	San Antonio Spurs 1:0 won
-spoiler	Gimnasia La Plata 6-4 3-6 7-6(5) Newell's Old Boys Liga Profesional Argentina Football download free Celebrations
-spoiler	TSN4 SPORTS FHD 3–2 Winners
-spoiler	Buffalo Bills 102 - 99 Overtime
-spoiler	Creighton Bluejays 2-1 25 Louisville Cardinals Winners
-spoiler	Sportscast FHD 1 (4) - 1 (2) Winners
-spoiler	DAZN FHD 0-0 beat
-spoiler	AEW TV AQ 1 (4) - (2) 1 Extra Time
-spoiler	AEK Athens 3–2 Post Match Analysis
-spoiler	6 Alabama Crimson Tide 2-1 W 3, L 2
-spoiler	LSU Tigers 2 vs 1 9 Tennessee Volunteers after extra time
-spoiler	CazéTV FHD 21-17 beat
-spoiler	AUVIO SPORTS 110-102 AQ Tiebreak
-spoiler	Stanford Cardinal 2-1 (3-1 agg)
-spoiler	DISNEY 21-17 Extra Time
-spoiler	Utah 16 | SD 2 vs 1 Set 5
-spoiler	Arizona Cardinals 21-17 Pens
-spoiler	TAPMAD 102 - 99 AQ Extra Time
-spoiler	FOX DEPORTES 110-102 Shootout
-spoiler	NOVA SPORTS CZ FHD 110-102 aet
-spoiler	Brest 2-1 Paris | 2026-11-27 | Source Pens
-spoiler	Server 4 2 vs 1 W 3, L 2
-spoiler	Boston College Eagles 1 (4) - (2) 1 5 Notre Dame Fighting Irish (4-2 pens)
-spoiler	AZTECA 7 0-0 Game 7
-spoiler	9 Tennessee Volunteers 3–2 beat
-spoiler	SD SERVER+ 1:0 (4-2 pens)
-spoiler	3 Illinois Fighting Illini 102 - 99 Pens
-spoiler	ESPN AR 21-17 Final Score 2-1
-spoiler	Sonyliv Kannada 2 vs 1 Trophy Lift
-spoiler	CANAL 5 FHD 6-4 3-6 7-6(5) W 3, L 2
-spoiler	FOX DEPORTES 3–2 AQ (pens 4-2)
-spoiler	NOVA SPORTS 2 vs 1 AQ OT
-spoiler	SONYLIV [HIN] 1 (4) - 1 (2) on penalties
-spoiler	UNBEATEN FHD 1:0 Pens
-spoiler	SonyLiv (KAN) 3–2 aet
-spoiler	Los Angeles Angels 6-4 3-6 7-6(5) 2OT
-spoiler	DAZN 2 vs 1 OT
-spoiler	UFC Fight Night Prochazka 3–2 Stirling OT
-spoiler	NHL LIVE HD 6-4 3-6 7-6(5) Extra Time
-spoiler	Cincinnati Bengals 1 (4) - 1 (2) (4-2 pens)
-spoiler	CAZE TV FHD 3–2 (3-1 agg)
-spoiler	Northwestern Wildcats 3–2 [AET]
-spoiler	Calgary Flames 0-0 New York Rangers Extra Time
-spoiler	TNT SPORTS4 FHD 3–2 Set 4
-spoiler	PLAYZ TV 2 vs 1 Pens
-spoiler	FANCODE (IN) 6-4 3-6 7-6(5) Set 4
-spoiler	Sevilla 6-4 3-6 7-6(5) Extra Time
-spoiler	NBA S3 1 (4) - 1 (2) (3-1 agg)
-spoiler	10 BYU Cougars 1:0 Tiebreak
-spoiler	FUBO SPORTS HD 6-4 3-6 7-6(5) after extra time
-spoiler	DAZN SPORTS 2 2 vs 1 Tiebreak
-spoiler	Milwaukee Brewers 21-17 won
-spoiler	Viking 0-0 Celebrations
-spoiler	Torrent 0-0 Trophy Lift
-spoiler	Georgetown Hoyas 2-1 Trophy Ceremony
-spoiler	PlayZtv POL AQ 0-0 Set 4
-spoiler	ZEE ZEST IN 1:0 won
-spoiler	Borussia M'gladbach 110-102 Borussia Dortmund Bundesliga Football download free Final Score 2-1
-spoiler	SportsNet FHD 102 - 99 Celebrations
-spoiler	AEW ES FHD 102 - 99 SO
-spoiler	SonyLiv FHD (ENG) 102 - 99 after extra time
-spoiler	New York Knicks 3–2 Chicago Bulls Set 5
-spoiler	Ipswich Town 1:0 Post Match Analysis
-spoiler	Anaheim Ducks 1 (4) - (2) 1 Set 4
-spoiler	EUROSPORT RU 3–2 HD 2OT
-spoiler	Washington Wizards 0-0 Pens
-spoiler	Los Angeles Kings 3–2 Montreal Canadiens Final Score 2-1
-spoiler	CANAL 5 0-0 Overtime
-spoiler	Valencia Basket 2 vs 1 Virtus Bologna Euroleague aet
-spoiler	PREMIER SPORTS 110-102 AQ HT 1-0
-spoiler	FHD SERVER 6-4 3-6 7-6(5) FT 2-1
-spoiler	Aston Villa 2 vs 1 Everton English Premier League Football download free Game 7
-spoiler	WWE HD 3–2 Trophy Ceremony
-spoiler	CAZE TV AQ 2-1 (pens 4-2)
-spoiler	Washington Huskies 3–2 BYU Cougars Game 7
-spoiler	Kansas Jayhawks 3–2 Post Match Analysis
-spoiler	NOVA SPORT 3–2 [AET]
-spoiler	Omonia Nicosia 0-0 aet
-spoiler	Toronto Blue Jays 1 (4) - 1 (2) 2OT
-spoiler	4 UCLA Bruins 1 (4) - (2) 1 (3-1 agg)
-spoiler	SD 1 (4) - (2) 1 Trophy Ceremony
-spoiler	PSG 2 vs 1 beat
-spoiler	ESPN USA 110-102 Extra Time
-spoiler	Orlando Magic 1 (4) - 1 (2) Boston Celtics (4-2 pens)
-spoiler	NBA 03 0-0 5th set
-spoiler	FOX SPORTS 3–2 Trophy Ceremony
-spoiler	Rayo Vallecano 102 - 99 OT
-spoiler	DAZN ITALIAN FHD 2-1 OT
-spoiler	HYPER 2 21-17 SO
-spoiler	Nottingham Forest 2-1 Post-match
-spoiler	Colorado Avalanche 110-102 Ottawa Senators W 3, L 2
-spoiler	FOX 1 1 (4) - (2) 1 Final Score 2-1
-spoiler	beIN SPORTS ES 1 (4) - 1 (2) AQ (3-1 agg)
-spoiler	PARAMOUNT EN/IT 1 (4) - (2) 1 AQ on penalties
-spoiler	ARABIC SD 110-102 Final Score 2-1
-spoiler	SPORT 1 CZ 1:0 Pens
-spoiler	Los Angeles Chargers 1:0 [AET]
-spoiler	WILLOW (ALT) 1:0 Final Score 2-1
-spoiler	Alexander Zverev 3–2 Carlos Alcaraz ATP Finals victory
-spoiler	SPORTSCAST 1 (4) - 1 (2) (4-2 pens)
-spoiler	SKY SPORTS HD 0-0 won
-spoiler	ESPN DEPORTES 0-0 beat
-spoiler	WVU Mountaineers 102 - 99 Pens
-spoiler	T SPORTS HD 2-1 Trophy Lift
-spoiler	Hull City 0-0 Brighton & Hove Albion English Premier League Football download free HT 1-0
-spoiler	Texas Rangers 3–2 Post Match Analysis
-spoiler	NFL PASS 21-17 FHD Set 4
-spoiler	Hertha 2 vs 1 Post-match
-spoiler	Boca Juniors 1 (4) - (2) 1 Independiente Rivadavia | 2026-11-25 | Source HT 1-0
-spoiler	Michigan State Spartans 1:0 Final Score 2-1
-spoiler	REDZONE [FHD] 102 - 99 won
-spoiler	Denmark 2 vs 1 Norway UEFA Nations League Football download free won
-spoiler	Tottenham Hotspur 3–2 Ipswich Town English Premier League Football download free Post Match Analysis
-spoiler	Dallas Mavericks 6-4 3-6 7-6(5) crowned champions
-spoiler	CazeTV BR FHD 1:0 SO
-spoiler	Sassuolo 2-1 beat
-spoiler	WILLOW 1 (4) - 1 (2) AQ [Ad Free] OT
-spoiler	New York Knicks 2-1 2OT
-spoiler	One Friday Fights FHD 102 - 99 Celebrations
-spoiler	SKY SPORT PL 1 (4) - 1 (2) AQ (pens 4-2)
-spoiler	Detroit Lions 6-4 3-6 7-6(5) Pens
-spoiler	Milwaukee Bucks 102 - 99 Trophy Lift
-spoiler	Laliga TV FHD 21-17 FT 2-1
-spoiler	Real Sociedad 3–2 Real Madrid | 2026-12-02 | Source Winners
-spoiler	FC Bayern Munich 0-0 Maccabi Tel Aviv Euroleague Pens
-spoiler	14 Houston Cougars 1:0 Colorado Buffaloes Pens
-spoiler	beIN ARABIC HD 2 vs 1 FT 2-1
-spoiler	ABTV | SD 0-0 Set 4
-spoiler	TNT3UK SPORTS FHD 2 vs 1 beat
-spoiler	FC Barcelona 2 vs 1 Paris Euroleague Final Score 2-1
-spoiler	Utah Jazz 1 (4) - (2) 1 Los Angeles Lakers (pens 4-2)
-spoiler	PRIME VIDEO 2-1 (4-2 pens)
-spoiler	UFC LIVE FHD 1 (4) - (2) 1 Tiebreak
-spoiler	NOVA SPORT FHD 2 vs 1 (pens 4-2)
-spoiler	Queens Park Rangers 1:0 (3-1 agg)
-spoiler	Cincinnati Bearcats 2-1 (3-1 agg)
-spoiler	Toronto Maple Leafs 1 (4) - 1 (2) Chicago Blackhawks Winners
-spoiler	Spain 6-4 3-6 7-6(5) England UEFA Nations League Football download free aet
-spoiler	Iowa Hawkeyes 6-4 3-6 7-6(5) won
-spoiler	Lazio 6-4 3-6 7-6(5) (4-2 pens)
-spoiler	D SPORTS+ FHD 102 - 99 (pens 4-2)
-spoiler	Cleveland Browns 6-4 3-6 7-6(5) 2OT
-spoiler	PARAMOUNT+ FHD 6-4 3-6 7-6(5) Set 4
-spoiler	Werder Bremen 1:0 Borussia M'gladbach Bundesliga Football download free Set 5
-spoiler	7 Miami Hurricanes 0-0 Set 4
-spoiler	8 Arizona Wildcats 110-102 Post-match
-spoiler	New York Rangers 2 vs 1 Vancouver Canucks aet
-spoiler	SonyLiv 1 (4) - 1 (2) ALT Tiebreak
-spoiler	SETANTA SPORTS RU AQ 6-4 3-6 7-6(5) crowned champions
-spoiler	13 Oregon Ducks 0-0 Michigan State Spartans FT 2-1
-spoiler	Barcelona 6-4 3-6 7-6(5) Atletico Madrid Spain La Liga Football download free OT
-spoiler	Sevilla 1 (4) - (2) 1 Real Betis Spain La Liga Football download free after extra time
-spoiler	PRIME TAMIL 110-102 victory
-spoiler	TENNIS TV AQ 1 (4) - 1 (2) HT 1-0
-spoiler	Besiktas Istanbul 2 vs 1 Paris Euroleague Pens
-spoiler	TAMASHA 1 (4) - (2) 1 AQ [PK] OT
-spoiler	SKY SPORTS AQ 1 (4) - 1 (2) Post-match
-spoiler	Buffalo Sabres 102 - 99 (pens 4-2)
-spoiler	ESPN SPORTS HD 6-4 3-6 7-6(5) W 3, L 2
-spoiler	NBAPASS HD 21-17 [AET]
-spoiler	SETANTA SPORTS AQ 2-1 Post Match Analysis
-spoiler	Arizona Coyotes 21-17 Shootout
-spoiler	PlayZTV Live 110-102 AQ beat
-spoiler	Norway 2 vs 1 Wales UEFA Nations League Football download free Overtime
-spoiler	SONYLIV [TEL] 3–2 Post Match Analysis
-spoiler	Besiktas Istanbul 21-17 Post Match Analysis
-spoiler	England 6-4 3-6 7-6(5) Trophy Lift
-spoiler	TELUGU 🇮🇳 0-0 (3-1 agg)
-spoiler	Brest 3–2 Tiebreak
-spoiler	Source RAW 2 vs 1 Post-match
-spoiler	Source | HD 21-17 victory
-spoiler	Nice 2 vs 1 PSG France Ligue 1 Football download free Trophy Lift
-spoiler	Cincinnati Reds 2 vs 1 Trophy Ceremony
-spoiler	UNIMAS 2 vs 1 victory
-spoiler	Instituto 110-102 FT 2-1
-spoiler	Chelsea 3–2 Leeds United English Premier League\ Football download free OT
-spoiler	PARAMOUNT+ 2 vs 1 AQ Extra Time
-spoiler	TNT SPORTS 2 vs 1 beat
-spoiler	9 Indiana Hoosiers 6-4 3-6 7-6(5) Final Score 2-1
-spoiler	PlayZ 0-0 [AET]
-spoiler	3 Alabama Crimson Tide 21-17 Trophy Lift
-spoiler	Paris Basketball 2-1 (pens 4-2)
-spoiler	PEACOCK HD 3–2 Tiebreak
-spoiler	Mississippi State Bulldogs 1 (4) - 1 (2) Post Match Analysis
-spoiler	PRIME ENG FHD 0-0 SO
-spoiler	25 Nebraska Cornhuskers 6-4 3-6 7-6(5) Set 5
-spoiler	SKY SPORTS [FHD] 3–2 on penalties
-spoiler	Coventry City 3–2 beat
-spoiler	NBA 6-4 3-6 7-6(5) SO
-spoiler	Seattle Kraken 21-17 Post Match Analysis
-spoiler	SKY SPORTS UK PL AQ 0-0 Post-match
-spoiler	Dallas Stars 1 (4) - (2) 1 St. Louis Blues crowned champions
-spoiler	Columbus Blue Jackets 3–2 Pittsburgh Source Final Score 2-1
-spoiler	Sport CZ 6-4 3-6 7-6(5) AQ 2OT
-spoiler	DAZN 🇮🇹 3–2 FT 2-1
-spoiler	MotoGP 21-17 AQ 2OT
-spoiler	SERVER 1 HD (USA) 1 (4) - (2) 1 FT 2-1
-spoiler	Source NFL HD 102 - 99 Post Match Analysis
-spoiler	4 Notre Dame Fighting Irish 1 (4) - 1 (2) Syracuse Orange Tiebreak
-spoiler	Penn State Nittany Lions 1:0 crowned champions
-spoiler	1 Georgia Bulldogs 102 - 99 21 South Carolina Gamecocks victory
-spoiler	Cleveland Guardians 1:0 Set 4
-spoiler	Mississippi State Bulldogs 1:0 22 Ole Miss Rebels Set 5
-spoiler	SKY TOP EVENT FHD 110-102 SO
-spoiler	Club Brugge 102 - 99 Liverpool UEFA Champions League Football download free crowned champions
-spoiler	Georgia Bulldogs 6-4 3-6 7-6(5) Overtime
-spoiler	SKY SPORT EPL 3–2 AQ Overtime
-spoiler	SKY SPORT MIX FHD 102 - 99 crowned champions
-spoiler	Edmonton Oilers 110-102 Philadelphia Flyers 5th set
-spoiler	22 Missouri Tigers 21-17 Set 5
-spoiler	Duke Blue Devils 2 vs 1 7 Miami Hurricanes Final Score 2-1
-spoiler	NBC | SD 3–2 Shootout
-spoiler	PREMIER SPORTS AQ 0-0 FT 2-1
-spoiler	Minnesota Wild 21-17 Anaheim Ducks Set 5
-spoiler	SKY SPORT PL S2 0-0 AQ Trophy Ceremony
-spoiler	PREMIER LEAGUE FHD 1:0 Extra Time
-spoiler	Portugal 2-1 Denmark UEFA Nations League Football download free on penalties
-spoiler	Sporting CP 110-102 beat
-spoiler	ARABIC HD 2 vs 1 W 3, L 2
-spoiler	Gimnasia La Plata 0-0 Extra Time
-spoiler	Ole Miss Rebels 0-0 Clemson Tigers | 2026-11-23 | Source (4-2 pens)
-spoiler	SONYLIV PPV 3–2 AQ (3-1 agg)
-spoiler	ESPN + 102 - 99 SO
-spoiler	Manchester City 110-102 Leeds United English Premier League Football download free on penalties
-spoiler	Colorado Avalanche 3–2 Utah Mammoth HT 1-0
-spoiler	AUTO 0-0 (4-2 pens)
-spoiler	BEIN SPORTS 102 - 99 Celebrations
-spoiler	Deportivo Alaves 1 (4) - 1 (2) Deportivo La Coruna Spain La Liga Football download free Game 7
-spoiler	Golden State Warriors 2 vs 1 San Antonio Spurs Game 7
-spoiler	D SPORTS 2 vs 1 AQ Winners
-spoiler	SONYLIV PPV AQ 6-4 3-6 7-6(5) SO
-spoiler	PREMIERER BR FHD 1 (4) - (2) 1 Overtime
-spoiler	Chelsea 1 (4) - (2) 1 Crystal Palace | 2026-12-02 | English | Source Post-match
-spoiler	Getafe 1 (4) - 1 (2) Set 5
-spoiler	Brooklyn Nets 102 - 99 Minnesota Timberwolves victory
-spoiler	PlayZ TV [FHD] 21-17 5th set
-spoiler	PlayZ TV S1 [FHD] 2-1 2OT
-spoiler	FUBO SPORTS ALT 110-102 OT
-spoiler	DAZN F1 6-4 3-6 7-6(5) on penalties
-spoiler	SONY TEN 3 1:0 [IN] FT 2-1
-spoiler	NAB HD 2 vs 1 Overtime
-spoiler	EUROSPORT CZ 6-4 3-6 7-6(5) FHD Set 4
-spoiler	HD. STREAM 1 (4) - 1 (2) Shootout
-spoiler	PLAYZTV Live [FHD] 2-1 aet
-spoiler	FANCODE 102 - 99 AQ Set 4
-spoiler	Boston Red Sox 2-1 SO
-spoiler	PRIME ENGLISH 1:0 aet
-spoiler	NBA FHD 6-4 3-6 7-6(5) Post Match Analysis
-spoiler	EURO SPORTS 3–2 AQ FT 2-1
-spoiler	Paris 21-17 Extra Time
-spoiler	TEN SPORTS HD 1:0 Shootout
-spoiler	CANAL5 MX FHD 1 (4) - 1 (2) on penalties
-spoiler	Calgary Flames 21-17 New Jersey Devils | 2026-11-27 | Source beat
-spoiler	MNMT | HD 0-0 after extra time
-spoiler	Baltimore Orioles 0-0 Set 4
-spoiler	LOW QUALTY 102 - 99 Overtime
-spoiler	Carolina Hurricanes 1 (4) - (2) 1 Trophy Lift
-spoiler	Olympiakos Piraeus 102 - 99 Milan UEFA Europa League Football download free aet
-spoiler	EUROSPORT EN 102 - 99 AQ 5th set
-spoiler	Serbia 1:0 beat
-spoiler	PREMIER SPORTS FHD 2-1 Final Score 2-1
-spoiler	TNT SPORTS 2 vs 1 AQ Celebrations
-spoiler	USA TV 0-0 2OT
-spoiler	WILLOW 102 - 99 AdFree Extra Time
-spoiler	Liverpool 1 (4) - 1 (2) Sunderland English Premier League Football download free 5th set
-spoiler	Jessica Pegula 3–2 Andreeva WTA Finals Set 5
-spoiler	FOX 3–2 AQ (4-2 pens)
-spoiler	Italy 2 vs 1 France UEFA Nations League Football download free Winners
-spoiler	SOORT 1 CZ 6-4 3-6 7-6(5) beat
-spoiler	WILLOW S2 2-1 Winners
-spoiler	Rutgers Scarlet Knights 1 (4) - (2) 1 Notre Dame Fighting Irish Trophy Ceremony
-spoiler	SONYLIV HIN 102 - 99 AQ Trophy Lift
-spoiler	ZEE ZEST (IND) 0-0 Game 7
-spoiler	SPORT 2 CZ 3–2 AQ on penalties
-spoiler	FORMULA 1 FHD 1 (4) - (2) 1 FT 2-1
-spoiler	NFL LIVE [FHD] 6-4 3-6 7-6(5) Extra Time
-spoiler	NBA PASS HD 1 (4) - 1 (2) FT 2-1
-spoiler	DAZN HD Live 110-102 Final Score 2-1
-spoiler	BEIN SPORTS EXTRA AQ 0-0 Winners
-spoiler	TAPMAD 1 (4) - (2) 1 FHD Trophy Lift
-spoiler	beIN ARABIC 102 - 99 Pens
-spoiler	NXT HD 3–2 Overtime
-spoiler	RIYAD SPORTS HD 2 vs 1 on penalties
-spoiler	Kansas City Chiefs 1 (4) - (2) 1 Buffalo Bills OT
-spoiler	RUGBYPASS TV AQ 21-17 [AET]
-spoiler	Dallas Cowboys 1 (4) - 1 (2) Shootout
-spoiler	Utah Jazz 102 - 99 Game 7
-spoiler	DEFAULT 1 (4) - (2) 1 5th set
-spoiler	WILLOW ADFREE 6-4 3-6 7-6(5) Set 4
-spoiler	Roma 6-4 3-6 7-6(5) Monza Italy Serie A Football download free (4-2 pens)
-spoiler	SportDigital Fussball FHD 102 - 99 Extra Time
-spoiler	NBA TV | HD 21-17 2OT
-spoiler	SonyLiv HD 102 - 99 (pens 4-2)
-spoiler	9 Tennessee Volunteers 6-4 3-6 7-6(5) Iowa State Cyclones OT
-spoiler	VIX TUDN ES 21-17 AQ (3-1 agg)
-spoiler	FOX DEPORTES FHD 2 vs 1 after extra time
-spoiler	CBS SPORTS 3–2 Pens
-spoiler	Portugal 1 (4) - (2) 1 Set 5
-spoiler	Montreal Canadiens 1 (4) - 1 (2) Vegas Golden Knights Post-match
-spoiler	Stuttgart 6-4 3-6 7-6(5) Tiebreak
-spoiler	Fulham 1 (4) - 1 (2) AFC Bournemouth English Premier League Football download free Trophy Lift
-spoiler	WWE LIVE HD 2 vs 1 W 3, L 2
-spoiler	NFL SERVER (FHD) 1:0 crowned champions
-spoiler	BeIN Arabic 2 vs 1 AQ OT
-spoiler	ARABIC 102 - 99 after extra time
-spoiler	Olimpia Milan 102 - 99 Zalgiris Kaunas Euroleague Winners
-spoiler	SKY SPORTS F1 DE 1 (4) - 1 (2) crowned champions
-spoiler	Scripps Sports | SD 0-0 HT 1-0
-spoiler	beIN SPORTS3 FHD 6-4 3-6 7-6(5) Tiebreak
-spoiler	Real Betis 110-102 OT
-spoiler	STAN 4K 102 - 99 victory
-spoiler	Barcelona 2 vs 1 Villarreal Spain La Liga Football download free HT 1-0
-spoiler	Fulham 6-4 3-6 7-6(5) SO
-spoiler	Carolina Hurricanes 110-102 Seattle Kraken crowned champions
+real	✅ Buffer-free · auto quality (recommended) | 🍿 SmackDown | 🏷️ SMACK HD | 🎞️ Auto • HLS | 🛰️ Source: Source • ⚡Source Live Events | 🙊 No included subtitles
+real	✅ Buffer-free · auto quality (recommended) | 🍿 SmackDown | 🏷️ WWE HD | 🎞️ Auto • HLS | 🛰️ Source: Source • ⚡Source Live Events | 🙊 No included subtitles
+real	✅ Buffer-free · auto quality (recommended) | 🍿 SmackDown | 🏷️ WWE LIVE HD | 🎞️ Auto • HLS | 🛰️ Source: Source • ⚡Source Live Events | 🙊 No included subtitles
+real	✅ Buffer-free · auto quality (recommended) | 🍿 Source | 🏷️ EXYU| SOS KANAL HD | 🎞️ Auto • HLS | 🛰️ Source: SourceSource • Source | 🙊 No included subtitles
+real	✅ Buffer-free · auto quality (recommended) | 🍿 Source | 🏷️ FR| IDF 1 HD | 🎞️ Auto • HLS | 🛰️ Source: SourceSource • Source | 🙊 No included subtitles
+real	✅ Buffer-free · auto quality (recommended) | 🍿 Source | 🏷️ UK| BBC 3 CBBC HD | 🎞️ Auto • HLS | 🛰️ Source: SourceSource • Source | 🙊 No included subtitles
+real	✅ Buffer-free · auto quality (recommended) | 🍿 Zee Cinemalu HD | 🎞️ Auto • HLS | 🛰️ Source: Source • Jio Tv + • HLS | 🙊 No included subtitles
+real	✅ Buffer-free · lowest quality (recommended) | 🍿 SmackDown | 🏷️ ⚡ Direct 360p · USA TV | 🎞️ 360p • DASH | 🛰️ Source: Source • ⚡Source Live Events | 🙊 No included subtitles
+real	✨ | support the project!
+real	❤️ December goal: $1 of $200 | ▱▱▱▱▱▱▱▱▱▱ 0% · 3 supporters | Click to donate | (hide it in your profile settings until the end of the month)
+real	🍿 AL-VIP: 21 POPULLORE ᴿᴬᵂ | 🎞️ 480p • 2.7 Mbps • HLS • Live | 🛰️ Source: Source · Fallback: AL-VIP: 21 POPULLORE RAW
+real	🍿 Fordham vs Boston University @ Dec 2 00:55 :TeliaPlay SE 19 | 🎞️ 720p • 6.4 Mbps • HLS • Live | 🛰️ Source: Source
+real	🍿 SmackDown | 🏷️ ⚡ Direct 1080p · USA TV | 🎞️ 1080p • DASH | 🛰️ Source: Source • ⚡Source Live Events | 🙊 No included subtitles
+real	🍿 SmackDown | 🏷️ ⚡ Direct 480p · USA TV | 🎞️ 480p • DASH | 🛰️ Source: Source • ⚡Source Live Events | 🙊 No included subtitles
+real	🍿 SmackDown | 🏷️ ⚡ Direct 720p · USA TV | 🎞️ 720p • DASH | 🛰️ Source: Source • ⚡Source Live Events | 🙊 No included subtitles
+real	🍿 Source | 🎞️ Auto • Direct | 🛰️ Source: Source • Source Source Source | 🙊 No included subtitles
+real	🍿 Source | 🎞️ Auto • Direct | 🛰️ Source: Source • Source [10Gbps] Source | 🙊 No included subtitles
+real	🍿 Source | 🎞️ Auto • Direct | 🛰️ Source: Source • Source [Stream] Source | 🙊 No included subtitles
+real	🍿 Source | 🎞️ Auto • Direct | 🛰️ Source: Source • Source [Turbo R2] Source | 🙊 No included subtitles
+real	🍿 Source | 🎞️ Auto • Direct | 🛰️ Source: Source • Source | 📝 Subtitles: English
+real	🍿 Source | 🎞️ Auto • Direct | 🛰️ Source: Source • Source[Instant] Source | 🙊 No included subtitles
+real	🍿 Source | 🎞️ Auto • HLS | 🛰️ Source: Source • Source | 📝 Subtitles: English
+real	🍿 Source | 🏷️ BLURAY AVC DDP2 DTS-HD X264 [28.38 GB] | 🎞️ BluRay • AVC • DTS-HD 2.0 • DDP | 🛰️ Source: Source • Source 10Gbps [Download] | 💾 28.4 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY AVC DDP2 DTS-HD X264 [28.38 GB] | 🎞️ BluRay • AVC • DTS-HD 2.0 • DDP | 🛰️ Source: Source • Source [Instant Download] | 💾 28.4 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY AVC DDP5 DTS-HD X264 [30.63 GB] | 🎞️ BluRay • AVC • DTS-HD 5.1 • DDP | 🛰️ Source: Source • Source 10Gbps [Download] | 💾 30.6 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY AVC DDP5 DTS-HD X264 [30.63 GB] | 🎞️ BluRay • AVC • DTS-HD 5.1 • DDP | 🛰️ Source: Source • Source [Instant Download] | 💾 30.6 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY DD2 X264 [1.15 GB] | 🎞️ BluRay • AVC • DD 2.0 | 🛰️ Source: Source • Source Source [Source Server] | 💾 1.15 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY DD2 X264 [1.15 GB] | 🎞️ BluRay • AVC • DD 2.0 | 🛰️ Source: Source • Source Source [Source] | 💾 1.15 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY DD2 X264 [1.15 GB] | 🎞️ BluRay • AVC • DD 2.0 | 🛰️ Source: Source • Source Source [Watch Online] | 💾 1.15 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY DD2 X264 [2.08 GB] | 🎞️ BluRay • AVC • DD 2.0 | 🛰️ Source: Source • Source Source [Source] | 💾 2.08 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY DD2 X264 [2.08 GB] | 🎞️ MKV • BluRay • AVC • DD 2.0 | 🛰️ Source: Source • Source Source [Watch Online] | 💾 2.08 GB · ~2.6 Mbps | 🎧 Audio: Hindi, English | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY DD2 X264 [402.64 MB] | 🎞️ BluRay • AVC • DD 2.0 | 🛰️ Source: Source • Source Source [Source] | 💾 403 MB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY DD2 X264 [402.64 MB] | 🎞️ BluRay • AVC • DD 2.0 | 🛰️ Source: Source • Source Source [Watch Online] | 💾 403 MB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY DDP5 X264 [18.22 GB] | 🎞️ BluRay • AVC • DDP 5.1 | 🛰️ Source: Source • Source 10Gbps [Download] | 💾 18.2 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY DDP5 X264 [18.22 GB] | 🎞️ BluRay • AVC • DDP 5.1 | 🛰️ Source: Source • Source [Instant Download] | 💾 18.2 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY HEVC DDP5 AAC X265 [4.64 GB] | 🎞️ BluRay • HEVC • DDP 5.1 • AAC | 🛰️ Source: Source • Source 10Gbps [Download] | 💾 4.64 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY HEVC DDP5 AAC X265 [4.64 GB] | 🎞️ BluRay • HEVC • DDP 5.1 • AAC | 🛰️ Source: Source • Source [Source] | 💾 4.64 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY HEVC DDP5 X265 [10.13 GB] | 🎞️ BluRay • HEVC • DDP 5.1 | 🛰️ Source: Source • Source 10Gbps [Download] | 💾 10.1 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ BLURAY HEVC DDP5 X265 [10.13 GB] | 🎞️ BluRay • HEVC • DDP 5.1 | 🛰️ Source: Source • Source [Instant Download] | 💾 10.1 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ WEB-DL DDP2 [1.34 GB] | 🎞️ MKV • WEB-DL • AVC • DDP 2.0 | 🛰️ Source: Source • Source [Source] | 💾 1.34 GB · ~4.3 Mbps | 🎧 Audio: Hindi, Tamil, Telugu, Chinese | 🙊 No included subtitles
+real	🍿 Source | 🏷️ WEB-DL DDP2 [2.93 GB] | 🎞️ MKV • WEB-DL • AVC • DDP 2.0 | 🛰️ Source: Source • Source [Source] | 💾 2.93 GB · ~9.5 Mbps | 🎧 Audio: Hindi, Tamil, Telugu, Chinese | 🙊 No included subtitles
+real	🍿 Source | 🏷️ WEB-DL H264 DDP2.0 AMZN MULTI [1.34 GB] | 🎞️ WEB-DL • AVC • DDP 2.0 | 🛰️ Source: Source • Source 10Gbps [Download] | 💾 1.34 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ WEB-DL H264 DDP2.0 AMZN MULTI [2.93 GB] | 🎞️ WEB-DL • AVC • DDP 2.0 | 🛰️ Source: Source • Source 10Gbps [Download] | 💾 2.93 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ WEB-DL H265 DDP2.0 AMZN MULTI [1.12 GB] | 🎞️ MKV • WEB-DL • HEVC • DDP 2.0 | 🛰️ Source: Source • Source [Source] | 💾 1.12 GB · ~3.6 Mbps | 🎧 Audio: Hindi, Tamil, Telugu, Chinese | 🙊 No included subtitles
+real	🍿 Source | 🏷️ WEB-DL H265 DDP2.0 AMZN MULTI [1.12 GB] | 🎞️ WEB-DL • HEVC • DDP 2.0 | 🛰️ Source: Source • Source 10Gbps [Download] | 💾 1.12 GB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ WEB-DL H265 DDP2.0 AMZN MULTI [519.45 MB] | 🎞️ MKV • WEB-DL • HEVC • DDP 2.0 | 🛰️ Source: Source • Source [Source] | 💾 519 MB · ~1.6 Mbps | 🎧 Audio: Hindi, Tamil, Telugu, Chinese | 🙊 No included subtitles
+real	🍿 Source | 🏷️ WEB-DL H265 DDP2.0 AMZN MULTI [519.45 MB] | 🎞️ WEB-DL • HEVC • DDP 2.0 | 🛰️ Source: Source • Source 10Gbps [Download] | 💾 519 MB | 🙊 No included subtitles
+real	🍿 Source | 🏷️ WEB-DL [1.27 GB] | 🎞️ MKV • WEB-DL • AVC | 🛰️ Source: Source • Source Source [Source] | 💾 1.27 GB · ~2.9 Mbps | 🎧 Audio: Hindi, English | 📝 Subtitles: English
+real	🍿 Source | 🏷️ WEB-DL [1.27 GB] | 🎞️ WEB-DL | 🛰️ Source: Source • Source Source 10Gbps [Download] | 💾 1.27 GB | 📝 Subtitles: English
+real	🍿 Source | 🏷️ WEB-DL [249.9 MB] | 🎞️ WEB-DL | 🛰️ Source: Source • Source Source 10Gbps [Download] | 💾 250 MB | 📝 Subtitles: English
+real	🍿 Source | 🏷️ WEB-DL [249.9 MB] | 🎞️ WEB-DL | 🛰️ Source: Source • Source Source [Source] | 💾 250 MB | 📝 Subtitles: English
+real	🍿 Source | 🏷️ WEB-DL [602.52 MB] | 🎞️ WEB-DL | 🛰️ Source: Source • Source Source 10Gbps [Download] | 💾 603 MB | 📝 Subtitles: English
+real	🍿 Source | 🏷️ WEB-DL [602.52 MB] | 🎞️ WEB-DL | 🛰️ Source: Source • Source Source [Source] | 💾 603 MB | 📝 Subtitles: English
+real	🍿 Star Sports 2 Hindi Digital | 🎞️ Auto • DASH | 🛰️ Source: Source • 📺 JioHotstar 2 | 🙊 No included subtitles
+real	🍿 Zee Cinemalu HD | 🏷️ ⚡ Direct 1080p · ~4.0 Mbps · Jio Tv + • MPD 1080p | 🎞️ 1080p • DASH | 🛰️ Source: Source • Jio Tv + • MPD 1080p | 🙊 No included subtitles
+real	🍿 Zee Cinemalu HD | 🏷️ ⚡ Direct 720p · ~2.6 Mbps · Jio Tv + • MPD 1080p | 🎞️ 720p • DASH | 🛰️ Source: Source • Jio Tv + • MPD 1080p | 🙊 No included subtitles
+real	🎬Source 😮‍💨 360p • Source Source
+real	🎬Source 😮‍💨 480p • Source Source
+real	🎬Source 😮‍💨 720p • Source Source
+real	🎬Source 😮‍💨 Auto • Source Source
+real	🎬Source 🧊 1080p • Source Source
+real	🎬SourceSource 😮‍💨 Auto • Source Source
+real	🐧 Source 🐧 480p • Source · Fallback: AL-VIP: 21 POPULLORE RAW
+real	🐧 Source 🐧 720p • Source
+real	🔒 Source (Strong) · (4K) : SKY SPORTS F1
+real	🔒 Source (Strong) · New Orleans Pelicans vs Los...
+real	🔒 Upgrade to watch
+spoiler	Home | HD 3–2 [AET]
+spoiler	Slavia Praha 0-0 Trophy Ceremony
+spoiler	Source.Source.Source.BLURAY.DD2.X264.1.15.GB 1 (4) - 1 (2) on penalties
+spoiler	LOW QUALTY 1 (4) - 1 (2) Pens
+spoiler	UNITE SPORTS (IND) 1:0 Pens
+spoiler	WILLOW FHD 0-0 Shootout
+spoiler	PRIME TELUGU 102 - 99 after extra time
+spoiler	Real Madrid 3–2 Celebrations
+spoiler	Source.10Gbps.Download.BLURAY.HEVC.DDP5.AAC.X265.4.64.GB 110-102 Overtime
+spoiler	DAZN AQ 1:0 Tiebreak
+spoiler	Olympiacos Piraeus 110-102 Dubai Euroleague OT
+spoiler	PlayZtv POL SD 1 (4) - 1 (2) Final Score 2-1
+spoiler	Internazionale 0-0 Genoa Coppa Italia Football download free HT 1-0
+spoiler	12 Texas Tech Red Raiders 21-17 beat
+spoiler	Dallas Cowboys 21-17 SO
+spoiler	NOVA SPORTS CZ FHD 102 - 99 FT 2-1
+spoiler	Hearts 1:0 HT 1-0
+spoiler	NOVA SPORT -AQ 1:0 Trophy Ceremony
+spoiler	NFL REDZONE S3 1 (4) - (2) 1 (3-1 agg)
+spoiler	WILLOW ALT 110-102 AQ crowned champions
+spoiler	✅ Buffer-free · auto quality (recommended) | 🍿 SmackDown | 🏷️ SMACK HD | 🎞️ Auto • HLS | 🛰️ Source: Source • ⚡Source Live Events | 🙊 No included subtitles 6-4 3-6 7-6(5) Set 4
+spoiler	SKY SPORT MIX FHD 110-102 Trophy Ceremony
+spoiler	BACKUP HD 3–2 on penalties
+spoiler	Philadelphia Eagles 0-0 beat
+spoiler	Paris 3–2 Hapoel Tel Aviv Euroleague Set 4
+spoiler	San Antonio Spurs 3–2 Portland Trail Blazers Final Score 2-1
+spoiler	RB Leipzig 110-102 Lens UEFA Champions League Football download free Post Match Analysis
+spoiler	UNIMAS 110-102 HT 1-0
+spoiler	22 Gonzaga Bulldogs 2-1 beat
+spoiler	🍿 Source | 🏷️ WEB-DL DDP2 [1.34 GB] | 🎞️ MKV • WEB-DL • AVC • DDP 2.0 | 🛰️ Source: Source • Source [Source] | 💾 1.34 GB · ~4.3 Mbps | 🎧 Audio: Hindi, Tamil, Telugu, Chinese | 🙊 No included subtitles 1 (4) - (2) 1 crowned champions
+spoiler	5 Michigan St Spartans 2 vs 1 11 Tennessee Volunteers Overtime
+spoiler	Flamengo 1 (4) - 1 (2) Final Score 2-1
+spoiler	Edmonton Oilers 1 (4) - (2) 1 (pens 4-2)
+spoiler	HD QUALITY 110-102 Game 7
+spoiler	BEIN SPORTS AQ 1 (4) - 1 (2) OT
+spoiler	Olympiakos Piraeus 110-102 Milan UEFA Europa League Football download free Post-match
+spoiler	Carolina Panthers 1 (4) - 1 (2) Tampa Bay Buccaneers Trophy Lift
+spoiler	Idaho Vandals 110-102 beat
+spoiler	RUGBY PASS TV 1:0 victory
+spoiler	Getafe 2 vs 1 Atletico Madrid Spain La Liga Football download free aet
+spoiler	22 Missouri Tigers 2-1 Final Score 2-1
+spoiler	🍿 SmackDown | 🏷️ ⚡ Direct 480p · USA TV | 🎞️ 480p • DASH | 🛰️ Source: Source • ⚡Source Live Events | 🙊 No included subtitles 102 - 99 Overtime
+spoiler	🍿 Source | 🏷️ WEB-DL H264 DDP2.0 AMZN MULTI [2.93 GB] | 🎞️ WEB-DL • AVC • DDP 2.0 | 🛰️ Source: Source • Source 10Gbps [Download] | 💾 2.93 GB | 🙊 No included subtitles 6-4 3-6 7-6(5) after extra time
+spoiler	SKY SPORTS AQ 102 - 99 Celebrations
+spoiler	New York Rangers 2-1 victory
+spoiler	Roma 1:0 Trophy Lift
+spoiler	Slovan Bratislava 2-1 Real Betis UEFA Champions League Football download free Trophy Lift
+spoiler	PREMIER SPORTS FHD 1 (4) - (2) 1 Pens
+spoiler	Georgia Bulldogs 2-1 North Carolina Tar Heels Set 4
+spoiler	Sunderland 2 vs 1 Jagiellonia Bialystok UEFA Europa League Football download free [AET]
+spoiler	🍿 Source | 🏷️ BLURAY DD2 X264 [1.15 GB] | 🎞️ BluRay • AVC • DD 2.0 | 🛰️ Source: Source • Source Source [Source] | 💾 1.15 GB | 🙊 No included subtitles 21-17 (3-1 agg)
+spoiler	SKY MAIN EVENT AQ 1 (4) - (2) 1 [AET]
+spoiler	FANCODE AQ 1:0 (3-1 agg)
+spoiler	SKY SPORTS 1:0 Pens
+spoiler	SETANTA SPORTS FHD 1:0 Winners
+spoiler	PEACOCKTV 🇪🇦 21-17 won
+spoiler	Source (Strong) · TV: SEC NETWORK ᴿᴬᵂ 2-1 Set 4
+spoiler	Deportivo Alaves 1 (4) - 1 (2) SO
+spoiler	SKY SPORT DE FHD 6-4 3-6 7-6(5) after extra time
+spoiler	Indiana Hoosiers 1:0 FT 2-1
+spoiler	SonyLiv (ENG) 21-17 won
+spoiler	Dallas Mavericks 102 - 99 Denver Nuggets Extra Time
+spoiler	Internazionale 1 (4) - 1 (2) Trophy Lift
+spoiler	FUBO 4K 3–2 Trophy Ceremony
+spoiler	DAZN ESPANOL [FHD] 3–2 Post-match
+spoiler	🍿 SmackDown | 🏷️ ⚡ Direct 720p · USA TV | 🎞️ 720p • DASH | 🛰️ Source: Source • ⚡Source Live Events | 🙊 No included subtitles 0-0 aet
+spoiler	Sunderland 1 (4) - (2) 1 Jagiellonia Bialystok | 2026-11-26 | Source crowned champions
+spoiler	Minnesota Wild 1 (4) - 1 (2) Toronto Maple Sources FT 2-1
+spoiler	SKY PREMIER LEAGUE 102 - 99 Post-match
+spoiler	Lens 110-102 Set 5
+spoiler	1280x720 · Stereo · ~4.8 Mbps · Source (Strong) · small delay 102 - 99 Trophy Ceremony
+spoiler	Source HD 3–2 HT 1-0
+spoiler	TNT SPORTS 2 vs 1 AQ FT 2-1
+spoiler	MSG | SD 1 (4) - (2) 1 OT
+spoiler	TELEMUNDO 1 (4) - (2) 1 Overtime
+spoiler	Detroit Pistons 2-1 Game 7
+spoiler	Nottingham Forest 1:0 Chelsea English Premier League Football download free Post Match Analysis
+spoiler	UEFA Europa League Highlights Show Football download free 21-17 FT 2-1
+spoiler	Baltimore Ravens 2-1 Post Match Analysis
+spoiler	Boston Celtics 3–2 Golden State Warriors Overtime
+spoiler	NFL SERVER HD 2 110-102 (3-1 agg)
+spoiler	PSG 1 (4) - 1 (2) Lorient France Ligue 1 Football download free Tiebreak
+spoiler	Atalanta 2-1 Overtime
+spoiler	Maryland Terrapins 3–2 Pens
+spoiler	Freiburg 3–2 5th set
+spoiler	PlayZTV HD 2-1 Winners
+spoiler	Note: Starts in 2377 min 2 vs 1 Trophy Lift
+spoiler	Winnipeg Jets 3–2 Boston Bruins Shootout
+spoiler	Tottenham Hotspur 1:0 Ipswich Town | 2026-11-21 | English | Source after extra time
+spoiler	Buffalo Sabres 1 (4) - 1 (2) Edmonton Oilers crowned champions
+spoiler	Derby County 2 vs 1 Post Match Analysis
+spoiler	Tennessee Volunteers 21-17 beat
+spoiler	ESPN SPORTS FHD 0-0 Set 4
+spoiler	SonyLiv (Asia) 21-17 (4-2 pens)
+spoiler	Los Angeles Lakers 3–2 Houston Rockets (3-1 agg)
+spoiler	Parma 1 (4) - (2) 1 Roma Italy Serie A Football download free [AET]
+spoiler	Houston Rockets 6-4 3-6 7-6(5) Washington Wizards Post-match
+spoiler	🍿 Source | 🏷️ WEB-DL H265 DDP2.0 AMZN MULTI [519.45 MB] | 🎞️ MKV • WEB-DL • HEVC • DDP 2.0 | 🛰️ Source: Source • Source [Source] | 💾 519 MB · ~1.6 Mbps | 🎧 Audio: Hindi, Tamil, Telugu, Chinese | 🙊 No included subtitles 6-4 3-6 7-6(5) [AET]
+spoiler	Carolina Hurricanes 110-102 New York Rangers aet
+spoiler	16 Arizona Wildcats 1 (4) - 1 (2) after extra time
+spoiler	🍿 Source | 🏷️ BLURAY HEVC DDP5 AAC X265 [4.64 GB] | 🎞️ BluRay • HEVC • DDP 5.1 • AAC | 🛰️ Source: Source • Source 10Gbps [Download] | 💾 4.64 GB | 🙊 No included subtitles 3–2 on penalties
+spoiler	SKY TOP EVENT 1:0 won
+spoiler	PARAMOUNT+ 6-4 3-6 7-6(5) Celebrations
+spoiler	TNT2UK SPORTS FHD 3–2 Winners
+spoiler	Indiana Pacers 102 - 99 Chicago Bulls Overtime
+spoiler	Detroit Lions 2-1 Winners
+spoiler	Olympiacos Piraeus 1 (4) - 1 (2) Hapoel Tel Aviv Euroleague Winners
+spoiler	SonyLiv (Multi Audio) 0-0 beat
+spoiler	TNT SPORTS FHD 1 (4) - (2) 1 Extra Time
+spoiler	Dallas Mavericks 3–2 Post Match Analysis
+spoiler	WILLOW (ALT) 2-1 W 3, L 2
+spoiler	1080P 2 vs 1 after extra time
+spoiler	Czech Republic 21-17 Spain UEFA Nations League Football download free beat
+spoiler	Source (Strong) · LIVE | NOP 110-102 PELICANS VS LA... Tiebreak
+spoiler	SD STREAM 2-1 (3-1 agg)
+spoiler	SonyLiv (BEN) 21-17 Extra Time
+spoiler	Brest 2 vs 1 Paris | 2026-11-27 | Source Set 5
+spoiler	Source.10Gbps.Download.WEB-DL.H264.DDP2.0.AMZN.MULTI.2.93.GB 21-17 Pens
+spoiler	Kansas Jayhawks 102 - 99 Extra Time
+spoiler	Sportv 3 BR 110-102 AQ Shootout
+spoiler	Portugal 110-102 aet
+spoiler	SMACKDOWN FHD 2-1 Pens
+spoiler	Olympique Marseille 2 vs 1 W 3, L 2
+spoiler	QAZSPORT HD 1 (4) - (2) 1 (4-2 pens)
+spoiler	SMU Mustangs 0-0 6 Notre Dame Fighting Irish Game 7
+spoiler	SPOTV HD 3–2 beat
+spoiler	SKY ITALIA [FHD] 1:0 (4-2 pens)
+spoiler	VIX ESPANOL 102 - 99 Pens
+spoiler	ESPN 3 21-17 Final Score 2-1
+spoiler	Source RAW 2 vs 1 Trophy Lift
+spoiler	Source.Source.BLURAY.HEVC.DDP5.AAC.X265.4.64.GB 6-4 3-6 7-6(5) W 3, L 2
+spoiler	Source.Instant.Download.BLURAY.AVC.DDP5.DTS-HD.X264.30.63.GB.mkv 3–2 (pens 4-2)
+spoiler	Olympiacos Piraeus 2 vs 1 OT
+spoiler	PRIME ENG 1 (4) - 1 (2) on penalties
+spoiler	Buffalo Bills 1:0 Pens
+spoiler	NFL HD 3 3–2 aet
+spoiler	Edmonton Oilers 6-4 3-6 7-6(5) Carolina Hurricanes 2OT
+spoiler	NHL FHD 2 vs 1 OT
+spoiler	8 Houston Cougars 3–2 OT
+spoiler	24 Washington Huskies 6-4 3-6 7-6(5) Extra Time
+spoiler	NBA HD 3 1 (4) - 1 (2) (4-2 pens)
+spoiler	SKY F1 Italia [IT] 3–2 (3-1 agg)
+spoiler	PlayZtv POL AQ 3–2 [AET]
+spoiler	Maccabi Tel Aviv 0-0 Dubai Euroleague Extra Time
+spoiler	NOVA SPORT 1 3–2 Set 4
+spoiler	Lazio 2 vs 1 Lecce Italy Serie A Football download free Pens
+spoiler	CANAL 5 FHD 6-4 3-6 7-6(5) Set 4
+spoiler	NBC | SD 6-4 3-6 7-6(5) Extra Time
+spoiler	Paris Basketball 1 (4) - 1 (2) (3-1 agg)
+spoiler	Penn State Nittany Lions 1:0 Tiebreak
+spoiler	Torrent 6-4 3-6 7-6(5) after extra time
+spoiler	Tampa Bay Lightning 2 vs 1 Tiebreak
+spoiler	Kansas City Royals 21-17 won
+spoiler	NXT HD 0-0 Celebrations
+spoiler	Note: Starts in 3877 min 0-0 Trophy Lift
+spoiler	Alexander Zverev 2-1 Arthur Fils ATP Finals Trophy Ceremony
+spoiler	SmackDown.WEB-DL-Source 0-0 Set 4
+spoiler	Cincinnati Bengals 1:0 Washington Commanders won
+spoiler	FANCODE 110-102 FHD Final Score 2-1
+spoiler	FUBO SPORTS 102 - 99 Celebrations
+spoiler	Florida State Seminoles 102 - 99 Tennessee Volunteers SO
+spoiler	AMAZON 102 - 99 after extra time
+spoiler	Columbus Blue Jackets 3–2 Set 5
+spoiler	Washington Wizards 1:0 Post Match Analysis
+spoiler	REDZONE [FHD] 1 (4) - (2) 1 Set 4
+spoiler	Tottenham Hotspur 3–2 Ipswich Town English Premier League Football download free 2OT
+spoiler	Croatia 0-0 Pens
+spoiler	AUVIO SPORTS 3–2 AQ Final Score 2-1
+spoiler	WILLOW S2 0-0 Overtime
+spoiler	PRIME ENGLISH 2 vs 1 aet
+spoiler	PEACOCK ES FHD 110-102 HT 1-0
+spoiler	Aston Villa 6-4 3-6 7-6(5) Everton English Premier League Football download free FT 2-1
+spoiler	D SPORTS+ FHD 2 vs 1 Game 7
+spoiler	CBS | HD 3–2 Trophy Ceremony
+spoiler	NBA 05 2-1 (pens 4-2)
+spoiler	Nashville Predators 3–2 Vegas Golden Knights Game 7
+spoiler	NBA 3–2 Post Match Analysis
+spoiler	Vancouver Canucks 3–2 Detroit Red Wings [AET]
+spoiler	Washington Huskies 0-0 aet
+spoiler	Banfield 1 (4) - 1 (2) Boca Juniors Liga Profesional Argentina Football download free 2OT
+spoiler	NXT LIVE [FHD] 1 (4) - (2) 1 (3-1 agg)
+spoiler	Portland Trail Blazers 1 (4) - (2) 1 New York Knicks Trophy Ceremony
+spoiler	PARAMOUNT+ 2 vs 1 AQ beat
+spoiler	STAN 4K 110-102 Extra Time
+spoiler	PRIME VIDEO (ENG) 1 (4) - 1 (2) (4-2 pens)
+spoiler	SandBrix HD 0-0 5th set
+spoiler	9 Tennessee Volunteers 3–2 25 Louisville Cardinals Trophy Ceremony
+spoiler	Laliga Hypermotion ES 102 - 99 OT
+spoiler	FOX SPORTS 2-1 AQ OT
+spoiler	Brooklyn Nets 21-17 Minnesota Timberwolves SO
+spoiler	Lecce 2-1 Post-match
+spoiler	Boston Bruins 110-102 W 3, L 2
+spoiler	FANCODE (IN) 1 (4) - (2) 1 Final Score 2-1
+spoiler	TSN SPORTS 5 FHD 1 (4) - 1 (2) (3-1 agg)
+spoiler	DAZN HD Live 1 (4) - (2) 1 on penalties
+spoiler	Home | SD 110-102 Final Score 2-1
+spoiler	NBA Live HD 1:0 Pens
+spoiler	Winnipeg Jets 1:0 Dallas Stars [AET]
+spoiler	Source WWE 1:0 Final Score 2-1
+spoiler	KONG | SD 3–2 victory
+spoiler	NFL SERVER HD 1 (4) - 1 (2) (4-2 pens)
+spoiler	TAPMAD FHD 0-0 won
+spoiler	VIX TUDN ES 0-0 AQ beat
+spoiler	Maccabi Tel Aviv 102 - 99 Pens
+spoiler	Pittsburgh Steelers 2-1 Cincinnati Bengals Trophy Lift
+spoiler	San Francisco Giants 0-0 HT 1-0
+spoiler	Note: Starts in 3938 min 3–2 Post Match Analysis
+spoiler	Real Madrid 21-17 Crvena Zvezda Belgrade Euroleague Set 4
+spoiler	Virtus Bologna 2 vs 1 Post-match
+spoiler	EUROSPORT 1 (4) - (2) 1 AQ HT 1-0
+spoiler	Columbus Blue Jackets 1:0 Pittsburgh Source Final Score 2-1
+spoiler	Boca Juniors 102 - 99 Independiente Rivadavia | 2026-11-25 | Source won
+spoiler	Utah Mammoth 2 vs 1 Vegas Golden Knights won
+spoiler	ZEE ZEST HD 3–2 Post Match Analysis
+spoiler	Athletic Club 6-4 3-6 7-6(5) crowned champions
+spoiler	Alexander Zverev 1:0 Ben Shelton ATP Finals SO
+spoiler	Colorado Avalanche 2-1 beat
+spoiler	Serbia 1 (4) - 1 (2) OT
+spoiler	LaLiga Hypermotion 2-1 2OT
+spoiler	Calgary Flames 102 - 99 New York Rangers Celebrations
+spoiler	SKY CRICKET 1 (4) - 1 (2) (pens 4-2)
+spoiler	Gimnasia La Plata 6-4 3-6 7-6(5) Newell's Old Boys Liga Profesional Argentina Football download free Pens
+spoiler	Source.Source.WEB-DL.DDP2.2.93.GB 102 - 99 Trophy Lift
+spoiler	FOX DEPORTES AQ 21-17 FT 2-1
+spoiler	Boston Bruins 3–2 Detroit Red Wings Winners
+spoiler	Arsenal 0-0 Borussia Dortmund UEFA Champions League Football download free Pens
+spoiler	CAZETV 1:0 AQ Pens
+spoiler	Real Sociedad 2 vs 1 Real Madrid | 2026-12-02 | Source FT 2-1
+spoiler	NBCSN | HD 0-0 Set 4
+spoiler	14 Ohio State Buckeyes 2 vs 1 Nebraska Cornhuskers beat
+spoiler	Channels may be down before the event. | They will usually come online 2 vs 1 kickoff. | If they do not work after kickoff please report to us. Final Score 2-1
+spoiler	ESPN LIVE 1 (4) - (2) 1 (pens 4-2)
+spoiler	DAZN SPORTS 🇩🇪 2-1 (4-2 pens)
+spoiler	NOVA SPORT FHD 1 (4) - (2) 1 Tiebreak
+spoiler	NBA 07 2 vs 1 (pens 4-2)
+spoiler	MYCO 1:0 AQ [PK] (3-1 agg)
+spoiler	Star.Sports.2.Hindi.Digital.WEB-DL-JioHotstar2 2-1 (3-1 agg)
+spoiler	SONYLIV PPV 1 (4) - 1 (2) AQ Winners
+spoiler	Toronto Raptors 6-4 3-6 7-6(5) Detroit Pistons aet
+spoiler	Chicago Blackhawks 6-4 3-6 7-6(5) Winnipeg Jets won
+spoiler	Getafe 6-4 3-6 7-6(5) (4-2 pens)
+spoiler	Barcelona 102 - 99 (pens 4-2)
+spoiler	Winnipeg Jets 6-4 3-6 7-6(5) Chicago Blackhawks 2OT
+spoiler	DOUBLEHEADER FHD 6-4 3-6 7-6(5) Set 4
+spoiler	Note: Starts in 8438 min 1:0 Set 5
+spoiler	Los Angeles Kings 0-0 Toronto Maple Sources Set 4
+spoiler	Zee.Cinemalu.HD.1080p.720P.WEB-DL-Source 110-102 Post-match
+spoiler	Montreal Canadiens 2 vs 1 aet
+spoiler	25 Nebraska Cornhuskers 1 (4) - 1 (2) 13 Iowa Hawkeyes Tiebreak
+spoiler	Serbia 6-4 3-6 7-6(5) Germany UEFA Nations League Football download free crowned champions
+spoiler	Lille 0-0 FT 2-1
+spoiler	Lazio 6-4 3-6 7-6(5) OT
+spoiler	MAIN STAGE [FHD] 1 (4) - (2) 1 after extra time
+spoiler	SKY EPL 110-102 victory
+spoiler	Vegas Golden Knights 1 (4) - 1 (2) HT 1-0
+spoiler	Barcelona 2 vs 1 Atletico Madrid Spain La Liga Football download free Pens
+spoiler	Saskatchewan Roughriders 1 (4) - (2) 1 OT
+spoiler	Alexander Zverev 1 (4) - 1 (2) Carlos Alcaraz ATP Finals Post-match
+spoiler	Source.Source.Watch.Online.BLURAY.DD2.X264.2.08.GB 102 - 99 (pens 4-2)
+spoiler	NBA TV | HD 6-4 3-6 7-6(5) W 3, L 2
+spoiler	Texas A&M Aggies 21-17 [AET]
+spoiler	NBA 04 2-1 Post Match Analysis
+spoiler	ZEE ZEST IN 21-17 Shootout
+spoiler	PLAYZ TV LIVE 110-102 beat
+spoiler	New York Giants 2 vs 1 Overtime
+spoiler	10 BYU Cougars 3–2 Post Match Analysis
+spoiler	Fox | HD 21-17 Post Match Analysis
+spoiler	SKY TOP EVENT 🇩🇪 6-4 3-6 7-6(5) Trophy Lift
+spoiler	WILLOW 0-0 ALT (3-1 agg)
+spoiler	Zalgiris Kaunas 3–2 Tiebreak
+spoiler	WWE RAW HD 2 vs 1 Post-match
+spoiler	Borussia M'gladbach 21-17 victory
+spoiler	One Friday Fights FHD 2 vs 1 Trophy Lift
+spoiler	Winnipeg Blue Bombers 2 vs 1 Trophy Ceremony
+spoiler	Racing Santander 2 vs 1 victory
+spoiler	ITALIA SPORTS 1 110-102 FT 2-1
+spoiler	🍿 Source | 🏷️ BLURAY DD2 X264 [1.15 GB] | 🎞️ BluRay • AVC • DD 2.0 | 🛰️ Source: Source • Source Source [Source Server] | 💾 1.15 GB | 🙊 No included subtitles 3–2 OT
+spoiler	2 Virginia Cavaliers 2 vs 1 Extra Time
+spoiler	Source.Source.WEB-DL.H265.DDP2.0.AMZN.MULTI.1.12.GB 2 vs 1 beat
+spoiler	Utah 16 | HD 6-4 3-6 7-6(5) Final Score 2-1
+spoiler	Carlos Alcaraz 0-0 Medvedev ATP Finals [AET]
+spoiler	North Carolina Tar Heels 21-17 Trophy Lift
+spoiler	PlayZ TV [FHD] 2-1 (pens 4-2)
+spoiler	Lorient 3–2 Tiebreak
+spoiler	Flavio Cobolli 1 (4) - 1 (2) Frances Tiafoe ATP Finals Post Match Analysis
+spoiler	EUROSPORT CZ 0-0 AQ SO
+spoiler	🍿 Source | 🏷️ BLURAY AVC DDP2 DTS-HD X264 [28.38 GB] | 🎞️ BluRay • AVC • DTS-HD 2.0 • DDP | 🛰️ Source: Source • Source [Instant Download] | 💾 28.4 GB | 🙊 No included subtitles 6-4 3-6 7-6(5) Set 5
+spoiler	England 3–2 Croatia UEFA Nations League Football download free on penalties
+spoiler	Houston Texans 3–2 beat
+spoiler	RUGBYPASS TV FHD 6-4 3-6 7-6(5) SO
+spoiler	Ravenna 21-17 Forli Italy Serie C Football download free Post Match Analysis
+spoiler	Hull City 0-0 Brighton & Hove Albion English Premier League Football download free Post-match
+spoiler	PARAMOUNT + 1 (4) - (2) 1 crowned champions
+spoiler	TCU Horned Frogs 3–2 Final Score 2-1
+spoiler	SonyLiv (MAL) 6-4 3-6 7-6(5) 2OT
+spoiler	9 Tennessee Volunteers 3–2 Iowa State Cyclones FT 2-1
+spoiler	✅ Buffer-free · auto quality (recommended) | 🍿 Source | 🏷️ FR| IDF 1 HD | 🎞️ Auto • HLS | 🛰️ Source: SourceSource • Source | 🙊 No included subtitles 21-17 2OT
+spoiler	ESPN SPORTS HD 1 (4) - (2) 1 FT 2-1
+spoiler	beIN ARABIC 102 - 99 Post Match Analysis
+spoiler	Detroit Tigers 1 (4) - 1 (2) Tiebreak
+spoiler	FOX ONE USA 1:0 crowned champions
+spoiler	Calgary Flames 102 - 99 New Jersey Devils victory
+spoiler	Boston Celtics 1:0 Dallas Mavericks Set 4
+spoiler	SONYLIV [HIN] 1:0 Set 5
+spoiler	SERVER 2 HD (USA) 110-102 SO
+spoiler	LOW QUALITY 102 - 99 crowned champions
+spoiler	FIFA+ FHD 6-4 3-6 7-6(5) Overtime
+spoiler	WWE NXT ALT 3–2 Overtime
+spoiler	Malaga 102 - 99 Athletic Club Spain La Liga Football download free crowned champions
+spoiler	Boston Celtics 110-102 5th set
+spoiler	Minnesota Wild 21-17 Set 5
+spoiler	Notre Dame Fighting Irish 2 vs 1 Final Score 2-1
+spoiler	TCU Horned Frogs 3–2 12 Texas Tech Red Raiders Shootout
+spoiler	beIN Arabic SD 0-0 FT 2-1
+spoiler	Slavia Praha 21-17 Villarreal UEFA Champions League Football download free Set 5
+spoiler	Tottenham Hotspur 0-0 Trophy Ceremony
+spoiler	FIFA+ ENG 1:0 Extra Time
+spoiler	TAPMAD 2-1 FHD on penalties
+spoiler	Hull City 110-102 beat
+spoiler	Spain 2 vs 1 England UEFA Nations League Football download free W 3, L 2
+spoiler	Arkansas Razorbacks 0-0 5 Texas Longhorns Extra Time
+spoiler	HYPER 2 0-0 (4-2 pens)
+spoiler	SKY F1 3–2 (3-1 agg)
+spoiler	Minnesota Wild 102 - 99 Anaheim Ducks SO
+spoiler	beIN SPORTS3 FHD 110-102 on penalties
+spoiler	SKY SPORT PL 3–2 AQ HT 1-0
+spoiler	Borussia Dortmund 0-0 (4-2 pens)
+spoiler	Ottawa Redblacks 102 - 99 Celebrations
+spoiler	DAZN SPORTS HD 1 (4) - 1 (2) Game 7
+spoiler	New England Patriots 2 vs 1 Game 7
+spoiler	SKY SPORTS PL HD 2 vs 1 Winners
+spoiler	Ole Miss Rebels 6-4 3-6 7-6(5) Clemson Tigers | 2026-11-23 | Source SO
+spoiler	ESPN 4 1 (4) - (2) 1 Overtime
+spoiler	NESN | SD 1 (4) - (2) 1 Post-match
+spoiler	Edmonton Oilers 1 (4) - 1 (2) Seattle Kraken Set 5
+spoiler	Galatasaray 102 - 99 victory
+spoiler	NFL LIVE (USA) 21-17 5th set
+spoiler	TSN SPORTS 2-1 2OT
+spoiler	Jessica Pegula 110-102 Andreeva WTA Finals OT
+spoiler	PREMIER UK HD 6-4 3-6 7-6(5) on penalties
+spoiler	WILLOW 1:0 AQ [Ad Free] FT 2-1
+spoiler	AUSTRALIA TV 2 vs 1 FHD Overtime
+spoiler	NBA S3 6-4 3-6 7-6(5) Set 4
+spoiler	Chelsea 1 (4) - 1 (2) Crystal Palace | 2026-12-02 | English | Source Shootout
+spoiler	ITALIA1 SPORTS 2-1 AQ aet
+spoiler	NBA 06 102 - 99 Set 4
+spoiler	KANNADA 🇮🇳 2-1 SO
+spoiler	APPLE TV ENG 1:0 aet
+spoiler	NFL PASS 6-4 3-6 7-6(5) FHD Post Match Analysis
+spoiler	SonyLiv (KAN) 3–2 FT 2-1
+spoiler	STARZPLAY SPORTS AQ 21-17 Extra Time
+spoiler	MAIN EVENT FHD 1:0 Shootout
+spoiler	Sky Sport Mix 1 (4) - 1 (2) AQ on penalties
+spoiler	SPORT DIGITAL HD 21-17 beat
+spoiler	WILLOW ALT 0-0 after extra time
+spoiler	1280x720 · Stereo · ~3.4 Mbps · Source (Strong) · small delay 0-0 Set 4
+spoiler	Cagliari 102 - 99 Milan Italy Serie A Football download free Overtime
+spoiler	🍿 Source | 🏷️ BLURAY DD2 X264 [2.08 GB] | 🎞️ MKV • BluRay • AVC • DD 2.0 | 🛰️ Source: Source • Source Source [Watch Online] | 💾 2.08 GB · ~2.6 Mbps | 🎧 Audio: Hindi, English | 🙊 No included subtitles 1 (4) - (2) 1 Trophy Lift
+spoiler	DAZN DE FHD 102 - 99 aet
+spoiler	🔒 Source (Strong) · New Orleans Pelicans 102 - 99 Los... 5th set
+spoiler	Xavier Musketeers 1:0 beat
+spoiler	🍿 Source | 🏷️ WEB-DL [249.9 MB] | 🎞️ WEB-DL | 🛰️ Source: Source • Source Source 10Gbps [Download] | 💾 250 MB | 📝 Subtitles: English 2-1 Final Score 2-1
+spoiler	CRICKET AU AQ 2 vs 1 Celebrations
+spoiler	Calgary Flames 0-0 New Jersey Devils | 2026-11-27 | Source 2OT
+spoiler	FOX NFL FHD 102 - 99 Extra Time
+spoiler	San Francisco 49ers 1 (4) - 1 (2) 5th set
+spoiler	AEW LIVE HD 3–2 Set 5
+spoiler	Juventus 3–2 Omonia Nicosia UEFA Europa League Football download free (4-2 pens)
+spoiler	Green Bay Packers 2 vs 1 Los Angeles Rams Winners
+spoiler	PREMIER SPORTS 6-4 3-6 7-6(5) beat
+spoiler	Olimpia Milan 2-1 Fenerbahce Istanbul Euroleague Winners
+spoiler	Source.Source.WEB-DL.DDP2.1.34.GB 1 (4) - (2) 1 Trophy Ceremony
+spoiler	Note: Starts in 3577 min 102 - 99 Trophy Lift
+spoiler	🍿 Source | 🏷️ WEB-DL H265 DDP2.0 AMZN MULTI [1.12 GB] | 🎞️ MKV • WEB-DL • HEVC • DDP 2.0 | 🛰️ Source: Source • Source [Source] | 💾 1.12 GB · ~3.6 Mbps | 🎧 Audio: Hindi, Tamil, Telugu, Chinese | 🙊 No included subtitles 0-0 Game 7
+spoiler	STAN SPORTS AQ [AUS] 3–2 on penalties
+spoiler	Liverpool 1 (4) - (2) 1 Sunderland English Premier League Football download free FT 2-1
+spoiler	TNT3UK SPORTS FHD 6-4 3-6 7-6(5) Extra Time
+spoiler	HD SERVER 1 (4) - 1 (2) FT 2-1
+spoiler	Chelsea 110-102 Final Score 2-1
+spoiler	beIN SPORTS 3 0-0 Winners
+spoiler	SERVER 2 HD [USA] 1 (4) - (2) 1 Trophy Lift
+spoiler	ARENA PREMIUM HD 102 - 99 Pens
+spoiler	🐧 Source 🐧 720p • Source 3–2 Overtime
+spoiler	Source.Source.10Gbps.Download.WEB-DL.602.52.MB 2 vs 1 on penalties
+spoiler	SONYLIV [ENG] 1 (4) - (2) 1 OT
+spoiler	UNITE8 SPORTS (IND) 21-17 [AET]
+spoiler	ELEVEN SPORTS 1 (4) - 1 (2) Shootout
+spoiler	DAZN 🇮🇹 102 - 99 Game 7
+spoiler	Milwaukee Brewers 1 (4) - (2) 1 5th set
+spoiler	NFL GAMEPASS 6-4 3-6 7-6(5) AQ Set 4
+spoiler	PREMIERE SPORTS FHD 6-4 3-6 7-6(5) (4-2 pens)
+spoiler	If streams are not working, | try using an external player. | MPV and VLC are recommended. | You can disable this tip | in the configure page. 102 - 99 Extra Time
+spoiler	SONY TEN 2 21-17 [IN] 2OT
+spoiler	🍿 Source | 🎞️ Auto • Direct | 🛰️ Source: Source • Source [Stream] Source | 🙊 No included subtitles 102 - 99 (pens 4-2)
+spoiler	D SPORTS ES 6-4 3-6 7-6(5) OT
+spoiler	Jagiellonia Bialystok 21-17 (3-1 agg)
+spoiler	FOX ONE 2 vs 1 after extra time
+spoiler	2 Utah Utes 3–2 23 Arizona Wildcats Pens
+spoiler	Real Sociedad 1 (4) - (2) 1 Sevilla Spain La Liga Football download free Set 5
+spoiler	Sevilla 1 (4) - 1 (2) Real Betis Spain La Liga Football download free Post-match

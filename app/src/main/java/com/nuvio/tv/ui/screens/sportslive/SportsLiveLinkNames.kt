@@ -26,7 +26,10 @@ private const val END = """(?![\p{L}\p{N}])"""
 /** A separator inside a part, as names and file names write it: "WEB-DL", "WEB.DL", "H.264", "H 264" (a file's dots read as spaces). */
 private const val SEP = """[ ._-]?"""
 
-/** An audio codec; with a channel layout only attached to it ("AAC 2.0", "DD+5.1"), never a bare "2.1" that could be a score. */
+/**
+ * An audio codec; with a channel layout only attached to it ("AAC 2.0", "DD+5.1", "DDP5", "DD2"), never a bare "2.1" that
+ * could be a score.
+ */
 private const val AUDIO_CODEC = """(?:e?ac${SEP}3|aac|ddp|dd\+|dd|dts${SEP}hd(?:${SEP}ma)?|dts${SEP}x|dts|truehd|atmos|opus|flac|mp3|lpcm|pcm)"""
 
 private val LINK_PARTS = listOf(
@@ -34,13 +37,14 @@ private val LINK_PARTS = listOf(
     """(?:4320|2160|1440|1080|720|576|540|480|360)[pi]""",
     """[48]k${SEP}uhd""", """[48]k""", """uhd""", """fhd""", """qhd""", """full${SEP}hd""", """hd""", """sd""",
     """hdr10\+""", """hdr10""", """hdr""", """dolby${SEP}vision""", """dovi""", """dv""", """hlg""", """sdr""",
-    """(?:24|25|30|50|60|120)${SEP}fps""", """(?:low|high|best|medium)${SEP}quality""", """lq""", """hq""",
+    """(?:24|25|30|50|60|120)${SEP}fps""", """(?:low|high|best|medium|auto)${SEP}quality""", """auto""", """lq""", """hq""",
+    """\d{3,4}x\d{3,4}""", """\d{1,3}(?:[.,]\d{1,2})?${SEP}[km]bps""",
     // Video codec, bit depth, source, container.
     """[hx]${SEP}26[45]""", """avc""", """hevc""", """av1""", """vp9""", """vc${SEP}1""", """10${SEP}bit""", """hi10p?""",
     """web${SEP}dl""", """web${SEP}rip""", """web""", """hdtv""", """blu${SEP}ray""", """remux""",
     """mkv""", """mp4""", """m3u8""", """hls""", """dash""", """(?-i:TS)""",
     // Audio.
-    """$AUDIO_CODEC(?:${SEP}[257][ .][01])?""", """stereo""", """mono""", """surround""",
+    """$AUDIO_CODEC(?:${SEP}[257](?:[ .][01])?)?""", """stereo""", """mono""", """surround""",
     // File size.
     """\d{1,4}(?:[.,]\d{1,2})?${SEP}(?:gb|mb|gib|mib)""",
     // Language: names, upper-case codes, flags, multi / dual audio, commentary.
