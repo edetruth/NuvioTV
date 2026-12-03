@@ -484,6 +484,34 @@ class SportsLiveGameViewModelTest {
     }
 
     @Test
+    fun `the final's hold starts when it shows, never a delay early, as on Live now (764 review B1)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW, delaySeconds = 60)
+        for (watched in listOf(true, false)) {
+            var watching = watched
+            nextLoad = { GameSummaryLoad.Loaded(liveNba(), final = false) }
+            val vm = watchedGamePage { watching }
+            vm.setVisible(true)
+            runCurrent()
+            // The final is fetched 30 s in; it is due 60 s later (the score delay), as Live now serves it.
+            nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
+            advanceTimeBy(SportsLiveGameViewModel.REFRESH_MS + 1L); runCurrent()
+            // In between, the delayed live score shows, as on Live now: nothing of it is hidden yet.
+            advanceTimeBy(45_000L); runCurrent()
+            assertEquals("watched $watched", ScoreState.IN, vm.uiState.value.summary?.state)
+            assertFalse("watched $watched", vm.uiState.value.heldBack)
+            assertTrue("watched $watched", vm.uiState.value.showsScore)
+            // Due: the final shows, held only while the game is watched.
+            advanceTimeBy(15_001L); runCurrent()
+            assertSame("watched $watched", nbaSummary, vm.uiState.value.summary)
+            assertEquals("watched $watched", watched, vm.uiState.value.heldBack)
+            watching = false
+            advanceTimeBy(15_001L); runCurrent()
+            vm.setVisible(false)
+            runCurrent()
+        }
+    }
+
+    @Test
     fun `opened after the final on a watched game's held row, the final stays held until the page's Reveal (764)`() = runTest(mainDispatcherRule.dispatcher) {
         settings.value = ScoreSettings(mode = ScoresMode.SHOW, delaySeconds = 60)
         var watching = true
