@@ -63,6 +63,9 @@ internal class StreamSearchTopUp(
     private val owner = HashMap<String, Round>()
     private val running = ArrayList<Round>()
     private var terminal: NetworkResult<List<AddonStreams>>? = null
+    // States set before this search began belong to an earlier one (or an add-on no longer installed): never asked
+    // again from here, so a caller joining before the first round marked its add-ons cannot ask one twice.
+    private var since = Long.MAX_VALUE
 
     val isRunning: Boolean get() = synchronized(this) { running.isNotEmpty() }
 
@@ -72,6 +75,7 @@ internal class StreamSearchTopUp(
 
     /** Starts a round asking [addons] (null: every source); from now on their answers come from it. */
     fun begin(addons: Set<String>?): Round = synchronized(this) {
+        if (addons == null) since = states().stamp()
         Round(addons).also { round ->
             running += round
             addons?.forEach { owner[it] = round }
@@ -147,10 +151,10 @@ internal class StreamSearchTopUp(
         .mapNotNull { name -> states().untilMs(type, videoId, name)?.let { name to it } }
         .toMap()
 
-    /** Every add-on's state, except those a later round running now asks. */
+    /** The state of every add-on this search asked, except those a later round running now asks. */
     private fun notAsked(): Map<String, AddonSourceStates.State> {
-        val asking = synchronized(this) { running.flatMap { it.addons.orEmpty() }.toSet() }
-        return states().of(type, videoId).filterKeys { it !in asking }
+        val (asking, stamp) = synchronized(this) { running.flatMap { it.addons.orEmpty() }.toSet() to since }
+        return states().setSince(type, videoId, stamp).filterKeys { it !in asking }
     }
 
     private fun merge(round: Round, group: AddonStreams) {

@@ -213,6 +213,27 @@ class StreamSearchTopUpTest {
     }
 
     @Test
+    fun `a caller joining before the first round marks its add-ons never asks one twice`() = runTest {
+        // States left by an earlier search of the same game (refused, cool-down long over) are not this search's.
+        val id = sports("a2-stale-states")
+        states.set(TYPE, id, "B", State.RATE_LIMITED, untilMs = -1L)
+        val fake = fake(id).apply {
+            answer("B", Links("b1"))
+            markAfterMs = 1_000L
+        }
+        val cache = cache()
+        val first = async { cache.observe(key(id), false, refresh = fake.refresh, producer = fake.producer).last() }
+        runCurrent()
+
+        val second = cache.observe(key(id), false, refresh = fake.refresh, producer = fake.producer).last()
+
+        assertEquals(listOf("B"), groupsOf(second).map { it.addonName })
+        assertEquals(listOf("B"), groupsOf(first.await()).map { it.addonName })
+        assertEquals(0, fake.refreshRuns.get())
+        assertEquals(listOf("B"), fake.asked)
+    }
+
+    @Test
     fun `a movie's forced refresh still starts a new search, with no top-up`() = runTest {
         // Non-sports ids keep today's behaviour in phase A (S8.2).
         val id = "a2-movie-${System.nanoTime()}"
@@ -251,6 +272,8 @@ class StreamSearchTopUpTest {
         val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
         val producerRuns = AtomicInteger(0)
         val refreshRuns = AtomicInteger(0)
+        // How long a search takes before it marks its add-ons queued (the repository reads its settings first).
+        var markAfterMs = 0L
 
         /** [name] answers [first], then each of [then] on its next asks (the last one stays). */
         fun answer(name: String, first: Answer, vararg then: Answer) {
@@ -274,6 +297,7 @@ class StreamSearchTopUpTest {
 
         private fun run(names: List<String>) = flow {
             emit(NetworkResult.Loading)
+            if (markAfterMs > 0) delay(markAfterMs)
             names.forEach { states.set(TYPE, videoId, it, State.QUEUED) }
             val picked = names.associateWith { next(it) }
             val groups = mutableListOf<AddonStreams>()

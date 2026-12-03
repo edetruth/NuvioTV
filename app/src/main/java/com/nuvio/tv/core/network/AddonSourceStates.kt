@@ -27,9 +27,10 @@ class AddonSourceStates(private val maxVideos: Int = 200) {
     }
 
     /** One add-on's [state]; [untilMs]: when a [State.RATE_LIMITED] add-on may be asked again (A2 top-up). */
-    private class Entry(var state: State, var untilMs: Long? = null, var attempts: Int = 0)
+    private class Entry(var state: State, var untilMs: Long? = null, var attempts: Int = 0, var stamp: Long = 0L)
 
     private val videos = LinkedHashMap<String, LinkedHashMap<String, Entry>>(16, 0.75f, true)
+    private var generation = 0L
 
     /**
      * [addonName]'s [state]. [untilMs] is kept for [State.RATE_LIMITED] only: when its host's cool-down ends (#754 A2,
@@ -40,6 +41,7 @@ class AddonSourceStates(private val maxVideos: Int = 200) {
         val entry = videos.getOrPut(keyOf(type, videoId)) { LinkedHashMap() }.getOrPut(addonName) { Entry(state) }
         entry.state = state
         entry.untilMs = untilMs.takeIf { state == State.RATE_LIMITED }
+        entry.stamp = ++generation
         while (videos.size > maxVideos) videos.remove(videos.keys.first())
     }
 
@@ -57,6 +59,14 @@ class AddonSourceStates(private val maxVideos: Int = 200) {
 
     fun of(type: String, videoId: String): Map<String, State> =
         synchronized(this) { videos[keyOf(type, videoId)]?.mapValuesTo(LinkedHashMap()) { it.value.state }.orEmpty() }
+
+    /** A mark of "now" for [setSince]: every state set later is newer than it (#754 A2). */
+    fun stamp(): Long = synchronized(this) { generation }
+
+    /** The states of [videoId] set after [stamp] (by a search that started then), in search order. */
+    fun setSince(type: String, videoId: String, stamp: Long): Map<String, State> = synchronized(this) {
+        videos[keyOf(type, videoId)]?.filterValues { it.stamp > stamp }?.mapValuesTo(LinkedHashMap()) { it.value.state }.orEmpty()
+    }
 
     /** When refused [addonName] of [videoId] may be asked again; null when unknown or not refused (#754 A2). */
     fun untilMs(type: String, videoId: String, addonName: String): Long? =

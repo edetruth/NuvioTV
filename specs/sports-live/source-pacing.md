@@ -4,7 +4,7 @@ title: Add-on request pacing (never make an add-on refuse us)
 description: "How stream requests to add-ons are paced per host, served by priority, and how a refused, unsent or timed-out add-on is shown as unknown instead of 'no links'."
 status: draft
 verified: { by: claude/opus-5.5, at: "2026-12-03T00:00:00Z" }
-verified_against: b290113bc
+verified_against: c790ddea6
 owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/network/AddonHostPacer.kt
@@ -13,6 +13,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/network/AddonRequestPriority.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/data/repository/StreamRepositoryImpl.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/data/repository/StreamSearchSessionCache.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/data/repository/StreamSearchTopUp.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveZapResolver.kt
   - resource: issue:#754
 ---
@@ -20,7 +21,7 @@ sources:
 # Purpose
 Opening Sports & Live used to send about 30 stream requests to one add-on in about 11 seconds (each listing of a
 game is its own search). The add-on refused most of them (HTTP 429) and the app dropped the refusals silently, so a
-rate-limited add-on looked like an empty one. This is phase A1 of #754 (plan: tasks/plan-754.md in the notes).
+rate-limited add-on looked like an empty one. This is phases A1 and A2 of #754 (plan: tasks/plan-754.md in the notes).
 
 # Pacing (every title, movies and series included)
 - One pacer per host (scheme, host, port; memory only, never logged). Every add-on stream request and the meta
@@ -52,22 +53,44 @@ rate-limited add-on looked like an empty one. This is phase A1 of #754 (plan: ta
 - Only requests the pacer sent raise its rate; catalog and meta-page answers never do. A forced refresh of a sports
   listing joins a search of it that started under 10 s ago instead of cancelling it.
 - A refusal with a wait of 3 s or less is asked once more inside the search; otherwise the add-on is unknown and the
-  search finishes on time.
+  search finishes on time. A server error (502, 504, or 503 without Retry-After) is asked once more after a jittered
+  1-2 s, then unknown.
+- Retries are limited: per add-on per search at most 3 requests for PLAY and FOCUS, 2 for NEAR, 1 for BACKGROUND (the
+  next real ask tops it up); per host, automatic retries stay within 10 % of the requests sent there over the last
+  2 minutes (at least 1). OK/Watch joining a search is never held back by that budget.
 - An unknown add-on never ends a game, never makes a game "No stream yet", and a lookup with nothing playable while
   an add-on is unknown says "A source is busy right now · Try again shortly" (no add-on named, #676) instead of "No streams found".
-- A sports search that ended with an unknown add-on is kept 1 minute instead of 15, so the next open asks again (movies and series keep 15).
+
+# Top-ups and fresh answers (sports ids, A2)
+- A sports listing's search is never restarted for a top-up: it runs in rounds. A later round asks only some
+  add-ons again; an add-on's newest answer replaces its group, new groups are added at the end, and an add-on that
+  now answers "no links" loses its old links. An add-on with no sure answer keeps what it had.
+- Top-up: an add-on with no sure answer is asked again, alone, when the next caller of the search arrives (once its
+  host's cool-down is over), or automatically when its cool-down ends while someone still follows the search (within
+  the attempts and the retry budget above). The search then reads "not finished" again until that round is over.
+  A deferred add-on is asked again as soon as a caller joins. A search with no link but an unknown add-on is kept for
+  its top-up (one with no link and nothing unknown is dropped as before).
+- Fresh since now: a forced refresh of a sports listing (expired link, failover, recovery, ended re-probe, kickoff
+  probe) that started 10 s or more ago re-asks every add-on that already answered, inside the same search, without
+  ending anyone else's collection. The forced caller sees only answers that came after it asked; so an ended
+  re-probe sees links that are gone. Under 10 s it joins the running search.
+- Who waits for a top-up: the Sources panel's other sources, the player's own Sources search and the Stream screen
+  stay open for a top-up due within 20 s, then finish with the topped-up list; a longer wait finishes at the normal
+  time and the next open tops it up. Every other caller (probes, ready checks, prefetch) finishes at the normal time.
+- Movies and series: unchanged (a forced refresh restarts the search; no top-ups).
 - A search is never cancelled by a narrower search: a cooling add-on is decided inside the one shared search of a
   listing. The cache holds 48 searches and never evicts a running one.
 
-# Not yet (A2, B)
-Fresh-since-T for forced refreshes, top-ups of only the unknown add-ons, a retry budget and jittered retries beyond
-3 s (A2); per-source rows in the Sources list, chips and the report block (B).
+# Not yet (B, live.33)
+Per-source rows in the Sources list ("busy, back in about N min"), "Try busy sources again", the kept busy chips, the
+report block; the play card, zap, dual pane and mini player still read a busy source as nothing for now (S11).
 
 # Debug
 `adb shell setprop debug.nuvio.fake429_addon <n>` (debug builds) makes the n-th asked add-on answer 429 with a 30 s
-Retry-After. Debug log lines under `NuvioTiming`: `pace send`, `pace notSent`, `addon429`, `addonRetry`,
-`addonTimeout`.
+Retry-After. Debug log lines under `NuvioTiming`: `pace send`, `pace notSent`, `pace retryBudget spent`, `addon429`,
+`addonRetry`, `addonTimeout`.
 
 # Decisions
 - 2026-12-02 (#754, owner): after a refusal, prefetch to that host pauses 5 minutes; the focused game's ended re-probe and the kickoff probe stay exempt once the host's own cool-down is over.
 - 2026-12-02 (#754, owner Q3): movies and series are paced and retried too; their search timing and forced refresh stay as they were.
+- 2026-12-03 (#754, owner): phase A2 (top-ups, fresh since now, retry budget) ships in live.32; phase B (on-screen states) moves to live.33.
