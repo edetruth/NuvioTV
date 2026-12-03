@@ -39,25 +39,6 @@ class SportsLiveLinkCheckTest {
             source = source, resolvedAtMs = resolvedAtMs
         )
 
-    // Classification
-
-    @Test
-    fun `404, an empty manifest or an ended playlist are dead, a running playlist is alive, a 403 says nothing`() {
-        fun classify(code: Int, body: String?) = SportsLiveManifestVerdict.classify(ManifestResponse(code, body))
-        assertEquals(LinkCheckResult.DEAD, classify(404, null))
-        // A geo block or an expired token, not an ended stream.
-        assertEquals(LinkCheckResult.UNKNOWN, classify(403, "forbidden"))
-        assertEquals(LinkCheckResult.DEAD, classify(200, ""))
-        assertEquals(LinkCheckResult.DEAD, classify(200, "  \n"))
-        assertEquals(LinkCheckResult.DEAD, classify(200, "#EXTM3U\n#EXTINF:6,\nseg1.ts\n#EXT-X-ENDLIST\n"))
-        assertEquals(LinkCheckResult.ALIVE, classify(200, "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:120\n#EXTINF:6,\nseg120.ts\n"))
-        // No verdict: server errors, rate limits, other answers, no answer at all.
-        assertEquals(LinkCheckResult.UNKNOWN, classify(500, null))
-        assertEquals(LinkCheckResult.UNKNOWN, classify(429, null))
-        assertEquals(LinkCheckResult.UNKNOWN, classify(200, "<html>"))
-        assertEquals(LinkCheckResult.UNKNOWN, SportsLiveManifestVerdict.classify(null))
-    }
-
     @Test
     fun `only an already-resolved plain HLS link is checked, with its request headers`() {
         val item = game("g")
@@ -107,7 +88,7 @@ class SportsLiveLinkCheckTest {
         answer = { url ->
             when {
                 "dead" in url -> ManifestResponse(404, null)
-                "alive" in url -> ManifestResponse(200, "#EXTM3U\n#EXTINF:6,\na.ts\n")
+                "alive" in url -> ManifestResponse(200, live())
                 else -> null
             }
         }
@@ -143,7 +124,7 @@ class SportsLiveLinkCheckTest {
         assertEquals(SportsLiveLinkVerdicts.Dead(now, 200L), verdicts.dead.value["k"])
 
         // A later check that finds the link alive clears it.
-        reply = ManifestResponse(200, "#EXTM3U\n#EXTINF:6,\na.ts\n")
+        reply = ManifestResponse(200, live())
         checker.offer(listOf(request("k", resolvedAtMs = 300L)), this)
         runCurrent()
         assertTrue(verdicts.deadKeys.isEmpty())
@@ -155,6 +136,69 @@ class SportsLiveLinkCheckTest {
         throwing.offer(listOf(request("k")), this)
         runCurrent()
         assertTrue(throwing.dead.value.isEmpty())
+    }
+
+    /** A running playlist: dated, its newest segment ending now. */
+    private fun live(): String =
+        "#EXTM3U\n#EXT-X-PROGRAM-DATE-TIME:${java.time.Instant.ofEpochMilli(now - 6_000L)}\n#EXTINF:6,\na.ts\n"
+
+    @Test
+    fun `a 403 or 429 or server error is no verdict, a DNS failure is dead (586)`() = runTest {
+        val verdicts = SportsLiveLinkVerdicts()
+        for (code in listOf(401, 403, 429, 500, 503)) {
+            val c = SportsLiveLinkChecker(fetch = { _, _ -> ManifestResponse(code, null) }, cooldown = cooldown, trust = trust, verdicts = verdicts, nowMs = { now })
+            c.offer(listOf(request("k$code")), this)
+        }
+        runCurrent()
+        assertTrue("no key is dead", verdicts.deadKeys.isEmpty())
+        val dns = SportsLiveLinkChecker(fetch = { _, _ -> ManifestResponse(0, null, dnsFailed = true) }, cooldown = cooldown, trust = trust, verdicts = verdicts, nowMs = { now })
+        dns.offer(listOf(request("gone")), this)
+        runCurrent()
+        assertEquals(setOf("gone"), verdicts.deadKeys)
+    }
+
+    @Test
+    fun `a master alone or a static undated playlist is not alive (110, 586)`() = runTest {
+        val verdicts = SportsLiveLinkVerdicts()
+        val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n"
+        val static = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:5\n#EXTINF:6,\na.ts\n"
+        val c = SportsLiveLinkChecker(
+            fetch = { url, _ -> ManifestResponse(200, if ("master" in url) master else static) },
+            cooldown = cooldown, trust = trust, verdicts = verdicts, nowMs = { now }, wait = {}
+        )
+        // The master's variant is the same static playlist: two reads, it never moves on.
+        c.offer(listOf(request("master"), request("static")), this)
+        runCurrent()
+        assertEquals(setOf("master", "static"), verdicts.deadKeys)
+    }
+
+    @Test
+    fun `a check whose link was superseded while it waited writes nothing, and a cancelled check is checked again (586)`() = runTest {
+        val verdicts = SportsLiveLinkVerdicts()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val static = "#EXTM3U\n#EXTINF:6,\na.ts\n"
+        val c = SportsLiveLinkChecker(
+            fetch = { _, _ -> ManifestResponse(200, static) },
+            cooldown = cooldown, trust = trust, verdicts = verdicts, nowMs = { now }, wait = { gate.await() }
+        )
+        c.offer(listOf(request("k", resolvedAtMs = 100L)), this)
+        runCurrent()
+        // A newer resolve is taken while the older check waits for its second read.
+        now += 60_000L
+        c.offer(listOf(request("k", resolvedAtMs = 200L)), this)
+        gate.complete(Unit)
+        runCurrent()
+        // Both found it static: dead on the newer link, and the older check's late write did not replace it.
+        assertEquals(200L, verdicts.dead.value["k"]!!.resolvedAtMs)
+
+        // A cancelled check frees its slot: the same resolve is offered again.
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined)
+        val never = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val c2 = SportsLiveLinkChecker(fetch = { _, _ -> ManifestResponse(200, static) }, cooldown = cooldown, trust = trust, nowMs = { now }, wait = { never.await() })
+        assertEquals(listOf("z"), c2.offer(listOf(request("z", resolvedAtMs = 5L)), scope))
+        scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+        // Not "already checked": the same resolve is taken again.
+        assertEquals(listOf("z"), c2.offer(listOf(request("z", resolvedAtMs = 5L)), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob())))
     }
 
     private fun game(id: String) = SportsLiveItem(

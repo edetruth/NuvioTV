@@ -75,7 +75,8 @@ internal object SportsLiveManifestSniffer {
     suspend fun check(url: String, headers: Map<String, String>): Result = withContext(Dispatchers.IO) {
         val request = PlayerMediaSourceFactory.normalizePlaybackRequest(url, headers)
         val top = fetcher.fetch(request.url, withUserAgent(request.headers), MAX_BYTES) ?: return@withContext Result(null, null)
-        val status = top.code
+        // A transport failure (code 0) reports no status.
+        val status = top.code.takeIf { it > 0 }
         val text = top.body ?: return@withContext Result(null, status)
         if (SportsLiveManifestDrm.kindOf(text) == null) return@withContext Result(null, status)
         if (SportsLiveManifestDrm.isProtected(text)) return@withContext Result(true, status)

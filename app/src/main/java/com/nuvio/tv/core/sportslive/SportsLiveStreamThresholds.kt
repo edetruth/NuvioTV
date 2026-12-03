@@ -107,9 +107,6 @@ object SportsLiveStreamThresholds {
     /** At most this many addons race for one start (#147), one link each. */
     const val RACE_MAX_ADDONS = 4
 
-    /** A live media playlist whose newest segment is older than this is not live (#110, #147). */
-    const val MEDIA_PLAYLIST_STALE_MS = 10L * 60 * 1000
-
     /** "No stream yet" (#147) stands this long. */
     const val CHECK_AHEAD_CACHE_MS = 3L * 60 * 1000
 
