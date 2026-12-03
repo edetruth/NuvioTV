@@ -76,7 +76,7 @@ internal fun sportsLiveOpenDetail(item: SportsLiveItem, hidden: Boolean, open: (
  * episode keeps its date, which only orders the list. Its videos become spoiler-safe too, so an episode's Stream screen
  * and player mask as the replay does. Any other title's as is.
  */
-internal fun sportsLiveDetailMeta(itemId: String, meta: Meta): Meta {
+internal fun sportsLiveDetailMeta(itemId: String, meta: Meta, inPlayer: Boolean = false): Meta {
     // The page plays under meta.id, which an addon may give differently from the catalog's id (F3, F8).
     if (meta.id.isNotBlank() && meta.id != itemId && SportsLiveExtraSources.isSportsPlayback(itemId)) {
         // #433: under its card's full game key, so its marks stay that card's.
@@ -84,7 +84,7 @@ internal fun sportsLiveDetailMeta(itemId: String, meta: Meta): Meta {
     }
     // #117: a known team folder's episodes are masked with it later too, whichever setting reads them now.
     SportsLiveReplayGate.rememberVideos(itemId, meta.videos.map { it.id } + listOfNotNull(meta.id, meta.behaviorHints?.defaultVideoId))
-    val id = listOf(itemId, meta.id).firstOrNull(SportsLiveExtraSources::isSpoilerSafe) ?: return meta
+    val id = listOf(itemId, meta.id).firstOrNull { SportsLiveExtraSources.masked(it, inPlayer) } ?: return meta
     // The page plays under meta.id, which an addon may give differently from the catalog's id (F8).
     // Play opens its default video, which may not be listed (H-F1).
     SportsLiveExtraSources.markSpoilerSafeVideos(id, meta.videos.map { it.id } + listOfNotNull(meta.id, meta.behaviorHints?.defaultVideoId))
@@ -96,8 +96,8 @@ internal fun sportsLiveDetailMeta(itemId: String, meta: Meta): Meta {
  * by its title or id (F7, F2-3: a trailer, TMDB's description, title and logo, More like this, comments), any of which
  * may carry the result: true for a spoiler-safe replay.
  */
-internal fun sportsLiveHidesExtras(itemId: String?, metaId: String? = null): Boolean =
-    SportsLiveExtraSources.isSpoilerSafe(itemId) || SportsLiveExtraSources.isSpoilerSafe(metaId)
+internal fun sportsLiveHidesExtras(itemId: String?, metaId: String? = null, inPlayer: Boolean = false): Boolean =
+    SportsLiveExtraSources.masked(itemId, inPlayer) || SportsLiveExtraSources.masked(metaId, inPlayer)
 
 /**
  * Whether the Detail page of [metaId] offers Add to Library (S6, #426): not for a hidden replay, which reopened from the

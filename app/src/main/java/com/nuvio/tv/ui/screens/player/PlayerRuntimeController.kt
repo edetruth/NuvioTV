@@ -179,7 +179,7 @@ class PlayerRuntimeController(
         val selection: RememberedSubtitleSelection
     )
 
-    internal val navigationArgs = com.nuvio.tv.ui.screens.sportslive.sportsLivePlayerArgs(PlayerNavigationArgs.from(savedStateHandle)) // Fork #686: whoever built the route
+    internal val navigationArgs = com.nuvio.tv.ui.screens.sportslive.sportsLivePlayerArgs(PlayerNavigationArgs.from(savedStateHandle), inPlayer = true) // Fork #686: whoever built the route
     internal val initialStreamUrl: String = navigationArgs.streamUrl
     internal val title: String = navigationArgs.title
     internal val streamName: String? = navigationArgs.streamName
@@ -376,8 +376,8 @@ class PlayerRuntimeController(
     internal var currentVideoId: String? = videoId
     /** #364: the replay (or a video of a hidden team folder) being played hides its length. */
     internal val hidesLength: Boolean
-        get() = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(contentId) ||
-            com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isSpoilerSafe(currentVideoId)
+        get() = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isMaskedInPlayer(contentId) ||
+            com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isMaskedInPlayer(currentVideoId)
     /** #686: the mask this player opened with holds for its life (released in [onCleared]). */
     private val sportsLiveMaskPins = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.pinPlaying(listOf(contentId, currentVideoId))
     internal var currentSeason: Int? = initialSeason

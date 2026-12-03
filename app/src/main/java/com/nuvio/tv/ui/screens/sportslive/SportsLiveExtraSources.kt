@@ -241,11 +241,11 @@ object SportsLiveExtraSources {
      * [shown] (the panel's previous group names) keep their places; groups that arrive later go below them,
      * so rows do not move under the user as sources answer.
      */
-    fun orderGroups(contentId: String?, groups: List<AddonStreams>, shown: List<String> = emptyList()): List<AddonStreams> =
-        rankGroups(contentId, spoilerSafeGroups(contentId, groups), shown)
+    fun orderGroups(contentId: String?, groups: List<AddonStreams>, shown: List<String> = emptyList(), maskId: String? = contentId, inPlayer: Boolean = false): List<AddonStreams> =
+        rankGroups(contentId, spoilerSafeGroups(maskId, groups, inPlayer), shown)
 
-    private fun spoilerSafeGroups(contentId: String?, groups: List<AddonStreams>): List<AddonStreams> =
-        if (!isSpoilerSafe(contentId)) groups else groups.map { it.copy(streams = it.streams.map(::spoilerSafeReplayStream)) }
+    private fun spoilerSafeGroups(contentId: String?, groups: List<AddonStreams>, inPlayer: Boolean): List<AddonStreams> =
+        if (!masked(contentId, inPlayer)) groups else groups.map { it.copy(streams = it.streams.map(::spoilerSafeReplayStream)) }
 
     private fun rankGroups(contentId: String?, groups: List<AddonStreams>, shown: List<String>): List<AddonStreams> {
         if (!isSportsPlayback(contentId) || groups.size < 2) return groups
@@ -343,8 +343,6 @@ object SportsLiveExtraSources {
      */
     fun isSpoilerSafe(contentId: String?): Boolean {
         contentId ?: return false
-        // #686: an open player keeps the mask it opened with (a watch past half never unmasks the unwatched half).
-        if (synchronized(pinned) { contentId in pinned }) return true
         val gate = SportsLiveReplayGate.answer(contentId)
         if (gate == true) return true
         val folder = synchronized(spoilerSafeIds) {
@@ -364,6 +362,17 @@ object SportsLiveExtraSources {
 
     // #686: the masked ids of the players open now, with how many players hold each.
     private val pinned = HashMap<String, Int>()
+
+    /**
+     * #686: the open player's own mask for [contentId]: masked now ([isSpoilerSafe]), or masked when a player that is
+     * still open opened it ([pinPlaying]: a watch past half never unmasks the unwatched half). Only the player's own
+     * reads use it; every other screen sees [isSpoilerSafe] alone, so it unmasks as soon as the result is known.
+     */
+    fun isMaskedInPlayer(contentId: String?): Boolean =
+        contentId != null && (synchronized(pinned) { contentId in pinned } || isSpoilerSafe(contentId))
+
+    /** [isMaskedInPlayer] for a read from inside the player ([inPlayer]), else [isSpoilerSafe]. */
+    internal fun masked(contentId: String?, inPlayer: Boolean): Boolean = if (inPlayer) isMaskedInPlayer(contentId) else isSpoilerSafe(contentId)
 
     /**
      * #686: a player opens [ids] (its content id and video id): those masked now ([isSpoilerSafe]) stay masked until
@@ -387,16 +396,16 @@ object SportsLiveExtraSources {
      * [stream] of [contentId] as the player names it, for a single link it shows or keeps (the next episode's, a redirect's
      * target: F2-1, F2-2): a spoiler-safe replay's with any score masked.
      */
-    fun spoilerSafeStream(contentId: String?, stream: Stream): Stream =
-        if (!isSpoilerSafe(contentId)) stream else spoilerSafeReplayStream(stream)
+    fun spoilerSafeStream(contentId: String?, stream: Stream, inPlayer: Boolean = false): Stream =
+        if (!masked(contentId, inPlayer)) stream else spoilerSafeReplayStream(stream)
 
     /**
      * [text] about a link of [contentId] (its file name in Stream info, S7): a spoiler-safe replay's with any score masked.
      * A file name is read as words (R4-F2): URL encoding decoded, dots and underscores as spaces, its extension kept; it
      * shows that way only when something was masked, else as it is.
      */
-    fun spoilerSafeText(contentId: String?, text: String?): String? {
-        if (text == null || !isSpoilerSafe(contentId)) return text
+    fun spoilerSafeText(contentId: String?, text: String?, inPlayer: Boolean = false): String? {
+        if (text == null || !masked(contentId, inPlayer)) return text
         val extension = FILE_EXTENSION.find(text)?.value.orEmpty()
         val words = percentDecoded(text.removeSuffix(extension)).replace('_', ' ').replace('.', ' ')
         val masked = hiddenReplayText(words) ?: words
@@ -426,8 +435,8 @@ object SportsLiveExtraSources {
     }
 
     /** [streams] of [contentId] as its lists name them: a spoiler-safe replay's with any score masked. */
-    fun spoilerSafeStreams(contentId: String?, streams: List<Stream>): List<Stream> =
-        if (!isSpoilerSafe(contentId)) streams else streams.map(::spoilerSafeReplayStream)
+    fun spoilerSafeStreams(contentId: String?, streams: List<Stream>, inPlayer: Boolean = false): List<Stream> =
+        if (!masked(contentId, inPlayer)) streams else streams.map(::spoilerSafeReplayStream)
 
     /**
      * The full game key (#433) the player showing [contentId] keeps marks under: its card's
@@ -456,8 +465,8 @@ object SportsLiveExtraSources {
      * The extra streams known for [contentId]: the cached ones, else those of a running (or incomplete)
      * lookup that have answered so far, so the failover treats them as extras before every source is in.
      */
-    fun availableStreamsFor(contentId: String?): List<Stream> =
-        spoilerSafeStreams(contentId, entry(contentId)?.let { it.streams ?: it.partial }.orEmpty())
+    fun availableStreamsFor(contentId: String?, inPlayer: Boolean = false): List<Stream> =
+        spoilerSafeStreams(contentId, entry(contentId)?.let { it.streams ?: it.partial }.orEmpty(), inPlayer)
 
     /** The alternates' streams of the game registered for [contentId], all at once; see [extraStreamsProgress]. */
     suspend fun extraStreamsFor(contentId: String?, refresh: Boolean = false): List<Stream> =
@@ -716,16 +725,16 @@ fun sportsLiveKeepsWatchProgress(contentId: String?): Boolean = !SportsLiveExtra
  * game or replay ([sportsLiveKeepsWatchProgress]) nor any spoiler-safe replay or its episode: the item carries the
  * addon's title (it may name the result) and a hidden replay is never recorded.
  */
-fun sportsLiveKeepsTracking(contentId: String?, videoId: String?): Boolean =
+fun sportsLiveKeepsTracking(contentId: String?, videoId: String?, inPlayer: Boolean = false): Boolean =
     sportsLiveKeepsWatchProgress(contentId) &&
-        !SportsLiveExtraSources.isSpoilerSafe(contentId) &&
-        !SportsLiveExtraSources.isSpoilerSafe(videoId)
+        !SportsLiveExtraSources.masked(contentId, inPlayer) &&
+        !SportsLiveExtraSources.masked(videoId, inPlayer)
 
 /**
  * Whether the player for [contentId] offers no post-play recommendations (S3): a Sports & Live game or replay, or any
  * spoiler-safe replay. Their lookups (the addon's raw meta, More like this, trailers) may show the result, and a film
  * after a match is no next step.
  */
-fun sportsLiveSkipsPostPlayRecommendations(contentId: String?, videoId: String? = null): Boolean =
-    SportsLiveExtraSources.isSportsPlayback(contentId) || SportsLiveExtraSources.isSpoilerSafe(contentId) ||
-        SportsLiveExtraSources.isSpoilerSafe(videoId) // #364 review B1: a hidden folder's episode, whatever its content id
+fun sportsLiveSkipsPostPlayRecommendations(contentId: String?, videoId: String? = null, inPlayer: Boolean = false): Boolean =
+    SportsLiveExtraSources.isSportsPlayback(contentId) || SportsLiveExtraSources.masked(contentId, inPlayer) ||
+        SportsLiveExtraSources.masked(videoId, inPlayer) // #364 review B1: a hidden folder's episode, whatever its content id

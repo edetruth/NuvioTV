@@ -1010,7 +1010,7 @@ internal fun PlayerRuntimeController.saveWatchProgressInternal(
     // Sports & Live games and replays are not movies: no Continue Watching entry (BUG15, see sportsLiveKeepsWatchProgress);
     // a followed team's replay keeps its place in Sports & Live's own store instead.
     // G1: a spoiler-safe replay's episode too, whatever id its folder was marked under (sportsLiveKeepsTracking).
-    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(parentContentId, currentVideoId)) {
+    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(parentContentId, currentVideoId, inPlayer = true)) {
         return com.nuvio.tv.core.sportslive.SportsLiveReplayResume.onProgress(parentContentId, position, duration)
     }
 
@@ -1115,7 +1115,7 @@ internal fun PlayerRuntimeController.refreshScrobbleItem() {
 internal fun PlayerRuntimeController.buildScrobbleItem(): TrackingMediaReference? {
     val rawContentId = contentId ?: return null
     // Sports & Live (#511): a game or replay is never sent to the trackers by its addon title.
-    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(rawContentId, currentVideoId)) return null
+    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(rawContentId, currentVideoId, inPlayer = true)) return null
     val isServerItem = ServerItemRef.isServerId(rawContentId)
     val parentMetaId = if (isServerItem) serverImdbId(rawContentId) ?: return null else rawContentId
     val reference = buildTrackingMediaReference(
@@ -1153,7 +1153,7 @@ internal fun PlayerRuntimeController.emitAddonPlayerEvent(
     }
     // G9 (#508): a Sports & Live game or replay sends addons no player event, as the external player; one still open
     // for what played before is stopped.
-    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(contentId, currentVideoId)) {
+    if (!com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepsTracking(contentId, currentVideoId, inPlayer = true)) {
         if (active != null) {
             addonEventDispatcher.player(active, AddonPlayerAction.STOP, positionMs, durationMs)
             activeAddonPlayerEventTarget = null
@@ -2505,7 +2505,7 @@ internal fun PlayerRuntimeController.buildStreamInfoData(): StreamInfoData {
         addonLogo = currentAddonLogo,
         streamName = state.currentStreamName,
         streamDescription = currentStreamDescription,
-        filename = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.spoilerSafeText(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId), currentFilename), // Sports & Live S7, #638
+        filename = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.spoilerSafeText(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId, inPlayer = true), currentFilename, inPlayer = true), // Sports & Live S7, #638
         fileSize = currentVideoSize,
         videoCodec = videoCodec,
         videoWidth = videoWidth,

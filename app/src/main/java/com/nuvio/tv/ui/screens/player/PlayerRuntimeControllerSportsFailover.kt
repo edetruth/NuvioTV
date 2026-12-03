@@ -216,7 +216,7 @@ internal fun PlayerRuntimeController.trySportsLiveFailoverAfterError(
                 ),
                 extras = SportsLiveRecoveryCandidates.eligible(
                     sportsGameKey,
-                    SportsLiveExtraSources.availableStreamsFor(contentId).filterNot(SportsLiveZapResolver::isNonStream),
+                    SportsLiveExtraSources.availableStreamsFor(contentId, inPlayer = true).filterNot(SportsLiveZapResolver::isNonStream),
                     SportsLiveWorkingLinks.shared,
                     cooling
                 ),
@@ -753,7 +753,7 @@ internal fun PlayerRuntimeController.trySportsWaitForKickoff(): Boolean {
                 delay(SPORTS_FAILOVER_POLL_INTERVAL_MS)
                 polls++
             }
-            val streams = (_uiState.value.sourceAllStreams + SportsLiveExtraSources.availableStreamsFor(contentId))
+            val streams = (_uiState.value.sourceAllStreams + SportsLiveExtraSources.availableStreamsFor(contentId, inPlayer = true))
                 .filterNot(SportsLiveZapResolver::isNonStream)
             val live = SportsLiveKickoffProbe.liveCheck.firstLive(streams).live
             if (live != null) {
