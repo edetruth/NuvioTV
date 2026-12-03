@@ -46,11 +46,16 @@ rate-limited add-on looked like an empty one. This is phase A1 of #754 (plan: ta
 # Unknown is never empty
 - Each add-on's state in a search is kept beside the result: queued, loading, OK, empty (final), or unknown:
   rate-limited, deferred (not sent), timed out (45 s from the send, not from the queue), failed, cancelled.
+- A real answer is final: links, an empty answer, or a client error such as 404 (no streams for this id). A refusal,
+  a server or network failure, a timeout, an unsent request and a meta fallback with no sure answer are unknown;
+  an unknown meta fallback never teaches that the add-on has no inline streams.
+- Only requests the pacer sent raise its rate; catalog and meta-page answers never do. A forced refresh of a sports
+  listing joins a search of it that started under 10 s ago instead of cancelling it.
 - A refusal with a wait of 3 s or less is asked once more inside the search; otherwise the add-on is unknown and the
   search finishes on time.
 - An unknown add-on never ends a game, never makes a game "No stream yet", and a lookup with nothing playable while
   an add-on is unknown says "A source is busy right now · Try again shortly" (no add-on named, #676) instead of "No streams found".
-- A search that ended with an unknown add-on is kept 1 minute instead of 15, so the next open asks again.
+- A sports search that ended with an unknown add-on is kept 1 minute instead of 15, so the next open asks again (movies and series keep 15).
 - A search is never cancelled by a narrower search: a cooling add-on is decided inside the one shared search of a
   listing. The cache holds 48 searches and never evicts a running one.
 
