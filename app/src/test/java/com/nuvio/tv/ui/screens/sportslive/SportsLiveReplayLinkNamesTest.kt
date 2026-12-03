@@ -17,7 +17,8 @@ class SportsLiveReplayLinkNamesTest {
     @Test
     fun `allowed parts stay in their order and spelling`() {
         assertEquals("1080p English", sportsLiveReplayLinkName("Arsenal vs Chelsea 1080p English"))
-        assertEquals("FHD", sportsLiveReplayLinkName("APPLE TV [FHD]"))
+        assertEquals("FHD", sportsLiveReplayLinkName("PLAYZ TV [FHD]"))
+        assertEquals("APPLE TV FHD", sportsLiveReplayLinkName("APPLE TV [FHD]"))
         assertEquals("Server 2 HD", sportsLiveReplayLinkName("Server 2 HD (USA)"))
         assertEquals("Full Match 2nd Half 720p", sportsLiveReplayLinkName("Lakers v Celtics Full Match 2nd Half 720p"))
         assertEquals("Highlights", sportsLiveReplayLinkName("Arsenal v Chelsea Highlights"))
