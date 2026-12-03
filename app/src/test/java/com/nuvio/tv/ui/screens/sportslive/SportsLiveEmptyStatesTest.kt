@@ -95,6 +95,9 @@ class SportsLiveEmptyStatesTest {
         val failure = SportsLiveFailure(mockk<ClaimedCatalog>(relaxed = true), "timeout")
         val state = SportsLiveUiState(selectedTab = SportsLiveTab.LIVE_NOW, failures = listOf(failure))
         assertEquals(SportsLiveEmptyKind.UNREACHABLE, sportsLiveEmptyState(state, now).kind)
+        // A source failed but live streams sit in More live: that way stays open.
+        val streams = listOf(SportsLiveMoreLive.Group(SportsLiveMoreLive.OTHER_STREAMS, listOf(item("Team channel", now - HOUR))))
+        assertEquals(SportsLiveEmptyKind.NOTHING_LIVE, sportsLiveEmptyState(state.copy(moreLive = streams), now).kind)
         // Some tab still lists games: the tab's own card, not the error.
         val partial = state.copy(tabs = mapOf(SportsLiveTab.UPCOMING to listOf(item("Knicks vs Celtics", now + HOUR))))
         assertEquals(SportsLiveEmptyKind.NOTHING_LIVE, sportsLiveEmptyState(partial, now).kind)

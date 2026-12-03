@@ -69,7 +69,7 @@ internal fun sportsLiveEmptyState(state: SportsLiveUiState, nowMs: Long): Sports
     val tab = state.selectedTab
     if (state.tabs[tab].orEmpty().isNotEmpty() && state.visibleItems.isEmpty()) return SportsLiveEmptyState(SportsLiveEmptyKind.FILTER_EMPTY)
     if (state.firstLoadPending) return SportsLiveEmptyState(SportsLiveEmptyKind.LOADING)
-    if (state.failures.isNotEmpty() && state.tabs.values.all { it.isEmpty() }) return SportsLiveEmptyState(SportsLiveEmptyKind.UNREACHABLE)
+    if (state.failures.isNotEmpty() && state.tabs.values.all { it.isEmpty() } && state.moreLive.isEmpty()) return SportsLiveEmptyState(SportsLiveEmptyKind.UNREACHABLE)
     return when (tab) {
         SportsLiveTab.LIVE_NOW -> SportsLiveEmptyState(
             SportsLiveEmptyKind.NOTHING_LIVE,
