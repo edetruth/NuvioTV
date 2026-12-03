@@ -47,8 +47,8 @@ private val LINK_PARTS = listOf(
     """$AUDIO_CODEC(?:${SEP}[257](?:[ .][01])?)?""", """stereo""", """mono""", """surround""",
     // File size.
     """\d{1,4}(?:[.,]\d{1,2})?${SEP}(?:gb|mb|gib|mib)""",
-    // Language: names, upper-case codes, flags, multi / dual audio, commentary.
-    """(?:multi|dual)${SEP}(?:audio|lang(?:uage)?s?|subs?)""", """multi""", """commentary""", """subtitles?""", """subs""",
+    // Language: names, upper-case codes, flags, multi / dual audio, commentary ("subtitles" alone says nothing: "No subtitles").
+    """(?:multi|dual)${SEP}(?:audio|lang(?:uage)?s?|subs?)""", """multi""", """commentary""",
     """english|spanish|espa[nñ]ol|castellano|french|fran[cç]ais|german|deutsch|italian|italiano|portuguese|portugu[eê]s|""" +
         """arabic|dutch|polish|polski|russian|turkish|t[uü]rk[cç]e|hindi|greek|swedish|norwegian|danish|finnish|czech|""" +
         """hungarian|romanian|croatian|serbian|hebrew|japanese|chinese|mandarin|cantonese|korean|thai|vietnamese|""" +
