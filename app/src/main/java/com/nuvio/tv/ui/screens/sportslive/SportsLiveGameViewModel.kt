@@ -494,16 +494,20 @@ class SportsLiveGameViewModel internal constructor(
 
     /**
      * #764: a page opened on a game not final (init asked the gate with it, which holds nothing) asks the held-final gate
-     * when the final arrives, and again as each answer comes due ([releaseHeldFinals]): a game being watched stays held
-     * ([HeldFinal]) until the player stops or the page's Reveal, as on Live now, never for one answer only.
+     * ([heldFinalDue], the game read as final) when the final arrives, and again as each answer comes due
+     * ([releaseHeldFinals]): a game being watched stays held ([HeldFinal]) until the player stops or the page's Reveal, as
+     * on Live now, never for one answer only.
      */
     private suspend fun holdFinal(event: ScoreSnapshot) {
-        val final = event.copy(state = ScoreState.POST, isFinal = true)
-        val held = heldFinalsOrNone(heldFinals, listOf(final))
+        // The gate read as final ([heldFinalDue]); a due time already past is not held, as the gate answers.
+        val heldAsFinal: suspend (List<ScoreSnapshot>) -> Map<String, Long> = { events ->
+            events.mapNotNull { e -> heldFinalDue(e)?.takeIf { it > now() }?.let { e.eventId to it } }.toMap()
+        }
+        val held = heldFinalsOrNone(heldAsFinal, listOf(event))
         finalGateAsked = true
         page.update { it.copy(heldBack = event.eventId in held) }
         viewModelScope.launch {
-            releaseHeldFinals(held, listOf(final), heldFinals, now) { ids -> page.update { it.copy(heldBack = event.eventId in ids) } }
+            releaseHeldFinals(held, listOf(event), heldAsFinal, now) { ids -> page.update { it.copy(heldBack = event.eventId in ids) } }
         }
     }
 
