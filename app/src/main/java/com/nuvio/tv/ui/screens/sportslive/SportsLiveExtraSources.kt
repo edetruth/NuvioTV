@@ -413,8 +413,12 @@ object SportsLiveExtraSources {
         return if (masked == words.trim()) text else if (masked.isEmpty()) extension.removePrefix(".") else masked + extension
     }
 
-    // Follow-up e: an extension has a letter ("mkv", "mp4"), never digits alone ("Lakers.vs.Celtics.110.99").
-    private val FILE_EXTENSION = Regex("""\.(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,4}$""")
+    // An extension is kept only when it is a known container (#683 review): anything else after the last dot is read as
+    // words, so a score there ("3x1", "2-0", "110.99") never stays as one.
+    private val FILE_EXTENSION = Regex(
+        """\.(?:mkv|mp4|m4v|mov|avi|webm|flv|wmv|ts|m2ts|mts|m3u8|m3u|mpd|mpg|mpeg|3gp|ogv|vob|divx|rmvb)$""",
+        RegexOption.IGNORE_CASE
+    )
 
     /** [text] with its %XX escapes decoded as UTF-8 ("+" stays: "HDR10+"); a "%" that starts none stays as it is (#471). */
     private fun percentDecoded(text: String): String {
