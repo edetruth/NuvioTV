@@ -120,7 +120,7 @@ object TeamFollows {
     private fun espnSideOf(item: SportsLiveItem, side: String, event: ScoreSnapshot): ScoreTeam? {
         if (event.individual != null) return null
         val (first, second) = ScoreChips.orderedSides(item) ?: return null
-        val firstIsHome = ScoreMatcher.firstIsHome(first, second, event) ?: return null
+        val firstIsHome = ScoreChips.firstIsHome(item, event) ?: return null
         return when (side) {
             first -> if (firstIsHome) event.home else event.away
             second -> if (firstIsHome) event.away else event.home

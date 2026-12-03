@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sportslive.nightly
 
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.SportsLiveSquad
+import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
 import com.nuvio.tv.domain.model.SportsLiveTab
 import java.io.File
@@ -13,7 +14,8 @@ import org.junit.Test
  * code versions (old vs new women's/youth/reserve rules) on real listings. Skipped unless [ENV_SERIES] (series files,
  * comma separated) and [ENV_OUT] (an output file outside the repo) are set. Every [ENV_STRIDE]th step (default 4): each
  * Live now / Upcoming card's merged copies (`G`) and its matched ESPN event (`A`); titles (`T`) and events (`E`) once; and
- * a census of every side name (`Q`) and listing text (`L`) that reads as a squad ([SportsLiveSquad]).
+ * a census of every side name (`Q`) and listing text (`L`) that reads as a squad ([SportsLiveSquad]). #740: a matched card whose
+ * orientation with its squad ([ScoreChips.firstIsHome]) differs from its side names' alone (`O`: bare, then with the card).
  * The output holds listing text: keep it out of the repo and out of public reports.
  */
 class QualifierReplayRun {
@@ -56,6 +58,12 @@ class QualifierReplayRun {
                         val event = NightlySeriesFormat.attach(step, card, matcher)
                         if (event != null) events.getOrPut(event.id) { "${event.league.path}\t${event.home}\t${event.away}" }
                         writer.write("A\t$name\t${step.atMs}\t${card.meta.id}\t${event?.id ?: "-"}\n")
+                        if (event != null) {
+                            val snapshot = NightlySeriesFormat.snapshot(event)
+                            val bare = ScoreChips.orderedSides(card)?.let { (first, second) -> ScoreMatcher.firstIsHome(first, second, snapshot) }
+                            val withCard = ScoreChips.firstIsHome(card, snapshot)
+                            if (bare != withCard) writer.write("O\t$name\t${step.atMs}\t${card.meta.id}\t$bare\t$withCard\n")
+                        }
                     }
                 }
             }

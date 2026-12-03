@@ -581,24 +581,7 @@ class ScoreMatcher(
 
     private fun side(name: String): Side = sideOf(name)
 
-    /**
-     * #683 item 2: [name]'s side with its [card]'s own squad ([ScoreCard.qualifier]) when the name carries no marker of its
-     * own ("Bayern Munich" with a "Frauen-Bundesliga" genre is Bayern's women); a side's own youth or reserve marker stays,
-     * and a women's card adds its women's part ("Brazil U17" on a women's card is the women's under-17s). #720: the
-     * card's catalog squad ([ScoreCard.listingVeto]) only joins the side's veto.
-     */
-    private fun side(name: String, card: ScoreCard): Side {
-        val side = sideOf(name)
-        val listing = card.qualifier
-        val qualifier = when {
-            listing == null -> side.qualifier
-            side.qualifier == null -> listing
-            SportsLiveSquad.isWomen(listing) -> SportsLiveSquad.union(side.qualifier, SportsLiveSquad.WOMEN)
-            else -> side.qualifier
-        }
-        val veto = SportsLiveSquad.union(side.veto, card.listingVeto)
-        return if (qualifier == side.qualifier && veto == side.veto) side else side.with(qualifier, veto)
-    }
+    private fun side(name: String, card: ScoreCard): Side = sideOf(name, card)
 
     /**
      * Best total over both orientations, or null unless both sides match and the total is at least 5.
@@ -801,6 +784,25 @@ class ScoreMatcher(
         private val COLLEGE_FEEDS = setOf(EspnLeagueMap.COLLEGE_BASKETBALL, EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN, EspnLeagueMap.COLLEGE_FOOTBALL)
 
         private fun sideOf(name: String): Side = sides(name)
+
+        /**
+         * #683 item 2: [name]'s side with its [card]'s own squad ([ScoreCard.qualifier]) when the name carries no marker of its
+         * own ("Bayern Munich" with a "Frauen-Bundesliga" genre is Bayern's women); a side's own youth or reserve marker stays,
+         * and a women's card adds its women's part ("Brazil U17" on a women's card is the women's under-17s). #720: the
+         * card's catalog squad ([ScoreCard.listingVeto]) only joins the side's veto. #740: the match and [firstIsHome] both read it.
+         */
+        private fun sideOf(name: String, card: ScoreCard): Side {
+            val side = sideOf(name)
+            val listing = card.qualifier
+            val qualifier = when {
+                listing == null -> side.qualifier
+                side.qualifier == null -> listing
+                SportsLiveSquad.isWomen(listing) -> SportsLiveSquad.union(side.qualifier, SportsLiveSquad.WOMEN)
+                else -> side.qualifier
+            }
+            val veto = SportsLiveSquad.union(side.veto, card.listingVeto)
+            return if (qualifier == side.qualifier && veto == side.veto) side else side.with(qualifier, veto)
+        }
 
         private fun sideOfUncached(name: String): Side {
             val (base, own) = splitQualifier(fold(name))
@@ -1030,9 +1032,10 @@ class ScoreMatcher(
          * Which way a matched card's sides sit on [event]: true when [first] is its home team and [second]
          * its away team, false the other way round, null when neither way reaches the match total or both
          * fit equally well. A card shows a score only when this is known, so a score is never put on the
-         * wrong team.
+         * wrong team. #740: with its [card], the sides read the card's squad and veto as its match did ([sideOf]), so a
+         * card matched by its squad alone (a genre-only women's card) is oriented, and one its veto keeps off a game is not.
          */
-        fun firstIsHome(first: String, second: String, event: ScoreSnapshot): Boolean? {
+        fun firstIsHome(first: String, second: String, event: ScoreSnapshot, card: ScoreCard? = null): Boolean? {
             // A live tennis copy (#160): its home side is ESPN's first listed player, matched by surname.
             (event.individual as? TennisMatch)?.let { match ->
                 return if (match.live) TennisNames.firstIsFirstListed(first, second, match) else null
@@ -1041,8 +1044,8 @@ class ScoreMatcher(
             val women = isWomenFeed(event)
             val home = competitor(event.home, qualifier, isCollegeFeed(event))
             val away = competitor(event.away, qualifier, isCollegeFeed(event))
-            val firstSide = sideOf(first)
-            val secondSide = sideOf(second)
+            val firstSide = if (card == null) sideOf(first) else sideOf(first, card)
+            val secondSide = if (card == null) sideOf(second) else sideOf(second, card)
             fun total(a: Int, b: Int) = if (a > 0 && b > 0) a + b else 0
             val soccer = event.league.sport == SOCCER
                 val asHome = total(home.level(firstSide, women, soccer), away.level(secondSide, women, soccer))

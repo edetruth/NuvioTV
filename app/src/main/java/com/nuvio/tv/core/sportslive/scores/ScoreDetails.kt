@@ -103,7 +103,7 @@ object ScoreDetailsBuilder {
 
     private fun shown(item: SportsLiveItem, event: ScoreSnapshot, status: String?, live: Boolean): ScoreDetails? {
         val (first, second) = ScoreChips.orderedSides(item) ?: return null
-        val firstIsHome = ScoreMatcher.firstIsHome(first, second, event) ?: return null
+        val firstIsHome = ScoreChips.firstIsHome(item, event) ?: return null
         val art = GameArt.of(item, event)
         val firstTeam = if (firstIsHome) event.home else event.away
         val secondTeam = if (firstIsHome) event.away else event.home

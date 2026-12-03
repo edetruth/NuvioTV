@@ -77,8 +77,7 @@ object ScoreChips {
         )
         // No chip before the Scores setting is read, nor under Never show.
         if (!spoilers.mayLoad) return null
-        val (first, second) = orderedSides(item) ?: return null
-        val firstIsHome = ScoreMatcher.firstIsHome(first, second, snapshot) ?: return null
+        val firstIsHome = firstIsHome(item, snapshot) ?: return null
         val score = scoreOf(snapshot, firstIsHome)
         // Hidden: one chip for scheduled, live and finished games alike, whatever the feed has yet; a spoiler-protected
         // game (#151) whatever the setting, and a focus never reveals it.
@@ -103,8 +102,17 @@ object ScoreChips {
      */
     fun matchedEvent(item: SportsLiveItem, snapshot: ScoreSnapshot?): ScoreSnapshot? {
         val event = snapshot ?: return null
-        val (first, second) = orderedSides(item) ?: return null
-        return event.takeIf { ScoreMatcher.firstIsHome(first, second, it) != null }
+        return event.takeIf { firstIsHome(item, it) != null }
+    }
+
+    /**
+     * Which way [item]'s sides, in the order its title names them ([orderedSides]), sit on [event] ([ScoreMatcher.firstIsHome]),
+     * read with the card's own squad and veto as its match was (#740): every surface that orients a card asks here.
+     */
+    fun firstIsHome(item: SportsLiveItem, event: ScoreSnapshot): Boolean? {
+        val card = ScoreCard.from(item) ?: return null
+        val (first, second) = orderedSides(item, card)
+        return ScoreMatcher.firstIsHome(first, second, event, card)
     }
 
     fun text(chip: ScoreChip, strings: ScoreChipStrings): String = when (chip) {
@@ -153,8 +161,10 @@ object ScoreChips {
      * The card's two sides in the order its title names them ("Patriots at Jets": Patriots, then Jets),
      * or null when the card names no game (a channel only through its bracketed game).
      */
-    fun orderedSides(item: SportsLiveItem): Pair<String, String>? {
-        val teams = ScoreCard.from(item)?.teams ?: return null
+    fun orderedSides(item: SportsLiveItem): Pair<String, String>? = ScoreCard.from(item)?.let { orderedSides(item, it) }
+
+    private fun orderedSides(item: SportsLiveItem, card: ScoreCard): Pair<String, String> {
+        val teams = card.teams
         // From the separator the title was parsed by, never by searching names (one can contain the other).
         val written = SportsLiveTeams.writtenOrder(item.meta.name, bracketed = item.isChannel)
         return when {

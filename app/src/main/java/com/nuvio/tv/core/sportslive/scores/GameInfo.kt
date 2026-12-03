@@ -54,8 +54,7 @@ object GameInfoBuilder {
         if (summary.eventId != event.eventId) return emptyList()
         if (summary.home.score != event.homeScore || summary.away.score != event.awayScore) return emptyList()
         if (summary.isFinal && !event.isFinal) return emptyList()
-        val (first, second) = ScoreChips.orderedSides(item) ?: return emptyList()
-        val firstIsHome = ScoreMatcher.firstIsHome(first, second, event) ?: return emptyList()
+        val firstIsHome = ScoreChips.firstIsHome(item, event) ?: return emptyList()
         val order = if (firstIsHome) listOf(ScoreSide.HOME, ScoreSide.AWAY) else listOf(ScoreSide.AWAY, ScoreSide.HOME)
         return order.mapNotNull { side -> summary.performers.firstOrNull { it.side == side } }
     }

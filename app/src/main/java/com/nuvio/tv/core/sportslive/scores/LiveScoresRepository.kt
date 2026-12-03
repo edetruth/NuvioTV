@@ -1413,7 +1413,8 @@ class LiveScoresRepository internal constructor(
                 }
                 continue
             }
-            // A card matched on its college fallback stays held to both sides STRONG.
+            // A card matched on its college or women's fallback stays held as its first match was (#639): both sides STRONG, and
+            // the women's league only for its game near the card's start ([nearCardStart]), never a later meeting of the pair.
             val strict = entry.fallback != null && remembered[card.key] == entry.fallback
             var match = when {
                 entry.tennis -> matchOn(card, cardFeeds, tennis = true)
@@ -1422,11 +1423,12 @@ class LiveScoresRepository internal constructor(
                 entry.strictLeague != null -> matchOn(card, cardFeeds.filter { it.league != entry.strictLeague }, matcher)
                     ?: matchOn(card, cardFeeds.filter { it.league == entry.strictLeague }, strictMatcher)
                         ?.takeIf { !EspnLeagueMap.isWomenFallback(entry.strictLeague) || nearCardStart(card, it) }
-                else -> matchOn(card, cardFeeds, if (strict) strictMatcher else matcher)
+                strict -> matchOn(card, cardFeeds, strictMatcher)?.takeIf { entry.fallback?.let(EspnLeagueMap::isWomenFallback) != true || nearCardStart(card, it) }
+                else -> matchOn(card, cardFeeds, matcher)
             }
             // A soccer competition feed without the game: try soccer/all (shared, at its own cadence). Never for a card held
-            // to both sides STRONG (#629: it would match the women's feed again, loosely).
-            if (match == null && entry.strictLeague == null && leagues.all { it.sport == "soccer" && it != EspnLeagueMap.SOCCER_ALL } &&
+            // to both sides STRONG (#629, #639: it would match the women's feed again, or the men's game, loosely).
+            if (match == null && entry.strictLeague == null && !strict && leagues.all { it.sport == "soccer" && it != EspnLeagueMap.SOCCER_ALL } &&
                 cardFeeds.all { feed -> feeds[feed]?.let { it.fetched && !it.paused } == true }
             ) {
                 val fallback = feedsOf(listOf(EspnLeagueMap.SOCCER_ALL), dates)
