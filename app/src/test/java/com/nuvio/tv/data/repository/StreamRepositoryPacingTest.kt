@@ -13,7 +13,9 @@ import com.nuvio.tv.core.usenet.BuiltInUsenetService
 import com.nuvio.tv.core.usenet.UsenetSourceConfiguration
 import com.nuvio.tv.core.usenet.UsenetSourceSettings
 import com.nuvio.tv.data.local.DebridSettingsDataStore
+import com.nuvio.tv.core.sportslive.SportsLiveAddonFetch
 import com.nuvio.tv.data.remote.api.AddonApi
+import com.nuvio.tv.data.remote.dto.MetaResponseDto
 import com.nuvio.tv.data.remote.dto.StreamDto
 import com.nuvio.tv.data.remote.dto.StreamResponseDto
 import com.nuvio.tv.domain.model.Addon
@@ -102,6 +104,107 @@ class StreamRepositoryPacingTest {
 
         assertEquals(AddonSourceStates.State.EMPTY, states.of("sport", "game")["empty"])
         assertTrue(!states.hasUnknown("sport", "game"))
+    }
+
+    /** One way a request to an add-on can end (#754 B1, S1), and whether it is a sure answer. */
+    private enum class Outcome(val final: Boolean) {
+        STREAM_LINKS(true),
+        STREAM_EMPTY_META_404(true),
+        STREAM_EMPTY_META_NO_STREAMS(true),
+        STREAM_EMPTY_META_429(false),
+        STREAM_EMPTY_META_500(false),
+        STREAM_EMPTY_META_NOT_SENT(false),
+        STREAM_EMPTY_META_BROKEN(false),
+        STREAM_404(true),
+        STREAM_400(true),
+        STREAM_429(false),
+        STREAM_500(false),
+        STREAM_BROKEN(false),
+        HOST_COOLING(false)
+    }
+
+    @Test
+    fun `every request outcome is either a sure answer or unknown, on the sports and the plain path`() = runTest {
+        // #754 B1 as a class: only a real answer is final; unsent, refused, failed, broken is unknown on every path,
+        // the meta fallback included, and an unknown add-on is never learned as having no inline streams.
+        for (sports in listOf(false, true)) {
+            for (outcome in Outcome.values()) {
+                val host = "https://${outcome.name.lowercase().replace('_', '-')}-${if (sports) "s" else "p"}.example.invalid"
+                val videoId = "game-${outcome.name}-$sports"
+                if (sports) SportsLiveAddonFetch.shared.markSports(videoId)
+                val api = mockk<AddonApi>()
+                coEvery { api.getStreams(any()) } answers {
+                    val url = firstArg<String>()
+                    when (outcome) {
+                        Outcome.STREAM_LINKS -> success(url)
+                        Outcome.STREAM_404 -> Response.error(404, "".toResponseBody())
+                        Outcome.STREAM_400 -> Response.error(400, "".toResponseBody())
+                        Outcome.STREAM_429 -> {
+                            pacer.onResponse(url, 429, "600", fromCache = false, kind = "stream")
+                            refused()
+                        }
+                        Outcome.STREAM_500 -> Response.error(500, "".toResponseBody())
+                        Outcome.STREAM_BROKEN -> throw java.io.IOException("connection reset")
+                        Outcome.STREAM_EMPTY_META_NOT_SENT -> {
+                            // The host refuses right after this answer: the meta request is not sent.
+                            pacer.onResponse(url, 429, "600", fromCache = false, kind = "stream")
+                            Response.success(StreamResponseDto(streams = emptyList()))
+                        }
+                        else -> Response.success(StreamResponseDto(streams = emptyList()))
+                    }
+                }
+                coEvery { api.getMeta(any()) } answers {
+                    when (outcome) {
+                        Outcome.STREAM_EMPTY_META_429 -> {
+                            pacer.onResponse(firstArg(), 429, "600", fromCache = false, kind = "meta")
+                            Response.error(429, "".toResponseBody())
+                        }
+                        Outcome.STREAM_EMPTY_META_500 -> Response.error(500, "".toResponseBody())
+                        Outcome.STREAM_EMPTY_META_BROKEN -> throw java.io.IOException("connection reset")
+                        Outcome.STREAM_EMPTY_META_NO_STREAMS -> Response.success(MetaResponseDto(meta = null))
+                        else -> Response.error(404, "".toResponseBody())
+                    }
+                }
+                if (outcome == Outcome.HOST_COOLING) pacer.coolDown(host, minutes = 7)
+                val repository = newRepository(api, listOf(addon("addon", host)))
+
+                val last = repository.getStreamsFromAllAddons("sport", videoId).toList().last()
+
+                val state = states.of("sport", videoId)["addon"]
+                val label = "$outcome sports=$sports state=$state"
+                assertTrue(label, state != null && !state.pending)
+                assertEquals(label, !outcome.final, state!!.unknown)
+                if (!outcome.final) {
+                    assertTrue(label, states.hasUnknown("sport", videoId))
+                    // Never "no streams for this id": a probe would read that as ended.
+                    assertTrue(label, last !is NetworkResult.Error || last.code != NetworkResult.STREAMS_NOT_FOUND_CODE)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a meta fallback that was not answered is not learned as no inline streams`() = runTest {
+        // #754 B1: a deferred or refused meta request used to mark the add-on "no inline streams" for the app run.
+        val host = "https://inline-learning.example.invalid"
+        val videoId = "game-learning"
+        SportsLiveAddonFetch.shared.markSports(videoId)
+        val api = mockk<AddonApi>()
+        coEvery { api.getStreams(any()) } returns Response.success(StreamResponseDto(streams = emptyList()))
+        coEvery { api.getMeta(any()) } answers {
+            pacer.onResponse(firstArg(), 429, "1", fromCache = false, kind = "meta")
+            Response.error(429, "".toResponseBody())
+        }
+        newRepository(api, listOf(addon("addon", host))).getStreamsFromAllAddons("sport", videoId).toList()
+        coVerify(exactly = 1) { api.getMeta(any()) }
+
+        // Later the meta answers: it is asked again, because the refusal taught nothing.
+        pacer.clear()
+        coEvery { api.getMeta(any()) } returns Response.error(404, "".toResponseBody())
+        newRepository(api, listOf(addon("addon", host))).getStreamsFromAllAddons("sport", "$videoId-2").also {
+            SportsLiveAddonFetch.shared.markSports("$videoId-2")
+        }.toList()
+        coVerify(exactly = 2) { api.getMeta(any()) }
     }
 
     @Test

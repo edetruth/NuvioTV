@@ -161,8 +161,8 @@ class AddonHostPacerTest {
         // Quiet time raises nothing.
         advanceTimeBy(30 * 60_000L)
         assertEquals(5.0, pacer.stats().single().refillPerMin, 0.001)
-        // Accepted requests after the cool-down end the episode and raise the rate step by step.
-        repeat(10) { pacer.onResponse("$HOST/stream/tv/ok$it.json", 200, null, fromCache = false) }
+        // Accepted (paced) requests after the cool-down end the episode and raise the rate step by step.
+        repeat(10) { accepted(pacer, "$HOST/stream/tv/ok$it.json") }
         stats = pacer.stats().single()
         assertEquals(6.25, stats.refillPerMin, 0.001)
         // A new refusal (a new episode) halves once more.
@@ -171,12 +171,27 @@ class AddonHostPacerTest {
     }
 
     @Test
+    fun `accepted catalog requests do not raise the rate or end a refusal episode`() = runTest {
+        // #754 S2: a Home load is 10-20 catalog requests per add-on; only paced requests are evidence.
+        val pacer = pacer()
+        repeat(30) { pacer.onResponse("$HOST/catalog/tv/c$it.json", 200, null, fromCache = false, kind = "catalog") }
+        assertEquals(10.0, pacer.stats().single().refillPerMin, 0.001)
+        assertEquals(4, pacer.stats().single().capacity)
+        pacer.onResponse("$HOST/stream/tv/r.json", 429, "1", fromCache = false)
+        advanceTimeBy(2_000)
+        repeat(10) { pacer.onResponse("$HOST/catalog/tv/d$it.json", 200, null, fromCache = false, kind = "catalog") }
+        // Still the same episode: the next refusal does not halve again.
+        pacer.onResponse("$HOST/stream/tv/r2.json", 429, "1", fromCache = false)
+        assertEquals(5.0, pacer.stats().single().refillPerMin, 0.001)
+    }
+
+    @Test
     fun `the rate never goes under one request a minute`() = runTest {
         val pacer = pacer()
         repeat(10) { episode ->
             pacer.onResponse("$HOST/stream/tv/r$episode.json", 429, "1", fromCache = false)
             advanceTimeBy(2_000)
-            pacer.onResponse("$HOST/stream/tv/o$episode.json", 200, null, fromCache = false)
+            accepted(pacer, "$HOST/stream/tv/o$episode.json")
         }
         assertEquals(1.0, pacer.stats().single().refillPerMin, 0.001)
         assertEquals(1, pacer.stats().single().capacity)
@@ -277,6 +292,11 @@ class AddonHostPacerTest {
         val play = handle(AddonRequestPriority.BACKGROUND)
         repeat(20) { pacer.withPermit("$HOST/stream/tv/$it.json", play) { } }
         assertEquals(0L, currentTime)
+    }
+
+    /** A paced PLAY request to [url] that the host accepts. */
+    private suspend fun accepted(pacer: AddonHostPacer, url: String) {
+        pacer.withPermit(url, handle(AddonRequestPriority.PLAY)) { pacer.onResponse(url, 200, null, fromCache = false) }
     }
 
     private companion object {
