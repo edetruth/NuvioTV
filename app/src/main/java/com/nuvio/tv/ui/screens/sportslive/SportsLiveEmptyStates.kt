@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.alerts.GameReminders
 import com.nuvio.tv.core.sportslive.alerts.RemindersState
+import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
@@ -49,8 +50,15 @@ internal fun sportsLiveStaleBoard(board: SportsLiveBoard, nowMs: Long): Boolean 
 internal fun sportsLiveBoardPending(tab: SportsLiveTab, boardItems: List<SportsLiveItem>?, visibleItems: List<SportsLiveItem>): Boolean =
     boardItems == null || (tab == SportsLiveTab.LIVE_NOW && boardItems.isEmpty() && visibleItems.isNotEmpty())
 
-/** An empty tab's card: its [kind], and on Live Now the [next] game listed on Upcoming (null when none is). */
-internal data class SportsLiveEmptyState(val kind: SportsLiveEmptyKind, val next: SportsLiveItem? = null)
+/**
+ * An empty tab's card: its [kind], and on Live Now the [next] game listed on Upcoming (null when none is) and the
+ * [moreLive] summary (#703 F1: every Live now row can sit in More live / Other streams, so the card links there).
+ */
+internal data class SportsLiveEmptyState(
+    val kind: SportsLiveEmptyKind,
+    val next: SportsLiveItem? = null,
+    val moreLive: List<Pair<String, Int>> = emptyList()
+)
 
 /**
  * What an empty tab says (#134), never just "Nothing here": a chip that hides the tab's games offers Show all;
@@ -67,7 +75,8 @@ internal fun sportsLiveEmptyState(state: SportsLiveUiState, nowMs: Long): Sports
             SportsLiveEmptyKind.NOTHING_LIVE,
             next = state.tabs[SportsLiveTab.UPCOMING].orEmpty()
                 .filter { !it.isChannel && (it.startMs ?: 0L) > nowMs }
-                .minByOrNull { it.startMs ?: Long.MAX_VALUE }
+                .minByOrNull { it.startMs ?: Long.MAX_VALUE },
+            moreLive = SportsLiveMoreLive.summary(state.moreLive)
         )
         SportsLiveTab.UPCOMING -> SportsLiveEmptyState(SportsLiveEmptyKind.NOTHING_UPCOMING)
         SportsLiveTab.CHANNELS -> SportsLiveEmptyState(SportsLiveEmptyKind.NO_CHANNELS)
@@ -114,12 +123,22 @@ internal fun SportsLiveEmptyCard(
         SportsLiveEmptyKind.NOTHING_LIVE -> {
             val next = empty.next
             val remindable = next != null && GameReminders.canRemind(next, nowMs)
+            // #703 F1: live streams that sit in More live come first; the reminder gives way (it stays when there are none).
+            val moreLiveLabel = empty.moreLive.takeIf { it.isNotEmpty() }?.let {
+                stringResource(
+                    if (it.singleOrNull()?.first == SportsLiveMoreLive.OTHER_STREAMS) R.string.sports_live_more_live_other_streams
+                    else R.string.sports_live_more_live_title
+                )
+            }
+            val seeUpcoming = SportsLiveStateAction(stringResource(R.string.sports_live_state_see_upcoming), { onSelectTab(SportsLiveTab.UPCOMING) })
             SportsLiveStateCard(
                 title = stringResource(R.string.sports_live_state_nothing_live),
                 line = next?.let { stringResource(R.string.sports_live_state_next, it.displayName, agendaTimeText(it.startMs ?: nowMs)) }
                     ?: stringResource(R.string.sports_live_state_nothing_live_line),
-                primary = SportsLiveStateAction(stringResource(R.string.sports_live_state_see_upcoming), { onSelectTab(SportsLiveTab.UPCOMING) }),
-                secondary = if (next != null && remindable) {
+                primary = if (moreLiveLabel != null) SportsLiveStateAction(moreLiveLabel, onShowAll) else seeUpcoming,
+                secondary = if (moreLiveLabel != null) {
+                    seeUpcoming
+                } else if (next != null && remindable) {
                     val reminded = reminders.isReminded(next)
                     SportsLiveStateAction(
                         stringResource(if (reminded) R.string.sports_live_cancel_reminder else R.string.sports_live_remind_me),

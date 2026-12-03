@@ -186,7 +186,7 @@ internal fun panelFullName(row: ScoreboardRow, vs: String, suffix: String? = nul
 /**
  * What tells apart rows of one title (live.20: four "MotoGP" rows), by stream key; rows with a title of their own get
  * none. For each group of two or more rows whose [titleOf] reads the same, the first of these that differs between
- * them: the title's region and quality ("UK HD"), the start time ([startOf]), the catalog's name, the addon's name;
+ * them: the title's region and quality ("UK HD"), the start time ([startOf]), the catalog's name;
  * else "Feed 1", "Feed 2"… ([feed]). Never the description: an addon may put a live score there (release review,
  * spoilers). Each part is a clean label, never a web address, at most [PANEL_SUFFIX_MAX_CHARS].
  */
@@ -216,8 +216,7 @@ internal fun panelTitleSuffixes(
 /** Where a same-title row's suffix may come from, in order, the start time put second ([panelTitleSuffixes]). */
 private val SUFFIX_SOURCES: List<(SportsLiveItem) -> String?> = listOf(
     { item -> SportsLiveDisplayText.of(item.meta.name).let { listOfNotNull(it.region, it.quality).joinToString(" ") } },
-    { item -> SportsLiveDisplayText.label(item.catalogName) },
-    { item -> SportsLiveDisplayText.label(item.addonName) }
+    { item -> SportsLiveDisplayText.label(item.catalogName) }
 )
 
 /** [item]'s start as a short local time ("7:30 PM") for a same-title suffix; null when it has no time of day. */

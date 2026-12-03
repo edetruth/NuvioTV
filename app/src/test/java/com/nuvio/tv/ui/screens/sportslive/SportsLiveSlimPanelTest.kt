@@ -758,10 +758,14 @@ class SportsLiveSlimPanelTest {
         val late = motogp("t2")
         val starts = panelTitleSuffixes(listOf(early, late), feed, title, startOf = { if (it === early) "7:00 PM" else "9:30 PM" })
         assertEquals(mapOf(early.streamKey to "7:00 PM", late.streamKey to "9:30 PM"), starts)
-        // Nothing but the addon differs: its name.
+        // Nothing but the addon differs: numbered feeds, never the addon's name (#688, principle 9). Both panels (the guide
+        // and the zap overlay) take their suffixes from this one helper.
         val a = motogp("a1", addon = "Alpha Sports")
         val b = motogp("b1", addon = "Beta TV")
-        assertEquals(mapOf(a.streamKey to "Alpha Sports", b.streamKey to "Beta TV"), panelTitleSuffixes(listOf(a, b), feed, title))
+        val unnamed = panelTitleSuffixes(listOf(a, b), feed, title)
+        assertEquals(mapOf(a.streamKey to "Feed 1", b.streamKey to "Feed 2"), unnamed)
+        val addonNames = setOf("Alpha Sports", "Beta TV", "Sports")
+        assertTrue(panelTitleSuffixes(listOf(main, onboard, a, b, early, late), feed, title).values.none { it in addonNames })
         // Never a web address; nothing tells them apart: numbered feeds.
         val c = motogp("c1", addon = "https://example.invalid/manifest.json")
         val d = motogp("d1", addon = "example.invalid.tv")
