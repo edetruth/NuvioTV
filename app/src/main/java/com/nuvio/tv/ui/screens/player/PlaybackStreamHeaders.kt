@@ -90,7 +90,10 @@ internal object PlaybackStreamHeaders {
             val request = chain.request()
             val inOrigin = scope.inOrigin(request.url)
             val next = request.newBuilder()
+            // Upstream's 428/403 retry sets its fallback User-Agent; the stream's own must not overwrite it.
+            val fallbackUa = request.tag(PlayerPlaybackNetworking.FallbackUserAgentTag::class.java) != null
             for ((key, value) in injected) {
+                if (fallbackUa && key.equals("User-Agent", ignoreCase = true)) continue
                 if (inOrigin || !isCredential(key)) next.header(key, value)
             }
             val stream = chain.call().request().headers.newBuilder().apply {
