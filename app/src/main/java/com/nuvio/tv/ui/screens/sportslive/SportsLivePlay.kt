@@ -366,6 +366,9 @@ sealed interface SportsLivePlayEvent {
 
     /** OK on a live game or channel: no source returned any stream, so nothing opens (#56). */
     data object NothingFound : SportsLivePlayEvent
+
+    /** OK found nothing yet while the add-ons named [names] are busy (#754: refused or not asked yet), never "no streams". */
+    data class SourcesBusy(val names: List<String>) : SportsLivePlayEvent
 }
 
 /**
@@ -551,6 +554,7 @@ class SportsLivePlayViewModel @Inject constructor(
                     !eligible -> noStream(item)
                     // No source returned anything: a toast, and no Stream screen re-asking every addon.
                     found is SportsLiveLookup.NothingFound -> _events.send(SportsLivePlayEvent.NothingFound)
+                    found is SportsLiveLookup.StillLooking -> _events.send(SportsLivePlayEvent.SourcesBusy(found.busy))
                     // Streams came back but none may play. A single source's Stream screen joins the
                     // repository's search session just run (kept 15 minutes), so it asks no addon again.
                     item.alternates.isEmpty() -> openStreamScreen(item, manualSelection = true, noStreamFound = true, spoilerSafe = spoilerSafe)

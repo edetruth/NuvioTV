@@ -3,8 +3,13 @@ package com.nuvio.tv.data.repository
 import android.content.Context
 import android.util.Log
 import com.nuvio.tv.R
+import com.nuvio.tv.core.network.AddonHostPacer
+import com.nuvio.tv.core.network.AddonPriorityHandle
+import com.nuvio.tv.core.network.AddonPriorityRequest
+import com.nuvio.tv.core.network.AddonSourceStates
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.sportslive.SportsLiveAddonFetch
+import com.nuvio.tv.core.sportslive.SportsLiveDebugTiming
 import com.nuvio.tv.core.network.safeApiCall
 import com.nuvio.tv.core.debrid.DebridStreamPresentation
 import com.nuvio.tv.core.debrid.LocalDebridAvailabilityService
@@ -60,6 +65,11 @@ import javax.inject.Inject
 
 private const val TAG = "StreamRepositoryImpl"
 
+/** #754: the code of an add-on request the pacer did not send (its host cooling down, or deferred): unknown. */
+internal const val PACER_NOT_SENT_CODE = -754
+private const val FAKE_429_ADDON = "fake429_addon"
+private const val FAKE_429_RETRY_AFTER_S = "30"
+
 class StreamRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: AddonApi,
@@ -74,6 +84,9 @@ class StreamRepositoryImpl @Inject constructor(
     private val builtInUsenetService: BuiltInUsenetService,
     private val serverStreams: ServerStreams
 ) : StreamRepository {
+    // #754: add-on requests are paced per host; each add-on's answer state is kept beside the results.
+    internal var pacer: AddonHostPacer = AddonHostPacer.shared
+    internal var sourceStates: AddonSourceStates = AddonSourceStates.shared
     private val streamSearchSessions = StreamSearchSessionCache()
     private val localPluginSearchPaused = MutableStateFlow(false)
 
@@ -112,27 +125,17 @@ class StreamRepositoryImpl @Inject constructor(
         priorityBingeGroup: String?,
         preferredPluginOnly: Boolean,
         continuePluginOnly: Boolean,
-        contentId: String?
+        contentId: String?,
+        priority: AddonPriorityRequest
     ): Flow<NetworkResult<List<AddonStreams>>> = searchStreams(
         type, videoId, season, episode, forceRefresh, priorityBingeGroup, preferredPluginOnly, continuePluginOnly,
-        excludedAddonBaseUrls = emptySet(), contentId = contentId
-    )
-
-    override fun getStreamsFromAllAddonsExcept(
-        type: String,
-        videoId: String,
-        excludedAddonBaseUrls: Set<String>,
-        forceRefresh: Boolean
-    ): Flow<NetworkResult<List<AddonStreams>>> = searchStreams(
-        type, videoId, season = null, episode = null, forceRefresh = forceRefresh, priorityBingeGroup = null,
-        preferredPluginOnly = false, continuePluginOnly = false, excludedAddonBaseUrls = excludedAddonBaseUrls,
-        contentId = null
+        contentId = contentId, priority = priority
     )
 
     /**
-     * The shared search behind [getStreamsFromAllAddons]. Addons whose base url is in
-     * [excludedAddonBaseUrls] are left out of the fan-out; the search session key follows the
-     * addons asked, so a narrowed search never replays a full one's results or the reverse.
+     * The shared search behind [getStreamsFromAllAddons]. Every caller of one video and add-on setup shares one
+     * session (#754: an add-on cooling down is decided inside the search, per add-on, never by a narrower key);
+     * the session's requests are paced at the highest [priority] of its current callers.
      */
     private fun searchStreams(
         type: String,
@@ -143,17 +146,10 @@ class StreamRepositoryImpl @Inject constructor(
         priorityBingeGroup: String?,
         preferredPluginOnly: Boolean,
         continuePluginOnly: Boolean,
-        excludedAddonBaseUrls: Set<String>,
-        contentId: String?
+        contentId: String?,
+        priority: AddonPriorityRequest
     ): Flow<NetworkResult<List<AddonStreams>>> = flow {
-        val sourceConfiguration = captureSourceConfiguration().let { configuration ->
-            if (excludedAddonBaseUrls.isEmpty()) {
-                configuration
-            } else {
-                val excluded = excludedAddonBaseUrls.mapTo(HashSet()) { it.trim().trimEnd('/') }
-                configuration.copy(addons = configuration.addons.filterNot { it.baseUrl.trim().trimEnd('/') in excluded })
-            }
-        }
+        val sourceConfiguration = captureSourceConfiguration()
         val isNativeServerRequest = serverStreams.isNativeRequest(videoId)
         val requestKey = buildStreamSearchRequestKey(
             sourceConfiguration,
@@ -169,9 +165,11 @@ class StreamRepositoryImpl @Inject constructor(
         emitAll(
             streamSearchSessions.observe(
                 key = requestKey,
-                forceRefresh = forceRefresh
-            ) {
+                forceRefresh = forceRefresh,
+                priority = priority
+            ) { handle ->
                 fetchStreamsFromAllSources(
+                    handle = handle,
                     type = type,
                     videoId = videoId,
                     season = season,
@@ -283,6 +281,7 @@ class StreamRepositoryImpl @Inject constructor(
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun fetchStreamsFromAllSources(
+        handle: AddonPriorityHandle,
         type: String,
         videoId: String,
         season: Int?,
@@ -353,24 +352,16 @@ class StreamRepositoryImpl @Inject constructor(
                 // A Sports & Live game's search (#138): each addon gets a few seconds, and its meta
                 // fallback is asked alongside the streams instead of after an empty answer.
                 val sportsFetch = SportsLiveAddonFetch.shared.takeIf { it.isSports(videoId) }
-                streamAddons.forEach { addon ->
+                streamAddons.forEach { addon -> sourceStates.set(type, videoId, addon.displayName, AddonSourceStates.State.QUEUED) }
+                streamAddons.forEachIndexed { index, addon ->
                     launch {
                         try {
-                            val streamsResult = if (sportsFetch == null) {
-                                getStreamsFromAddon(addon, type, videoId)
-                            } else {
-                                sportsFetch.fetch(
-                                    addonKey = addon.baseUrl,
-                                    streams = { getStreamsFromAddon(addon, type, videoId) },
-                                    inlineFromMeta = { fetchInlineStreamsFromMeta(addon, type, videoId) },
-                                    label = addon.displayName
-                                ) ?: NetworkResult.Error(
-                                    context.getString(com.nuvio.tv.R.string.stream_error_detail_addon_timeout)
-                                )
-                            }
+                            // #754: paced per host; a refused or unsent request is unknown, never empty.
+                            val streamsResult = pacedAddonStreams(addon, index, type, videoId, sportsFetch, handle)
                             when (streamsResult) {
                                 is NetworkResult.Success -> {
                                     if (streamsResult.data.isNotEmpty()) {
+                                        sourceStates.set(type, videoId, addon.displayName, AddonSourceStates.State.OK)
                                         val namedStreams = streamsResult.data.map {
                                             it.copy(addonName = addon.displayName, addonLogo = addon.logo)
                                         }
@@ -386,8 +377,12 @@ class StreamRepositoryImpl @Inject constructor(
                                         // Stream endpoint returned empty - try inline
                                         // streams from meta response as fallback (a sports
                                         // search already asked it alongside).
-                                        val inlineStreams = if (sportsFetch != null) emptyList() else fetchInlineStreamsFromMeta(
-                                            addon, type, videoId
+                                        val inlineStreams = if (sportsFetch != null) emptyList() else pacedInlineMeta(
+                                            addon, type, videoId, handle
+                                        )
+                                        sourceStates.set(
+                                            type, videoId, addon.displayName,
+                                            if (inlineStreams.isNotEmpty()) AddonSourceStates.State.OK else AddonSourceStates.State.EMPTY
                                         )
                                         if (inlineStreams.isNotEmpty()) {
                                             resultChannel.send(
@@ -409,7 +404,11 @@ class StreamRepositoryImpl @Inject constructor(
                                 NetworkResult.Loading -> Unit
                             }
                         } catch (e: Exception) {
-                            if (e is CancellationException) throw e
+                            if (e is CancellationException) {
+                                sourceStates.setIfPending(type, videoId, addon.displayName, AddonSourceStates.State.CANCELLED)
+                                throw e
+                            }
+                            sourceStates.set(type, videoId, addon.displayName, AddonSourceStates.State.FAILED)
                             Log.e(TAG, "Addon ${addon.name} failed: ${e.message}")
                             attemptedFailures += StreamAttemptFailure(
                                 addonName = addon.displayName,
@@ -808,18 +807,101 @@ class StreamRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun getStreamsFromAddon(
+    /**
+     * [addon]'s streams for [videoId], paced per host (#754) at [handle]'s priority. A request the pacer does not send
+     * (its host cooling down, or deferred) and a refused one are unknown ([AddonSourceStates]), never "no links"; a
+     * refusal whose cool-down is at most a few seconds is waited for and asked once more inside the search.
+     * A sports id goes through [sportsFetch] (its time limit counts from the send, not from the queue).
+     */
+    private suspend fun pacedAddonStreams(
         addon: Addon,
+        index: Int,
         type: String,
-        videoId: String
+        videoId: String,
+        sportsFetch: SportsLiveAddonFetch?,
+        handle: AddonPriorityHandle
     ): NetworkResult<List<Stream>> {
+        val url = streamUrlOf(addon, type, videoId)
+        pacer.label(url, addon.displayName)
+        fun state(state: AddonSourceStates.State) = sourceStates.set(type, videoId, addon.displayName, state)
+        var attempt = 0
+        while (true) {
+            attempt++
+            var timedOut = false
+            val outcome = pacer.withPermit(url, handle) {
+                state(AddonSourceStates.State.LOADING)
+                // Debug builds (#754): `setprop debug.nuvio.fake429_addon <n>` refuses the n-th asked add-on.
+                if (SportsLiveDebugTiming.override(FAKE_429_ADDON) == (index + 1).toLong()) {
+                    pacer.onResponse(url, 429, FAKE_429_RETRY_AFTER_S, fromCache = false, kind = "stream")
+                    NetworkResult.Error("fake 429", 429)
+                } else if (sportsFetch == null) {
+                    getStreamsFromAddon(addon, type, videoId)
+                } else {
+                    sportsFetch.fetch(
+                        addonKey = addon.baseUrl,
+                        streams = { getStreamsFromAddon(addon, type, videoId) },
+                        inlineFromMeta = { pacedInlineMeta(addon, type, videoId, handle) },
+                        label = addon.displayName
+                    ) ?: run {
+                        timedOut = true
+                        NetworkResult.Error(context.getString(com.nuvio.tv.R.string.stream_error_detail_addon_timeout))
+                    }
+                }
+            }
+            val result = when (outcome) {
+                is AddonHostPacer.Outcome.NotSent -> {
+                    state(
+                        if (outcome.reason == AddonHostPacer.Reason.RATE_LIMITED) AddonSourceStates.State.RATE_LIMITED
+                        else AddonSourceStates.State.DEFERRED
+                    )
+                    return NetworkResult.Error(context.getString(com.nuvio.tv.R.string.stream_error_detail_addon_busy), PACER_NOT_SENT_CODE)
+                }
+                is AddonHostPacer.Outcome.Sent -> outcome.value
+            }
+            if (result is NetworkResult.Error && (result.code == 429 || result.code == 503)) {
+                if (result.code == 429) pacer.noteRefusedUnlessSeen(url)
+                val until = pacer.coolingUntil(url)
+                val refused = result.code == 429 || until != null
+                if (pacer.enabled && refused && attempt == 1 && pacer.coolingLeftMs(url) <= pacer.config.inSearchWaitMs) {
+                    SportsLiveDebugTiming.log { "addonRetry source=${SportsLiveDebugTiming.label(addon.displayName)}" }
+                    continue
+                }
+                state(if (refused) AddonSourceStates.State.RATE_LIMITED else AddonSourceStates.State.FAILED)
+                return result
+            }
+            if (result is NetworkResult.Error) {
+                state(if (timedOut) AddonSourceStates.State.TIMED_OUT else AddonSourceStates.State.FAILED)
+                if (timedOut) SportsLiveDebugTiming.log { "addonTimeout source=${SportsLiveDebugTiming.label(addon.displayName)}" }
+            }
+            if (attempt > 1) SportsLiveDebugTiming.log { "addonRetry ok=${result is NetworkResult.Success} source=${SportsLiveDebugTiming.label(addon.displayName)}" }
+            return result
+        }
+    }
+
+    /** [addon]'s inline streams from its meta (the stream fallback), as its own paced request (#754). */
+    private suspend fun pacedInlineMeta(addon: Addon, type: String, videoId: String, handle: AddonPriorityHandle): List<Stream> =
+        when (val outcome = pacer.withPermit(addon.baseUrl, handle) { fetchInlineStreamsFromMeta(addon, type, videoId) }) {
+            is AddonHostPacer.Outcome.Sent -> outcome.value
+            is AddonHostPacer.Outcome.NotSent -> emptyList()
+        }
+
+    /** [addon]'s stream url for [videoId] of [type]. */
+    private fun streamUrlOf(addon: Addon, type: String, videoId: String): String {
         val cleanBaseUrl = addon.baseUrl.trimEnd('/')
         val queryStart = cleanBaseUrl.indexOf('?')
         val basePath = if (queryStart >= 0) cleanBaseUrl.substring(0, queryStart).trimEnd('/') else cleanBaseUrl
         val baseQuery = if (queryStart >= 0) cleanBaseUrl.substring(queryStart) else ""
         val encodedType = encodePathSegment(type)
         val encodedVideoId = encodePathSegment(videoId)
-        val streamUrl = "$basePath/stream/$encodedType/$encodedVideoId.json$baseQuery"
+        return "$basePath/stream/$encodedType/$encodedVideoId.json$baseQuery"
+    }
+
+    override suspend fun getStreamsFromAddon(
+        addon: Addon,
+        type: String,
+        videoId: String
+    ): NetworkResult<List<Stream>> {
+        val streamUrl = streamUrlOf(addon, type, videoId)
         Log.d(TAG, "Fetching streams type=$type videoId=$videoId url=$streamUrl")
 
         // Display info comes from the installed addon the caller already holds. Calling
@@ -938,7 +1020,7 @@ class StreamRepositoryImpl @Inject constructor(
                 if (char.isLowerCase()) char.titlecase() else char.toString()
             }
         }
-        val httpSuffix = error.code?.let { " (HTTP $it)" } ?: ""
+        val httpSuffix = error.code?.takeIf { it > 0 }?.let { " (HTTP $it)" } ?: "" // Fork #754: no code for an unsent request
         return StreamAttemptFailure(
             addonName = addon.displayName,
             kind = StreamFailureKind.REQUEST_FAILED,

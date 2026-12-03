@@ -24,6 +24,7 @@ description: "Source of truth for what the Nuvio Live app (Sports & Live section
 * [Team page](/sports-live/team-page.md) - record, Next games, Last 5, Leaders, Follow
 * [Player card](/sports-live/player-card.md) - season tiles and last 5 games, spoiler rules
 * [Link verdict](/sports-live/link-verdict.md) - the one rule for "is this link live" shared by the start probe, kickoff check and ended check
+* [Add-on request pacing](/sports-live/source-pacing.md) - stream requests paced per host by priority; a refused or unsent add-on is unknown, never "no links" (#754)
 * [Settings](/sports-live/settings.md) - Settings > Sports & Live: sections, rows, when a row is greyed out
 * [Setup](/sports-live/setup.md) - the five-step first-run setup
 

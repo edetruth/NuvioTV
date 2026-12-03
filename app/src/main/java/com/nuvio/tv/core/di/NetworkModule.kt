@@ -161,6 +161,7 @@ object NetworkModule {
             .cache(Cache(File(context.cacheDir, "addon_http_cache"), 50L * 1024 * 1024))
             .sslSocketFactory(sslContext.socketFactory, trustAllManager)
             .hostnameVerifier { _, _ -> true }
+            .addInterceptor(com.nuvio.tv.core.network.AddonTrafficInterceptor()) // Fork #754: watches 429s and counts, never delays
             .build()
     }
 

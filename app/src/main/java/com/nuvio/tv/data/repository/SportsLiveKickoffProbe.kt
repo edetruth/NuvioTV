@@ -1,10 +1,12 @@
 package com.nuvio.tv.data.repository
 
+import com.nuvio.tv.core.network.AddonPriorityRequest
+import com.nuvio.tv.core.network.AddonRequestPriority
+import com.nuvio.tv.core.network.AddonSourceStates
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.sportslive.ProbeVerdict
 import com.nuvio.tv.core.sportslive.SportsLiveLiveCheck
 import com.nuvio.tv.core.sportslive.SportsLiveNoticeEntries
-import com.nuvio.tv.core.sportslive.SportsLiveSourceCooldown
 import com.nuvio.tv.domain.model.AddonStreams
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.Stream
@@ -33,7 +35,8 @@ class SportsLiveKickoffProbe @Inject constructor(
     suspend fun probe(item: SportsLiveItem): SportsLiveLiveCheck.Outcome? {
         val streams = streamsOf(item) ?: return null
         val outcome = liveCheck.firstLive(streams)
-        val live = outcome.live ?: return outcome
+        // #754: no live link while an add-on's answer is unknown (refused, not sent, timed out) is no verdict.
+        val live = outcome.live ?: return outcome.takeUnless { (listOf(item) + item.alternates).any { AddonSourceStates.shared.hasUnknown(it.apiType, it.id) } }
         if (resolver.verifyAndHold(item, live) == ProbeVerdict.DEAD) return outcome.copy(live = null)
         resolveCache.put(item.streamKey, live)
         return outcome
@@ -50,16 +53,14 @@ class SportsLiveKickoffProbe @Inject constructor(
     }
 
     private suspend fun search(source: SportsLiveItem): List<Stream>? {
-        val cooling = SportsLiveSourceCooldown.shared.coolingBaseUrls()
         var last: NetworkResult<List<AddonStreams>>? = null
         try {
             withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
-                val flow = if (cooling.isEmpty()) {
-                    streamRepository.getStreamsFromAllAddons(source.apiType, source.id, forceRefresh = true)
-                } else {
-                    streamRepository.getStreamsFromAllAddonsExcept(source.apiType, source.id, cooling, true)
-                }
-                flow.collect { last = it }
+                // #754: one shared search per listing (a cooling add-on is decided inside it); NEAR and essential.
+                streamRepository.getStreamsFromAllAddons(
+                    source.apiType, source.id, forceRefresh = true,
+                    priority = AddonPriorityRequest(AddonRequestPriority.NEAR, essential = true)
+                ).collect { last = it }
             }
         } catch (e: CancellationException) {
             throw e

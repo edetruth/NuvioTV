@@ -13,9 +13,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * - each addon gets [SportsLiveStreamThresholds.ADDON_LOOKUP_TIMEOUT_MS] for its whole answer; a lookup
  *   does not wait that long ([SportsLiveStreamThresholds.LOOKUP_SOFT_DEADLINE_MS]), but a slow answer
  *   still lands in the shared search for the Sources list, the recovery ladder and the next lookup;
- * - the meta fallback (an addon whose stream answer is empty may list inline streams in its meta) is
- *   asked at the same time as the streams, not after them, and only from addons not known to answer
- *   it with nothing ([noInlineStreams]).
+ * - the meta fallback (an addon whose stream answer is empty may list inline streams in its meta) is its own
+ *   request (#754: every request counts against the add-on's limit): asked after an empty stream answer, and at
+ *   the same time as the streams only for an addon that has returned inline streams before ([inlineStreams]);
+ *   never from an addon known to answer it with nothing ([noInlineStreams]).
+ * - the time limit counts from the send: the caller runs [fetch] once the pacer let the request go (#754).
  *
  * The stream repository uses it for the ids a sports lookup [markSports]; every other search is unchanged.
  */
@@ -31,6 +33,9 @@ class SportsLiveAddonFetch(private val timeoutMs: Long = SportsLiveStreamThresho
 
     /** Addons (by key) whose meta fallback came back without streams last time: it is not asked again. */
     private val noInlineStreams = HashSet<String>()
+
+    /** Addons (by key) whose meta fallback has returned streams: asked alongside their streams (#754). */
+    private val inlineStreams = HashSet<String>()
 
     /** Each addon's latest lookup times (#147), by [SportsLiveSourceCooldown.keyOf] its key, the latest last. */
     private val lookupMs = HashMap<String, ArrayDeque<Long>>()
@@ -94,7 +99,8 @@ class SportsLiveAddonFetch(private val timeoutMs: Long = SportsLiveStreamThresho
     ): NetworkResult<List<Stream>> =
         coroutineScope {
             val askMeta = synchronized(noInlineStreams) { addonKey !in noInlineStreams }
-            val meta: Deferred<List<Stream>>? = if (askMeta) {
+            val alongside = askMeta && synchronized(noInlineStreams) { addonKey in inlineStreams }
+            val meta: Deferred<List<Stream>>? = if (alongside) {
                 async {
                     try {
                         inlineFromMeta()
@@ -108,13 +114,24 @@ class SportsLiveAddonFetch(private val timeoutMs: Long = SportsLiveStreamThresho
                 null
             }
             val answer = streams()
-            if (answer !is NetworkResult.Success || answer.data.isNotEmpty() || meta == null) {
+            if (answer !is NetworkResult.Success || answer.data.isNotEmpty() || !askMeta) {
                 meta?.cancel()
                 return@coroutineScope answer
             }
-            val inline = meta.await()
+            val inline = meta?.await() ?: try {
+                inlineFromMeta()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
             synchronized(noInlineStreams) {
-                if (inline.isEmpty()) noInlineStreams += addonKey else noInlineStreams -= addonKey
+                if (inline.isEmpty()) {
+                    noInlineStreams += addonKey
+                } else {
+                    noInlineStreams -= addonKey
+                    inlineStreams += addonKey
+                }
             }
             if (inline.isEmpty()) answer else NetworkResult.Success(inline)
         }

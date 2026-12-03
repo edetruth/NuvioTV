@@ -287,15 +287,40 @@ class SportsLiveStartupAndLinkErrorsTest {
     }
 
     @Test
-    fun `an empty answer's meta fallback runs alongside, not after`() = runTest {
+    fun `meta fallback counts as its own request and is asked only after an empty answer`() = runTest {
+        // #754 B1: the meta request is sent to the same host; sending it with every stream request doubled our traffic.
         val fetch = SportsLiveAddonFetch()
-        val result = fetch.fetch(
+        var metaCalls = 0
+        val withLinks = fetch.fetch(
+            addonKey = "links",
+            streams = { delay(1_000); NetworkResult.Success(listOf(stream("a"))) },
+            inlineFromMeta = { metaCalls++; emptyList() }
+        )
+        assertEquals(NetworkResult.Success(listOf(stream("a"))), withLinks)
+        assertEquals(0, metaCalls)
+        val empty = fetch.fetch(
             addonKey = "inline",
             streams = { delay(3_000); NetworkResult.Success(emptyList()) },
-            inlineFromMeta = { delay(4_000); listOf(stream("inline")) }
+            inlineFromMeta = { metaCalls++; delay(4_000); listOf(stream("inline")) }
         )
-        assertEquals(NetworkResult.Success(listOf(stream("inline"))), result)
-        assertEquals(4_000L, currentTime)
+        assertEquals(NetworkResult.Success(listOf(stream("inline"))), empty)
+        assertEquals(1, metaCalls)
+        // After the empty answer, not alongside: 1 s + 3 s + 4 s.
+        assertEquals(8_000L, currentTime)
+    }
+
+    @Test
+    fun `an addon that returned inline streams before is asked for its meta alongside`() = runTest {
+        val fetch = SportsLiveAddonFetch()
+        repeat(2) {
+            fetch.fetch(
+                addonKey = "inline",
+                streams = { delay(3_000); NetworkResult.Success(emptyList()) },
+                inlineFromMeta = { delay(4_000); listOf(stream("inline")) }
+            )
+        }
+        // First lookup 3 s + 4 s (after), second 4 s (alongside).
+        assertEquals(11_000L, currentTime)
     }
 
     @Test

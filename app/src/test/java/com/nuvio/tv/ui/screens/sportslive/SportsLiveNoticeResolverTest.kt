@@ -4,6 +4,7 @@ import com.nuvio.tv.core.debrid.DirectDebridResolver
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.sportslive.SportsLiveLinkCause
 import com.nuvio.tv.core.sportslive.SportsLiveLinkMarks
+import com.nuvio.tv.core.network.AddonRequestPriority
 import com.nuvio.tv.core.sportslive.SportsLiveSourceCooldown
 import com.nuvio.tv.core.sportslive.SportsLiveSourceReliability
 import com.nuvio.tv.core.sportslive.SportsLiveWorkingLinks
@@ -165,27 +166,23 @@ class SportsLiveNoticeResolverTest {
         assertTrue(cooldown.isCoolingDown(urlOf("Streamer")))
         assertFalse(cooldown.isCoolingDown(urlOf("Sports")))
 
-        // The next search still runs for the card, leaving out only the cooling addon.
+        // The next search still runs for the card: the same shared search (#754 B4: the repository leaves the
+        // cooling addon out inside it, so no narrower search cancels another caller's).
         resolveCache.clear()
         assertEquals(HD, resolver.resolve(ITEM))
-        assertEquals(listOf(setOf(urlOf("Streamer"))), streams.exclusions)
+        assertEquals(2, streams.calls.size)
     }
 
     @Test
-    fun `one cooling addon is left out while the others still return streams`() = runTest {
+    fun `while one addon cools down the lookup still asks the one shared search at play priority`() = runTest {
+        // #754 B4: the cooling addon is left out inside the repository's search (its host is cooling down), not by a
+        // narrower search key, so a ready check and a lookup of one listing never cancel each other.
         cooldown.note(urlOf("Sports"), "Sports", 7)
-        streams.response = { flowOf(results(addonStreams("Sports", SD), addonStreams("Other", HD))) }
+        streams.response = { flowOf(results(addonStreams("Other", HD))) }
         val resolver = newResolver()
 
         assertEquals(HD, resolver.resolve(ITEM))
-        assertEquals(listOf(setOf(urlOf("Sports"))), streams.exclusions)
-
-        // Once the cool-down is over, every addon is asked again.
-        now += 7 * 60_000L
-        resolveCache.clear()
-        settings = PlayerSettings(streamAutoPlayMode = StreamAutoPlayMode.MANUAL)
-        assertEquals(SD, resolver.resolve(ITEM))
-        assertEquals(1, streams.exclusions.size)
+        assertEquals(listOf(AddonRequestPriority.PLAY), streams.priorities)
     }
 
     @Test
@@ -205,12 +202,12 @@ class SportsLiveNoticeResolverTest {
     }
 
     @Test
-    fun `previews never ask an addon cooling down`() = runTest {
-        cooldown.note(urlOf("Sports"), "Sports", 7)
+    fun `previews search at focus priority`() = runTest {
+        // #754: a hover preview is FOCUS: it leaves tokens for OK, and pauses after a refusal.
         streams.response = { flowOf(success(SD)) }
 
-        assertEquals(SportsLivePreviewLookup.NoStream, newResolver().previewLookup(ITEM))
-        assertEquals(listOf(setOf(urlOf("Sports"))), streams.exclusions)
+        assertEquals(SportsLivePreviewLookup.Found(SD), newResolver().previewLookup(ITEM))
+        assertEquals(listOf(AddonRequestPriority.FOCUS), streams.priorities)
     }
 
     @Test
@@ -315,7 +312,7 @@ class SportsLiveNoticeResolverTest {
         var response: () -> Flow<NetworkResult<List<AddonStreams>>> = { flowOf() }
         val responses = mutableMapOf<String, () -> Flow<NetworkResult<List<AddonStreams>>>>()
         val calls = mutableListOf<String>()
-        val exclusions = mutableListOf<Set<String>>()
+        val priorities = mutableListOf<AddonRequestPriority>()
 
         override fun getStreamsFromAllAddons(
             type: String,
@@ -326,29 +323,12 @@ class SportsLiveNoticeResolverTest {
             priorityBingeGroup: String?,
             preferredPluginOnly: Boolean,
             continuePluginOnly: Boolean,
-            contentId: String?
+            contentId: String?,
+            priority: com.nuvio.tv.core.network.AddonPriorityRequest
         ): Flow<NetworkResult<List<AddonStreams>>> = flow {
             calls += videoId
+            priorities += priority.priority
             emitAll((responses[videoId] ?: response)())
-        }
-
-        override fun getStreamsFromAllAddonsExcept(
-            type: String,
-            videoId: String,
-            excludedAddonBaseUrls: Set<String>,
-            forceRefresh: Boolean
-        ): Flow<NetworkResult<List<AddonStreams>>> = flow {
-            calls += videoId
-            exclusions += excludedAddonBaseUrls
-            (responses[videoId] ?: response)().collect { result ->
-                emit(
-                    if (result is NetworkResult.Success) {
-                        NetworkResult.Success(result.data.filterNot { it.addonBaseUrl in excludedAddonBaseUrls })
-                    } else {
-                        result
-                    }
-                )
-            }
         }
 
         override fun setLocalPluginSearchPaused(paused: Boolean) = Unit
