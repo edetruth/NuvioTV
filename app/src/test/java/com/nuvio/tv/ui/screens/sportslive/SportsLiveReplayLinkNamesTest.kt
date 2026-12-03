@@ -51,7 +51,7 @@ class SportsLiveReplayLinkNamesTest {
         val link = stream(name = "Source\n1080p", title = "Arsenal 2-1 Chelsea | 2026-11-30 | AET", description = "Arsenal won, 1.4 GB English")
         val shown = spoilerSafeReplayStream(link)
         assertEquals("1080p", shown.name)
-        assertEquals("", shown.title)
+        assertEquals("no allowed part: no title, never a blank one", null, shown.title)
         assertEquals("1.4 GB English", shown.description)
 
         // A rate-limit notice (no url) stays a notice: its words are a message, masked as a title.

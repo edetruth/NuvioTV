@@ -209,7 +209,7 @@ class SportsLiveDetailSpoilersTest {
         sportsLiveDetailMeta("folder", folder)
 
         // Its Stream screen: the list (not a Sports & Live playback: opened from the Detail page), the header's meta.
-        assertEquals(listOf(""), sportsLiveStreamScreenOrder(episode.id, listOf(scored)).map { it.name })
+        assertEquals(listOf(null), sportsLiveStreamScreenOrder(episode.id, listOf(scored)).map { it.name })
         assertNull(sportsLiveStreamScreenMeta(episode.id, folder).poster)
         // The link it hands the player.
         val info = streamPlaybackInfoFor(
@@ -232,7 +232,7 @@ class SportsLiveDetailSpoilersTest {
         assertEquals(listOf("Team A – Team B highlights"), nextVideos.map { it.title })
         assertNull(nextVideos.single().thumbnail)
         // The Episodes panel's links for another episode, read under the player's content id (the folder).
-        assertEquals(listOf(""), SportsLiveExtraSources.spoilerSafeStreams("folder", listOf(scored)).map { it.name })
+        assertEquals(listOf(null), SportsLiveExtraSources.spoilerSafeStreams("folder", listOf(scored)).map { it.name })
     }
 
     @Test
@@ -241,7 +241,7 @@ class SportsLiveDetailSpoilersTest {
         assertSame(scored, SportsLiveExtraSources.spoilerSafeStream("folder", scored))
         SportsLiveExtraSources.markSpoilerSafe("folder", true)
         val shown = SportsLiveExtraSources.spoilerSafeStream("folder", scored)
-        assertEquals("", shown.name)
+        assertNull(shown.name)
         assertEquals(scored.url, shown.url)
     }
 

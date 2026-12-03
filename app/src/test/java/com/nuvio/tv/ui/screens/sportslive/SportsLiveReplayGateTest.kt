@@ -183,7 +183,7 @@ class SportsLiveReplayGateTest {
         // One already in the Library keeps its button, so it can be removed.
         assertTrue(sportsLiveOffersLibrary("replay", isInLibrary = true))
         // Its Stream screen and player name links masked, and nothing is recorded.
-        assertEquals("", SportsLiveExtraSources.spoilerSafeStream("replay", scored).name)
+        assertNull(SportsLiveExtraSources.spoilerSafeStream("replay", scored).name)
         assertFalse(sportsLiveKeepsTracking("replay", "replay"))
         assertTrue(sportsLiveSkipsPostPlayRecommendations("replay"))
     }
@@ -288,7 +288,7 @@ class SportsLiveReplayGateTest {
         assertEquals("folder:ep1", sportsLiveSpoilerMaskId("other-content", "folder:ep1"))
         assertEquals("folder", sportsLiveSpoilerMaskId("folder", "folder:ep1"))
         assertEquals("tt0111161", sportsLiveSpoilerMaskId("tt0111161", "tt0111161:1:1"))
-        assertEquals("", SportsLiveExtraSources.spoilerSafeStream(sportsLiveSpoilerMaskId("other-content", "folder:ep1"), scored).name)
+        assertNull(SportsLiveExtraSources.spoilerSafeStream(sportsLiveSpoilerMaskId("other-content", "folder:ep1"), scored).name)
     }
 
     // --- Process death and expiry ---

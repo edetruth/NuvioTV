@@ -278,7 +278,7 @@ class SportsLiveWatchReplayRowTest {
         )
         val safe = spoilerSafeReplayStream(stream)
         assertEquals("Replay", safe.name)
-        assertEquals("", safe.title)
+        assertEquals(null, safe.title)
         assertEquals("Full match", safe.description)
         assertEquals(stream.url, safe.url)
         assertEquals(stream.addonName, safe.addonName)
