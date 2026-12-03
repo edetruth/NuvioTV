@@ -105,6 +105,24 @@ class StartlessClubInitialsTest {
         ).forEach { (name, team) -> assertFalse("$name / ${team.displayName}", strong(name, team)) }
     }
 
+    // Review on #765 (BLOCK): ESPN's real USL teams (2026-12-03) whose two words + FC read like English clubs' codes.
+    private val detroit = team("DET", "Detroit City FC", "Detroit")
+    private val louisville = team("LOU", "Louisville City FC", "Louisville")
+    private val loudoun = team("LOU", "Loudoun United FC", "Loudoun")
+
+    @Test
+    fun `an English club's code never names a USL club - DCFC LCFC LUFC NCFC`() {
+        listOf("DCFC" to detroit, "LCFC" to louisville, "LUFC" to loudoun, "NCFC" to team("NC", "North Carolina FC", "N Carolina"))
+            .forEach { (name, team) -> assertFalse("$name / ${team.displayName}", strong(name, team)) }
+        // Derby vs Leicester never takes the USL game Detroit City vs Louisville City.
+        val usl = ScoreSnapshot(
+            eventId = "usl", league = EspnLeagueMap.SOCCER_ALL, leagueSlug = "usa.usl.1", startMs = ms("2026-12-03T00:00:00Z"),
+            state = ScoreState.IN, clockText = "60'", isFinal = false, home = detroit, away = louisville
+        )
+        val card = ScoreCard.from(card("DCFC vs LCFC"))!!
+        assertNull(ScoreMatcher(zone = { ZoneOffset.UTC }).match(card, listOf(usl), ms("2026-12-03T01:00:00Z")))
+    }
+
     @Test
     fun `initials and the code without its tag`() {
         assertEquals(setOf("ppcfc", "ppc"), ScoreMatcher.initials("Phnom Penh Crown FC"))
