@@ -27,6 +27,8 @@ class SportsLiveReplayLinkNamesTest {
         assertEquals("H 264 AAC 2 0 mkv", sportsLiveReplayLinkName("Team A 2-1 Team B H 264 AAC 2 0 mkv"))
         assertEquals("EN 🇬🇧 Commentary", sportsLiveReplayLinkName("EN 🇬🇧 Commentary"))
         assertEquals("1080p", sportsLiveReplayLinkName("1080p\nArsenal 1080p"))
+        assertEquals("BLURAY DDP5 X264 18.22 GB 1280x720 2.6 Mbps", sportsLiveReplayLinkName("BLURAY DDP5 X264 [18.22 GB] 1280x720 ~2.6 Mbps"))
+        assertEquals("480p Auto HLS", sportsLiveReplayLinkName("Channel 21 480p • Auto • HLS • Live"))
     }
 
     @Test
@@ -123,8 +125,8 @@ class SportsLiveReplayLinkNamesTest {
         /** A number standing alone: not part of a word, a size ("1.4 GB") or a channel layout ("5.1"). */
         val LONE_NUMBER = Regex("""(?<![\w.+])\d{1,3}(?![\w.]|\s*(?:gb|mb|gib|mib)\b)""", RegexOption.IGNORE_CASE)
 
-        /** ... which may only be a link's index or a part, right after its word ("Server 2", "Part 1"). */
-        val INDEX_WORD = Regex("""(?i)(?:server|link|mirror|source|option|backup|stream|part|pt)\s?#?$""")
+        /** ... which may only be a link's index or a part, or an audio layout, right after its word ("Server 2", "AAC 2"). */
+        val INDEX_WORD = Regex("""(?i)(?:server|link|mirror|source|option|backup|stream|part|pt|aac|e?ac3|ddp?|dd\+|dts|opus|flac)\s?#?$""")
 
         /** Parts that must survive wherever a real name has them. */
         val SAFE = Regex(
