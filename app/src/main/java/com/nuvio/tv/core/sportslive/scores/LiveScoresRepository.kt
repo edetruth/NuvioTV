@@ -1192,6 +1192,23 @@ class LiveScoresRepository internal constructor(
         eventIds.mapNotNull { id -> finalsSeen[id]?.let { id to it } }.toMap()
     }
 
+    /**
+     * #650/#651: until when the live scores withhold the result of each of [eventIds] (absent: not withheld), the hold
+     * Live now applies, for every other surface's held-final gate ([ResultsRepository.heldFinals]): a final the score
+     * delay still serves withheld or not yet final ([ScoreDelay.finalsDue]), and a game being watched now (masked on the
+     * cards whatever the delay, Real-time included) for [WATCHED_RECHECK_MS] more, asked again while it is watched, so
+     * it stays held until the viewer stops watching.
+     */
+    suspend fun withheldResults(eventIds: Collection<String>): Map<String, Long> = lock.withLock {
+        val due = scoreDelay.finalsDue
+        val watched = if (playing.isEmpty()) emptySet() else ScoreWatch.watchedEvents(playing, raw)
+        if (due.isEmpty() && watched.isEmpty()) return@withLock emptyMap()
+        val watchedUntil = now() + WATCHED_RECHECK_MS
+        eventIds.mapNotNull { id ->
+            listOfNotNull(due[id], watchedUntil.takeIf { id in watched }).maxOrNull()?.let { id to it }
+        }.toMap()
+    }
+
     /** The matched games of followed teams' cards, by event id: their feeds poll at [ScoreCadence.FOLLOWED_LIVE_MS]. */
     private fun followedEventIds(): Set<String> =
         trackedUnion().filter { it.followed }.mapNotNullTo(HashSet()) { raw[it.card.key]?.eventId }
@@ -2097,6 +2114,8 @@ class LiveScoresRepository internal constructor(
         private const val RETAIN_RETIRED_MS = 10 * 60_000L
         /** #646: how long a game's first final (and last not-final) time is kept once the lists are full: past any hold. */
         private const val FINALS_KEEP_MS = 36 * 60 * 60_000L
+        /** #650: how soon a page asks again whether a game being watched still is ([withheldResults]). */
+        internal const val WATCHED_RECHECK_MS = 15_000L
         private const val LOGO_WRITE_DELAY_MS = 2_000L
         /** The kept scores are written at most this often (live.23). */
         internal const val KEPT_WRITE_DELAY_MS = 10_000L

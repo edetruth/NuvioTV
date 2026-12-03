@@ -83,7 +83,9 @@ class ResultsRepository internal constructor(
     /** #632 B2: the score delay now, as the live scores apply it ([LiveScoresRepository.currentDelayMs]: longer while video plays). */
     private val delayOf: suspend (ScoreSettings) -> Long = { it.effectiveDelayMs },
     /** #646: when the live scores first served these games final ([LiveScoresRepository.finalsSeen]): the shared clock. */
-    private val liveFinals: suspend (Collection<String>) -> Map<String, LiveFinal> = { emptyMap() }
+    private val liveFinals: suspend (Collection<String>) -> Map<String, LiveFinal> = { emptyMap() },
+    /** #650: until when the live scores withhold these games' results ([LiveScoresRepository.withheldResults]): Live now's hold. */
+    private val liveWithheld: suspend (Collection<String>) -> Map<String, Long> = { emptyMap() }
 ) {
     @Inject
     constructor(provider: ScoreProvider, prefs: SportsLivePreferencesDataStore, live: LiveScoresRepository) : this(
@@ -95,7 +97,8 @@ class ResultsRepository internal constructor(
         zone = ZoneId::systemDefault,
         liveFeed = live::recentEvents,
         delayOf = live::currentDelayMs,
-        liveFinals = live::finalsSeen
+        liveFinals = live::finalsSeen,
+        liveWithheld = live::withheldResults
     )
 
     private class Cached(val events: List<ScoreSnapshot>, val fetchedAt: Long)
@@ -252,14 +255,20 @@ class ResultsRepository internal constructor(
     suspend fun heldFinalDue(event: ScoreSnapshot): Long? =
         heldFinals(listOf(event.copy(state = ScoreState.POST, isFinal = true)))[event.eventId]
 
-    /** The finals of [events] the score delay still holds back: event id → when each is due. */
+    /**
+     * The finals of [events] the score delay still holds back: event id → when each is due. #650: never before the live
+     * scores show it ([liveWithheld]: Live now's own hold, a watched game's first-seen final and a game being watched
+     * included); this gate's own rule covers the finals the live scores have not served.
+     */
     private suspend fun held(events: List<ScoreSnapshot>, delayMs: Long): Map<String, Long> {
-        if (delayMs <= 0) return emptyMap()
         val nowMs = now()
-        val recent = events.filter { ScoreDelay.mayHaveJustEnded(it, nowMs) }
-        if (recent.isEmpty()) return emptyMap()
-        val served = liveFinals(recent.map { it.eventId })
-        return lock.withLock {
+        val finals = events.filter { it.state == ScoreState.POST && it.isFinal }
+        if (finals.isEmpty()) return emptyMap()
+        val withheld = liveWithheld(finals.mapTo(HashSet()) { it.eventId })
+        val recent = if (delayMs <= 0) emptyList() else finals.filter { ScoreDelay.mayHaveJustEnded(it, nowMs) }
+        if (recent.isEmpty() && withheld.isEmpty()) return emptyMap()
+        val served = if (recent.isEmpty()) emptyMap() else liveFinals(recent.map { it.eventId })
+        val own = if (recent.isEmpty()) emptyMap() else lock.withLock {
             // F7: only finals long past any hold make room, so a showing final is never held again.
             if (firstSeenFinal.size >= MAX_CACHED * 10) firstSeenFinal.values.removeAll { nowMs - it > FIRST_SEEN_KEEP_MS }
             recent.associate { event ->
@@ -270,8 +279,10 @@ class ResultsRepository internal constructor(
                     live != null -> if (live.afterUnfinished) live.at + delayMs else live.at
                     else -> firstSeenFinal.getOrPut(event.eventId) { nowMs } + delayMs
                 }
-            }.filterValues { due -> due > nowMs }
+            }
         }
+        return (own.keys + withheld.keys).associateWith { id -> maxOf(own[id] ?: Long.MIN_VALUE, withheld[id] ?: Long.MIN_VALUE) }
+            .filterValues { due -> due > nowMs }
     }
 
     /**

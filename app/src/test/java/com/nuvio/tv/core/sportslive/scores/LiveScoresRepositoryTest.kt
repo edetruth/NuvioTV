@@ -1771,6 +1771,42 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `a watched game first served final is held on every surface until Live now shows it - the gate reads Live now's hold (650)`() = runTest {
+        settings.value = ScoreSettings(delaySeconds = 30)
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.POST, 110, 100, "Final"))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        watching.watch("player", setOf(pacersCard.streamKey), "addon-a")
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        val base = ms("2026-11-15T19:00:00Z")
+        fun nowMs() = base + testScheduler.currentTime
+        val results = ResultsRepository(
+            provider = provider, settings = settings,
+            followedTeams = kotlinx.coroutines.flow.flowOf(emptyList<com.nuvio.tv.domain.model.FollowedTeam>()),
+            mySports = mySports, now = { nowMs() }, zone = { ZoneOffset.UTC },
+            delayOf = repo::currentDelayMs, liveFinals = repo::finalsSeen, liveWithheld = repo::withheldResults
+        )
+        val final = game(ScoreState.POST, 110, 100, "Final")
+        // #646 alone read it "first served final, shown at once"; Live now withholds it (the delay while video plays).
+        assertEquals(LiveFinal(base, afterUnfinished = false), repo.finalsSeen(listOf(pacers.eventId))[pacers.eventId])
+        assertNull(repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        assertEquals(mapOf(pacers.eventId to base + ScoreWatch.MIN_PLAYING_DELAY_MS), repo.withheldResults(listOf(pacers.eventId, "other")))
+        assertEquals(mapOf(pacers.eventId to base + ScoreWatch.MIN_PLAYING_DELAY_MS), results.heldFinals(listOf(final)))
+        // Past the delay, still watched: masked on Live now, so held here too, asked again shortly.
+        advanceTimeBy(ScoreWatch.MIN_PLAYING_DELAY_MS + 1); runCurrent()
+        assertNull(repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        assertEquals(mapOf(pacers.eventId to nowMs() + LiveScoresRepository.WATCHED_RECHECK_MS), results.heldFinals(listOf(final)))
+        // Watching stopped: Live now shows it, and so does every other surface.
+        watching.stop("player")
+        runCurrent()
+        assertEquals(110, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        assertTrue(repo.withheldResults(listOf(pacers.eventId)).isEmpty())
+        assertTrue(results.heldFinals(listOf(final)).isEmpty())
+        repo.untrack(SECTION)
+    }
+
+    @Test
     fun `a followed team's live game polls its feed every 15 s, an unfollowed one every 30 s`() = runTest {
         var score = 50
         provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, score, 48))) }

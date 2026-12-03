@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.sportslive
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
+import com.nuvio.tv.core.sportslive.scores.HeldFinal
 import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
 import com.nuvio.tv.core.sportslive.scores.PlayerCard
 import com.nuvio.tv.core.sportslive.scores.PlayerCardRepository
@@ -93,10 +94,16 @@ data class SportsLivePlayerCardUiState(
      */
     val held: Set<String> = emptySet(),
     /** #632 B2: games the lists still serve as not final (#361), held as on the Team page. */
-    val inPlay: Set<String> = emptySet()
+    val inPlay: Set<String> = emptySet(),
+    /**
+     * #651: Reveal was pressed on this card. A held final waits for it, never for the Reveal or Scores Show state the
+     * card was opened with ([revealed] starts from the opener's, [SportsLivePlayerCardRequest.revealed]).
+     */
+    val revealedHere: Boolean = false
 ) {
-    /** [game]'s final is still held back, until the card's Reveal shows it (#646). */
-    private fun heldBack(game: PlayerGame): Boolean = (game.eventId in held || game.eventId in inPlay) && !revealed
+    /** [game]'s final is still held back, until the card's own Reveal shows it (#646, #651: [HeldFinal]). */
+    private fun heldBack(game: PlayerGame): Boolean =
+        HeldFinal.hides(game.eventId in held || game.eventId in inPlay, revealedHere = revealedHere)
 
     private val spoilers: SpoilerVisibility
         get() = SpoilerPolicy.visibility(mode, revealed, SpoilerContext(SpoilerSurface.PLAYER_CARD, spoilerSafe = spoilerSafe))
@@ -265,6 +272,7 @@ class SportsLivePlayerCardViewModel internal constructor(
 
     /** Reveal: the last games show; under Scores Off this is when the card is first requested. */
     fun reveal() {
+        state.update { it.copy(revealedHere = true) }
         revealRequested.value = true
     }
 
