@@ -1821,7 +1821,8 @@ class LiveScoresRepositoryTest {
             provider = provider, settings = settings,
             followedTeams = kotlinx.coroutines.flow.flowOf(emptyList<com.nuvio.tv.domain.model.FollowedTeam>()),
             mySports = mySports, now = { base + testScheduler.currentTime }, zone = { ZoneOffset.UTC },
-            delayOf = repo::currentDelayMs, liveFinals = repo::finalsSeen, liveWithheld = repo::withheldResults
+            delayOf = repo::currentDelayMs, liveFinals = repo::finalsSeen, liveWithheld = repo::withheldResults,
+            liveInPlay = repo::finalsInPlay
         )
         // In the delay: Live now keeps the final in play (the watched game's first-seen hold); Results counts it, lists nothing.
         val inDelay = results.load(SportsResults.TODAY) as ResultsLoad.Loaded
@@ -1867,6 +1868,7 @@ class LiveScoresRepositoryTest {
             // Scores Off serves nothing (nothing to hold); Show and Hide hold it unless Real-time scores is on.
             val heldExpected = mode != ScoresMode.OFF && !realTime
             assertEquals(case, heldExpected, repo.withheldResults(listOf(pacers.eventId)).isNotEmpty())
+            assertEquals(case, heldExpected, repo.finalsInPlay(listOf(pacers.eventId)).isNotEmpty())
             if (mode != ScoresMode.OFF) assertEquals(case, heldExpected, results.heldFinals(listOf(final)).isNotEmpty())
             watching.stop("player")
             repo.untrack(SECTION)

@@ -31,6 +31,8 @@ Results tab redirects to Live now (`SportsLiveScreen`).
 - **Opening day** (`defaultResultsDay`): Today once the user's sports have a final today, else Yesterday. Back after
   10 minutes away, or once ESPN's day has moved on, opens afresh (`resultsDayExpired`); a quick hop keeps the chosen day.
 - **Today line**: on Today, "N games live now >" leads; OK opens Live now.
+  It counts games in play and finals Live now still serves in play (the score delay's hold); a watched game's final held
+  only while it is watched (Live now shows it Final) is not listed and not counted (#650 B1, `ResultsRepository.held`).
 - **Jump to**: narrows the list to every league, Your teams, one of My sports' leagues, or Other sports (fetched only when
   asked for, when the jump needs them, or when a past day has nothing from My sports). Counts show under every Scores
   setting (a count is no score). Back returns to all leagues.

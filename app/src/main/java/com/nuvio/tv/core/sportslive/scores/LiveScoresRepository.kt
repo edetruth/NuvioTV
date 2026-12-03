@@ -1210,6 +1210,17 @@ class LiveScoresRepository internal constructor(
         }.toMap()
     }
 
+    /**
+     * #650 B1: until when Live now still serves each of [eventIds] in play (absent: not): the score delay's hold of its final
+     * ([ScoreDelay.finalsDue]), without the hold of a game being watched, which Live now shows Final (masked). Results counts
+     * a held final as live now only by this, so the two never disagree. Never under Real-time scores, as [withheldResults].
+     */
+    suspend fun finalsInPlay(eventIds: Collection<String>): Map<String, Long> = lock.withLock {
+        if (realTime) return@withLock emptyMap()
+        val due = scoreDelay.finalsDue
+        eventIds.mapNotNull { id -> due[id]?.let { id to it } }.toMap()
+    }
+
     /** The matched games of followed teams' cards, by event id: their feeds poll at [ScoreCadence.FOLLOWED_LIVE_MS]. */
     private fun followedEventIds(): Set<String> =
         trackedUnion().filter { it.followed }.mapNotNullTo(HashSet()) { raw[it.card.key]?.eventId }
