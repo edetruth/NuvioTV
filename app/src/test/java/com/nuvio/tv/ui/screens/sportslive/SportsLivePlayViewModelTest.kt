@@ -546,12 +546,12 @@ class SportsLivePlayViewModelTest {
             viewModel.chooseStream(MERGED_REPLAY, spoilerSafe = true)
             advanceUntilIdle()
             val picking = viewModel.state.value as SportsLivePlayState.Picking
-            assertEquals(listOf("A – B 720p"), picking.streams.map { it.name })
+            assertEquals(listOf("720p"), picking.streams.map { it.name })
 
             viewModel.pick(picking.streams.single())
             advanceUntilIdle()
             val play = events.single() as SportsLivePlayEvent.Play
-            assertEquals("A – B 720p", play.target.playback?.streamName)
+            assertEquals("720p", play.target.playback?.streamName)
             // Its other links (the Stream screen, the Sources panel) stay masked too.
             assertTrue(SportsLiveExtraSources.isSpoilerSafe(MERGED_REPLAY.id))
             SportsLiveExtraSources.reset()

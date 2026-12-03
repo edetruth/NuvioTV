@@ -115,7 +115,7 @@ class SportsLiveReplayPartyTest {
         assertSame("nothing known yet", stream, sportsLivePartySharedStream("replay", "replay", stream))
         learnReplay()
         val shown = sportsLivePartySharedStream("replay", "replay", stream)
-        assertEquals("Team A – Team B", shown.name)
+        assertNull("no allowed part in it (#683 item 4)", shown.name)
         assertTrue("no score in the description", shown.description.orEmpty().none { it.isDigit() })
         assertEquals("still plays the host's link", stream.url, shown.url)
         assertEquals(
