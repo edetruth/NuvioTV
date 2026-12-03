@@ -7,6 +7,7 @@ import com.nuvio.tv.core.sportslive.ManifestResponse
 import com.nuvio.tv.core.sportslive.ProbeVerdict
 import com.nuvio.tv.core.sportslive.ReadMode
 import com.nuvio.tv.core.sportslive.SportsLiveLinkVerdict
+import com.nuvio.tv.core.sportslive.SportsLiveNetworkEvidence
 import com.nuvio.tv.core.sportslive.SportsLiveLinkCause
 import com.nuvio.tv.core.sportslive.SportsLiveLinkMarks
 import com.nuvio.tv.core.sportslive.SportsLiveManifestDrm
@@ -62,7 +63,7 @@ class SportsLiveLinkProber @Inject constructor() {
             .build()
     }
 
-    private class Answer(val code: Int, val url: HttpUrl, val body: String?, val failed: ProbeVerdict? = null, val dateMs: Long? = null)
+    private class Answer(val code: Int, val url: HttpUrl, val body: String?, val failed: ProbeVerdict? = null, val dateMs: Long? = null, val dnsFailed: Boolean = false)
 
     /**
      * [url] (credentials already moved into [headers], as the player plays it) probed now, one read (and for a master one
@@ -74,7 +75,7 @@ class SportsLiveLinkProber @Inject constructor() {
         val hls = SportsLiveMediaPlaylist.isHls(url)
         val first = get(url.toHttpUrlOrNull() ?: return ProbeVerdict.UNKNOWN, headers, readBody = hls) ?: return ProbeVerdict.UNKNOWN
         first.failed?.let { return it }
-        SportsLiveLinkVerdict.answer(ManifestResponse(first.code, null))?.let { return it.toProbe() }
+        SportsLiveLinkVerdict.answer(ManifestResponse(first.code, null, dnsFailed = first.dnsFailed, host = first.url.host))?.let { return it.toProbe() }
         if (!hls) return ProbeVerdict.OK
         val body = first.body ?: return ProbeVerdict.DEAD
         if (protectedHere(url, body)) return ProbeVerdict.DEAD
@@ -84,7 +85,7 @@ class SportsLiveLinkProber @Inject constructor() {
         val media = get(variant, SportsLiveStreamHeaders.forFollowUp(url, variant.toString(), headers), readBody = true)
             ?: return ProbeVerdict.UNKNOWN
         media.failed?.let { return it }
-        SportsLiveLinkVerdict.answer(ManifestResponse(media.code, null))?.let { return it.toProbe() }
+        SportsLiveLinkVerdict.answer(ManifestResponse(media.code, null, dnsFailed = media.dnsFailed, host = media.url.host))?.let { return it.toProbe() }
         if (protectedHere(url, media.body)) return ProbeVerdict.DEAD
         // A master listing masters says nothing.
         if (media.body?.let { SportsLiveMediaPlaylist.isMaster(it) } == true) return ProbeVerdict.UNKNOWN
@@ -126,14 +127,16 @@ class SportsLiveLinkProber @Inject constructor() {
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    // A host that does not exist will not play (#586); a timeout or a refused connection says nothing.
-                    val verdict = if (SportsLiveManifestFetcher.isDnsFailure(e)) ProbeVerdict.DEAD else ProbeVerdict.UNKNOWN
-                    if (cont.isActive) cont.resume(Answer(0, request.url, null, verdict) to null)
+                    // A host that does not exist will not play, but only while the network is up (#586, #755: the shared
+                    // verdict decides); a timeout or a refused connection says nothing.
+                    val dns = SportsLiveManifestFetcher.isDnsFailure(e)
+                    if (cont.isActive) cont.resume(Answer(0, request.url, null, if (dns) null else ProbeVerdict.UNKNOWN, dnsFailed = dns) to null)
                 }
 
                 override fun onResponse(call: Call, response: Response) {
                     val result = try {
                         response.use {
+                            SportsLiveNetworkEvidence.recordResolved(request.url.host)
                             val location = if (it.isRedirect) it.header("Location") else null
                             val body = if (readBody && it.isSuccessful && location == null) bodyStart(it) else null
                             Answer(it.code, request.url, body, dateMs = SportsLiveManifestFetcher.serverNowMs(it)) to location

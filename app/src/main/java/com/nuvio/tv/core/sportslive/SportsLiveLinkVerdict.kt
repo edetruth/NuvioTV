@@ -7,7 +7,7 @@ enum class LinkVerdict {
     /** A media playlist that is moving (or, for a replay, plays). */
     LIVE,
 
-    /** It will not play: 404/410, a DNS failure, an empty or segment-less playlist, an ENDLIST (live game), or one gone stale. */
+    /** It will not play: 404/410, a DNS failure while the network is up (#755), an empty or segment-less playlist, an ENDLIST (live game), or one gone stale. */
     DEAD,
 
     /** No verdict: 401/403/429/5xx, a timeout, a refused connection, a redirect not followed, a body that is no playlist. Never dead. */
@@ -26,7 +26,7 @@ enum class ReadMode { SINGLE, SETTLED }
 
 /**
  * The one rule for "is this link live" (#586), used by the start probe, the kickoff check and the ended check:
- * - DEAD only for 404/410, a DNS failure, an empty or segment-less playlist, and (live game) ENDLIST or, settled, stale
+ * - DEAD only for 404/410, a DNS failure while the network is up (#755), an empty or segment-less playlist, and (live game) ENDLIST or, settled, stale
  *   segments. Anything else that is not a clean answer is UNKNOWN, which never lowers a learned speed, quarantines or ends a game.
  * - A master playlist says nothing on its own: its first variant is read and judged.
  * - Freshness is judged against the server's clock ([ManifestResponse.dateMs]) when it gave one, else the device's.
@@ -45,7 +45,10 @@ object SportsLiveLinkVerdict {
      */
     fun answer(response: ManifestResponse?): LinkVerdict? {
         if (response == null) return LinkVerdict.UNKNOWN
-        if (response.dnsFailed) return LinkVerdict.DEAD
+        // #755: a DNS failure is DEAD only while the network is demonstrably up; offline or DNS down is no verdict.
+        if (response.dnsFailed) {
+            return if (SportsLiveNetworkEvidence.dnsFailureMeansDead(response.host)) LinkVerdict.DEAD else LinkVerdict.UNKNOWN
+        }
         val code = response.code
         if (code == 404 || code == 410) return LinkVerdict.DEAD
         return if (code in 200..299) null else LinkVerdict.UNKNOWN

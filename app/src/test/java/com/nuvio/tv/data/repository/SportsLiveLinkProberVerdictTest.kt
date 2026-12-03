@@ -4,6 +4,7 @@ import com.nuvio.tv.core.sportslive.LinkContext
 import com.nuvio.tv.core.sportslive.LinkVerdict
 import com.nuvio.tv.core.sportslive.ProbeVerdict
 import com.nuvio.tv.core.sportslive.SportsLiveLinkFixtures
+import com.nuvio.tv.core.sportslive.SportsLiveNetworkEvidence
 import com.nuvio.tv.core.sportslive.SportsLiveLinkFixtures.MASTER
 import com.nuvio.tv.core.sportslive.SportsLiveLinkFixtures.SERVER_NOW
 import com.nuvio.tv.core.sportslive.SportsLiveLinkFixtures.media
@@ -30,6 +31,20 @@ class SportsLiveLinkProberVerdictTest {
     @After
     fun close() {
         runCatching { server.shutdown() }
+        SportsLiveNetworkEvidence.resetForTest()
+    }
+
+    @Test
+    fun `a host that does not exist is dead only while the network is up, the same as the other callers (755)`() = runBlocking {
+        val gone = "http://no-such-host.invalid/live/index.m3u8"
+        SportsLiveNetworkEvidence.resetForTest(validated = { false })
+        val offline = SportsLiveLinkProber().probe(gone, emptyMap())
+        // Only judged where this machine's resolver answers NXDOMAIN rather than timing out or hijacking.
+        assumeTrue(offline != ProbeVerdict.OK)
+        assertEquals(ProbeVerdict.UNKNOWN, offline)
+        SportsLiveNetworkEvidence.resetForTest(validated = { true })
+        SportsLiveNetworkEvidence.recordResolved("site.api.espn.com")
+        assertEquals(ProbeVerdict.DEAD, SportsLiveLinkProber().probe(gone, emptyMap()))
     }
 
     private fun httpDate(ms: Long): String =

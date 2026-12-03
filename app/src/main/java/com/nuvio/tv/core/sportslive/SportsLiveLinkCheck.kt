@@ -27,14 +27,15 @@ enum class LinkCheckResult {
  * A manifest fetch's answer: the HTTP [code], the [body] (the first part of it) when successful, and [finalUrl], where it
  * was read after any redirects (#279: a playlist's relative links resolve against it); null when not known. [dateMs] is
  * the server's own clock (its `Date` header plus `Age`), so freshness is judged without the device clock's skew (#586);
- * [dnsFailed] says the host does not exist (code 0), which every caller reads as a dead link (#586).
+ * [dnsFailed] says the host does not exist (code 0), which every caller reads as a dead link (#586) only while the network is up (#755), so [host] names it.
  */
 data class ManifestResponse(
     val code: Int,
     val body: String?,
     val finalUrl: String? = null,
     val dateMs: Long? = null,
-    val dnsFailed: Boolean = false
+    val dnsFailed: Boolean = false,
+    val host: String? = null
 )
 
 /**

@@ -143,7 +143,7 @@ class SportsLiveLinkCheckTest {
         "#EXTM3U\n#EXT-X-PROGRAM-DATE-TIME:${java.time.Instant.ofEpochMilli(now - 6_000L)}\n#EXTINF:6,\na.ts\n"
 
     @Test
-    fun `a 403 or 429 or server error is no verdict, a DNS failure is dead (586)`() = runTest {
+    fun `a 403 or 429 or server error is no verdict, a DNS failure is dead while online (586, 755)`() = runTest {
         val verdicts = SportsLiveLinkVerdicts()
         for (code in listOf(401, 403, 429, 500, 503)) {
             val c = SportsLiveLinkChecker(fetch = { _, _ -> ManifestResponse(code, null) }, cooldown = cooldown, trust = trust, verdicts = verdicts, nowMs = { now })
@@ -151,10 +151,13 @@ class SportsLiveLinkCheckTest {
         }
         runCurrent()
         assertTrue("no key is dead", verdicts.deadKeys.isEmpty())
+        SportsLiveNetworkEvidence.resetForTest(validated = { true })
+        SportsLiveNetworkEvidence.recordResolved("site.api.espn.com")
         val dns = SportsLiveLinkChecker(fetch = { _, _ -> ManifestResponse(0, null, dnsFailed = true) }, cooldown = cooldown, trust = trust, verdicts = verdicts, nowMs = { now })
         dns.offer(listOf(request("gone")), this)
         runCurrent()
         assertEquals(setOf("gone"), verdicts.deadKeys)
+        SportsLiveNetworkEvidence.resetForTest()
     }
 
     @Test

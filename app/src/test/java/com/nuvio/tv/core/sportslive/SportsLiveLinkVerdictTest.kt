@@ -8,12 +8,24 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /** #586: the one rule, by verdict, and the kickoff and ended callers on the same table. The start probe's rows are in SportsLiveLinkProberVerdictTest. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SportsLiveLinkVerdictTest {
+
+    /** The network is up (a validated connection and another host answered) unless a test says otherwise (#755). */
+    @Before
+    fun online() {
+        SportsLiveNetworkEvidence.resetForTest(validated = { true })
+        SportsLiveNetworkEvidence.recordResolved("site.api.espn.com")
+    }
+
+    @After
+    fun reset() = SportsLiveNetworkEvidence.resetForTest()
 
     /** The device clock is hours off: only the server's Date decides freshness. */
     private val deviceNow = SERVER_NOW + 5 * 3_600_000L
@@ -80,6 +92,40 @@ class SportsLiveLinkVerdictTest {
         assertEquals(setOf("k"), verdicts.deadKeys)
         // No answer at all (a timeout) says nothing.
         assertEquals(LinkVerdict.UNKNOWN, verdict({ _, _ -> null }))
+    }
+
+    @Test
+    fun `offline or DNS down, a DNS failure is no verdict for every caller (755)`() = runTest {
+        val dns = fetchOf(0, null, dnsFailed = true)
+        suspend fun kotlinx.coroutines.test.TestScope.assertUnknownEverywhere(why: String) {
+            assertEquals(why, LinkVerdict.UNKNOWN, verdict(dns))
+            assertEquals(why, LiveVerdict.UNKNOWN, SportsLiveLiveCheck(dns, nowMs = { deviceNow }, wait = {}).check(stream()))
+            val verdicts = SportsLiveLinkVerdicts()
+            SportsLiveLinkChecker(dns, SportsLiveSourceCooldown(), SportsLiveSourceTrust(), verdicts, { deviceNow }, {}).offer(listOf(request()), this)
+            runCurrent()
+            assertTrue(why, verdicts.deadKeys.isEmpty())
+        }
+        // No validated connection.
+        SportsLiveNetworkEvidence.resetForTest(validated = { false })
+        SportsLiveNetworkEvidence.recordResolved("site.api.espn.com")
+        assertUnknownEverywhere("not validated")
+        // Validated, but no other host answered lately (DNS down): the failing host is not evidence of itself.
+        SportsLiveNetworkEvidence.resetForTest(validated = { true })
+        assertUnknownEverywhere("no other host resolved")
+        SportsLiveNetworkEvidence.recordResolved("bad.example")
+        assertEquals(LinkVerdict.UNKNOWN, verdict({ _, _ -> ManifestResponse(0, null, dnsFailed = true, host = "bad.example") }))
+        // Evidence goes stale.
+        var now = 0L
+        SportsLiveNetworkEvidence.resetForTest(validated = { true }, nowMs = { now })
+        SportsLiveNetworkEvidence.recordResolved("site.api.espn.com")
+        now = SportsLiveNetworkEvidence.RECENT_MS + 1
+        assertUnknownEverywhere("stale evidence")
+    }
+
+    @Test
+    fun `online with one bad host, a DNS failure is dead (755)`() = runTest {
+        SportsLiveNetworkEvidence.recordResolved("good.example")
+        assertEquals(LinkVerdict.DEAD, verdict({ _, _ -> ManifestResponse(0, null, dnsFailed = true, host = "bad.example") }))
     }
 
     @Test

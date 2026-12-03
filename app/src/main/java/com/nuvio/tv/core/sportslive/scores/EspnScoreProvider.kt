@@ -347,7 +347,7 @@ class EspnScoreProvider internal constructor(
                         .header("User-Agent", USER_AGENT)
                         .removeHeader("Accept-Language")
                         .build()
-                )
+                ).also { com.nuvio.tv.core.sportslive.SportsLiveNetworkEvidence.recordResolved(it.request.url.host) }
             }
             .build()
 
