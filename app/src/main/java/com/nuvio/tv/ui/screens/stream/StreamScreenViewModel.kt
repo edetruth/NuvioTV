@@ -5,6 +5,7 @@ import android.util.Log
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveLocalStamps
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerSafePlayback
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveStreamScreenMeta
+import com.nuvio.tv.data.repository.withSportsLiveTopUps
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -868,7 +869,7 @@ class StreamScreenViewModel @Inject constructor(
                     forceRefresh = forceRefresh,
                     priorityBingeGroup = persistedBingeGroup,
                     contentId = contentId
-                ).collect { result ->
+                ).withSportsLiveTopUps(contentType, videoId).collect { result ->
                     when (result) {
                         is NetworkResult.Success -> {
                             lastSuccessData = result.data

@@ -11,7 +11,20 @@ import kotlin.coroutines.CoroutineContext
  * - [NEAR]: zap neighbours, Up Next, kickoff alerts, the ready check near kickoff.
  * - [BACKGROUND]: re-probes, ended re-checks, the periodic ready keeper.
  */
-enum class AddonRequestPriority { PLAY, FOCUS, NEAR, BACKGROUND }
+enum class AddonRequestPriority {
+    PLAY, FOCUS, NEAR, BACKGROUND;
+
+    /**
+     * How many requests one search may send to one add-on at this priority (#754 A2, 3.4): the first ask and its
+     * retries. Background asks once: the next real ask tops it up.
+     */
+    val maxAttempts: Int
+        get() = when (this) {
+            PLAY, FOCUS -> 3
+            NEAR -> 2
+            BACKGROUND -> 1
+        }
+}
 
 /**
  * One caller's wish for a search (#754): its [priority], which can be raised while the search runs (OK joining a

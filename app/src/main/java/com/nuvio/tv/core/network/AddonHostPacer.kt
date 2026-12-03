@@ -56,6 +56,8 @@ class AddonHostPacer(
         val stepUpAfter: Int = 10,
         val capacityUpAfter: Int = 20,
         val inSearchWaitMs: Long = 3_000L,
+        /** Automatic retries to a host stay within this share of its requests over [selfLimitWindowMs] (A2). */
+        val retryBudgetShare: Double = 0.1,
         val backoffBaseMs: Long = 1_000L,
         val backoffCapMs: Long = 20_000L,
         val backoffMinMs: Long = 1_000L,
@@ -109,6 +111,7 @@ class AddonHostPacer(
         val sendTimes = ArrayDeque<Long>()
         val acceptTimes = ArrayDeque<Long>()
         val refusalTimes = ArrayDeque<Long>()
+        val retryTimes = ArrayDeque<Long>()
         val waiters = ArrayList<Waiter>()
         val outstanding = ArrayList<String>()
         var sent = 0
@@ -223,6 +226,30 @@ class AddonHostPacer(
         synchronized(this) { noteRefusal(host(key), now, minutes * 60_000L) }
         poke()
     }
+
+    /**
+     * Whether one more automatic retry may go to [url]'s host (#754 A2, 3.4; Google SRE's retry budget): retries stay
+     * within [Config.retryBudgetShare] of the requests sent there over the last 2 min, at least one. Counts the retry
+     * when it may go. Beyond the budget nothing is retried automatically; the next real ask still goes.
+     */
+    fun tryRetry(url: String): Boolean {
+        if (!enabled) return true
+        val key = keyOf(url) ?: return true
+        val now = nowMs()
+        return synchronized(this) {
+            val host = host(key)
+            while (host.sendTimes.isNotEmpty() && now - host.sendTimes.first() > config.selfLimitWindowMs) host.sendTimes.removeFirst()
+            while (host.retryTimes.isNotEmpty() && now - host.retryTimes.first() > config.selfLimitWindowMs) host.retryTimes.removeFirst()
+            val budget = max(1, (host.sendTimes.size * config.retryBudgetShare).toInt())
+            (host.retryTimes.size < budget).also { allowed ->
+                if (allowed) host.retryTimes.addLast(now)
+                else log { "pace retryBudget spent source=${host.label ?: "addon"}" }
+            }
+        }
+    }
+
+    /** The jittered wait before the one retry of a server error without Retry-After: 1-2 s (#754 A2, 3.4). */
+    fun serverErrorBackoffMs(): Long = 1_000L + (random() * 1_000L).toLong()
 
     /** When [url]'s host may be asked again, or null when it is not cooling down. */
     fun coolingUntil(url: String): Long? {

@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -87,7 +88,13 @@ class StreamRepositoryImpl @Inject constructor(
     // #754: add-on requests are paced per host; each add-on's answer state is kept beside the results.
     internal var pacer: AddonHostPacer = AddonHostPacer.shared
     internal var sourceStates: AddonSourceStates = AddonSourceStates.shared
-    private val streamSearchSessions = StreamSearchSessionCache()
+        set(value) {
+            field = value
+            streamSearchSessions.sourceStates = value
+        }
+    private val streamSearchSessions = StreamSearchSessionCache(
+        busyMessage = { context.getString(com.nuvio.tv.R.string.stream_error_detail_addon_busy) }
+    )
     private val localPluginSearchPaused = MutableStateFlow(false)
 
     override fun setLocalPluginSearchPaused(paused: Boolean) {
@@ -166,7 +173,27 @@ class StreamRepositoryImpl @Inject constructor(
             streamSearchSessions.observe(
                 key = requestKey,
                 forceRefresh = forceRefresh,
-                priority = priority
+                priority = priority,
+                // #754 A2: a sports listing's later rounds ask single add-ons again (top-ups, fresh re-asks).
+                refresh = { handle, round ->
+                    fetchStreamsFromAllSources(
+                        handle = handle,
+                        type = type,
+                        videoId = videoId,
+                        season = season,
+                        episode = episode,
+                        addons = if (isNativeServerRequest) emptyList() else sourceConfiguration.addons,
+                        debridSettings = sourceConfiguration.debridSettings,
+                        usenetSources = UsenetSourceConfiguration(),
+                        hasCompatiblePlugins = false,
+                        serverSources = emptyList(),
+                        priorityBingeGroup = priorityBingeGroup,
+                        preferredPluginOnly = preferredPluginOnly,
+                        continuePluginOnly = continuePluginOnly,
+                        contentId = contentId,
+                        round = round
+                    )
+                }
             ) { handle ->
                 fetchStreamsFromAllSources(
                     handle = handle,
@@ -294,7 +321,8 @@ class StreamRepositoryImpl @Inject constructor(
         priorityBingeGroup: String?,
         preferredPluginOnly: Boolean,
         continuePluginOnly: Boolean,
-        contentId: String? = null
+        contentId: String? = null,
+        round: StreamSearchRound? = null
     ): Flow<NetworkResult<List<AddonStreams>>> = flow {
         emit(NetworkResult.Loading)
 
@@ -306,7 +334,7 @@ class StreamRepositoryImpl @Inject constructor(
             } else {
                 addons.filter { addon ->
                     addon.supportsStreamResource(type, videoId)
-                }
+                }.let { supported -> if (round == null) supported else roundAddons(supported, round, type, videoId) }
             }
 
             val attemptedAddonNames = streamAddons.map { it.displayName } + serverSources.map { it.name } +
@@ -352,7 +380,11 @@ class StreamRepositoryImpl @Inject constructor(
                 // A Sports & Live game's search (#138): each addon gets a few seconds, and its meta
                 // fallback is asked alongside the streams instead of after an empty answer.
                 val sportsFetch = SportsLiveAddonFetch.shared.takeIf { it.isSports(videoId) }
-                streamAddons.forEach { addon -> sourceStates.set(type, videoId, addon.displayName, AddonSourceStates.State.QUEUED) }
+                streamAddons.forEach { addon ->
+                    sourceStates.set(type, videoId, addon.displayName, AddonSourceStates.State.QUEUED)
+                    // #754 A2: a new search (or a forced re-ask) starts the add-on's attempts over; a top-up does not.
+                    if (round == null || round.fresh) sourceStates.resetAttempts(type, videoId, addon.displayName)
+                }
                 streamAddons.forEachIndexed { index, addon ->
                     launch {
                         try {
@@ -834,13 +866,18 @@ class StreamRepositoryImpl @Inject constructor(
     ): NetworkResult<List<Stream>> {
         val url = streamUrlOf(addon, type, videoId)
         pacer.label(url, addon.displayName)
-        fun state(state: AddonSourceStates.State) = sourceStates.set(type, videoId, addon.displayName, state)
+        fun state(state: AddonSourceStates.State, untilMs: Long? = null) = sourceStates.set(type, videoId, addon.displayName, state, untilMs)
+        // #754 A2 (3.4): one retry inside the search, only within the attempts of the callers' priority and the
+        // host's retry budget.
+        fun mayRetry(attempt: Int) = attempt == 1 &&
+            sourceStates.attempts(type, videoId, addon.displayName) < handle.current.maxAttempts && pacer.tryRetry(url)
         var attempt = 0
         while (true) {
             attempt++
             var timedOut = false
             val outcome = pacer.withPermit(url, handle) {
                 state(AddonSourceStates.State.LOADING)
+                sourceStates.noteAttempt(type, videoId, addon.displayName)
                 // Debug builds (#754): `setprop debug.nuvio.fake429_addon <n>` refuses the n-th asked add-on.
                 if (SportsLiveDebugTiming.override(FAKE_429_ADDON) == (index + 1).toLong()) {
                     pacer.onResponse(url, 429, FAKE_429_RETRY_AFTER_S, fromCache = false, kind = "stream")
@@ -861,10 +898,8 @@ class StreamRepositoryImpl @Inject constructor(
             }
             val result = when (outcome) {
                 is AddonHostPacer.Outcome.NotSent -> {
-                    state(
-                        if (outcome.reason == AddonHostPacer.Reason.RATE_LIMITED) AddonSourceStates.State.RATE_LIMITED
-                        else AddonSourceStates.State.DEFERRED
-                    )
+                    if (outcome.reason == AddonHostPacer.Reason.RATE_LIMITED) state(AddonSourceStates.State.RATE_LIMITED, outcome.untilMs)
+                    else state(AddonSourceStates.State.DEFERRED)
                     return NetworkResult.Error(context.getString(com.nuvio.tv.R.string.stream_error_detail_addon_busy), PACER_NOT_SENT_CODE)
                 }
                 is AddonHostPacer.Outcome.Sent -> outcome.value
@@ -873,12 +908,22 @@ class StreamRepositoryImpl @Inject constructor(
                 if (result.code == 429) pacer.noteRefusedUnlessSeen(url)
                 val until = pacer.coolingUntil(url)
                 val refused = result.code == 429 || until != null
-                if (pacer.enabled && refused && attempt == 1 && pacer.coolingLeftMs(url) <= pacer.config.inSearchWaitMs) {
+                if (pacer.enabled && refused && pacer.coolingLeftMs(url) <= pacer.config.inSearchWaitMs && mayRetry(attempt)) {
                     SportsLiveDebugTiming.log { "addonRetry source=${SportsLiveDebugTiming.label(addon.displayName)}" }
                     continue
                 }
-                state(if (refused) AddonSourceStates.State.RATE_LIMITED else AddonSourceStates.State.FAILED)
+                if (!refused && pacer.enabled && mayRetry(attempt)) {
+                    // A 503 without Retry-After: one retry after a short jittered wait (3.4), then unknown.
+                    delay(pacer.serverErrorBackoffMs())
+                    continue
+                }
+                if (refused) state(AddonSourceStates.State.RATE_LIMITED, pacer.coolingUntil(url)) else state(AddonSourceStates.State.FAILED)
                 return result
+            }
+            if (result is NetworkResult.Error && (result.code == 502 || result.code == 504) && pacer.enabled && mayRetry(attempt)) {
+                // #754 A2 (3.4): a gateway error is asked once more after a short jittered wait, then unknown.
+                delay(pacer.serverErrorBackoffMs())
+                continue
             }
             if (result is NetworkResult.Error) {
                 // #754 S1: a client error (404 "no streams for this id", 400...) is the add-on's answer; a server or
@@ -897,6 +942,18 @@ class StreamRepositoryImpl @Inject constructor(
             return result
         }
     }
+
+    /**
+     * The add-ons of [supported] that [round] asks again (#754 A2). An automatic top-up beyond a host's retry budget
+     * is not sent: that add-on stays refused, with no automatic top-up of its own (the next real ask tops it up).
+     */
+    private fun roundAddons(supported: List<Addon>, round: StreamSearchRound, type: String, videoId: String): List<Addon> =
+        supported.filter { addon ->
+            addon.displayName in round.addons &&
+                (!round.budgeted || pacer.tryRetry(streamUrlOf(addon, type, videoId)).also { allowed ->
+                    if (!allowed) sourceStates.set(type, videoId, addon.displayName, AddonSourceStates.State.RATE_LIMITED)
+                })
+        }
 
     /**
      * [addon]'s inline streams from its meta (the stream fallback), as its own paced request (#754); null when the

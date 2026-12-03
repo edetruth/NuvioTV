@@ -4,6 +4,8 @@ import android.content.Context
 import com.nuvio.tv.core.debrid.DebridStreamPresentation
 import com.nuvio.tv.core.debrid.LocalDebridAvailabilityService
 import com.nuvio.tv.core.network.AddonHostPacer
+import com.nuvio.tv.core.network.AddonPriorityRequest
+import com.nuvio.tv.core.network.AddonRequestPriority
 import com.nuvio.tv.core.network.AddonSourceStates
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.plugin.PluginManager
@@ -217,6 +219,65 @@ class StreamRepositoryPacingTest {
         assertEquals(listOf(1, 1), pacer.stats().map { it.sent }.sorted())
     }
 
+    @Test
+    fun `a deferred add-on is asked again, alone, when ok joins its search`() = runTest {
+        // #754 A2: re-queue of a deferred add-on; the add-on that answered is not asked again.
+        var pacerNow = 0L
+        val clockPacer = AddonHostPacer(nowMs = { pacerNow }, random = { 0.0 })
+        val videoId = "a2-repo-deferred-${System.nanoTime()}"
+        SportsLiveAddonFetch.shared.markSports(videoId)
+        val api = answering { url -> success(url) }
+        val repository = newRepository(api, listOf(addon("busy", COOLING_URL), addon("other", OTHER_URL)), clockPacer)
+        clockPacer.coolDown(COOLING_URL, minutes = 1)
+        // The cool-down is over, the 5-minute pause for prefetch is not: a background search defers that add-on.
+        pacerNow = 61_000L
+
+        val background = repository.getStreamsFromAllAddons(
+            "sport", videoId, priority = AddonPriorityRequest(AddonRequestPriority.BACKGROUND)
+        ).toList().last()
+        assertEquals(listOf("other"), (background as NetworkResult.Success).data.map { it.addonName })
+        assertEquals(AddonSourceStates.State.DEFERRED, states.of("sport", videoId)["busy"])
+
+        val ok = repository.getStreamsFromAllAddons("sport", videoId).toList().last()
+
+        assertEquals(setOf("other", "busy"), (ok as NetworkResult.Success).data.map { it.addonName }.toSet())
+        coVerify(exactly = 1) { api.getStreams(match { it.startsWith(OTHER_URL) }) }
+        coVerify(exactly = 1) { api.getStreams(match { it.startsWith(COOLING_URL) }) }
+        assertEquals(AddonSourceStates.State.OK, states.of("sport", videoId)["busy"])
+    }
+
+    @Test
+    fun `a server error is asked once more after a short jittered wait, then unknown`() = runTest {
+        val calls = AtomicInteger(0)
+        val api = answering { calls.incrementAndGet(); Response.error(502, "".toResponseBody()) }
+        val repository = newRepository(api, listOf(addon("flaky", OTHER_URL)))
+
+        val last = repository.getStreamsFromAllAddons("sport", "a2-server-error").toList().last()
+
+        assertEquals(2, calls.get())
+        assertEquals(AddonSourceStates.State.FAILED, states.of("sport", "a2-server-error")["flaky"])
+        assertTrue(last !is NetworkResult.Error || last.code != NetworkResult.STREAMS_NOT_FOUND_CODE)
+    }
+
+    @Test
+    fun `a background search does not retry a refusal inside the search`() = runTest {
+        // #754 A2: attempts by priority: background asks once; the next real ask tops it up.
+        val calls = AtomicInteger(0)
+        val api = answering { url ->
+            calls.incrementAndGet()
+            pacer.onResponse(url, 429, "1", fromCache = false, kind = "stream")
+            refused()
+        }
+        val repository = newRepository(api, listOf(addon("busy", OTHER_URL)))
+
+        repository.getStreamsFromAllAddons(
+            "sport", "a2-background-refused", priority = AddonPriorityRequest(AddonRequestPriority.BACKGROUND)
+        ).toList()
+
+        assertEquals(1, calls.get())
+        assertEquals(AddonSourceStates.State.RATE_LIMITED, states.of("sport", "a2-background-refused")["busy"])
+    }
+
     private fun answering(answer: (String) -> Response<StreamResponseDto>) = mockk<AddonApi>().also { api ->
         coEvery { api.getStreams(any()) } answers { answer(firstArg()) }
     }
@@ -226,7 +287,7 @@ class StreamRepositoryPacingTest {
 
     private fun refused(): Response<StreamResponseDto> = Response.error(429, "".toResponseBody())
 
-    private fun newRepository(api: AddonApi, addons: List<Addon>): StreamRepositoryImpl {
+    private fun newRepository(api: AddonApi, addons: List<Addon>, pacer: AddonHostPacer = this.pacer): StreamRepositoryImpl {
         val addonRepository = mockk<AddonRepository>()
         every { addonRepository.getInstalledAddons() } returns flowOf(addons)
         val pluginManager = mockk<PluginManager>(relaxed = true)

@@ -21,6 +21,7 @@ import com.nuvio.tv.ui.components.SourceChipItem
 import com.nuvio.tv.ui.components.SourceChipStatus
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources
 import com.nuvio.tv.ui.screens.sportslive.withSportsLiveExtras
+import com.nuvio.tv.data.repository.withSportsLiveTopUps
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
@@ -248,7 +249,7 @@ internal fun PlayerRuntimeController.loadSourceStreams(forceRefresh: Boolean) {
             forceRefresh = forceRefresh,
             priorityBingeGroup = currentStreamBingeGroup,
             contentId = contentId
-        ).withSportsLiveExtras(contentId, refresh = forceRefresh).collect { result ->
+        ).withSportsLiveTopUps(type, vid).withSportsLiveExtras(contentId, refresh = forceRefresh).collect { result ->
             when (result) {
                 is NetworkResult.Success -> {
                     // A Sports & Live card's sources are listed most reliable first (no-op otherwise).
