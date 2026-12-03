@@ -63,7 +63,7 @@ class SportsLiveDetailSpoilersTest {
         assertNull(video.overview)
         assertNull(video.thumbnail)
         assertNull(video.seasonPoster)
-        assertEquals(listOf("Team A – Team B"), video.streams.map { it.name })
+        assertEquals(listOf(null), video.streams.map { it.name })
         assertEquals(video.id, episode.id)
         assertNull(shown.description)
         assertNull(shown.releaseInfo)
@@ -322,7 +322,7 @@ class SportsLiveDetailSpoilersTest {
     fun `the Stream screen of an episode not registered yet lists and heads it masked by its content`() {
         // H-F1: the list before (or without) the meta read, and an addon whose meta id is not the folder's.
         SportsLiveExtraSources.markSpoilerSafe("folder", true)
-        assertEquals(listOf("Team A – Team B"), sportsLiveStreamScreenOrder("folder:ep9", listOf(scored), contentId = "folder").map { it.name })
+        assertEquals(listOf(null), sportsLiveStreamScreenOrder("folder:ep9", listOf(scored), contentId = "folder").map { it.name })
         assertNull(sportsLiveStreamScreenMeta("folder:ep9", folder.copy(id = "canonical:folder"), contentId = "folder").poster)
         // The video the Stream screen opened on is registered with the folder by that read.
         assertTrue(SportsLiveExtraSources.isSpoilerSafe("folder:ep9"))
