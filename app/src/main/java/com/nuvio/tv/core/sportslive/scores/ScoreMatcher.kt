@@ -825,7 +825,7 @@ class ScoreMatcher(
                 base, keys, qualifier, collegeAlternates(SportsLiveTeams.normalise(base)) - keys,
                 innerWordDropped(SportsLiveTeams.normalise(team)) - keys,
                 exact = SportsLiveTeams.normalise(team),
-                codes = if (code == null) emptySet() else setOf(code) + ALTERNATE_CODES[code].orEmpty(),
+                codes = if (code == null) emptySet() else setOfNotNull(code, codeWithoutTag(code)) + ALTERNATE_CODES[code].orEmpty(),
                 cityTail = cityTail(SportsLiveTeams.normalise(team)),
                 veto = SportsLiveSquad.unread(name)
             )
@@ -910,6 +910,22 @@ class ScoreMatcher(
             if (code.length !in 2..6 || !code.all(Char::isLetterOrDigit) || code.none(Char::isLetter)) return null
             if (code.any { it.isLetter() && !it.isUpperCase() }) return null
             return code.lowercase()
+        }
+
+        // #765: club tags an addon may write at the end of a club's code ("PPCFC", "MTAFC"). Review on #765: never a tag that
+        // ends a city written in capitals ("MINSK" is no "MIN").
+        private val CODE_TAGS = setOf("fc", "sc", "cf")
+
+        /**
+         * #765: [code] (a [writtenCode]) without a club tag at its end ("PPCFC" is ESPN's "PPC", "MTAFC" Maccabi Tel-Aviv's
+         * "MTA", "LCSFC" Lion City Sailors' "LCS"), only when three letters or more are left; null otherwise. Matched against
+         * ESPN's own abbreviation only, never a name's initials (review on #765: two words and FC read as another club's
+         * code: Detroit City FC's "DCFC" is Derby County's).
+         */
+        internal fun codeWithoutTag(code: String): String? {
+            if (code.length < 5) return null
+            val tag = code.takeLast(2)
+            return code.dropLast(2).takeIf { tag in CODE_TAGS && it.count(Char::isLetter) >= 3 }
         }
 
         /**
