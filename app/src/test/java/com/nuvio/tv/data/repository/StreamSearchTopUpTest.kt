@@ -103,6 +103,21 @@ class StreamSearchTopUpTest {
     }
 
     @Test
+    fun `a refused re-ask keeps the add-on's last links, it is unknown, not empty`() = runTest {
+        val id = sports("a2-refused-keeps")
+        val fake = fake(id).apply { answer("A", Links("a1"), Refused(10 * 60_000L)) }
+        val cache = cache()
+        cache.observe(key(id), false, refresh = fake.refresh, producer = fake.producer).toList()
+        advanceTimeBy(60_000L)
+
+        cache.observe(key(id), true, refresh = fake.refresh, producer = fake.producer).toList()
+
+        assertEquals(listOf("A"), cache.peek(key(id)).orEmpty().map { it.addonName })
+        val plain = cache.observe(key(id), false, refresh = fake.refresh, producer = fake.producer).last()
+        assertEquals(listOf("A"), groupsOf(plain).map { it.addonName })
+    }
+
+    @Test
     fun `a link replaced by another is replaced in the cache too`() = runTest {
         val id = sports("a2-replaced")
         val fake = fake(id).apply { answer("A", Links("a1"), Links("a2")) }

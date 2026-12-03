@@ -64,7 +64,9 @@ rate-limited add-on looked like an empty one. This is phases A1 and A2 of #754 (
 # Top-ups and fresh answers (sports ids, A2)
 - A sports listing's search is never restarted for a top-up: it runs in rounds. A later round asks only some
   add-ons again; an add-on's newest answer replaces its group, new groups are added at the end, and an add-on that
-  now answers "no links" loses its old links. An add-on with no sure answer keeps what it had.
+  now answers "no links" loses its old links. An add-on with no sure answer keeps what it had. Every reader of the
+  cached search (Ready marks, recovery, link counts, Sources) sees the same current list: withdrawn links are never
+  served from the cache.
 - Top-up: an add-on with no sure answer is asked again, alone, when the next caller of the search arrives (once its
   host's cool-down is over), or automatically when its cool-down ends while someone still follows the search (within
   the attempts and the retry budget above). The search then reads "not finished" again until that round is over.

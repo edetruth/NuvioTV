@@ -336,7 +336,10 @@ internal class StreamSearchSessionCache(
     }
 
     private fun publish(session: Session, result: NetworkResult<List<AddonStreams>>) {
-        if (result is NetworkResult.Success && result.data.isNotEmpty()) session.lastSuccessfulResult = result
+        // A sports search's result is its add-ons' current answers (#754 A2 review B1): a list with no link left (links
+        // withdrawn, now empty, or an error) clears the held one, so peek, the cache and every caller agree. An add-on
+        // with no sure answer keeps its group inside [result] (StreamSearchTopUp), so a refusal still keeps its links.
+        session.lastSuccessfulResult = (result as? NetworkResult.Success)?.takeIf { it.data.isNotEmpty() }
         session.state.update { current -> current.copy(result = result, version = current.version + 1) }
     }
 
