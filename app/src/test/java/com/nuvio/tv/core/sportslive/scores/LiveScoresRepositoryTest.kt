@@ -1807,6 +1807,35 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `per Scores mode a watched game's final is held under a Score delay and never under Real-time scores (650 651)`() = runTest {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.POST, 110, 100, "Final"))) }
+        val final = game(ScoreState.POST, 110, 100, "Final")
+        for (mode in ScoresMode.entries) for (realTime in listOf(false, true)) {
+            val case = "$mode, Real-time $realTime"
+            settings.value = ScoreSettings(mode = mode, delaySeconds = 30, realTime = realTime)
+            val repo = repository("2026-11-15T19:00:00Z")
+            val looking = collect(repo)
+            watching.watch("player", setOf(pacersCard.streamKey), "addon-a")
+            repo.track(SECTION, listOf(pacersCard))
+            runCurrent()
+            val results = ResultsRepository(
+                provider = provider, settings = settings,
+                followedTeams = kotlinx.coroutines.flow.flowOf(emptyList<com.nuvio.tv.domain.model.FollowedTeam>()),
+                mySports = mySports, now = { ms("2026-11-15T19:00:00Z") + testScheduler.currentTime }, zone = { ZoneOffset.UTC },
+                delayOf = repo::currentDelayMs, liveFinals = repo::finalsSeen, liveWithheld = repo::withheldResults
+            )
+            // Scores Off serves nothing (nothing to hold); Show and Hide hold it unless Real-time scores is on.
+            val heldExpected = mode != ScoresMode.OFF && !realTime
+            assertEquals(case, heldExpected, repo.withheldResults(listOf(pacers.eventId)).isNotEmpty())
+            if (mode != ScoresMode.OFF) assertEquals(case, heldExpected, results.heldFinals(listOf(final)).isNotEmpty())
+            watching.stop("player")
+            repo.untrack(SECTION)
+            runCurrent()
+            looking.cancel()
+        }
+    }
+
+    @Test
     fun `a followed team's live game polls its feed every 15 s, an unfollowed one every 30 s`() = runTest {
         var score = 50
         provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, score, 48))) }

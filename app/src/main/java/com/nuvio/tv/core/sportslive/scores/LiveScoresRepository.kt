@@ -1195,11 +1195,12 @@ class LiveScoresRepository internal constructor(
     /**
      * #650/#651: until when the live scores withhold the result of each of [eventIds] (absent: not withheld), the hold
      * Live now applies, for every other surface's held-final gate ([ResultsRepository.heldFinals]): a final the score
-     * delay still serves withheld or not yet final ([ScoreDelay.finalsDue]), and a game being watched now (masked on the
-     * cards whatever the delay, Real-time included) for [WATCHED_RECHECK_MS] more, asked again while it is watched, so
-     * it stays held until the viewer stops watching.
+     * delay still serves withheld or not yet final ([ScoreDelay.finalsDue]), and a game being watched now for
+     * [WATCHED_RECHECK_MS] more, asked again while it is watched, so it stays held until the viewer stops watching.
+     * Never under Real-time scores (owner 2026-12-03, #650/#651): the profile chose no delay, so no surface holds a final.
      */
     suspend fun withheldResults(eventIds: Collection<String>): Map<String, Long> = lock.withLock {
+        if (realTime) return@withLock emptyMap()
         val due = scoreDelay.finalsDue
         val watched = if (playing.isEmpty()) emptySet() else ScoreWatch.watchedEvents(playing, raw)
         if (due.isEmpty() && watched.isEmpty()) return@withLock emptyMap()

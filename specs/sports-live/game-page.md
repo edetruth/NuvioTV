@@ -64,7 +64,7 @@ Opened from: OK on a Results row; OK on a Just ended row with an ESPN-ended matc
   the score only if the opening row had it revealed; spoiler-safe opens (Catch up, a replay's page) keep it behind **Reveal
   result** whatever the setting; a protected game (Watch later, your team with "Hide my teams' results") is hidden too.
 - One ESPN summary per page, through `GameSummaryRepository`: finals cached for good, a live game at most 30 s old, refreshed
-  every 30 s only while the page is visible and the game is live. A summary not final shows only once the score delay has passed, the delay the lists apply at that moment (longer while video plays behind live, #643). A final the score delay still holds (the held-final gate of Results, the Team page and the Player card, `ResultsRepository.heldFinals`) shows nothing of its result, header included, until it is due, until Reveal; a page opened on a game not final holds a final summary that arrives first until the cards release it (#632 B1). The gate starts when the live scores first served the final (#646): a final Live now already shows is due here at once, one Live now still holds is due at the same moment, and only a final no feed has served is held from now. Reveal shows a held final at once. A held final waits for a Reveal pressed on this page, never for the Reveal or Scores Show state the page was opened with (every Game stats entry under Show opens revealed), and the gate holds a final while Live now does, a game being watched included (#650, #651).
+  every 30 s only while the page is visible and the game is live. A summary not final shows only once the score delay has passed, the delay the lists apply at that moment (longer while video plays behind live, #643). A final the score delay still holds (the held-final gate of Results, the Team page and the Player card, `ResultsRepository.heldFinals`) shows nothing of its result, header included, until it is due, until Reveal; a page opened on a game not final holds a final summary that arrives first until the cards release it (#632 B1). The gate starts when the live scores first served the final (#646): a final Live now already shows is due here at once, one Live now still holds is due at the same moment, and only a final no feed has served is held from now. Reveal shows a held final at once. A held final waits for a Reveal pressed on this page, never for the Reveal or Scores Show state the page was opened with (every Game stats entry under Show opens revealed), and the gate holds a final while Live now does, a game being watched included, except under Real-time scores, which hold nothing (#650, #651).
 - Follow writes the profile's My teams list.
 - **Watch with another game** on a live game's page pairs at once (`SportsLiveSecondGame` through `watchWithSession`), unlike the
   card menu's picker ([Dual screen](/sports-live/dual-screen.md)).
@@ -81,7 +81,7 @@ Opened from: OK on a Results row; OK on a Just ended row with an ESPN-ended matc
 
 # Decisions
 - Pre-game Preview hides last-5 results and head-to-head scores under Hide until I reveal until revealed (2026-11-23, #252)
-- A held final (a watched game) stays held under Scores Show too, until the viewer finishes watching or presses Reveal on the page (owner 2026-12-02, #651)
+- A held final (a watched game) stays held under Scores Show too, until the viewer finishes watching or presses Reveal on the page (owner 2026-12-02, #651); never under Real-time scores (owner 2026-12-03, #650 #651)
 
 # Related specs
 * [Results](/sports-live/results.md)

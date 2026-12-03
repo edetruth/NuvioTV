@@ -187,7 +187,7 @@ class ResultsRepositoryTest {
         provider.respond = { feed -> ScoreboardResult(if (feed.league == EspnLeagueMap.NBA) events else emptyList()) }
         val day = repo.load(1) as ResultsLoad.Loaded
         assertEquals(listOf("shown"), day.rows.map { it.event.eventId })
-        // Under Real-time scores (no delay) a game being watched is still held, as its masked card on Live now.
+        // With no delay set, the live scores' hold still counts (Real-time scores clear it at the source, withheldResults).
         settings.value = ScoreSettings(delaySeconds = 0)
         assertEquals(setOf("watched-first-final", "watched-long-over"), repo.heldFinals(events).keys)
         // Watching stopped and the delay passed: shown everywhere.

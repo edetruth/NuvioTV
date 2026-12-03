@@ -206,8 +206,8 @@ event (Team page rows, Standings rows).
   instead of crashing.
 - A held final is held on every surface (#650, #651): the held-final gate never shows a final before Live now does. It
   reads the live scores' own hold (`LiveScoresRepository.withheldResults`: a final the score delay still serves withheld
-  or not final yet, and a game being watched, masked on the cards whatever the delay, Real-time included, asked again
-  every 15 s so it stays held until the viewer stops watching); its own rule (#646) covers finals the live scores never
+  or not final yet, and a game being watched, asked again every 15 s so it stays held until the viewer stops watching;
+  never under Real-time scores, which hold no final anywhere but the watched card's own mask); its own rule (#646) covers finals the live scores never
   served. Results, Catch up, the Team page, the Player card and the Game page read it; Live now, Your teams, the Home row,
   alerts, the in-player guide and Replays read the delayed scores themselves. On a page, a held final shows only after a
   Reveal pressed on that page (`HeldFinal`), never by the Reveal or Scores Show state it was opened with. Source guard:
@@ -224,6 +224,7 @@ event (Team page rows, Standings rows).
 - A card whose routed leagues are all vetoed is held to the strict matcher on its college/women's fallback (2026-11-28, #629)
 - Team page, Player card and Game page hold finals through the same held-final gate as Results, with the delay the live scores apply now (longer while video plays), starting when the live scores first served the final; Reveal shows a held final (2026-11-28, #361 C3, #632 B1 B2, #646)
 - A held final (a watched game) stays held on the Player card and Game page under Scores Show too, until the viewer finishes watching or presses Reveal on that page, the same as Live now (owner 2026-12-02, #651)
+- Real-time scores hold no final: under Real-time a watched game's final is not held on Results, Catch up, the Team page, the Player card or the Game page; the hold applies only under a Score delay (Show, Hide until I reveal) (owner 2026-12-03, #650 #651)
 - Player card last games reveal by dwell, not at once on focus: Down through the rows no longer flashes each score (2026-11-26, #549)
 - Results mid-dwell OK and a lone row use the Team page's key handler (2026-11-26, #553)
 - live.28 shipped with Search and Library unmasked; the fix is the data-layer gate in live.29 (2026-11-24, #459 #117)
