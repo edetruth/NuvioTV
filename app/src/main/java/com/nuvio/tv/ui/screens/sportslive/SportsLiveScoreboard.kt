@@ -22,7 +22,6 @@ import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.BigGameRating
 import com.nuvio.tv.core.sportslive.scores.ChipScore
 import com.nuvio.tv.core.sportslive.scores.CrunchTime
-import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
 import com.nuvio.tv.core.sportslive.scores.TennisColumns
 import com.nuvio.tv.core.sportslive.scores.TennisMatch
 import com.nuvio.tv.core.sportslive.scores.TennisSets
@@ -190,7 +189,7 @@ internal fun scoreboardRowOf(
         twoSided = scoreboardTwoSided(art, matched),
         sportTag = SportsLiveSportKind.tagOf(item),
         tennis = if (tennisShown) {
-            ScoreMatcher.firstIsHome(sides!!.first, sides.second, event!!)?.let { first -> TennisSets.columns(tennisMatch!!, first) }
+            ScoreChips.firstIsHome(item, event!!)?.let { first -> TennisSets.columns(tennisMatch!!, first) }
         } else {
             null
         },

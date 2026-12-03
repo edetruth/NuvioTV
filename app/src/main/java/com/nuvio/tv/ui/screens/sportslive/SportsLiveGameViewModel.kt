@@ -13,7 +13,6 @@ import com.nuvio.tv.core.sportslive.scores.GameSummaryLoad
 import com.nuvio.tv.core.sportslive.scores.GameSummaryRepository
 import com.nuvio.tv.core.sportslive.scores.RankDisplay
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
-import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
 import com.nuvio.tv.core.sportslive.scores.ScoreSettings
 import com.nuvio.tv.core.sportslive.scores.ScoreSide
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
@@ -84,7 +83,7 @@ internal fun sportsLiveReplayGameRequest(event: ScoreSnapshot, replay: SportsLiv
 
 /** Whether [item]'s card names [event]'s home team first (N10); away first when that is not known. */
 internal fun sportsLiveGameHomeFirst(item: SportsLiveItem, event: ScoreSnapshot): Boolean =
-    ScoreChips.orderedSides(item)?.let { (first, second) -> ScoreMatcher.firstIsHome(first, second, event) } == true
+    ScoreChips.firstIsHome(item, event) == true
 
 /**
  * Opens the Game page on the request just put in [SportsLiveGameRequests], from the player (its live games

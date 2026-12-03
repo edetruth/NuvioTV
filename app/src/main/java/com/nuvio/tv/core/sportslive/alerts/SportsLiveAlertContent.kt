@@ -8,7 +8,6 @@ import com.nuvio.tv.core.sportslive.scores.EspnLeague
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.GameArt
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
-import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
 import com.nuvio.tv.core.sportslive.scores.ScoreSide
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.domain.model.FollowedTeam
@@ -75,7 +74,7 @@ object SportsLiveAlertContent {
             AlertContent.Kickoff(first, second, art.league, alert.item.followed)
         }
         is SportsLiveAlert.ScoreChange -> sides(alert.item, alert.snapshot, withScore = true)?.let { (first, second, _) ->
-            val firstIsHome = firstIsHome(alert.item, alert.snapshot)
+            val firstIsHome = ScoreChips.firstIsHome(alert.item, alert.snapshot)
             val scorer = alert.scorer?.takeIf { firstIsHome != null }?.let { side -> if (firstIsHome == (side == ScoreSide.HOME)) first else second }
             AlertContent.Score(first, second, scorer, alert.snapshot.clockText, alert.moment)
         }
@@ -98,14 +97,9 @@ object SportsLiveAlertContent {
         }
     }
 
-    private fun firstIsHome(item: SportsLiveItem, event: ScoreSnapshot): Boolean? {
-        val (first, second) = ScoreChips.orderedSides(item) ?: return null
-        return ScoreMatcher.firstIsHome(first, second, event)
-    }
-
     private fun sides(item: SportsLiveItem, snapshot: ScoreSnapshot?, withScore: Boolean): Triple<AlertSide, AlertSide, GameArt>? {
         val art = GameArt.of(item, snapshot) ?: return null
-        val firstIsHome = snapshot?.let { firstIsHome(item, it) }
+        val firstIsHome = snapshot?.let { ScoreChips.firstIsHome(item, it) }
         fun score(first: Boolean): Int? {
             if (!withScore || snapshot == null || firstIsHome == null) return null
             return if (first == firstIsHome) snapshot.homeScore else snapshot.awayScore

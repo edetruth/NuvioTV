@@ -2805,6 +2805,63 @@ class LiveScoresRepositoryTest {
         com.nuvio.tv.core.sportslive.SportsLiveWomenGames.shared.clear()
     }
 
+    // ---- #639: a card remembered on its women's fallback stays held as its first match was ----
+
+    // The first poll: the men's league lacks the game, the WSL has it near the card's start, so the card is remembered there.
+    private fun TestScope.rememberedOnWsl(): Pair<LiveScoresRepository, SportsLiveItem> {
+        com.nuvio.tv.core.sportslive.SportsLiveWomenGames.shared.clear()
+        provider.respond = { feed -> ScoreboardResult(if (feed.league == wslLeague) listOf(wslGame) else emptyList()) }
+        val repo = repository("2026-11-21T13:30:00Z")
+        collect(repo)
+        val card = item("Liverpool vs Chelsea", "Premier League", "2026-11-21T12:45:00Z")
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        assertEquals("wsl-liv-che", repo.scores.value.getValue(card.streamKey).eventId)
+        return repo to card
+    }
+
+    @Test
+    fun `a remembered womens card gives no score once its game is more than 3 hours from the card's start (639)`() = runTest {
+        val (repo, card) = rememberedOnWsl()
+        // ESPN moves the WSL game to the evening: no longer the card's game, as on its first match.
+        val moved = wslGame.copy(startMs = ms("2026-11-21T20:30:00Z"), state = ScoreState.PRE, clockText = null)
+        provider.respond = { feed -> ScoreboardResult(if (feed.league == wslLeague) listOf(moved) else emptyList()) }
+        val asked = provider.calls.size
+        advanceTimeBy(5 * 60_000L); runCurrent()
+        assertTrue(provider.calls.drop(asked).any { it.league == wslLeague })
+        assertFalse(card.streamKey in repo.scores.value)
+        repo.untrack(SECTION)
+        com.nuvio.tv.core.sportslive.SportsLiveWomenGames.shared.clear()
+    }
+
+    @Test
+    fun `a remembered womens card never falls to soccer all loosely (639)`() = runTest {
+        val (repo, card) = rememberedOnWsl()
+        // The WSL board no longer has the game; ESPN's mixed board has the men's meeting at the card's time.
+        val mens = wslGame.copy(
+            eventId = "all-liv-che", league = EspnLeagueMap.SOCCER_ALL, leagueSlug = "eng.1", leagueName = "Premier League",
+            home = club("liv", "Liverpool", "LIV"), away = club("che", "Chelsea", "CHE")
+        )
+        provider.respond = { feed -> ScoreboardResult(if (feed.league == EspnLeagueMap.SOCCER_ALL) listOf(mens) else emptyList()) }
+        val asked = provider.calls.size
+        advanceTimeBy(5 * 60_000L); runCurrent()
+        assertTrue(provider.calls.drop(asked).any { it.league == wslLeague })
+        assertFalse(card.streamKey in repo.scores.value)
+        repo.untrack(SECTION)
+        com.nuvio.tv.core.sportslive.SportsLiveWomenGames.shared.clear()
+    }
+
+    @Test
+    fun `a remembered womens card keeps its game while it stays near the card's start (639)`() = runTest {
+        val (repo, card) = rememberedOnWsl()
+        val later = wslGame.copy(clockText = "60'", home = wslGame.home.copy(score = 2))
+        provider.respond = { feed -> ScoreboardResult(if (feed.league == wslLeague) listOf(later) else emptyList()) }
+        advanceTimeBy(5 * 60_000L); runCurrent()
+        assertEquals("60'", repo.scores.value.getValue(card.streamKey).clockText)
+        repo.untrack(SECTION)
+        com.nuvio.tv.core.sportslive.SportsLiveWomenGames.shared.clear()
+    }
+
     // ---- live.24, TV report #18: college games an addon tags only "American Football" ----
 
     private val cfb21 = EspnFixtures.events(EspnFixtures.CFB_FBS_20261121, EspnLeagueMap.COLLEGE_FOOTBALL)

@@ -58,7 +58,7 @@ data class GameArt(
         fun of(item: SportsLiveItem, snapshot: ScoreSnapshot?, known: TeamLogoBook = TeamLogoBook.shared): GameArt? {
             if (item.isChannel || item.kind != SportsLiveKind.EVENTS) return null
             val (first, second) = ScoreChips.orderedSides(item) ?: return null
-            val firstIsHome = snapshot?.let { ScoreMatcher.firstIsHome(first, second, it) }
+            val firstIsHome = snapshot?.let { ScoreChips.firstIsHome(item, it) }
             val event = snapshot?.takeIf { firstIsHome != null }
             val firstTeam = event?.let { if (firstIsHome == true) it.home else it.away }
             val secondTeam = event?.let { if (firstIsHome == true) it.away else it.home }
