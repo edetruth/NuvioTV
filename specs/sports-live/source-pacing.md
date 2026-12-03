@@ -62,3 +62,7 @@ Fresh-since-T for forced refreshes, top-ups of only the unknown add-ons, a retry
 `adb shell setprop debug.nuvio.fake429_addon <n>` (debug builds) makes the n-th asked add-on answer 429 with a 30 s
 Retry-After. Debug log lines under `NuvioTiming`: `pace send`, `pace notSent`, `addon429`, `addonRetry`,
 `addonTimeout`.
+
+# Decisions
+- 2026-12-02 (#754, owner): after a refusal, prefetch to that host pauses 5 minutes; the focused game's ended re-probe and the kickoff probe stay exempt once the host's own cool-down is over.
+- 2026-12-02 (#754, owner Q3): movies and series are paced and retried too; their search timing and forced refresh stay as they were.
