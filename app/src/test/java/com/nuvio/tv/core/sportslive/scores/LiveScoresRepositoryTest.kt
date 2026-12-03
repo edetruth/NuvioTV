@@ -2862,6 +2862,45 @@ class LiveScoresRepositoryTest {
         com.nuvio.tv.core.sportslive.SportsLiveWomenGames.shared.clear()
     }
 
+    @Test
+    fun `a remembered womens card whose own board has not answered never takes soccer all (740 review)`() = runTest {
+        com.nuvio.tv.core.sportslive.SportsLiveWomenGames.shared.clear()
+        // A late card near US Eastern midnight asks for two ESPN days; the WSL board of the second day keeps failing.
+        val late = wslGame.copy(eventId = "wsl-late", startMs = ms("2026-11-22T03:30:00Z"))
+        val nov21 = LocalDate.of(2026, 11, 21)
+        provider.respond = { feed ->
+            when {
+                feed.league == wslLeague && feed.date == nov21 -> ScoreboardResult(listOf(late))
+                feed.league == wslLeague -> ScoreboardResult(emptyList(), failed = true)
+                else -> ScoreboardResult(emptyList())
+            }
+        }
+        val repo = repository("2026-11-22T04:00:00Z")
+        collect(repo)
+        val card = item("Liverpool vs Chelsea", "Premier League", "2026-11-22T03:30:00Z")
+        repo.track(SECTION, listOf(card))
+        runCurrent()
+        assertEquals("wsl-late", repo.scores.value.getValue(card.streamKey).eventId)
+        // The women's game leaves its board; ESPN's mixed board now has the pair's men's game 15 min from the card's start.
+        val mens = late.copy(
+            eventId = "all-liv-che-men", league = EspnLeagueMap.SOCCER_ALL, leagueSlug = "eng.1", leagueName = "Premier League",
+            startMs = ms("2026-11-22T03:45:00Z"), home = club("liv", "Liverpool", "LIV"), away = club("che", "Chelsea", "CHE")
+        )
+        provider.respond = { feed ->
+            when {
+                feed.league == EspnLeagueMap.SOCCER_ALL -> ScoreboardResult(listOf(mens))
+                feed.league == wslLeague && feed.date == nov21 -> ScoreboardResult(emptyList())
+                feed.league == wslLeague -> ScoreboardResult(emptyList(), failed = true)
+                else -> ScoreboardResult(emptyList())
+            }
+        }
+        advanceTimeBy(5 * 60_000L); runCurrent()
+        // Held as its first match was: its own women's board only, never the mixed board's men's game.
+        assertFalse(card.streamKey in repo.scores.value)
+        repo.untrack(SECTION)
+        com.nuvio.tv.core.sportslive.SportsLiveWomenGames.shared.clear()
+    }
+
     // ---- live.24, TV report #18: college games an addon tags only "American Football" ----
 
     private val cfb21 = EspnFixtures.events(EspnFixtures.CFB_FBS_20261121, EspnLeagueMap.COLLEGE_FOOTBALL)
