@@ -77,7 +77,7 @@ class SoleFinalTodayTest {
             imdbRating = null, genres = listOf(sport)
         ),
         addonId = "a", addonName = "a", addonBaseUrl = "https://example.invalid", catalogKey = "c", catalogName = "Live",
-        kind = SportsLiveKind.EVENTS, isLive = false, isChannel = false, startMs = ms(at), sport = sport,
+        kind = SportsLiveKind.EVENTS, isLive = true, isChannel = false, startMs = ms(at), sport = sport,
         startHasTimeOfDay = true, teams = SportsLiveTeams.parse(title)
     )
 
@@ -178,7 +178,7 @@ class SoleFinalTodayTest {
     ).also { repo -> backgroundScope.launch { repo.scores.collect {} } }
 
     /**
-     * A busy evening: a soccer game today (its board is soccer-all today) and NBA games on later days fill every slot of
+     * A busy evening (live-listed games claim the budget first, in track order): a soccer game today (its board is soccer-all today) and NBA games on later days fill every slot of
      * the budget, so the card's yesterday board never fits.
      */
     private val fillers = listOf(timed("Example Rovers vs Example City", "Soccer", "2026-12-02T20:00:00Z")) +
