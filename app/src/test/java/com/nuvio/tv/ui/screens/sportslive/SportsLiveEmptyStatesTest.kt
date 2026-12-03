@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
 import com.nuvio.tv.domain.model.ClaimedCatalog
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
@@ -11,6 +12,7 @@ import com.nuvio.tv.domain.repository.SportsLiveFailure
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The one empty / error card (#134): every empty tab names its next step, never just "Nothing here". */
@@ -43,6 +45,18 @@ class SportsLiveEmptyStatesTest {
         assertEquals(next, empty.next)
         // Nothing coming up either: the card still offers Upcoming, with no next game.
         assertNull(sportsLiveEmptyState(SportsLiveUiState(selectedTab = SportsLiveTab.LIVE_NOW), now).next)
+    }
+
+    @Test
+    fun `nothing live links to More live when live streams sit there`() {
+        // #703 F1: every Live now row moved to Other streams; the empty card must still lead to them.
+        val stream = item("Team channel", now - HOUR)
+        val groups = listOf(SportsLiveMoreLive.Group(SportsLiveMoreLive.OTHER_STREAMS, listOf(stream)))
+        val state = SportsLiveUiState(selectedTab = SportsLiveTab.LIVE_NOW, moreLive = groups)
+        val empty = sportsLiveEmptyState(state, now)
+        assertEquals(SportsLiveEmptyKind.NOTHING_LIVE, empty.kind)
+        assertEquals(listOf(SportsLiveMoreLive.OTHER_STREAMS to 1), empty.moreLive)
+        assertTrue(sportsLiveEmptyState(SportsLiveUiState(selectedTab = SportsLiveTab.LIVE_NOW), now).moreLive.isEmpty())
     }
 
     @Test
@@ -81,6 +95,9 @@ class SportsLiveEmptyStatesTest {
         val failure = SportsLiveFailure(mockk<ClaimedCatalog>(relaxed = true), "timeout")
         val state = SportsLiveUiState(selectedTab = SportsLiveTab.LIVE_NOW, failures = listOf(failure))
         assertEquals(SportsLiveEmptyKind.UNREACHABLE, sportsLiveEmptyState(state, now).kind)
+        // A source failed but live streams sit in More live: that way stays open.
+        val streams = listOf(SportsLiveMoreLive.Group(SportsLiveMoreLive.OTHER_STREAMS, listOf(item("Team channel", now - HOUR))))
+        assertEquals(SportsLiveEmptyKind.NOTHING_LIVE, sportsLiveEmptyState(state.copy(moreLive = streams), now).kind)
         // Some tab still lists games: the tab's own card, not the error.
         val partial = state.copy(tabs = mapOf(SportsLiveTab.UPCOMING to listOf(item("Knicks vs Celtics", now + HOUR))))
         assertEquals(SportsLiveEmptyKind.NOTHING_LIVE, sportsLiveEmptyState(partial, now).kind)

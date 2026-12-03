@@ -109,6 +109,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         // Before super.onCreate(): Hilt creates injected services there, and the budget is read once.
         MemoryBudget.init(this)
         super.onCreate()
+        com.nuvio.tv.core.sportslive.SportsLiveNetworkEvidence.install(this) // #755: a DNS failure is dead only while the network is up
         com.nuvio.tv.ui.screens.sportslive.SportsLiveCrashCapture.install(this)
         com.nuvio.tv.core.sportslive.debug.ShownGamesLog.install(this) // Fork T8: debug builds list the games shown, for the day review
         com.nuvio.tv.core.sportslive.SportsLiveJankWatchdog.install() // Fork #207: debug builds log slow main-thread messages

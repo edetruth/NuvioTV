@@ -2494,7 +2494,8 @@ class SportsLiveViewModelTest {
             fetch = { url, _ -> linkFetches += url; answer() },
             cooldown = SportsLiveSourceCooldown(nowMs = { NOW }),
             trust = SportsLiveSourceTrust(),
-            nowMs = { NOW }
+            nowMs = { NOW },
+            wait = {}
         )
         val viewModel = SportsLiveViewModel(
             repo,
@@ -2515,6 +2516,10 @@ class SportsLiveViewModelTest {
         backgroundScope.launch { viewModel.uiState.collect {} }
         return viewModel
     }
+
+    /** A running playlist: dated, its newest segment ending at the pinned clock (the ended check reads it settled, #586). */
+    private fun runningPlaylist(): String =
+        "#EXTM3U\n#EXT-X-PROGRAM-DATE-TIME:${java.time.Instant.ofEpochMilli(NOW - 6_000L)}\n#EXTINF:6,\na.ts\n"
 
     private fun TestScope.tick() {
         linkTicks.tryEmit(Unit)
@@ -2716,7 +2721,7 @@ class SportsLiveViewModelTest {
         // Fresh links: a later resolve. The card is live again at once; its new link is checked, and
         // it answers.
         resolvedAt = 5_000L
-        reply = ManifestResponse(200, "#EXTM3U\n#EXTINF:6,\na.ts\n")
+        reply = ManifestResponse(200, runningPlaylist())
         tick()
         runCurrent()
         assertTrue(viewModel.uiState.value.justEnded.isEmpty())
@@ -2728,7 +2733,7 @@ class SportsLiveViewModelTest {
     @Test
     fun `an alive or unclear link, another tab, or a game ESPN follows moves nothing`() = runTest { hidingShownAtEnd {
         nextLoad = load(listOf(pastEstimate))
-        val alive = linkCheckedViewModel(answer = { ManifestResponse(200, "#EXTM3U\n#EXTINF:6,\na.ts\n") })
+        val alive = linkCheckedViewModel(answer = { ManifestResponse(200, runningPlaylist()) })
         alive.show()
         tick()
         runCurrent()

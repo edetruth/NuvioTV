@@ -5,7 +5,9 @@ import com.nuvio.tv.core.debrid.DirectDebridResolver
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
 import com.nuvio.tv.core.sportslive.SportsLiveAddonFetch
+import com.nuvio.tv.core.sportslive.LinkContext
 import com.nuvio.tv.core.sportslive.ProbeVerdict
+import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.SportsLiveDebugTiming
 import com.nuvio.tv.core.sportslive.SportsLiveFirstArrival
 import com.nuvio.tv.core.sportslive.SportsLiveLinkMarks
@@ -114,13 +116,13 @@ class SportsLiveZapResolver @Inject constructor(
         private const val MAX_PREVIEW_ENTRIES = 200
 
         /** [prober] probing a link with the url and headers the player opens it with (credentials moved into headers). */
-        private fun probeWith(prober: SportsLiveLinkProber): suspend (Stream) -> ProbeVerdict = { stream ->
+        private fun probeWith(prober: SportsLiveLinkProber): suspend (Stream, LinkContext) -> ProbeVerdict = { stream, context ->
             val url = stream.getStreamUrl()
             if (url == null) {
                 ProbeVerdict.UNKNOWN
             } else {
                 val request = PlayerMediaSourceFactory.normalizePlaybackRequest(url, stream.behaviorHints?.proxyHeaders?.request)
-                prober.probe(request.url, request.headers)
+                prober.probe(request.url, request.headers, context)
             }
         }
 
@@ -166,7 +168,7 @@ class SportsLiveZapResolver @Inject constructor(
 
     /** Probes one link (#147), as the player would open it; null: no probes (no race, no check-ahead probe). */
     @VisibleForTesting
-    internal var probe: (suspend (Stream) -> ProbeVerdict)? = linkProber?.let { probeWith(it) }
+    internal var probe: (suspend (Stream, LinkContext) -> ProbeVerdict)? = linkProber?.let { probeWith(it) }
 
     /** Per game ([SportsLiveItem.streamKey]): when a hover preview last resolved it. Guarded by [previewLock]. */
     private val previewResolvedAtMs = HashMap<String, Long>()
@@ -810,7 +812,8 @@ class SportsLiveZapResolver @Inject constructor(
         if (ordered.firstOrNull() != picked) return picked
         val entrants = SportsLiveLinkRace.entrants(ordered, SportsLiveLinkRace::probeable)
         if (entrants.isEmpty()) return picked
-        val (winner, results) = SportsLiveLinkRace.race(entrants, SportsLiveStreamThresholds.RACE_PROBE_TIMEOUT_MS, nowMs, probe)
+        val context = linkContextOf(item)
+        val (winner, results) = SportsLiveLinkRace.race(entrants, SportsLiveStreamThresholds.RACE_PROBE_TIMEOUT_MS, nowMs) { probe(it, context) }
         learn(item, results)
         SportsLiveDebugTiming.log {
             "race entrants=${entrants.size} winner=${winner?.let { SportsLiveDebugTiming.label(it.addonName) } ?: "none"} " +
@@ -822,6 +825,13 @@ class SportsLiveZapResolver @Inject constructor(
         }
         return SportsLiveLinkRace.afterNoWinner(ordered, results, picked)
     }
+
+    /**
+     * What [item]'s links are probed for (#586): a replay (by the Replays tab's own rule, which includes a finished event
+     * from an override-included catalog that keeps its EVENTS kind) has a finished playlist that plays; a live game's does not.
+     */
+    internal fun linkContextOf(item: SportsLiveItem): LinkContext =
+        if (SportsLiveItemBucketer.isReplay(item, nowMs())) LinkContext.REPLAY else LinkContext.LIVE_GAME
 
     /** [streams] the player opens as they are (#147), in order: only those may be probed. */
     private suspend fun probeableOf(streams: List<Stream>): List<Stream> = streams.filter { stream ->
@@ -907,7 +917,8 @@ class SportsLiveZapResolver @Inject constructor(
         val candidates = if (honoursAutoPlayFilters(settings)) listOf(picked) else listOf(picked) + ordered.filter { it != picked }
         val entrants = SportsLiveLinkRace.entrants(probeableOf(candidates), SportsLiveLinkRace::probeable, minAddons = 1)
         if (entrants.isEmpty()) return
-        val (winner, results) = SportsLiveLinkRace.race(entrants, SportsLiveStreamThresholds.RACE_PROBE_TIMEOUT_MS, nowMs, probe)
+        val context = linkContextOf(item)
+        val (winner, results) = SportsLiveLinkRace.race(entrants, SportsLiveStreamThresholds.RACE_PROBE_TIMEOUT_MS, nowMs) { probe(it, context) }
         learn(item, results)
         SportsLiveDebugTiming.log {
             "checkAhead entrants=${entrants.size} outcome=${if (winner != null) "ready" else results.joinToString(",") { it.verdict.name }}"
@@ -950,8 +961,9 @@ class SportsLiveZapResolver @Inject constructor(
     suspend fun verifyAndHold(item: SportsLiveItem, link: Stream): ProbeVerdict {
         val probe = probe ?: return ProbeVerdict.UNKNOWN
         if (isNonStream(link) || !SportsLiveLinkRace.probeable(link)) return ProbeVerdict.UNKNOWN
+        val context = linkContextOf(item)
         val verdict = try {
-            withTimeoutOrNull(SportsLiveStreamThresholds.RACE_PROBE_TIMEOUT_MS) { probe(link) } ?: ProbeVerdict.UNKNOWN
+            withTimeoutOrNull(SportsLiveStreamThresholds.RACE_PROBE_TIMEOUT_MS) { probe(link, context) } ?: ProbeVerdict.UNKNOWN
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

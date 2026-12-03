@@ -1,7 +1,13 @@
 package com.nuvio.tv.data.repository
 
 import com.nuvio.tv.core.network.StreamOrigin
+import com.nuvio.tv.core.sportslive.LinkContext
+import com.nuvio.tv.core.sportslive.LinkVerdict
+import com.nuvio.tv.core.sportslive.ManifestResponse
 import com.nuvio.tv.core.sportslive.ProbeVerdict
+import com.nuvio.tv.core.sportslive.ReadMode
+import com.nuvio.tv.core.sportslive.SportsLiveLinkVerdict
+import com.nuvio.tv.core.sportslive.SportsLiveNetworkEvidence
 import com.nuvio.tv.core.sportslive.SportsLiveLinkCause
 import com.nuvio.tv.core.sportslive.SportsLiveLinkMarks
 import com.nuvio.tv.core.sportslive.SportsLiveManifestDrm
@@ -18,8 +24,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
-import java.net.ConnectException
-import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,7 +31,7 @@ import kotlin.coroutines.resume
 
 /**
  * Probes a link before a start (#147): an HLS link's playlist, and for a master its first variant, must be a
- * live media playlist ([SportsLiveMediaPlaylist.verdict], #110); any other link must answer. A playlist that needs a
+ * live media playlist ([SportsLiveLinkVerdict], #110, #586); any other link must answer. A playlist that needs a
  * DRM licence its addon does not give (#166) is dead here: it is noted as protected, never raced or marked ready. Its own bare
  * client, like [SportsLiveManifestFetcher]'s: no cache, no logging interceptor, so a url is never logged.
  * Redirects follow the same rules ([SportsLiveManifestFetcher.nextHop]). Calls are cancelled with their
@@ -59,30 +63,45 @@ class SportsLiveLinkProber @Inject constructor() {
             .build()
     }
 
-    private class Answer(val code: Int, val url: HttpUrl, val body: String?, val failed: ProbeVerdict? = null)
+    private class Answer(val code: Int, val url: HttpUrl, val body: String?, val failed: ProbeVerdict? = null, val dateMs: Long? = null, val dnsFailed: Boolean = false)
 
-    /** [url] (credentials already moved into [headers], as the player plays it) probed now. */
-    suspend fun probe(url: String, headers: Map<String, String>): ProbeVerdict {
+    /**
+     * [url] (credentials already moved into [headers], as the player plays it) probed now, one read (and for a master one
+     * more, its first variant): the shared rule in its single-read form ([SportsLiveLinkVerdict], #586). 403/429/5xx, a
+     * timeout and a refused connection say nothing (UNKNOWN); only 404/410, a DNS failure and a dead playlist are DEAD.
+     * [context] REPLAY: a finished (ENDLIST) playlist plays.
+     */
+    suspend fun probe(url: String, headers: Map<String, String>, context: LinkContext = LinkContext.LIVE_GAME): ProbeVerdict {
         val hls = SportsLiveMediaPlaylist.isHls(url)
         val first = get(url.toHttpUrlOrNull() ?: return ProbeVerdict.UNKNOWN, headers, readBody = hls) ?: return ProbeVerdict.UNKNOWN
         first.failed?.let { return it }
-        if (first.code !in 200..299) return codeVerdict(first.code)
+        SportsLiveLinkVerdict.answer(ManifestResponse(first.code, null, dnsFailed = first.dnsFailed, host = first.url.host))?.let { return it.toProbe() }
         if (!hls) return ProbeVerdict.OK
         val body = first.body ?: return ProbeVerdict.DEAD
         if (protectedHere(url, body)) return ProbeVerdict.DEAD
-        if (!SportsLiveMediaPlaylist.isMaster(body)) return SportsLiveMediaPlaylist.verdict(body, System.currentTimeMillis())
-        val variant = SportsLiveMediaPlaylist.firstVariant(body)?.let(first.url::resolve) ?: return ProbeVerdict.UNKNOWN
+        if (!SportsLiveMediaPlaylist.isMaster(body)) return judge(body, first, context)
+        val variant = SportsLiveMediaPlaylist.firstVariant(body)?.let(first.url::resolve) ?: return ProbeVerdict.DEAD
         // #279: the headers only go on to the addon link's own host, not to wherever a redirect led.
         val media = get(variant, SportsLiveStreamHeaders.forFollowUp(url, variant.toString(), headers), readBody = true)
             ?: return ProbeVerdict.UNKNOWN
         media.failed?.let { return it }
-        if (media.code !in 200..299) return codeVerdict(media.code)
+        SportsLiveLinkVerdict.answer(ManifestResponse(media.code, null, dnsFailed = media.dnsFailed, host = media.url.host))?.let { return it.toProbe() }
         if (protectedHere(url, media.body)) return ProbeVerdict.DEAD
-        return SportsLiveMediaPlaylist.verdict(media.body, System.currentTimeMillis())
+        // A master listing masters says nothing.
+        if (media.body?.let { SportsLiveMediaPlaylist.isMaster(it) } == true) return ProbeVerdict.UNKNOWN
+        return judge(media.body, media, context)
     }
 
-    /** A non-2xx answer: an error will not play; a redirect with nowhere to go says nothing. */
-    private fun codeVerdict(code: Int): ProbeVerdict = if (code in 400..599) ProbeVerdict.DEAD else ProbeVerdict.UNKNOWN
+    /** The playlist [body] read in [answer], judged by the shared rule against the server's clock when it gave one. */
+    private fun judge(body: String?, answer: Answer, context: LinkContext): ProbeVerdict =
+        (SportsLiveLinkVerdict.media(body, context, ReadMode.SINGLE, answer.dateMs ?: System.currentTimeMillis()) ?: LinkVerdict.UNKNOWN)
+            .toProbe()
+
+    private fun LinkVerdict.toProbe(): ProbeVerdict = when (this) {
+        LinkVerdict.LIVE -> ProbeVerdict.OK
+        LinkVerdict.DEAD -> ProbeVerdict.DEAD
+        LinkVerdict.UNKNOWN -> ProbeVerdict.UNKNOWN
+    }
 
     /** [target] fetched with its redirects followed; null when a redirect may not be followed. */
     private suspend fun get(target: HttpUrl, headers: Map<String, String>, readBody: Boolean): Answer? {
@@ -108,17 +127,19 @@ class SportsLiveLinkProber @Inject constructor() {
             cont.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    // A host that does not exist or refuses the connection will not play; a timeout says nothing.
-                    val verdict = if (e is UnknownHostException || e is ConnectException) ProbeVerdict.DEAD else ProbeVerdict.UNKNOWN
-                    if (cont.isActive) cont.resume(Answer(0, request.url, null, verdict) to null)
+                    // A host that does not exist will not play, but only while the network is up (#586, #755: the shared
+                    // verdict decides); a timeout or a refused connection says nothing.
+                    val dns = SportsLiveManifestFetcher.isDnsFailure(e)
+                    if (cont.isActive) cont.resume(Answer(0, request.url, null, if (dns) null else ProbeVerdict.UNKNOWN, dnsFailed = dns) to null)
                 }
 
                 override fun onResponse(call: Call, response: Response) {
                     val result = try {
                         response.use {
+                            SportsLiveNetworkEvidence.recordResolved(request.url.host)
                             val location = if (it.isRedirect) it.header("Location") else null
                             val body = if (readBody && it.isSuccessful && location == null) bodyStart(it) else null
-                            Answer(it.code, request.url, body) to location
+                            Answer(it.code, request.url, body, dateMs = SportsLiveManifestFetcher.serverNowMs(it)) to location
                         }
                     } catch (_: Exception) {
                         Answer(0, request.url, null, ProbeVerdict.UNKNOWN) to null

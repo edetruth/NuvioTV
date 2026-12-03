@@ -37,12 +37,14 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Test
 import com.nuvio.tv.core.sportslive.SportsLiveSourceReliability
 import com.nuvio.tv.core.sportslive.SportsLiveWorkingLinks
+import com.nuvio.tv.core.sportslive.LinkContext
 import com.nuvio.tv.core.sportslive.ProbeVerdict
 import com.nuvio.tv.core.sportslive.SportsLiveReadyMark
 import com.nuvio.tv.core.sportslive.SportsLiveGameReadiness
@@ -58,7 +60,8 @@ class SportsLiveZapResolverTest {
     private var settings = PlayerSettings()
     private var preparationCheckThrows = false
     private var linkNow = 0L
-    private val links = SportsLiveWorkingLinks(nowMs = { linkNow })
+    private val marks = com.nuvio.tv.core.sportslive.SportsLiveLinkMarks()
+    private val links = SportsLiveWorkingLinks(nowMs = { linkNow }, marks = marks)
     private val speed = SportsLiveLinkSpeed()
     private val readiness = SportsLiveGameReadiness()
     private val debrid = mockk<DirectDebridResolver>().also {
@@ -718,12 +721,14 @@ class SportsLiveZapResolverTest {
 
     /** Probes answer per link after the given delay; every probe started is counted per addon. */
     private val probed = mutableListOf<String>()
+    private val contexts = mutableListOf<LinkContext>()
 
     private fun TestScope.racingResolver(answers: Map<Stream, Pair<Long, ProbeVerdict>>): SportsLiveZapResolver {
         settings = PlayerSettings(streamAutoPlayMode = StreamAutoPlayMode.MANUAL)
         return newResolver().also { resolver ->
-            resolver.probe = { link ->
+            resolver.probe = { link, context ->
                 probed += link.addonName
+                contexts += context
                 val (wait, verdict) = answers[link] ?: (0L to ProbeVerdict.UNKNOWN)
                 delay(wait)
                 verdict
@@ -875,7 +880,7 @@ class SportsLiveZapResolverTest {
         streams.response = { twoAddons() }
         var otherVerdict = ProbeVerdict.OK
         val resolver = racingResolver(emptyMap())
-        resolver.probe = { link ->
+        resolver.probe = { link, _ ->
             probed += link.addonName
             if (link == raceOther) otherVerdict else ProbeVerdict.DEAD
         }
@@ -888,6 +893,59 @@ class SportsLiveZapResolverTest {
         assertNull(readiness.heldLink(ITEM))
         assertEquals(SportsLiveReadyMark.NO_STREAM, readiness.of(ITEM))
         assertTrue(links.isQuarantined(ITEM.streamKey, raceOther.url))
+    }
+
+    @Test
+    fun `a probe that says nothing (403, 429, 5xx, timeout) never lowers the learned speed, quarantines or marks a link (586)`() = runTest {
+        val resolver = racingResolver(mapOf(raceSd to (10L to ProbeVerdict.UNKNOWN)))
+
+        assertEquals(ProbeVerdict.UNKNOWN, resolver.verifyAndHold(ITEM, raceSd))
+
+        assertFalse(links.isQuarantined(ITEM.streamKey, raceSd.url))
+        assertNull(marks.markOf(ITEM.streamKey, raceSd.url))
+        assertEquals(0.5, speed.rank(ITEM.id, "Sports").rate, 1e-9)
+        assertNull(readiness.of(ITEM))
+    }
+
+    @Test
+    fun `a dead probe of a live game still quarantines, lowers the speed and marks it, a replay's finished playlist never gets here (586)`() = runTest {
+        val resolver = racingResolver(mapOf(raceSd to (10L to ProbeVerdict.DEAD)))
+        resolver.verifyAndHold(ITEM, raceSd)
+        assertTrue(links.isQuarantined(ITEM.streamKey, raceSd.url))
+        assertTrue(speed.rank(ITEM.id, "Sports").rate < 0.5)
+        assertNotNull(marks.markOf(ITEM.streamKey, raceSd.url))
+    }
+
+    @Test
+    fun `every entry that probes passes the link context, a replay by the bucketer's own rule (586)`() = runTest {
+        val resolver = racingResolver(mapOf(raceSd to (10L to ProbeVerdict.OK)))
+        val past = System.currentTimeMillis() - 6 * 3_600_000L
+        val replayKind = ITEM.copy(kind = SportsLiveKind.REPLAY, isLive = false)
+        // A finished event from an override-included catalog keeps its EVENTS kind but is shown on Replays.
+        val overridePast = ITEM.copy(isLive = false, viaOverride = true, startMs = past)
+        val overrideUpcoming = ITEM.copy(isLive = false, viaOverride = true, startMs = System.currentTimeMillis() + 6 * 3_600_000L)
+        val liveEvent = ITEM.copy(viaOverride = true, startMs = past)
+
+        // verifyAndHold (kickoff, zap-neighbour and focus prefetch go through it)
+        for (item in listOf(ITEM, replayKind, overridePast, overrideUpcoming, liveEvent)) resolver.verifyAndHold(item, raceSd)
+        assertEquals(listOf(LinkContext.LIVE_GAME, LinkContext.REPLAY, LinkContext.REPLAY, LinkContext.LIVE_GAME, LinkContext.LIVE_GAME), contexts.toList())
+
+    }
+
+    @Test
+    fun `the start race and the check-ahead pass the link context too (586)`() = runTest {
+        streams.response = { twoAddons() }
+        val answers = mapOf(raceSd to (10L to ProbeVerdict.UNKNOWN), raceOther to (10L to ProbeVerdict.UNKNOWN))
+        val replayKind = ITEM.copy(kind = SportsLiveKind.REPLAY, isLive = false)
+        val overridePast = ITEM.copy(isLive = false, viaOverride = true, startMs = System.currentTimeMillis() - 6 * 3_600_000L)
+        racingResolver(answers).resolve(replayKind)
+        assertTrue(contexts.isNotEmpty() && contexts.all { it == LinkContext.REPLAY })
+        contexts.clear()
+        racingResolver(answers).checkAhead(overridePast)
+        assertTrue(contexts.isNotEmpty() && contexts.all { it == LinkContext.REPLAY })
+        contexts.clear()
+        racingResolver(answers).checkAhead(ITEM)
+        assertTrue(contexts.isNotEmpty() && contexts.all { it == LinkContext.LIVE_GAME })
     }
 
     @Test

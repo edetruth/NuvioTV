@@ -32,9 +32,6 @@ object SportsLiveHlsPlaylist {
     private const val TARGET = "#EXT-X-TARGETDURATION:"
     private const val DATE_TIME = "#EXT-X-PROGRAM-DATE-TIME:"
 
-    /** Segments whose wall-clock end is within this of now are recent. */
-    const val RECENT_MS = 2 * 60_000L
-
     fun isPlaylist(body: String?): Boolean = body?.trimStart()?.startsWith(HEADER) == true
 
     fun isMaster(body: String): Boolean = VARIANT in body
@@ -73,8 +70,8 @@ object SportsLiveHlsPlaylist {
                 line.isEmpty() -> Unit
                 line.startsWith(SEQUENCE) -> sequence = line.removePrefix(SEQUENCE).trim().toLongOrNull() ?: 0L
                 line.startsWith(TARGET) -> target = line.removePrefix(TARGET).trim().toDoubleOrNull()?.toInt()
-                line.startsWith(DATE_TIME) -> {
-                    dated = parseTime(line.removePrefix(DATE_TIME).trim())
+                line.startsWith(DATE_TIME) -> parseTime(line.removePrefix(DATE_TIME).trim())?.let {
+                    dated = it
                     sinceDated = 0.0
                 }
                 line.startsWith(SEGMENT) -> pendingDuration = line.removePrefix(SEGMENT).substringBefore(',').trim().toDoubleOrNull() ?: 0.0
@@ -89,16 +86,6 @@ object SportsLiveHlsPlaylist {
         }
         val lastEnd = dated?.let { it + (sinceDated * 1_000).toLong() }
         return Media(segments, sequence, last, END_LIST in body, target, lastEnd)
-    }
-
-    /**
-     * [first]'s verdict on its own: no segments or an ended playlist is not live; dated segments decide by
-     * their age at [nowMs]; undated ones need a second read ([advanced]), so null.
-     */
-    fun verdict(first: Media, nowMs: Long): LiveVerdict? {
-        if (first.ended || first.segments == 0) return LiveVerdict.NOT_LIVE
-        val end = first.lastEndMs ?: return null
-        return if (nowMs - end <= RECENT_MS) LiveVerdict.LIVE else LiveVerdict.NOT_LIVE
     }
 
     /** A second read of an undated playlist: it moved on (new segments) since [first]. */
@@ -157,44 +144,15 @@ class SportsLiveLiveCheck(
     suspend fun check(stream: Stream): LiveVerdict {
         val url = stream.getStreamUrl()?.trim() ?: return LiveVerdict.UNKNOWN
         val headers = stream.behaviorHints?.proxyHeaders?.request.orEmpty()
-        val top = read(url, headers) ?: return LiveVerdict.UNKNOWN
-        if (top.code == 404) return LiveVerdict.NOT_LIVE
-        val body = top.body?.takeIf { top.code in 200..299 } ?: return LiveVerdict.UNKNOWN
-        if (!SportsLiveHlsPlaylist.isPlaylist(body)) return LiveVerdict.UNKNOWN
-        var mediaUrl = url
-        var mediaHeaders = headers
-        var mediaBody = body
-        if (SportsLiveHlsPlaylist.isMaster(body)) {
-            // #279: relative to where the master was finally read; the headers only go on to the link's own host.
-            mediaUrl = SportsLiveHlsPlaylist.firstVariant(body, top.finalUrl ?: url) ?: return LiveVerdict.NOT_LIVE
-            mediaHeaders = SportsLiveStreamHeaders.forFollowUp(url, mediaUrl, headers)
-            val variant = read(mediaUrl, mediaHeaders) ?: return LiveVerdict.UNKNOWN
-            if (variant.code == 404) return LiveVerdict.NOT_LIVE
-            mediaBody = variant.body?.takeIf { variant.code in 200..299 && SportsLiveHlsPlaylist.isPlaylist(it) }
-                ?: return LiveVerdict.UNKNOWN
-            // A master listing masters: nothing to play from here.
-            if (SportsLiveHlsPlaylist.isMaster(mediaBody)) return LiveVerdict.UNKNOWN
+        // #586: the shared rule, settled (two reads for an undated playlist).
+        return when (SportsLiveLinkVerdict.check(fetch, url, headers, LinkContext.LIVE_GAME, ReadMode.SETTLED, nowMs, wait)) {
+            LinkVerdict.LIVE -> LiveVerdict.LIVE
+            LinkVerdict.DEAD -> LiveVerdict.NOT_LIVE
+            LinkVerdict.UNKNOWN -> LiveVerdict.UNKNOWN
         }
-        val first = SportsLiveHlsPlaylist.media(mediaBody)
-        SportsLiveHlsPlaylist.verdict(first, nowMs())?.let { return it }
-        wait(((first.targetDurationS ?: DEFAULT_TARGET_S).coerceIn(MIN_WAIT_S, MAX_WAIT_S)) * 1_000L)
-        val again = read(mediaUrl, mediaHeaders)?.body?.takeIf(SportsLiveHlsPlaylist::isPlaylist) ?: return LiveVerdict.UNKNOWN
-        return if (SportsLiveHlsPlaylist.advanced(first, SportsLiveHlsPlaylist.media(again))) LiveVerdict.LIVE else LiveVerdict.NOT_LIVE
-    }
-
-    private suspend fun read(url: String, headers: Map<String, String>): ManifestResponse? = try {
-        fetch(url, headers)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
     }
 
     companion object {
-        private const val DEFAULT_TARGET_S = 6
-        private const val MIN_WAIT_S = 2
-        private const val MAX_WAIT_S = 10
-
         /** A plain http(s) link: the only kind a probe can read (a torrent or prepared link cannot). */
         fun readable(stream: Stream): Boolean {
             val url = stream.getStreamUrl()?.trim() ?: return false
