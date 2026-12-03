@@ -410,7 +410,8 @@ class ScoreMatcher(
         if ((score(home, away, only) ?: 0) < bothStrong) return null
         if (isWomenFeed(only) && !saysWomen(home) && !saysWomen(away)) return null
         val family = slateOf(only.league)
-        if (held.none { league -> slateOf(league).any { it in family } }) return null
+        // #749 B1: a card whose sport is not stated needs a loaded list holding the pair in the game's own sport family.
+        if (!card.sportStated && held.none { league -> slateOf(league).any { it in family } }) return null
         if (boardsOn(first, last, only, held).any { !loaded(it.league, it.date) }) return null
         val from = first.atStartOfDay(EASTERN).toInstant().toEpochMilli()
         val until = last.plusDays(1).atStartOfDay(EASTERN).toInstant().toEpochMilli()
