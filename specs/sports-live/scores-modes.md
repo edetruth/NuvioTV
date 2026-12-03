@@ -37,6 +37,7 @@ sources:
   - resource: issue:#707
   - resource: issue:#749
   - resource: issue:#748
+  - resource: issue:#751
 ---
 
 # Purpose
@@ -191,13 +192,18 @@ event (Team page rows, Standings rows).
   feed for a plain card; when a board that could hold a second meeting has not answered for those days (soccer/all for
   soccer, the game's own league, women's college basketball for men's, every league whose team list holds the pair), it
   stays at ±45 min. Read by the no-sport near match and by a card routed by an inferred sport; Scores Off, Results and the
-  team page keep ±45 min.
+  team page keep ±45 min. #751: a card with NO start (one the matcher leaves alone, an inferred sport, or one whose feeds
+  do not all fit the feed budget) takes ESPN's FINAL of (Eastern) today when it is the pair's only game on its own boards
+  that day and its sole meeting that day on every board loaded, by the same rule (both names exact, fails closed while a
+  board that could hold a second meeting has not answered for today); never a game scheduled or in play, never
+  yesterday's board, so last night's final of a back-to-back pair never lands on it.
 - Held-final gate fails closed (#654): when the gate (`ResultsRepository.heldFinals`, used by Results, the Team page, the
   Player card and the Game page) cannot read the score settings, it holds a just-ended final by the longest Score delay
   (90 s, longer while video plays), never by none. A failed read in Settings > Scores status > Retry now skips that retry
   instead of crashing.
 
 # Decisions
+- A card with no start takes ESPN's final of today when it is the pair's sole meeting that day on every loaded board, over the feed budget or not (one narrow exception to #719's "an inferred-sport card with no time of day takes no game") (2026-12-02, #751)
 - A card whose sport is not stated may take a game within ±3 h when it is the pair's only ESPN meeting that day in any sport on every loaded board; a slate not loaded keeps ±45 min (owner 2026-12-02, #749)
 - A squad marker in a title applies only to the side it is attached to; only a heading or tail no side keeps vetoes both sides (2026-12-02, #748)
 - My teams' games stay protected 48 h after their start; Watch later 7 days after saving (2026-11-25, #550)
