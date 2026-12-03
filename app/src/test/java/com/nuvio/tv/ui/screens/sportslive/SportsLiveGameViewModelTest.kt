@@ -464,22 +464,27 @@ class SportsLiveGameViewModelTest {
         var watching = true
         nextLoad = { GameSummaryLoad.Loaded(liveNba(), final = false) }
         val vm = watchedGamePage { watching }
-        vm.setVisible(true)
-        runCurrent()
-        // Full time while the page is open: the next refresh brings the final.
-        nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
-        advanceTimeBy(SportsLiveGameViewModel.REFRESH_MS + 1L); runCurrent()
-        // Past the score delay, and minutes on, the player still playing: the final arrives but its result stays held.
-        advanceTimeBy(5 * 60_000L); runCurrent()
-        assertSame(nbaSummary, vm.uiState.value.summary)
-        assertTrue(vm.uiState.value.heldBack)
-        assertFalse(vm.uiState.value.showsScore)
-        // The player stops: within one re-ask the final shows.
-        watching = false
-        advanceTimeBy(15_001L); runCurrent()
-        assertFalse(vm.uiState.value.heldBack)
-        assertTrue(vm.uiState.value.showsScore)
-        vm.setVisible(false)
+        // A failed assert never leaves the gate's re-ask loop running (it would spin virtual time forever).
+        try {
+            vm.setVisible(true)
+            runCurrent()
+            // Full time while the page is open: the next refresh brings the final.
+            nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
+            advanceTimeBy(SportsLiveGameViewModel.REFRESH_MS + 1L); runCurrent()
+            // Past the score delay, and minutes on, the player still playing: the final arrives but its result stays held.
+            advanceTimeBy(5 * 60_000L); runCurrent()
+            assertSame(nbaSummary, vm.uiState.value.summary)
+            assertTrue(vm.uiState.value.heldBack)
+            assertFalse(vm.uiState.value.showsScore)
+            // The player stops: within one re-ask the final shows.
+            watching = false
+            advanceTimeBy(15_001L); runCurrent()
+            assertFalse(vm.uiState.value.heldBack)
+            assertTrue(vm.uiState.value.showsScore)
+        } finally {
+            watching = false
+            vm.setVisible(false)
+        }
         runCurrent()
     }
 
@@ -490,24 +495,26 @@ class SportsLiveGameViewModelTest {
             var watching = watched
             nextLoad = { GameSummaryLoad.Loaded(liveNba(), final = false) }
             val vm = watchedGamePage { watching }
-            vm.setVisible(true)
-            runCurrent()
-            // The final is fetched 30 s in; it is due 60 s later (the score delay), as Live now serves it.
-            nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
-            advanceTimeBy(SportsLiveGameViewModel.REFRESH_MS + 1L); runCurrent()
-            // In between, the delayed live score shows, as on Live now: nothing of it is hidden yet.
-            advanceTimeBy(45_000L); runCurrent()
-            assertEquals("watched $watched", ScoreState.IN, vm.uiState.value.summary?.state)
-            assertFalse("watched $watched", vm.uiState.value.heldBack)
-            assertTrue("watched $watched", vm.uiState.value.showsScore)
-            // Due: the final shows, held only while the game is watched.
+            try {
+                vm.setVisible(true)
+                runCurrent()
+                // The final is fetched 30 s in; it is due 60 s later (the score delay), as Live now serves it.
+                nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
+                advanceTimeBy(SportsLiveGameViewModel.REFRESH_MS + 1L); runCurrent()
+                // In between, the delayed live score shows, as on Live now: nothing of it is hidden yet.
+                advanceTimeBy(45_000L); runCurrent()
+                assertEquals("watched $watched", ScoreState.IN, vm.uiState.value.summary?.state)
+                assertFalse("watched $watched", vm.uiState.value.heldBack)
+                assertTrue("watched $watched", vm.uiState.value.showsScore)
+                // Due: the final shows, held only while the game is watched.
+                advanceTimeBy(15_001L); runCurrent()
+                assertSame("watched $watched", nbaSummary, vm.uiState.value.summary)
+                assertEquals("watched $watched", watched, vm.uiState.value.heldBack)
+            } finally {
+                watching = false
+                vm.setVisible(false)
+            }
             advanceTimeBy(15_001L); runCurrent()
-            assertSame("watched $watched", nbaSummary, vm.uiState.value.summary)
-            assertEquals("watched $watched", watched, vm.uiState.value.heldBack)
-            watching = false
-            advanceTimeBy(15_001L); runCurrent()
-            vm.setVisible(false)
-            runCurrent()
         }
     }
 
@@ -517,23 +524,27 @@ class SportsLiveGameViewModelTest {
         var watching = true
         nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
         val vm = watchedGamePage { watching }
-        vm.setVisible(true)
-        runCurrent()
-        // Nothing of the final until Live now's hold answers (15 s while watched).
-        assertNull(vm.uiState.value.summary)
-        // Long past the one 15 s answer, the player still playing: held.
-        advanceTimeBy(3 * 60_000L); runCurrent()
-        assertSame(nbaSummary, vm.uiState.value.summary)
-        assertTrue(vm.uiState.value.heldBack)
-        assertFalse(vm.uiState.value.showsScore)
-        // Reveal on this page shows it.
-        vm.reveal()
-        runCurrent()
-        assertTrue(vm.uiState.value.showsScore)
-        watching = false
-        advanceTimeBy(15_001L); runCurrent()
-        assertFalse(vm.uiState.value.heldBack)
-        vm.setVisible(false)
+        try {
+            vm.setVisible(true)
+            runCurrent()
+            // Nothing of the final until Live now's hold answers (15 s while watched).
+            assertNull(vm.uiState.value.summary)
+            // Long past the one 15 s answer, the player still playing: held.
+            advanceTimeBy(3 * 60_000L); runCurrent()
+            assertSame(nbaSummary, vm.uiState.value.summary)
+            assertTrue(vm.uiState.value.heldBack)
+            assertFalse(vm.uiState.value.showsScore)
+            // Reveal on this page shows it.
+            vm.reveal()
+            runCurrent()
+            assertTrue(vm.uiState.value.showsScore)
+            watching = false
+            advanceTimeBy(15_001L); runCurrent()
+            assertFalse(vm.uiState.value.heldBack)
+        } finally {
+            watching = false
+            vm.setVisible(false)
+        }
         runCurrent()
     }
 
