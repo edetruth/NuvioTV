@@ -314,6 +314,13 @@ class SportsLiveDetailSpoilersTest {
         assertEquals("mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Bad%ZZname.mkv"))
         // Follow-up e: digits alone are no extension, so a score at the end never stays as one.
         assertEquals("", SportsLiveExtraSources.spoilerSafeText("folder", "Lakers.vs.Celtics.110.99"))
+        // A score after the last dot is no extension either: only known containers are (review BLOCK, "3x1").
+        assertEquals("", SportsLiveExtraSources.spoilerSafeText("folder", "Spain.v.Italy.3x1"))
+        assertEquals("", SportsLiveExtraSources.spoilerSafeText("folder", "Arsenal.v.Chelsea.2-0"))
+        assertEquals("", SportsLiveExtraSources.spoilerSafeText("folder", "Brazil.v.Chile.1x0"))
+        assertEquals("", SportsLiveExtraSources.spoilerSafeText("folder", "Team.A.v.Team.B.W3L2"))
+        assertEquals("mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Spain.v.Italy.3x1.mkv"))
+        assertEquals("1080p.m3u8", SportsLiveExtraSources.spoilerSafeText("folder", "Spain.v.Italy.1080p.m3u8"))
         // Only allowed parts already: the file name as it is.
         assertEquals("1080p.HEVC.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "1080p.HEVC.mkv"))
         // #471: a literal % elsewhere does not stop the valid escapes from decoding.
