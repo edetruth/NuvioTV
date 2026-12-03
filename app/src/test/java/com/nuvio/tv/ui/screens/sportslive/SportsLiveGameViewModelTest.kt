@@ -382,6 +382,41 @@ class SportsLiveGameViewModelTest {
     }
 
     @Test
+    fun `a held final stays hidden whatever Reveal or Scores Show the page was opened with, until the page's own Reveal (651)`() = runTest(mainDispatcherRule.dispatcher) {
+        for (mode in ScoresMode.entries) for (openedRevealed in listOf(false, true)) for (pressReveal in listOf(false, true)) {
+            val case = "$mode, opened revealed $openedRevealed, Reveal pressed $pressReveal"
+            settings.value = ScoreSettings(mode = mode, delaySeconds = 60)
+            val start = testScheduler.currentTime
+            // Every Game stats entry under Scores Show opens revealed (Home card menu, Live now, player panel, Info overlay).
+            val vm = SportsLiveGameViewModel(
+                request = SportsLiveGameRequest(palaceGame, revealed = openedRevealed),
+                loadSummary = { _: EspnLeague, _: String -> nextLoad() },
+                settings = settings,
+                followedTeams = followed,
+                follow = {},
+                unfollow = {},
+                now = { testScheduler.currentTime },
+                heldFinals = { if (testScheduler.currentTime < start + 60_000L) mapOf(palaceGame.eventId to start + 60_000L) else emptyMap() }
+            ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
+            vm.setVisible(true)
+            runCurrent()
+            assertTrue(case, vm.uiState.value.heldBack)
+            if (pressReveal) {
+                vm.reveal()
+                runCurrent()
+            }
+            assertEquals(case, pressReveal, vm.uiState.value.showsScore)
+            // Due: the page shows as the mode and Reveal say, as for a final never held.
+            advanceTimeBy(60_001L); runCurrent()
+            assertFalse(case, vm.uiState.value.heldBack)
+            val unheld = vm.uiState.value.copy(heldBack = false, revealedHere = false)
+            assertEquals(case, unheld.showsScore, vm.uiState.value.showsScore)
+            vm.setVisible(false)
+            runCurrent()
+        }
+    }
+
+    @Test
     fun `Reveal shows a final the score delay still holds (646)`() = runTest(mainDispatcherRule.dispatcher) {
         settings.value = ScoreSettings(mode = ScoresMode.SHOW, delaySeconds = 60)
         val vm = SportsLiveGameViewModel(

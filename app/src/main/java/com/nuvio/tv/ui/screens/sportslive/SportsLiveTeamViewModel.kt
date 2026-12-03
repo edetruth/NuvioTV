@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
+import com.nuvio.tv.core.sportslive.scores.HeldFinal
 import com.nuvio.tv.core.sportslive.scores.ScoreCard
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
@@ -119,8 +120,11 @@ data class SportsLiveTeamUiState(
     /** One of the last results is spoiler-protected (#151): whatever sums it up would give it away. */
     val hasProtectedResult: Boolean get() = data?.recent.orEmpty().any { protection.protects(it) || held(it) }
 
-    /** [event]'s final is still held back ([inPlay]), until the page's Reveal shows it (#646). */
-    private fun held(event: ScoreSnapshot): Boolean = event.eventId in inPlay && !revealed
+    /**
+     * [event]'s final is still held back ([inPlay]), until the page's Reveal shows it (#646, [HeldFinal]); the Team page
+     * opens unrevealed ([SportsLiveTeamRequest] has no inherited Reveal), so [revealed] is the one pressed here.
+     */
+    private fun held(event: ScoreSnapshot): Boolean = HeldFinal.hides(event.eventId in inPlay, revealedHere = revealed)
 
     /**
      * The header's record · standing · streak line (G5): as [showsRecord], never while one of the last results is

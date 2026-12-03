@@ -158,6 +158,46 @@ class ResultsRepositoryTest {
     }
 
     @Test
+    fun `the held-final gate never shows a final before the live scores do - their own hold wins (650)`() = runTest {
+        settings.value = ScoreSettings(delaySeconds = 60)
+        val served = mapOf(
+            // First served final 5 s ago: the gate's own rule shows it at once, but Live now withholds it (a watched game).
+            "watched-first-final" to LiveFinal(clock - 5_000L, afterUnfinished = false),
+            "shown" to LiveFinal(clock - 120_000L, afterUnfinished = true)
+        )
+        val withheld = mutableMapOf(
+            "watched-first-final" to clock + 55_000L,
+            // Being watched, long over (a replay of yesterday's game): held while it is watched.
+            "watched-long-over" to clock + 15_000L
+        )
+        val repo = ResultsRepository(
+            provider = provider, settings = settings, followedTeams = followed, mySports = mySports,
+            now = { clock }, zone = { ZoneOffset.UTC },
+            liveFinals = { ids -> served.filterKeys { it in ids } },
+            liveWithheld = { ids -> withheld.filterKeys { it in ids } }
+        )
+        val final = nba.first { it.state == ScoreState.POST && it.isFinal }.copy(startMs = clock - 3 * 60 * 60_000L)
+        val longOver = final.copy(eventId = "watched-long-over", startMs = clock - 30 * 60 * 60_000L)
+        val events = listOf("watched-first-final", "shown").map { final.copy(eventId = it) } + longOver
+        assertEquals(mapOf("watched-first-final" to clock + 55_000L, "watched-long-over" to clock + 15_000L), repo.heldFinals(events))
+        // A page opened on the card Live now still holds: due with it.
+        assertEquals(clock + 55_000L, repo.heldFinalDue(final.copy(eventId = "watched-first-final", state = ScoreState.IN, isFinal = false)))
+        // Results reads the same gate (as Catch up): it lists neither.
+        mySports.value = basketballOnly
+        provider.respond = { feed -> ScoreboardResult(if (feed.league == EspnLeagueMap.NBA) events else emptyList()) }
+        val day = repo.load(1) as ResultsLoad.Loaded
+        assertEquals(listOf("shown"), day.rows.map { it.event.eventId })
+        // With no delay set, the live scores' hold still counts (Real-time scores clear it at the source, withheldResults).
+        settings.value = ScoreSettings(delaySeconds = 0)
+        assertEquals(setOf("watched-first-final", "watched-long-over"), repo.heldFinals(events).keys)
+        // Watching stopped and the delay passed: shown everywhere.
+        withheld.clear()
+        assertTrue(repo.heldFinals(events).isEmpty())
+        // Something in play is never asked about.
+        assertTrue(repo.heldFinals(listOf(final.copy(eventId = "watched-first-final", state = ScoreState.IN, isFinal = false))).isEmpty())
+    }
+
+    @Test
     fun `a failed settings read holds a just-ended final by the longest Score delay, never shows it at once (654)`() = runTest {
         val repo = ResultsRepository(
             provider = provider, settings = kotlinx.coroutines.flow.flow { throw java.io.IOException("settings read failed") },

@@ -11,6 +11,7 @@ import com.nuvio.tv.core.sportslive.scores.GameSection
 import com.nuvio.tv.core.sportslive.scores.GameSummary
 import com.nuvio.tv.core.sportslive.scores.GameSummaryLoad
 import com.nuvio.tv.core.sportslive.scores.GameSummaryRepository
+import com.nuvio.tv.core.sportslive.scores.HeldFinal
 import com.nuvio.tv.core.sportslive.scores.RankDisplay
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSettings
@@ -155,7 +156,12 @@ data class SportsLiveGameUiState(
      * #632 B1: the game's final is one the score delay still holds back ([ResultsRepository.heldFinals], the gate of
      * Results, the Team page and the Player card): nothing of the result shows until it is due or Reveal is pressed (#646).
      */
-    val heldBack: Boolean = false
+    val heldBack: Boolean = false,
+    /**
+     * #651: Reveal was pressed on this page. A held final waits for it, never for the Reveal or Scores Show state the page
+     * was opened with ([revealed] starts from the opener's, [SportsLiveGameRequest.revealed]).
+     */
+    val revealedHere: Boolean = false
 ) {
     /**
      * The header's red dot and clock (#524, plan §1.6: the Game page's label is the list's label for a game the truth pass
@@ -180,7 +186,10 @@ data class SportsLiveGameUiState(
     val showsScore: Boolean
         get() = SpoilerPolicy.visibility(
             mode.takeIf { settled }, revealed,
-            SpoilerContext(SpoilerSurface.GAME, spoilerSafe = spoilerSafe, spoilerProtected = spoilerProtected || (heldBack && !revealed))
+            SpoilerContext(
+                SpoilerSurface.GAME, spoilerSafe = spoilerSafe,
+                spoilerProtected = spoilerProtected || HeldFinal.hides(heldBack, revealedHere = revealedHere)
+            )
         ).showsScore
 
     /** The summary as the page may show it: while the score is hidden the Preview has no form or head-to-head results (H5). */
@@ -317,7 +326,9 @@ class SportsLiveGameViewModel internal constructor(
         val retrying: Boolean = false,
         /** #632 B1: the opened final is held back by the score delay; [heldChecked] once the gate has answered. */
         val heldBack: Boolean = false,
-        val heldChecked: Boolean = false
+        val heldChecked: Boolean = false,
+        /** #651: Reveal pressed on this page ([SportsLiveGameUiState.revealedHere]). */
+        val revealedHere: Boolean = false
     )
 
     private val page = MutableStateFlow(Page(revealed = request?.revealed == true, selected = request?.section))
@@ -351,6 +362,7 @@ class SportsLiveGameViewModel internal constructor(
             // Not before the held-final gate has answered: a held final never flashes (#632 B1).
             settled = page.mode != null && page.heldChecked,
             heldBack = page.heldBack,
+            revealedHere = page.revealedHere,
             retrying = page.retrying,
             replayFoldersHidden = sportsLiveReplayFolderHides(page.mode, protection),
             truthStatus = snapshot?.let { built ->
@@ -491,6 +503,7 @@ class SportsLiveGameViewModel internal constructor(
 
     /** Reveal: score and stats show; under Scores Off this is when the first request is made. */
     fun reveal() {
+        page.update { it.copy(revealedHere = true) }
         revealRequested.value = true
         val event = request?.event ?: return
         if (uiState.value.spoilerProtected) viewModelScope.launch { endProtection(event) }

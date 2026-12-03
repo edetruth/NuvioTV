@@ -69,6 +69,14 @@ internal class ScoreDelay {
         private set
 
     /**
+     * #650: the finals [apply] last served withheld or not yet final (the watched game's first-seen hold, a final that
+     * followed play): event id -> when the cards show each. The live scores' own hold, which the held-final gate of every
+     * other surface reads ([LiveScoresRepository.withheldResults]).
+     */
+    var finalsDue: Map<String, Long> = emptyMap()
+        private set
+
+    /**
      * Records [raw] (newest data, by card key) and returns what to show with [delayMs]. Off (0) passes
      * [raw] through and forgets the history. [holdFirstSeen] are the event ids of the games being watched:
      * they keep the first-seen hold (see the class KDoc).
@@ -85,6 +93,7 @@ internal class ScoreDelay {
             watchedUntil.clear()
             nextChangeAt = null
             heldEvents = emptySet()
+            finalsDue = emptyMap()
             return raw
         }
         val cutoff = now - delayMs
@@ -92,6 +101,7 @@ internal class ScoreDelay {
         watchedUntil.values.removeAll { it <= now }
         var next: Long? = null
         val heldNow = HashSet<String>()
+        val finalsNow = HashMap<String, Long>()
         // Several cards can show one event: record each event once.
         val shownByEvent = HashMap<String, ScoreSnapshot>()
         for (snapshot in raw.values) {
@@ -111,16 +121,23 @@ internal class ScoreDelay {
             val due = if (held) first.at + delayMs else versions.getOrNull(1)?.let { it.at + delayMs }
             if (due != null && (next == null || due < next!!)) next = due
             if (held) heldNow += snapshot.eventId
+            // #650: a final not yet shown (withheld, or an older version still showing) shows with its first final version.
+            if (isFinal(snapshot) && (held || !isFinal(first.snapshot))) {
+                versions.firstOrNull { isFinal(it.snapshot) }?.let { finalsNow[snapshot.eventId] = it.at + delayMs }
+            }
             shownByEvent[snapshot.eventId] = withLive(snapshot, if (held) withheld(first.snapshot) else first.snapshot)
         }
         // By age, not presence: a game that drops out for a moment (a paused feed, a re-track) keeps its history.
         history.values.removeAll { now - it.lastSeen > FORGET_AFTER_MS }
         nextChangeAt = next
         heldEvents = heldNow
+        finalsDue = finalsNow
         return raw.mapValues { (_, snapshot) -> shownByEvent.getValue(snapshot.eventId) }
     }
 
     private fun withheld(s: ScoreSnapshot): ScoreSnapshot = s.withResultWithheld()
+
+    private fun isFinal(s: ScoreSnapshot): Boolean = s.state == ScoreState.POST && s.isFinal
 
     companion object {
         private const val FORGET_AFTER_MS = 10 * 60_000L

@@ -34,9 +34,9 @@ sealed interface ResultsLoad {
      * My sports with followed teams' sports, for the ★ My sports view and the sport chips. [heldUntil]:
      * when finals the score delay holds back are due (null: none held); load the day again then.
      * [liveNow]: team games of My sports and followed teams being played now, finals the delay still
-     * holds included (they are not listed yet); on Today, Yesterday's late games too (after US Eastern
-     * midnight a West Coast game is still Yesterday's). Individual sports are not counted: Live Now
-     * lists a tennis match or a fight only when an addon has it.
+     * holds included (they are not listed yet; never one held only while it is watched, Final on Live now: #650
+     * B1); on Today, Yesterday's late games too (after US Eastern midnight a West Coast game is still Yesterday's).
+     * Individual sports are not counted: Live Now lists a tennis match or a fight only when an addon has it.
      */
     data class Loaded(
         val date: LocalDate,
@@ -83,7 +83,11 @@ class ResultsRepository internal constructor(
     /** #632 B2: the score delay now, as the live scores apply it ([LiveScoresRepository.currentDelayMs]: longer while video plays). */
     private val delayOf: suspend (ScoreSettings) -> Long = { it.effectiveDelayMs },
     /** #646: when the live scores first served these games final ([LiveScoresRepository.finalsSeen]): the shared clock. */
-    private val liveFinals: suspend (Collection<String>) -> Map<String, LiveFinal> = { emptyMap() }
+    private val liveFinals: suspend (Collection<String>) -> Map<String, LiveFinal> = { emptyMap() },
+    /** #650: until when the live scores withhold these games' results ([LiveScoresRepository.withheldResults]): Live now's hold. */
+    private val liveWithheld: suspend (Collection<String>) -> Map<String, Long> = { emptyMap() },
+    /** #650 B1: until when Live now still serves these held finals in play ([LiveScoresRepository.finalsInPlay]): the live count's hold. */
+    private val liveInPlay: suspend (Collection<String>) -> Map<String, Long> = { emptyMap() }
 ) {
     @Inject
     constructor(provider: ScoreProvider, prefs: SportsLivePreferencesDataStore, live: LiveScoresRepository) : this(
@@ -95,7 +99,9 @@ class ResultsRepository internal constructor(
         zone = ZoneId::systemDefault,
         liveFeed = live::recentEvents,
         delayOf = live::currentDelayMs,
-        liveFinals = live::finalsSeen
+        liveFinals = live::finalsSeen,
+        liveWithheld = live::withheldResults,
+        liveInPlay = live::finalsInPlay
     )
 
     private class Cached(val events: List<ScoreSnapshot>, val fetchedAt: Long)
@@ -156,18 +162,18 @@ class ResultsRepository internal constructor(
         val events = dayEvents(relevant, date) ?: return ResultsLoad.Failed
         val delayMs = delayOf(settings)
         val held = held(events, delayMs)
-        val shown = if (held.isEmpty()) events else events.filter { it.eventId !in held }
-        // Games being played (and finals still held) are counted, never listed. On Today in the small
+        val shown = if (held.due.isEmpty()) events else events.filter { it.eventId !in held.due }
+        // Games being played (and finals Live now still serves in play) are counted, never listed. On Today in the small
         // hours (US Eastern), Yesterday's late games too.
         val late = if (day == SportsResults.TODAY && easternHour() < LATE_GAMES_UNTIL_HOUR) {
             dayEvents(relevant, dateFor(SportsResults.YESTERDAY)).orEmpty()
         } else {
             emptyList()
         }
-        val live = liveGames(events, held) + if (late.isEmpty()) emptyList() else liveGames(late, held(late, delayMs))
+        val live = liveGames(events, held.inPlay) + if (late.isEmpty()) emptyList() else liveGames(late, held(late, delayMs).inPlay)
         val liveNow = live.distinctBy { it.eventId }
             .count { event -> relevant.mySports.includes(event) || followed.any { SportsResults.follows(it, event) } }
-        return ResultsLoad.Loaded(date, SportsResults.rows(shown, followed), events, relevant.mySports, held.values.minOrNull(), liveNow)
+        return ResultsLoad.Loaded(date, SportsResults.rows(shown, followed), events, relevant.mySports, held.due.values.minOrNull(), liveNow)
     }
 
     /**
@@ -188,7 +194,7 @@ class ResultsRepository internal constructor(
         // M3: nothing came back and a feed failed (or every one did) is "Couldn't load", never "No games": a few quiet
         // feeds that answered must not hide that the rest of ESPN was down.
         if (events.isEmpty() && answers.any { it == null }) return null
-        val held = held(events, delayOf(settings))
+        val held = held(events, delayOf(settings)).due
         return SportsResults.rows(if (held.isEmpty()) events else events.filter { it.eventId !in held }, followed)
     }
 
@@ -203,7 +209,7 @@ class ResultsRepository internal constructor(
         if (settings.mode == ScoresMode.OFF || feeds.isEmpty()) return null
         val date = dateFor(daysAgo.coerceIn(SportsResults.DAYS_AGO))
         val events = dayEvents(feeds, date) ?: return null
-        val held = held(events, delayOf(settings))
+        val held = held(events, delayOf(settings)).due
         val finals = events.filter { it.state == ScoreState.POST && it.isFinal && it.eventId !in held }
         return CatchUpDay(date, events, finals)
     }
@@ -219,11 +225,11 @@ class ResultsRepository internal constructor(
     }
 
     /**
-     * Team games being played, and finals the delay still holds ([held]). Individual sports are left out:
+     * Team games being played, and finals Live now still serves in play ([Held.inPlay]). Individual sports are left out:
      * Live Now shows a tennis match, fight or session only when an addon lists it.
      */
-    private fun liveGames(events: List<ScoreSnapshot>, held: Map<String, Long>): List<ScoreSnapshot> =
-        events.filter { it.individual == null && (it.state == ScoreState.IN || it.eventId in held) }
+    private fun liveGames(events: List<ScoreSnapshot>, inPlay: Set<String>): List<ScoreSnapshot> =
+        events.filter { it.individual == null && (it.state == ScoreState.IN || it.eventId in inPlay) }
 
     private fun easternHour(): Int = Instant.ofEpochMilli(now()).atZone(SportsResults.EASTERN).hour
 
@@ -242,7 +248,7 @@ class ResultsRepository internal constructor(
         } catch (_: Exception) {
             ScoreSettings(delaySeconds = ScoreDelayChoices.SECONDS.max())
         }
-        return held(events, delayOf(current))
+        return held(events, delayOf(current)).due
     }
 
     /**
@@ -252,14 +258,26 @@ class ResultsRepository internal constructor(
     suspend fun heldFinalDue(event: ScoreSnapshot): Long? =
         heldFinals(listOf(event.copy(state = ScoreState.POST, isFinal = true)))[event.eventId]
 
-    /** The finals of [events] the score delay still holds back: event id → when each is due. */
-    private suspend fun held(events: List<ScoreSnapshot>, delayMs: Long): Map<String, Long> {
-        if (delayMs <= 0) return emptyMap()
+    /**
+     * The held finals of a day: [due], event id → when each is due; [inPlay], those of them Live now still serves in play
+     * (the delay's hold, not the one of a game being watched, which Live now shows Final): the only ones counted live now.
+     */
+    private class Held(val due: Map<String, Long>, val inPlay: Set<String>)
+
+    /**
+     * The finals of [events] the score delay still holds back ([Held]). #650: never before the live scores show it
+     * ([liveWithheld]: Live now's own hold, a watched game's first-seen final and a game being watched included); this
+     * gate's own rule covers the finals the live scores have not served.
+     */
+    private suspend fun held(events: List<ScoreSnapshot>, delayMs: Long): Held {
         val nowMs = now()
-        val recent = events.filter { ScoreDelay.mayHaveJustEnded(it, nowMs) }
-        if (recent.isEmpty()) return emptyMap()
-        val served = liveFinals(recent.map { it.eventId })
-        return lock.withLock {
+        val finals = events.filter { it.state == ScoreState.POST && it.isFinal }
+        if (finals.isEmpty()) return NONE_HELD
+        val withheld = liveWithheld(finals.mapTo(HashSet()) { it.eventId })
+        val recent = if (delayMs <= 0) emptyList() else finals.filter { ScoreDelay.mayHaveJustEnded(it, nowMs) }
+        if (recent.isEmpty() && withheld.isEmpty()) return NONE_HELD
+        val served = if (recent.isEmpty()) emptyMap() else liveFinals(recent.map { it.eventId })
+        val own = if (recent.isEmpty()) emptyMap() else lock.withLock {
             // F7: only finals long past any hold make room, so a showing final is never held again.
             if (firstSeenFinal.size >= MAX_CACHED * 10) firstSeenFinal.values.removeAll { nowMs - it > FIRST_SEEN_KEEP_MS }
             recent.associate { event ->
@@ -270,8 +288,14 @@ class ResultsRepository internal constructor(
                     live != null -> if (live.afterUnfinished) live.at + delayMs else live.at
                     else -> firstSeenFinal.getOrPut(event.eventId) { nowMs } + delayMs
                 }
-            }.filterValues { due -> due > nowMs }
+            }
         }
+        val due = (own.keys + withheld.keys).associateWith { id -> maxOf(own[id] ?: Long.MIN_VALUE, withheld[id] ?: Long.MIN_VALUE) }
+            .filterValues { due -> due > nowMs }
+        // #650 B1: a final held only while it is watched shows Final on Live now: held here, never counted live.
+        val servedInPlay = if (withheld.isEmpty()) emptyMap() else liveInPlay(withheld.keys)
+        val inPlay = due.keys.filterTo(HashSet()) { id -> (own[id] ?: Long.MIN_VALUE) > nowMs || (servedInPlay[id] ?: Long.MIN_VALUE) > nowMs }
+        return Held(due, inPlay)
     }
 
     /**
@@ -314,5 +338,6 @@ class ResultsRepository internal constructor(
         private const val MAX_CACHED = 200
         /** F7 (#646): a final's first-seen time is dropped only once it is past any hold (golf's final day included). */
         private const val FIRST_SEEN_KEEP_MS = 36 * 60 * 60_000L
+        private val NONE_HELD = Held(emptyMap(), emptySet())
     }
 }

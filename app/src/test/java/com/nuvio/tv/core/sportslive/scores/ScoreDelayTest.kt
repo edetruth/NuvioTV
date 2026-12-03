@@ -74,6 +74,43 @@ class ScoreDelayTest {
     }
 
     @Test
+    fun `finalsDue lists each final the cards do not show yet, with when they show it (650)`() {
+        val t0 = start + 3 * 3_600_000L
+        val watched = setOf(base.eventId)
+        // A watched game first seen final: withheld until the delay after it was first seen.
+        val firstSeen = ScoreDelay()
+        firstSeen.apply(mapOf(key to final(110, 100)), delayMs, t0, watched)
+        assertEquals(mapOf(base.eventId to t0 + delayMs), firstSeen.finalsDue)
+        firstSeen.apply(mapOf(key to final(110, 100)), delayMs, t0 + delayMs - 1, watched)
+        assertEquals(mapOf(base.eventId to t0 + delayMs), firstSeen.finalsDue)
+        firstSeen.apply(mapOf(key to final(110, 100)), delayMs, t0 + delayMs, watched)
+        assertTrue(firstSeen.finalsDue.isEmpty())
+        // A final that followed play (watched or not): shows the delay after the final arrived.
+        for (holdFirstSeen in listOf(emptySet(), watched)) {
+            val afterPlay = ScoreDelay()
+            afterPlay.apply(mapOf(key to live(100, 98)), delayMs, t0, holdFirstSeen)
+            afterPlay.apply(mapOf(key to final(110, 100)), delayMs, t0 + delayMs + 10_000, holdFirstSeen)
+            assertEquals(mapOf(base.eventId to t0 + 2 * delayMs + 10_000), afterPlay.finalsDue)
+            afterPlay.apply(mapOf(key to final(110, 100)), delayMs, t0 + 2 * delayMs + 10_000, holdFirstSeen)
+            assertTrue(afterPlay.finalsDue.isEmpty())
+        }
+        // A final first seen and not watched shows at once; a game in play has no final to wait for.
+        val shown = ScoreDelay()
+        shown.apply(mapOf(key to final(110, 100)), delayMs, t0)
+        assertTrue(shown.finalsDue.isEmpty())
+        val playing = ScoreDelay()
+        playing.apply(mapOf(key to live(50, 48)), delayMs, t0, watched)
+        assertTrue(playing.finalsDue.isEmpty())
+        // Delay off: nothing waits.
+        firstSeen.apply(mapOf(key to final(110, 100)), 0L, t0)
+        assertTrue(firstSeen.finalsDue.isEmpty())
+        val off = ScoreDelay()
+        off.apply(mapOf(key to final(110, 100)), delayMs, t0, watched)
+        off.apply(mapOf(key to final(110, 100)), 0L, t0 + 1)
+        assertTrue(off.finalsDue.isEmpty())
+    }
+
+    @Test
     fun `a game shown at once and then played within the delay is withheld until a delayed version is known`() {
         val delay = ScoreDelay()
         val t0 = start + 3_600_000L

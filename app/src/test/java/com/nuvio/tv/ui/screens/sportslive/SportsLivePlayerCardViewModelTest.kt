@@ -196,6 +196,32 @@ class SportsLivePlayerCardViewModelTest {
     }
 
     @Test
+    fun `a held last game stays hidden whatever Reveal or Scores Show the card was opened with, until the card's own Reveal (651)`() = runTest(mainDispatcherRule.dispatcher) {
+        val held = embiid.lastGames[0]
+        for (mode in ScoresMode.entries) for (openedRevealed in listOf(false, true)) for (pressReveal in listOf(false, true)) {
+            val case = "$mode, opened revealed $openedRevealed, Reveal pressed $pressReveal"
+            settings.value = ScoreSettings(mode = mode, delaySeconds = 60)
+            val start = testScheduler.currentTime
+            val vm = SportsLivePlayerCardViewModel(
+                SportsLivePlayerCardRequest(target, revealed = openedRevealed), { _, _ -> embiid }, settings,
+                heldFinals = { if (testScheduler.currentTime < start + 60_000L) mapOf(held.eventId to start + 60_000L) else emptyMap() },
+                now = { testScheduler.currentTime }
+            )
+            runCurrent()
+            if (pressReveal) {
+                vm.reveal()
+                runCurrent()
+            }
+            // Held: hidden unless Reveal was pressed on this card (Scores Off loads on that Reveal, #646 shows it then).
+            assertEquals(case, pressReveal, vm.uiState.value.showsGame(held, focused = true))
+            assertFalse(case, vm.uiState.value.offersRevealResult(held))
+            // Due: it shows as the mode and Reveal say, like every other last game.
+            advanceTimeBy(60_001L); runCurrent()
+            assertEquals(case, vm.uiState.value.showsGame(embiid.lastGames[1], focused = true), vm.uiState.value.showsGame(held, focused = true))
+        }
+    }
+
+    @Test
     fun `a failed first held-final read loads the Player card instead of crashing (649 B3)`() = runTest(mainDispatcherRule.dispatcher) {
         val vm = SportsLivePlayerCardViewModel(
             SportsLivePlayerCardRequest(target), { _, _ -> embiid }, settings,
