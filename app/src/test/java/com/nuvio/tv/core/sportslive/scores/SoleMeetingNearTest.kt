@@ -201,6 +201,36 @@ class SoleMeetingNearTest {
         assertNull(SportsLiveSquad.ofTitle("Arsenal Women vs Chelsea Women"))
     }
 
+    @Test
+    fun `B1-1 a school pair meeting in football and basketball within 3 h stays at 45 min`() {
+        val card = item(title = "Michigan Wolverines vs Ohio State Buckeyes")
+        val cfb = game("2026-11-29T19:00:00Z", id = "cfb", league = EspnLeagueMap.COLLEGE_FOOTBALL, home = "Michigan Wolverines", away = "Ohio State Buckeyes")
+        val cbb = game("2026-11-29T17:00:00Z", id = "cbb", league = EspnLeagueMap.COLLEGE_BASKETBALL, home = "Michigan Wolverines", away = "Ohio State Buckeyes")
+        val football = listOf(EspnLeagueMap.COLLEGE_FOOTBALL)
+        // The basketball board answered with the same schools that day: two meetings.
+        assertNull(sole(card = card, among = listOf(cfb), slate = listOf(cfb, cbb), held = football))
+        // A college basketball board not loaded: a meeting there can't be ruled out.
+        assertNull(sole(card = card, among = listOf(cfb), held = football, loaded = { league, _ -> league != EspnLeagueMap.COLLEGE_BASKETBALL }))
+        assertNull(sole(card = card, among = listOf(cfb), held = football, loaded = { league, _ -> league != EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN }))
+        // Every college board answered, no other meeting: the football game.
+        assertEquals("cfb", sole(card = card, among = listOf(cfb), held = football))
+        // The mirror: a basketball game while the football board is not loaded.
+        val hoops = game("2026-11-29T19:00:00Z", id = "cbb", league = EspnLeagueMap.COLLEGE_BASKETBALL, home = "Michigan Wolverines", away = "Ohio State Buckeyes")
+        val basketball = listOf(EspnLeagueMap.COLLEGE_BASKETBALL)
+        assertEquals("cbb", sole(card = card, among = listOf(hoops), held = basketball))
+        assertNull(sole(card = card, among = listOf(hoops), held = basketball, loaded = { league, _ -> league != EspnLeagueMap.COLLEGE_FOOTBALL }))
+    }
+
+    @Test
+    fun `B2-1 a heading is read in the cleaned title, a colon heading and doubled spaces included`() {
+        assertEquals("w", SportsLiveSquad.ofTitle("WSL  -  Arsenal  vs  Chelsea Women"))
+        assertEquals("w", SportsLiveSquad.ofTitle("WSL: Arsenal vs Chelsea Women"))
+        assertEquals("w", SportsLiveSquad.ofTitle("WSL: Arsenal vs Chelsea"))
+        // #748 stands: a side's own marker is that side's alone.
+        assertNull(SportsLiveSquad.ofTitle("Arsenal vs Chelsea U21"))
+        assertNull(SportsLiveSquad.ofTitle("Fleetwood Town  vs  Leeds United U21"))
+    }
+
     // --- The repository's no-sport near match (#206) reads the same rule ------------------------------------------------
 
     private class Provider(private val boards: Map<ScoreFeed, List<ScoreSnapshot>>) : ScoreProvider {
