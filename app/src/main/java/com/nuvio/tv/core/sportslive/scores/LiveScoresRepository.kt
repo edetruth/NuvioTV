@@ -1377,8 +1377,12 @@ class LiveScoresRepository internal constructor(
             val dates = datesFor(card)
             val leagues = remembered[card.key]?.let(::listOf) ?: entry.leagues
             val cardFeeds = feedsOf(leagues, dates).toMutableList()
-            // A remembered soccer league keeps soccer/all until its own feed has data.
-            if (card.key in remembered && leagues.single().sport == "soccer" && cardFeeds.any { feeds[it]?.fetched != true }) {
+            // A card matched on its college or women's fallback stays held as its first match was (#639): both sides STRONG, and
+            // the women's league only for its game near the card's start ([nearCardStart]), never a later meeting of the pair.
+            val strict = entry.fallback != null && remembered[card.key] == entry.fallback
+            // A remembered soccer league keeps soccer/all until its own feed has data; never a fallback the card is held to
+            // (#740 review: the pair's men's game on soccer/all would land on the women's card).
+            if (card.key in remembered && !strict && leagues.single().sport == "soccer" && cardFeeds.any { feeds[it]?.fetched != true }) {
                 cardFeeds += feedsOf(listOf(EspnLeagueMap.SOCCER_ALL), dates)
             }
             // Over the budget: the feeds already budgeted for it (its own, above), else no score (never a stale one).
@@ -1413,9 +1417,6 @@ class LiveScoresRepository internal constructor(
                 }
                 continue
             }
-            // A card matched on its college or women's fallback stays held as its first match was (#639): both sides STRONG, and
-            // the women's league only for its game near the card's start ([nearCardStart]), never a later meeting of the pair.
-            val strict = entry.fallback != null && remembered[card.key] == entry.fallback
             var match = when {
                 entry.tennis -> matchOn(card, cardFeeds, tennis = true)
                 // A generic American football or basketball card (live.24): the pro feed's games as any card's, the college
