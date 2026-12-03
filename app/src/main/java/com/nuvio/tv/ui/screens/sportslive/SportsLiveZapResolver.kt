@@ -2,7 +2,12 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import androidx.annotation.VisibleForTesting
 import com.nuvio.tv.core.debrid.DirectDebridResolver
+import com.nuvio.tv.core.network.AddonHostPacer
+import com.nuvio.tv.core.network.AddonPriorityElement
+import com.nuvio.tv.core.network.AddonRequestPriority
+import com.nuvio.tv.core.network.AddonSourceStates
 import com.nuvio.tv.core.network.NetworkResult
+import com.nuvio.tv.core.network.addonPriorityOf
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
 import com.nuvio.tv.core.sportslive.SportsLiveAddonFetch
 import com.nuvio.tv.core.sportslive.LinkContext
@@ -57,6 +62,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -73,8 +79,14 @@ sealed interface SportsLiveLookup {
      */
     data class NonePlayable(val streams: List<Stream>) : SportsLiveLookup
 
-    /** No source returned any stream (every addon empty, failed or timed out with nothing). */
+    /** No source returned any stream (every addon answered empty, or failed for good). */
     data object NothingFound : SportsLiveLookup
+
+    /**
+     * Nothing playable yet, and the add-ons named [busy] have no sure answer (#754: refused, cooling down, not sent
+     * or timed out): never shown as "no streams".
+     */
+    data class StillLooking(val busy: List<String>) : SportsLiveLookup
 }
 
 /**
@@ -187,6 +199,16 @@ class SportsLiveZapResolver @Inject constructor(
     /** Prefetches running, by [SportsLiveItem.streamKey]: an OK or zap on that game joins its prefetch (B2). Guarded by itself. */
     private val prefetches = HashMap<String, Deferred<SportsLiveLookup>>()
 
+    /** #754: each running prefetch's priority request, raised when OK or a zap joins it. Guarded by [prefetches]. */
+    private val prefetchRequests = HashMap<String, com.nuvio.tv.core.network.AddonPriorityRequest>()
+
+    /** #754: the pacer whose host cool-downs a prefetch respects, and each add-on's answer state. */
+    @VisibleForTesting
+    internal var pacer: AddonHostPacer = AddonHostPacer.shared
+
+    @VisibleForTesting
+    internal var sourceStates: AddonSourceStates = AddonSourceStates.shared
+
     private sealed interface Event {
         data class Result(val result: NetworkResult<List<AddonStreams>>) : Event
         data object GraceOver : Event
@@ -217,7 +239,12 @@ class SportsLiveZapResolver @Inject constructor(
 
     suspend fun lookup(item: SportsLiveItem, forceRefresh: Boolean): SportsLiveLookup {
         // An OK or zap on a game being prefetched joins that lookup: no second search, no second probe race (B2).
-        if (!forceRefresh) runningPrefetch(item)?.let { return it.await() }
+        // #754: the prefetch's requests not sent yet go at this caller's priority from now on (PLAY for OK).
+        if (!forceRefresh) runningPrefetch(item)?.let { running ->
+            synchronized(prefetches) { prefetchRequests[item.streamKey] }
+                ?.raiseTo(addonPriorityOf(currentCoroutineContext()).priority)
+            return running.await()
+        }
         return timedLookup(item, forceRefresh, prefetch = false)
     }
 
@@ -227,7 +254,10 @@ class SportsLiveZapResolver @Inject constructor(
      * waiting leaves it to finish. A merged game's prefetch never cancels the fetches of the game being started
      * ([bestAcrossSources]).
      */
-    suspend fun prefetch(item: SportsLiveItem): SportsLiveLookup = prefetchJob(item).await()
+    suspend fun prefetch(item: SportsLiveItem): SportsLiveLookup = prefetch(item, AddonRequestPriority.FOCUS)
+
+    /** [prefetch] at [priority] (#754: a rested row is FOCUS, a zap neighbour NEAR). */
+    suspend fun prefetch(item: SportsLiveItem, priority: AddonRequestPriority): SportsLiveLookup = prefetchJob(item, priority).await()
 
     /**
      * True when OK or CH± on [item] would start with no addon request: a held "▶ Ready" link, a link known to play it
@@ -241,8 +271,10 @@ class SportsLiveZapResolver @Inject constructor(
     /** True when every source of [item] is on an addon cooling down after a rate limit (C1): a prefetch leaves it. */
     fun allSourcesCooling(item: SportsLiveItem): Boolean {
         val cooling = cooldown.coolingBaseUrls().mapTo(HashSet(), SportsLiveSourceCooldown::keyOf)
-        if (cooling.isEmpty()) return false
-        return (listOf(item) + item.alternates).all { SportsLiveSourceCooldown.keyOf(it.addonBaseUrl) in cooling }
+        // #754: or its add-on's host is cooling down after a 429.
+        return (listOf(item) + item.alternates).all {
+            SportsLiveSourceCooldown.keyOf(it.addonBaseUrl) in cooling || pacer.coolingUntil(it.addonBaseUrl) != null
+        }
     }
 
     /** True while [item]'s prefetch is running: a zap that joined it waits for it rather than skip (B2). */
@@ -251,13 +283,25 @@ class SportsLiveZapResolver @Inject constructor(
     private fun runningPrefetch(item: SportsLiveItem): Deferred<SportsLiveLookup>? =
         synchronized(prefetches) { prefetches[item.streamKey]?.takeIf { it.isActive } }
 
-    /** [item]'s prefetch already running, or a new one in [fetchScope]. */
-    private fun prefetchJob(item: SportsLiveItem): Deferred<SportsLiveLookup> = synchronized(prefetches) {
-        prefetches[item.streamKey]?.takeIf { it.isActive }?.let { return@synchronized it }
+    /** [item]'s prefetch already running (raised to [priority]), or a new one in [fetchScope] at [priority]. */
+    private fun prefetchJob(item: SportsLiveItem, priority: AddonRequestPriority): Deferred<SportsLiveLookup> = synchronized(prefetches) {
+        prefetches[item.streamKey]?.takeIf { it.isActive }?.let {
+            prefetchRequests[item.streamKey]?.raiseTo(priority)
+            return@synchronized it
+        }
         val key = item.streamKey
-        val started = fetchScope.async { timedLookup(item, forceRefresh = false, prefetch = true) }
+        val element = AddonPriorityElement(priority)
+        val started = fetchScope.async(element) { timedLookup(item, forceRefresh = false, prefetch = true) }
         prefetches[key] = started
-        started.invokeOnCompletion { synchronized(prefetches) { if (prefetches[key] === started) prefetches.remove(key) } }
+        prefetchRequests[key] = element.request
+        started.invokeOnCompletion {
+            synchronized(prefetches) {
+                if (prefetches[key] === started) {
+                    prefetches.remove(key)
+                    prefetchRequests.remove(key)
+                }
+            }
+        }
         started
     }
 
@@ -321,7 +365,7 @@ class SportsLiveZapResolver @Inject constructor(
         val stream = cached ?: run {
             val startedAtMs = takePreviewResolve(item) ?: return SportsLivePreviewLookup.NotPreviewable
             val resolved = try {
-                resolve(item)
+                withContext(AddonPriorityElement(AddonRequestPriority.FOCUS)) { resolve(item) }
             } catch (e: CancellationException) {
                 if (nowMs() - startedAtMs < PREVIEW_FREE_CANCEL_MS) refundPreviewResolve(item, startedAtMs)
                 throw e
@@ -362,18 +406,18 @@ class SportsLiveZapResolver @Inject constructor(
     }
 
     /**
-     * [item]'s streams from every addon but those cooling down after a rate limit (C1); each addon
-     * answers within a few seconds, its meta fallback asked alongside (#138, [SportsLiveAddonFetch]).
+     * [item]'s streams from every addon ([SportsLiveAddonFetch]), at the caller's priority (#754). An add-on cooling
+     * down is decided inside the shared search (it is not asked and reads as unknown), so every caller of one listing
+     * shares one search: a narrower search would cancel the others (#754 B4).
      */
-    private fun streamsOf(item: SportsLiveItem): Flow<NetworkResult<List<AddonStreams>>> {
+    private suspend fun streamsOf(item: SportsLiveItem): Flow<NetworkResult<List<AddonStreams>>> {
         SportsLiveAddonFetch.shared.markSports(item.id)
-        val cooling = cooldown.coolingBaseUrls()
-        return if (cooling.isEmpty()) {
-            streamRepository.getStreamsFromAllAddons(item.apiType, item.id)
-        } else {
-            streamRepository.getStreamsFromAllAddonsExcept(item.apiType, item.id, cooling)
-        }
+        return streamRepository.getStreamsFromAllAddons(item.apiType, item.id, priority = addonPriorityOf(currentCoroutineContext()))
     }
+
+    /** The add-ons of [sources] with no sure answer in their latest search (#754): refused, not sent, timed out. */
+    private fun busyOf(sources: List<SportsLiveItem>): List<String> =
+        sources.flatMap { source -> sourceStates.of(source.apiType, source.id).filterValues { it.unknown }.keys }.distinct()
 
     /** Drops the cached resolve for [item] (after a playback failure), so the next resolve refreshes it. */
     fun invalidate(item: SportsLiveItem) = resolveCache.invalidate(item.streamKey)
@@ -534,7 +578,8 @@ class SportsLiveZapResolver @Inject constructor(
         val installedOrder = installedOrder()
         // The most reliable source first; its best stream plays as soon as it is known.
         val sources = rankedSources(item, settings)
-        val fetches = sources.map { source -> fetchScope.async { fetchSource(item, source, installedOrder) } }
+        val priority = currentCoroutineContext()[AddonPriorityElement] ?: AddonPriorityElement(addonPriorityOf(currentCoroutineContext()))
+        val fetches = sources.map { source -> fetchScope.async(priority) { fetchSource(item, source, installedOrder) } }
         if (!prefetch) {
             val previous = synchronized(this) {
                 backgroundFetches.also { backgroundFetches = item.streamKey to fetches }
@@ -620,6 +665,7 @@ class SportsLiveZapResolver @Inject constructor(
         (preferredStream(quarantined.flatten(), settings, installedOrder.toSet()) ?: firstPlayable(quarantined))
             ?.let { return SportsLiveLookup.Found(it) }
         val all = fetched.flatten()
+        if (all.isEmpty()) busyOf(sources).takeIf { it.isNotEmpty() }?.let { return SportsLiveLookup.StillLooking(it) }
         return if (all.isEmpty()) SportsLiveLookup.NothingFound else SportsLiveLookup.NonePlayable(all)
     }
 
@@ -695,7 +741,8 @@ class SportsLiveZapResolver @Inject constructor(
                 .filterNot(::isNonStream)
             // Remember where each stream came from, so its plays are credited to this source.
             streams.forEach { SportsLiveExtraSources.noteStreamSource(card.id, it, source) }
-            Fetched(streams, finished)
+            // #754: a search with an add-on that has no sure answer (refused, not sent, timed out) is not final.
+            Fetched(streams, finished && !sourceStates.hasUnknown(source.apiType, source.id))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -794,6 +841,7 @@ class SportsLiveZapResolver @Inject constructor(
         if (decision != null) last?.let { streamProbe.recordResult(item, it) }
         (last as? NetworkResult.Success)?.data?.let(cooldown::noteNotices)
         decision?.stream?.let { return SportsLiveLookup.Found(raced(item, it, fresh, settings)) }
+        if (came.isEmpty()) busyOf(listOf(item)).takeIf { it.isNotEmpty() }?.let { return SportsLiveLookup.StillLooking(it) }
         return if (came.isEmpty()) SportsLiveLookup.NothingFound else SportsLiveLookup.NonePlayable(came)
     }
 
@@ -881,6 +929,14 @@ class SportsLiveZapResolver @Inject constructor(
      * searched to the end and nothing playable came back, or every addon's best link was probed dead.
      */
     suspend fun checkAhead(item: SportsLiveItem) {
+        // #754: near kickoff a check is NEAR (it must not starve), otherwise BACKGROUND.
+        val nearKickoff = item.startMs?.let { kotlin.math.abs(it - nowMs()) <= SportsLiveStreamThresholds.READY_LEAD_MS } == true
+        withContext(AddonPriorityElement(if (nearKickoff) AddonRequestPriority.NEAR else AddonRequestPriority.BACKGROUND)) {
+            checkAheadNow(item)
+        }
+    }
+
+    private suspend fun checkAheadNow(item: SportsLiveItem) {
         val skipped = checkAheadSkipped()
         val sources = listOf(item) + item.alternates
         val checkable = sources.filter { SportsLiveSourceCooldown.keyOf(it.addonBaseUrl) !in skipped }
@@ -898,7 +954,7 @@ class SportsLiveZapResolver @Inject constructor(
                 // A search still running with nothing yet is not reused: it proves nothing.
                 val held = streamRepository.getCachedStreamsFromAllAddons(source.apiType, source.id)
                     ?.takeIf { answered -> answered.any { it.streams.isNotEmpty() } }
-                val answer = held ?: checkSearch(source, skipped).let { (found, finished) ->
+                val answer = held ?: checkSearch(source).let { (found, finished) ->
                     if (!finished) complete = false
                     found
                 }
@@ -975,22 +1031,18 @@ class SportsLiveZapResolver @Inject constructor(
     }
 
     /**
-     * [source]'s streams for a check-ahead (#147), leaving out the [skipped] addons, within
-     * [SportsLiveStreamThresholds.CHECK_AHEAD_LOOKUP_MS]; and whether the search finished. With nothing to leave
-     * out it is the shared search Live now and the zaps use.
+     * [source]'s streams for a check-ahead (#147), within [SportsLiveStreamThresholds.CHECK_AHEAD_LOOKUP_MS]; and
+     * whether the search finished with every add-on's answer known. It is the shared search Live now and the zaps use.
      */
-    private suspend fun checkSearch(source: SportsLiveItem, skipped: Set<String>): Pair<List<AddonStreams>, Boolean> {
-        SportsLiveAddonFetch.shared.markSports(source.id)
-        val streams = if (skipped.isEmpty()) {
-            streamRepository.getStreamsFromAllAddons(source.apiType, source.id)
-        } else {
-            streamRepository.getStreamsFromAllAddonsExcept(source.apiType, source.id, skipped)
-        }
+    private suspend fun checkSearch(source: SportsLiveItem): Pair<List<AddonStreams>, Boolean> {
+        // #754 B4: the same shared search as a lookup's (no narrower key, which would cancel it); a slow add-on is
+        // simply not waited for past the check's own limit.
+        val streams = streamsOf(source)
         var last: NetworkResult<List<AddonStreams>>? = null
         val finished = withTimeoutOrNull(SportsLiveStreamThresholds.CHECK_AHEAD_LOOKUP_MS) {
             streams.collect { last = it }
             true
-        } == true
+        } == true && !sourceStates.hasUnknown(source.apiType, source.id)
         val result = last
         if (finished && result != null) streamProbe.recordResult(source, result)
         (result as? NetworkResult.Success)?.data?.let(cooldown::noteNotices)

@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import com.nuvio.tv.core.network.AddonPriorityRequest
+import com.nuvio.tv.core.network.AddonRequestPriority
+import com.nuvio.tv.core.network.AddonSourceStates
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.PlayerSettingsDataStore
@@ -37,6 +40,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -387,6 +391,62 @@ class SportsLiveZapResolverTest {
 
         assertEquals(SportsLiveLookup.NonePlayable(listOf(SD, HD)), found)
         assertEquals(3, streams.calls.size)
+    }
+
+    @Test
+    fun `a busy add-on is still looking, never nothing found`() = runTest {
+        // #754: B answered 429 (or was not sent): with nothing playable yet, the lookup says who is busy.
+        val states = AddonSourceStates()
+        streams.response = { flowOf(success()) }
+        val resolver = newResolver().also { it.sourceStates = states }
+        states.set(ITEM.apiType, ITEM.id, "Sports", AddonSourceStates.State.EMPTY)
+        states.set(ITEM.apiType, ITEM.id, "B", AddonSourceStates.State.RATE_LIMITED)
+
+        assertEquals(SportsLiveLookup.StillLooking(listOf("B")), resolver.lookup(ITEM))
+
+        // Every answer known and empty: nothing found.
+        states.set(ITEM.apiType, ITEM.id, "B", AddonSourceStates.State.EMPTY)
+        assertEquals(SportsLiveLookup.NothingFound, resolver.lookup(ITEM))
+    }
+
+    @Test
+    fun `a merged lookup with a busy source is still looking`() = runTest {
+        val states = AddonSourceStates()
+        streams.responses["game"] = { flowOf(success()) }
+        streams.responses["alt1"] = { flowOf(success(addon = "Other")) }
+        streams.responses["alt2"] = { flowOf(success(addon = "Third")) }
+        val resolver = newResolver().also { it.sourceStates = states }
+        states.set(ALT2.apiType, ALT2.id, "Third", AddonSourceStates.State.DEFERRED)
+
+        assertEquals(SportsLiveLookup.StillLooking(listOf("Third")), resolver.lookup(MERGED))
+    }
+
+    @Test
+    fun `a check ahead with a busy add-on never marks no stream yet`() = runTest {
+        val states = AddonSourceStates()
+        streams.response = { flowOf(success()) }
+        val resolver = newResolver().also { it.sourceStates = states }
+        states.set(ITEM.apiType, ITEM.id, "B", AddonSourceStates.State.RATE_LIMITED)
+
+        resolver.checkAhead(ITEM)
+
+        assertNotEquals(SportsLiveReadyMark.NO_STREAM, readiness.of(ITEM))
+    }
+
+    @Test
+    fun `a zap neighbour is prefetched at near priority and ok raises it to play`() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        streams.response = { kotlinx.coroutines.flow.flow { gate.await(); emit(success(SD)) } }
+        val resolver = newResolver()
+        val prefetch = async { resolver.prefetch(ITEM, AddonRequestPriority.NEAR) }
+        runCurrent()
+        assertEquals(listOf(AddonRequestPriority.NEAR), streams.priorities.map { it.priority })
+        val ok = async { resolver.lookup(ITEM) }
+        runCurrent()
+        assertEquals(AddonRequestPriority.PLAY, streams.priorities.single().priority)
+        gate.complete(Unit)
+        prefetch.await()
+        ok.await()
     }
 
     @Test
@@ -1090,6 +1150,7 @@ class SportsLiveZapResolverTest {
         /** Per video id; ids not listed get [response]. */
         val responses = mutableMapOf<String, () -> Flow<NetworkResult<List<AddonStreams>>>>()
         val calls = mutableListOf<Triple<String, String, Boolean>>()
+        val priorities = mutableListOf<AddonPriorityRequest>()
 
         override fun getStreamsFromAllAddons(
             type: String,
@@ -1100,9 +1161,11 @@ class SportsLiveZapResolverTest {
             priorityBingeGroup: String?,
             preferredPluginOnly: Boolean,
             continuePluginOnly: Boolean,
-            contentId: String?
+            contentId: String?,
+            priority: com.nuvio.tv.core.network.AddonPriorityRequest
         ): Flow<NetworkResult<List<AddonStreams>>> = flow {
             calls += Triple(type, videoId, forceRefresh)
+            priorities += priority
             emitAll((responses[videoId] ?: response)())
         }
 

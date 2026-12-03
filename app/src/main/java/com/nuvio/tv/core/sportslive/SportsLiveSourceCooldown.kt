@@ -18,7 +18,11 @@ import kotlinx.coroutines.flow.receiveAsFlow
  * New cool-downs are announced once ([announcements]): those started close together share one toast,
  * and one that has already ended by then is dropped.
  */
-class SportsLiveSourceCooldown(internal val nowMs: () -> Long = { System.currentTimeMillis() }) {
+class SportsLiveSourceCooldown(
+    internal val nowMs: () -> Long = { System.currentTimeMillis() },
+    /** #754 B2: the pacer whose host cool-down a notice starts, so nothing is sent to that host meanwhile. */
+    private val pacer: com.nuvio.tv.core.network.AddonHostPacer = com.nuvio.tv.core.network.AddonHostPacer.shared
+) {
     companion object {
         /** The process-wide cool-downs the app uses. */
         val shared = SportsLiveSourceCooldown()
@@ -55,6 +59,8 @@ class SportsLiveSourceCooldown(internal val nowMs: () -> Long = { System.current
         if (baseUrl.isBlank()) return
         val key = keyOf(baseUrl)
         val now = nowMs()
+        // #754 B2: nothing is sent to that add-on's host for the minutes it asked for, by any search.
+        pacer.coolDown(baseUrl, minutes)
         val isNew = synchronized(this) {
             val current = entries[key]?.takeIf { it.untilMs > now }
             entries[key] = Entry(name.trim(), maxOf(current?.untilMs ?: 0L, now + minutes * 60_000L))

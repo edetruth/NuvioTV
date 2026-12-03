@@ -1,5 +1,8 @@
 package com.nuvio.tv.data.repository
 
+import com.nuvio.tv.core.network.AddonPriorityHandle
+import com.nuvio.tv.core.network.AddonPriorityRequest
+import com.nuvio.tv.core.network.AddonSourceStates
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.domain.model.AddonStreams
 import kotlinx.coroutines.CancellationException
@@ -39,7 +42,8 @@ internal class StreamSearchSessionCache(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val completedTtlMs: Long = DEFAULT_COMPLETED_TTL_MS,
-    private val maxEntries: Int = DEFAULT_MAX_ENTRIES
+    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    private val sourceStates: AddonSourceStates = AddonSourceStates.shared
 ) {
     private data class Snapshot(
         val result: NetworkResult<List<AddonStreams>>,
@@ -53,6 +57,11 @@ internal class StreamSearchSessionCache(
         lateinit var job: Job
         @Volatile var invalidated: Boolean = false
         var completedAtMs: Long? = null
+        // #754: the session's requests go at the highest priority of its current callers.
+        val priority = AddonPriorityHandle()
+        // #754: a search that ended with an add-on unknown (refused, not sent, timed out) is kept only briefly.
+        var ttlMs: Long? = null
+        var startedAtMs: Long = 0L
         var lastSuccessfulResult: NetworkResult.Success<List<AddonStreams>>? = null
     }
 
@@ -62,19 +71,25 @@ internal class StreamSearchSessionCache(
     fun observe(
         key: StreamSearchRequestKey,
         forceRefresh: Boolean,
-        producer: () -> Flow<NetworkResult<List<AddonStreams>>>
+        priority: AddonPriorityRequest = AddonPriorityRequest(),
+        producer: (AddonPriorityHandle) -> Flow<NetworkResult<List<AddonStreams>>>
     ): Flow<NetworkResult<List<AddonStreams>>> = flow {
-        val session = acquireSession(key, forceRefresh, producer)
+        // Joined before the search starts, so its first requests go at this caller's priority (#754).
+        val (session, leave) = acquireSession(key, forceRefresh, priority, producer)
         var emittedVersion = -1L
-        emitAll(
-            session.state.transformWhile { snapshot ->
-                if (snapshot.version != emittedVersion) {
-                    emittedVersion = snapshot.version
-                    emit(snapshot.result)
+        try {
+            emitAll(
+                session.state.transformWhile { snapshot ->
+                    if (snapshot.version != emittedVersion) {
+                        emittedVersion = snapshot.version
+                        emit(snapshot.result)
+                    }
+                    !snapshot.isComplete
                 }
-                !snapshot.isComplete
-            }
-        )
+            )
+        } finally {
+            leave()
+        }
     }
 
     /**
@@ -106,20 +121,37 @@ internal class StreamSearchSessionCache(
     private suspend fun acquireSession(
         key: StreamSearchRequestKey,
         forceRefresh: Boolean,
-        producer: () -> Flow<NetworkResult<List<AddonStreams>>>
-    ): Session {
+        priority: AddonPriorityRequest,
+        producer: (AddonPriorityHandle) -> Flow<NetworkResult<List<AddonStreams>>>
+    ): Pair<Session, () -> Unit> {
         var created: Session? = null
+        var leave: () -> Unit = {}
         val selected = mutex.withLock {
             removeExpiredLocked()
             removeObsoleteSessionsLocked(key)
 
+            // #754 S3: a forced refresh of a sports listing joins a search that started under 10 s ago instead of
+            // cancelling it (the focus re-probe used to cancel the row prefetch 100 ms in).
+            val recent = sessions[key]?.takeIf {
+                forceRefresh && it.completedAtMs == null && !it.invalidated && nowMs() - it.startedAtMs < JOIN_RECENT_MS &&
+                    com.nuvio.tv.core.sportslive.SportsLiveAddonFetch.shared.isSports(key.videoId)
+            }
+            if (recent != null) {
+                leave = recent.priority.join(priority)
+                return@withLock recent
+            }
             if (forceRefresh) {
-                sessions.remove(key)?.cancelAndComplete()
+                sessions.remove(key)?.cancelAndComplete(key)
             } else {
-                sessions[key]?.let { return@withLock it }
+                sessions[key]?.let { existing ->
+                    leave = existing.priority.join(priority)
+                    return@withLock existing
+                }
             }
 
             createSession(key, producer).also { session ->
+                session.startedAtMs = nowMs()
+                leave = session.priority.join(priority)
                 sessions[key] = session
                 trimToSizeLocked()
                 created = session
@@ -128,12 +160,12 @@ internal class StreamSearchSessionCache(
         withContext(NonCancellable) {
             created?.job?.start()
         }
-        return selected
+        return selected to leave
     }
 
     private fun createSession(
         key: StreamSearchRequestKey,
-        producer: () -> Flow<NetworkResult<List<AddonStreams>>>
+        producer: (AddonPriorityHandle) -> Flow<NetworkResult<List<AddonStreams>>>
     ): Session {
         val session = Session(
             MutableStateFlow(
@@ -146,7 +178,7 @@ internal class StreamSearchSessionCache(
         )
         session.job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                producer().collect { result ->
+                producer(session.priority).collect { result ->
                     if (result is NetworkResult.Success && result.data.isNotEmpty()) {
                         session.lastSuccessfulResult = result
                     }
@@ -193,6 +225,12 @@ internal class StreamSearchSessionCache(
             if (sessions[key] !== session) return@withLock
             if (session.lastSuccessfulResult != null) {
                 session.completedAtMs = nowMs()
+                // Sports ids only (#754 S1): movies and series keep upstream's cache time.
+                if (com.nuvio.tv.core.sportslive.SportsLiveAddonFetch.shared.isSports(key.videoId) &&
+                    sourceStates.hasUnknown(key.type, key.videoId)
+                ) {
+                    session.ttlMs = UNKNOWN_TTL_MS
+                }
             } else {
                 sessions.remove(key)
             }
@@ -210,7 +248,7 @@ internal class StreamSearchSessionCache(
                 existingKey.sourceConfiguration != requestedKey.sourceConfiguration
             if (belongsToAnotherProfile || sourceConfigurationChanged) {
                 iterator.remove()
-                session.cancelAndComplete()
+                session.cancelAndComplete(existingKey)
             }
         }
     }
@@ -221,24 +259,26 @@ internal class StreamSearchSessionCache(
         while (iterator.hasNext()) {
             val session = iterator.next().value
             val completedAt = session.completedAtMs ?: continue
-            if (now - completedAt >= completedTtlMs) {
+            if (now - completedAt >= (session.ttlMs ?: completedTtlMs)) {
                 iterator.remove()
-                session.cancelAndComplete()
+                session.cancelAndComplete(null)
             }
         }
     }
 
     private fun trimToSizeLocked() {
+        // #754 (B6): only finished searches are evicted, least recently used first; a running one never is, so the
+        // cache may hold more than [maxEntries] until one finishes.
         while (sessions.size > maxEntries) {
-            val iterator = sessions.entries.iterator()
-            if (!iterator.hasNext()) return
-            val session = iterator.next().value
-            iterator.remove()
-            session.cancelAndComplete()
+            val finished = sessions.entries.firstOrNull { it.value.completedAtMs != null } ?: return
+            sessions.remove(finished.key)
+            finished.value.cancelAndComplete(null)
         }
     }
 
-    private fun Session.cancelAndComplete() {
+    /** Ends the session for every collector; [key] given when it may still be running: its unanswered add-ons are unknown. */
+    private fun Session.cancelAndComplete(key: StreamSearchRequestKey?) {
+        if (key != null && completedAtMs == null) sourceStates.cancelPending(key.type, key.videoId)
         invalidated = true
         state.update { current -> current.copy(isComplete = true) }
         job.cancel()
@@ -260,6 +300,9 @@ internal class StreamSearchSessionCache(
 
     private companion object {
         const val DEFAULT_COMPLETED_TTL_MS = 15 * 60 * 1_000L
-        const val DEFAULT_MAX_ENTRIES = 12
+        // #754 (B6): a game with 5 listings is 5 searches.
+        const val DEFAULT_MAX_ENTRIES = 48
+        const val UNKNOWN_TTL_MS = 60_000L
+        const val JOIN_RECENT_MS = 10_000L
     }
 }

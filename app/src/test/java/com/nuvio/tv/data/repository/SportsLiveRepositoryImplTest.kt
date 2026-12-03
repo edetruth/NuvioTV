@@ -715,7 +715,8 @@ class SportsLiveRepositoryImplTest {
             priorityBingeGroup: String?,
             preferredPluginOnly: Boolean,
             continuePluginOnly: Boolean,
-            contentId: String?
+            contentId: String?,
+            priority: com.nuvio.tv.core.network.AddonPriorityRequest
         ): Flow<NetworkResult<List<AddonStreams>>> = flow {
             calls += videoId
             emit(NetworkResult.Loading)

@@ -21,11 +21,15 @@ class SportsLivePrefetchHooks(
     val isCooling: (SportsLiveItem) -> Boolean,
     val verify: suspend (SportsLiveItem, Stream) -> Unit = { _, _ -> },
     /** True while a game's prefetch is running ([SportsLiveZapResolver.isPrefetching]). */
-    val isPrefetching: (SportsLiveItem) -> Boolean = { false }
+    val isPrefetching: (SportsLiveItem) -> Boolean = { false },
+    /** A zap neighbour's prefetch (#754: NEAR, after the playing game); null: [prefetch]. */
+    val prefetchNear: (suspend (SportsLiveItem) -> SportsLiveLookup)? = null
 ) {
     companion object {
         fun of(resolver: SportsLiveZapResolver) = SportsLivePrefetchHooks(
-            prefetch = resolver::prefetch,
+            // #754: a rested row is FOCUS, a zap neighbour NEAR (the pacer serves the opened game first).
+            prefetch = { item -> resolver.prefetch(item, com.nuvio.tv.core.network.AddonRequestPriority.FOCUS) },
+            prefetchNear = { item -> resolver.prefetch(item, com.nuvio.tv.core.network.AddonRequestPriority.NEAR) },
             isWarm = resolver::isWarm,
             isCooling = resolver::allSourcesCooling,
             // A link the lookup's own race just held is not probed again.
@@ -140,7 +144,7 @@ class SportsLiveStreamPrefetcher(
         scope.launch {
             val startedAt = System.currentTimeMillis()
             val found = try {
-                hooks.prefetch(item)
+                (if (reason == "neighbour") hooks.prefetchNear ?: hooks.prefetch else hooks.prefetch)(item)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

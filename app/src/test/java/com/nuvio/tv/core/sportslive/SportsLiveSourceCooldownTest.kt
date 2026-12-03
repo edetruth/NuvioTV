@@ -16,7 +16,17 @@ import org.junit.Test
 class SportsLiveSourceCooldownTest {
 
     private var now = 0L
-    private val cooldown = SportsLiveSourceCooldown(nowMs = { now })
+    private val pacer = com.nuvio.tv.core.network.AddonHostPacer(nowMs = { now })
+    private val cooldown = SportsLiveSourceCooldown(nowMs = { now }, pacer = pacer)
+
+    @Test
+    fun `a rate-limit notice cools the add-on's host in the pacer, so nothing is sent to it meanwhile`() {
+        // #754 B2: the notice used to leave the add-on out of the search; now the pacer must not send to it.
+        cooldown.noteNotices(listOf(addon("Sports", SPORTS_URL, notice("Rate limit reached, wait 7 min"))))
+
+        assertEquals(7 * 60_000L, pacer.coolingLeftMs("$SPORTS_URL/stream/tv/game.json"))
+        assertEquals(0L, pacer.coolingLeftMs("$OTHER_URL/stream/tv/game.json"))
+    }
 
     @Test
     fun `a rate-limit notice cools its addon down by base url for the minutes it names, then expires`() {

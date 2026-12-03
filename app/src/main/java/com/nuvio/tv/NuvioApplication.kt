@@ -109,6 +109,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         // Before super.onCreate(): Hilt creates injected services there, and the budget is read once.
         MemoryBudget.init(this)
         super.onCreate()
+        com.nuvio.tv.core.network.AddonHostPacer.shared.enabled = true // Fork #754: add-on requests are paced per host
+        com.nuvio.tv.core.network.AddonSourceStates.shared.enabled = true // Fork #754: an unanswered add-on is unknown, never empty
         com.nuvio.tv.core.sportslive.SportsLiveNetworkEvidence.install(this) // #755: a DNS failure is dead only while the network is up
         com.nuvio.tv.ui.screens.sportslive.SportsLiveCrashCapture.install(this)
         com.nuvio.tv.core.sportslive.debug.ShownGamesLog.install(this) // Fork T8: debug builds list the games shown, for the day review

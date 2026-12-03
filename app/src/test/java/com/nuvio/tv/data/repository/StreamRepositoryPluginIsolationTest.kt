@@ -51,6 +51,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 
 class StreamRepositoryPluginIsolationTest {
@@ -376,6 +377,8 @@ class StreamRepositoryPluginIsolationTest {
     fun `addons that answer with no streams give a final not-found error`() = runTest {
         val harness = newHarness(emptyList())
         coEvery { harness.api.getStreams(any()) } returns Response.success(StreamResponseDto(streams = emptyList()))
+        // #754 B1: the meta fallback must answer too (here: no meta, 404); an unanswered one is unknown, not "not found".
+        coEvery { harness.api.getMeta(any()) } returns Response.error(404, "".toResponseBody())
 
         val last = harness.repository.getStreamsFromAllAddons(type = "movie", videoId = "tt1341338").toList().last()
 

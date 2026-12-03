@@ -1,5 +1,6 @@
 package com.nuvio.tv.domain.repository
 
+import com.nuvio.tv.core.network.AddonPriorityRequest
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.AddonStreams
@@ -18,6 +19,8 @@ interface StreamRepository {
      * @param episode Optional episode number for TV shows (used by local plugins)
      * @param contentId The title's own id (its meta's), when known; built-in Usenet reads it when
      * the video id is an anime catalog's
+     * @param priority What the search is for (#754): its add-on requests are paced per host at the highest
+     * priority of its current callers
      * @return Flow of AddonStreams grouped by addon
      */
     fun getStreamsFromAllAddons(
@@ -29,21 +32,9 @@ interface StreamRepository {
         priorityBingeGroup: String? = null,
         preferredPluginOnly: Boolean = false,
         continuePluginOnly: Boolean = false,
-        contentId: String? = null
+        contentId: String? = null,
+        priority: AddonPriorityRequest = AddonPriorityRequest()
     ): Flow<NetworkResult<List<AddonStreams>>>
-
-    /**
-     * [getStreamsFromAllAddons] without asking the addons whose transport base url is in
-     * [excludedAddonBaseUrls] (Sports & Live: addons cooling down after a rate limit); every other
-     * addon is asked as usual. The default asks every addon.
-     */
-    fun getStreamsFromAllAddonsExcept(
-        type: String,
-        videoId: String,
-        excludedAddonBaseUrls: Set<String>,
-        forceRefresh: Boolean = false
-    ): Flow<NetworkResult<List<AddonStreams>>> =
-        getStreamsFromAllAddons(type, videoId, forceRefresh = forceRefresh)
 
     /**
      * Returns streams a recent search already holds for this video, including a plugin

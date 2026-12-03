@@ -1,6 +1,9 @@
 package com.nuvio.tv.data.repository
 
 import androidx.annotation.VisibleForTesting
+import com.nuvio.tv.core.network.AddonPriorityRequest
+import com.nuvio.tv.core.network.AddonRequestPriority
+import com.nuvio.tv.core.network.AddonSourceStates
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
 import com.nuvio.tv.core.sportslive.SportsLiveNoticeEntries
@@ -94,6 +97,10 @@ class SportsLiveStreamProbe @Inject constructor(
 
     private val _ended = MutableStateFlow<Set<String>>(emptySet())
 
+    /** #754: each add-on's answer state; an add-on with no sure answer leaves a search inconclusive. */
+    @VisibleForTesting
+    internal var sourceStates: AddonSourceStates = AddonSourceStates.shared
+
     /** Keys ([SportsLiveItem.streamKey]) of items whose latest conclusive result found no playable stream. */
     val ended: StateFlow<Set<String>> = _ended.asStateFlow()
 
@@ -110,7 +117,8 @@ class SportsLiveStreamProbe @Inject constructor(
         val forceRefresh = entry != null
         scope.launch {
             try {
-                permits.withPermit { record(item, search(item, forceRefresh)) }
+                // #754 F4: the focused game's re-probe is background work that must not starve.
+                permits.withPermit { record(item, search(item, forceRefresh, AddonPriorityRequest(AddonRequestPriority.BACKGROUND, essential = true))) }
             } finally {
                 inFlight.remove(key)
             }
@@ -135,8 +143,9 @@ class SportsLiveStreamProbe @Inject constructor(
 
     /** Records the outcome of a stream fetch made elsewhere (zap, merged cards) for [item]. */
     fun recordResult(item: SportsLiveItem, result: NetworkResult<List<AddonStreams>>) {
-        // A search that left out an addon cooling down cannot prove an end (C1).
-        record(item, verdictOf(result)?.takeUnless { it && cooldown.coolingBaseUrls().isNotEmpty() })
+        // A search that left out an addon cooling down, or one with an add-on whose answer is unknown (#754), cannot
+        // prove an end (C1).
+        record(item, verdictOf(result)?.takeUnless { it && (cooldown.coolingBaseUrls().isNotEmpty() || sourceStates.hasUnknown(item.apiType, item.id)) })
     }
 
     /**
@@ -183,7 +192,9 @@ class SportsLiveStreamProbe @Inject constructor(
             }
             try {
                 // Bypasses the stream session cache, which would replay the old empty answer.
-                permits.withPermit { record(item, search(item, forceRefresh = true), entry.rechecks + 1) }
+                permits.withPermit {
+                    record(item, search(item, forceRefresh = true, AddonPriorityRequest(AddonRequestPriority.BACKGROUND)), entry.rechecks + 1)
+                }
             } finally {
                 inFlight.remove(key)
             }
@@ -191,18 +202,15 @@ class SportsLiveStreamProbe @Inject constructor(
     }
 
     /** The verdict of a full search; null on a timeout or an exception. */
-    private suspend fun search(item: SportsLiveItem, forceRefresh: Boolean): Boolean? {
+    private suspend fun search(item: SportsLiveItem, forceRefresh: Boolean, priority: AddonPriorityRequest): Boolean? {
         var last: NetworkResult<List<AddonStreams>>? = null
-        // An addon cooling down is not asked; without its answer, finding nothing proves no end (C1).
+        // An addon cooling down is not asked (inside the shared search, #754 B4); without its answer, finding nothing
+        // proves no end (C1).
         val cooling = cooldown.coolingBaseUrls()
         val finished = try {
             withTimeoutOrNull(PROBE_TIMEOUT_MS) {
-                val streams = if (cooling.isEmpty()) {
-                    streamRepository.getStreamsFromAllAddons(item.apiType, item.id, forceRefresh = forceRefresh)
-                } else {
-                    streamRepository.getStreamsFromAllAddonsExcept(item.apiType, item.id, cooling, forceRefresh)
-                }
-                streams.collect { last = it }
+                streamRepository.getStreamsFromAllAddons(item.apiType, item.id, forceRefresh = forceRefresh, priority = priority)
+                    .collect { last = it }
                 true
             }
         } catch (e: CancellationException) {
@@ -211,7 +219,7 @@ class SportsLiveStreamProbe @Inject constructor(
             null
         }
         val verdict = if (finished == null) null else last?.let(::verdictOf)
-        return if (verdict == true && cooling.isNotEmpty()) null else verdict
+        return if (verdict == true && (cooling.isNotEmpty() || sourceStates.hasUnknown(item.apiType, item.id))) null else verdict
     }
 
     /** True = ended, false = alive, null = inconclusive. */

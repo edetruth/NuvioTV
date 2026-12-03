@@ -60,6 +60,11 @@ fun SportsLivePlayHost(
                         context.getString(R.string.sports_live_no_streams_found),
                         context.getString(R.string.sports_live_no_streams_found_line)
                     )
+                    SportsLivePlayEvent.SourcesBusy -> SportsLiveToasts.show(
+                        SportsLiveToastKind.PROBLEM,
+                        context.getString(R.string.sports_live_addon_busy),
+                        context.getString(R.string.sports_live_addon_busy_line)
+                    )
                     is SportsLivePlayEvent.NoStream -> SportsLiveToasts.show(
                         SportsLiveToastKind.PROBLEM,
                         context.getString(R.string.sports_live_zap_no_stream, event.name)

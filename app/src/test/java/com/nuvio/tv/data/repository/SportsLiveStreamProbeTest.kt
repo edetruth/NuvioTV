@@ -229,6 +229,24 @@ class SportsLiveStreamProbeTest {
     }
 
     @Test
+    fun `a search where one add-on was refused never marks an item ended`() = runTest {
+        // #754: A answered empty but B was refused (429, unknown): finding nothing proves no end.
+        val states = com.nuvio.tv.core.network.AddonSourceStates()
+        streams.responses["busy"] = { result() }
+        val probe = newProbe().also { it.sourceStates = states }
+        states.set("sport", "busy", "A", com.nuvio.tv.core.network.AddonSourceStates.State.EMPTY)
+        states.set("sport", "busy", "B", com.nuvio.tv.core.network.AddonSourceStates.State.RATE_LIMITED)
+
+        probe.reprobeIfStale(item("busy"))
+        advanceTimeBy(1)
+        probe.recordResult(item("busy"), NetworkResult.Success(listOf(AddonStreams("A", null, emptyList()))))
+
+        assertEquals(emptySet<String>(), probe.ended.value)
+        // The focused game's re-probe is background work that must not starve (F4).
+        assertEquals(listOf(true), streams.essentials)
+    }
+
+    @Test
     fun `a result reported by another stream fetch marks or clears an item`() = runTest {
         val probe = newProbe()
 
@@ -275,6 +293,7 @@ class SportsLiveStreamProbeTest {
         val responses = mutableMapOf<String, () -> Flow<NetworkResult<List<AddonStreams>>>>()
         val calls = mutableListOf<Pair<String, String>>()
         val forceRefreshes = mutableListOf<Boolean>()
+        val essentials = mutableListOf<Boolean>()
         private var active = 0
         var maxActive = 0
 
@@ -287,10 +306,12 @@ class SportsLiveStreamProbeTest {
             priorityBingeGroup: String?,
             preferredPluginOnly: Boolean,
             continuePluginOnly: Boolean,
-            contentId: String?
+            contentId: String?,
+            priority: com.nuvio.tv.core.network.AddonPriorityRequest
         ): Flow<NetworkResult<List<AddonStreams>>> = flow {
             calls += type to videoId
             forceRefreshes += forceRefresh
+            essentials += priority.essential
             active++
             maxActive = maxOf(maxActive, active)
             try {
