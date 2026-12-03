@@ -40,7 +40,7 @@ class SportsLiveHeldFinalGuardTest {
                     if (!code.contains("results::heldFinals")) problems += "$name: does not read ResultsRepository.heldFinals"
                     if (!code.contains("HeldFinal.hides(")) problems += "$name: does not hide held finals through HeldFinal.hides"
                     // #651: never "held && !revealed" (the Reveal the page was opened with).
-                    if (Regex("""held\w*(\([^)]*\))?\)?\s*&&\s*!revealed\b""").containsMatchIn(code)) problems += "$name: held final gated on the inherited Reveal"
+                    if (code.lines().any(::gatesHeldOnInheritedReveal)) problems += "$name: held final gated on the inherited Reveal"
                 }
                 Kind.GATE_INSIDE -> if (!Regex("""results\.(load|loadOther|catchUpDay)\(""").containsMatchIn(code)) problems += "$name: reads no gated ResultsRepository call"
                 Kind.LIVE_SNAPSHOT -> if (!code.contains("GameInfoBuilder.of(")) problems += "$name: no longer gated by the delayed snapshot"
@@ -66,12 +66,16 @@ class SportsLiveHeldFinalGuardTest {
 
     @Test
     fun `the guard's pattern catches a held final gated on the inherited Reveal`() {
-        val pattern = Regex("""held\w*(\([^)]*\))?\)?\s*&&\s*!revealed\b""")
-        assertTrue(pattern.containsMatchIn("spoilerProtected || (heldBack && !revealed)"))
-        assertTrue(pattern.containsMatchIn("(game.eventId in held || game.eventId in inPlay) && !revealed"))
-        assertTrue(pattern.containsMatchIn("val x = held(event) && !revealed"))
-        assertFalse(pattern.containsMatchIn("HeldFinal.hides(heldBack, revealedHere = revealedHere)"))
+        assertTrue(gatesHeldOnInheritedReveal("spoilerProtected || (heldBack && !revealed)"))
+        assertTrue(gatesHeldOnInheritedReveal("(game.eventId in held || game.eventId in inPlay) && !revealed"))
+        assertTrue(gatesHeldOnInheritedReveal("private fun held(event: ScoreSnapshot): Boolean = event.eventId in inPlay && !revealed"))
+        assertFalse(gatesHeldOnInheritedReveal("HeldFinal.hides(heldBack, revealedHere = revealedHere)"))
+        assertFalse(gatesHeldOnInheritedReveal("if (!revealed) load()"))
     }
+
+    /** A line that hides a held (or still in play) final behind `!revealed`, the Reveal the page may have inherited (#651). */
+    private fun gatesHeldOnInheritedReveal(line: String): Boolean =
+        Regex("""!revealed\b""").containsMatchIn(line) && Regex("""\b(held\w*|inPlay)\b""").containsMatchIn(line)
 
     @Test
     fun `HeldFinal hides a held final until a Reveal pressed on the page`() {
