@@ -98,26 +98,9 @@ class SportsLiveLinkRaceTest {
     }
 
     @Test
-    fun `only a media playlist with recent segments is live`() {
-        val now = 1_763_500_000_000L
-        val recent = java.time.Instant.ofEpochMilli(now - 20_000).toString()
-        val old = java.time.Instant.ofEpochMilli(now - 30 * 60_000).toString()
-        val media = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:100\n#EXTINF:6.0,\nseg100.ts\n"
-
-        assertEquals(ProbeVerdict.OK, SportsLiveMediaPlaylist.verdict(media, now))
-        assertEquals(ProbeVerdict.OK, SportsLiveMediaPlaylist.verdict(media.replace("#EXTINF", "#EXT-X-PROGRAM-DATE-TIME:$recent\n#EXTINF"), now))
-        assertEquals(ProbeVerdict.DEAD, SportsLiveMediaPlaylist.verdict(media.replace("#EXTINF", "#EXT-X-PROGRAM-DATE-TIME:$old\n#EXTINF"), now))
-        assertEquals(ProbeVerdict.DEAD, SportsLiveMediaPlaylist.verdict(media + "#EXT-X-ENDLIST\n", now))
-        assertEquals(ProbeVerdict.DEAD, SportsLiveMediaPlaylist.verdict("#EXTM3U\n#EXT-X-TARGETDURATION:6\n", now))
-        assertEquals(ProbeVerdict.DEAD, SportsLiveMediaPlaylist.verdict("", now))
-        assertEquals(ProbeVerdict.UNKNOWN, SportsLiveMediaPlaylist.verdict("<html>blocked</html>", now))
-    }
-
-    @Test
     fun `a master playlist alone proves nothing and names its first variant`() {
         val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=3000000\nhigh/index.m3u8\n"
 
-        assertEquals(ProbeVerdict.UNKNOWN, SportsLiveMediaPlaylist.verdict(master, 0L))
         assertTrue(SportsLiveMediaPlaylist.isMaster(master))
         assertEquals("low/index.m3u8", SportsLiveMediaPlaylist.firstVariant(master))
         assertTrue(SportsLiveMediaPlaylist.isHls("https://cdn.example.invalid/live/index.m3u8?token=1"))

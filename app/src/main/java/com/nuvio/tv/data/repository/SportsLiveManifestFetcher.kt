@@ -9,6 +9,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -55,7 +56,8 @@ class SportsLiveManifestFetcher @Inject constructor() {
                         return@withContext ManifestResponse(
                             response.code,
                             if (response.isSuccessful) bodyStart(response, maxBytes) else null,
-                            finalUrl = target.toString()
+                            finalUrl = target.toString(),
+                            dateMs = serverNowMs(response)
                         )
                     }
                 }
@@ -66,8 +68,9 @@ class SportsLiveManifestFetcher @Inject constructor() {
             null
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            null
+        } catch (e: Exception) {
+            // #586: a host that does not exist is a dead link for every caller, not "no answer".
+            if (isDnsFailure(e)) ManifestResponse(0, null, dnsFailed = true) else null
         }
     }
 
@@ -82,6 +85,19 @@ class SportsLiveManifestFetcher @Inject constructor() {
         const val TIMEOUT_S = 8L
         const val MAX_BYTES = 64L * 1024
         const val MAX_REDIRECTS = 3
+
+        /** True when [e] (or its cause) says the host does not exist (#586). */
+        fun isDnsFailure(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(6).any { it is UnknownHostException }
+
+        /**
+         * The server's own clock as [response] saw it: its `Date` header plus its `Age` (a cache may hold an old Date), so
+         * freshness needs no device clock (#586); null when it sent no usable Date.
+         */
+        fun serverNowMs(response: okhttp3.Response): Long? {
+            val date = response.headers.getDate("Date")?.time ?: return null
+            val ageS = response.header("Age")?.trim()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+            return date + ageS * 1_000L
+        }
 
         /**
          * The redirect from [from] to [location]: null (not followed, no verdict) when there is no usable

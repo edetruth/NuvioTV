@@ -7,7 +7,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.time.OffsetDateTime
 
 /** What one probe of a link found (#147). */
 enum class ProbeVerdict {
@@ -24,14 +23,10 @@ enum class ProbeVerdict {
 /**
  * Reads an HLS playlist for a start's probe (#147). Only a *media* playlist with recent segments counts as
  * live (#110): a master playlist says nothing on its own, so the caller fetches its first variant
- * ([firstVariant]) and asks again.
+ * ([firstVariant]) and asks again. The verdict itself is [SportsLiveLinkVerdict] (#586).
  */
 object SportsLiveMediaPlaylist {
-    private const val HEADER = "#EXTM3U"
     private const val VARIANT = "#EXT-X-STREAM-INF"
-    private const val SEGMENT = "#EXTINF"
-    private const val END_LIST = "#EXT-X-ENDLIST"
-    private const val DATE_TIME = "#EXT-X-PROGRAM-DATE-TIME:"
 
     fun isMaster(body: String): Boolean = VARIANT in body
 
@@ -41,22 +36,6 @@ object SportsLiveMediaPlaylist {
         val at = lines.indexOfFirst { it.startsWith(VARIANT) }
         if (at < 0) return null
         return lines.drop(at + 1).firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
-    }
-
-    /**
-     * Media playlist [body] read at [nowMs]: live ([ProbeVerdict.OK]) when it has segments and no end, and its
-     * newest program date (when it writes one) is within [SportsLiveStreamThresholds.MEDIA_PLAYLIST_STALE_MS].
-     */
-    fun verdict(body: String?, nowMs: Long): ProbeVerdict {
-        if (body.isNullOrBlank()) return ProbeVerdict.DEAD
-        if (!body.trimStart().startsWith(HEADER)) return ProbeVerdict.UNKNOWN
-        if (isMaster(body)) return ProbeVerdict.UNKNOWN
-        if (END_LIST in body || SEGMENT !in body) return ProbeVerdict.DEAD
-        val newest = body.lineSequence()
-            .filter { it.startsWith(DATE_TIME) }
-            .mapNotNull { line -> runCatching { OffsetDateTime.parse(line.removePrefix(DATE_TIME).trim()).toInstant().toEpochMilli() }.getOrNull() }
-            .maxOrNull()
-        return if (newest != null && nowMs - newest > SportsLiveStreamThresholds.MEDIA_PLAYLIST_STALE_MS) ProbeVerdict.DEAD else ProbeVerdict.OK
     }
 
     /** True when [url]'s path is an HLS playlist. */

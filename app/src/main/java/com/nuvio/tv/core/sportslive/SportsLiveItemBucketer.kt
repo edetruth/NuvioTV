@@ -1197,6 +1197,15 @@ object SportsLiveItemBucketer {
     private const val SKATING = "Skating"
     private const val RACING = "Racing"
 
+    /**
+     * Whether [item] is a replay by the Replays tab's own rule: a replay item, or a finished event from a catalog the user
+     * included by override (it keeps its EVENTS kind). The link rule (#586) reads this, never `kind` alone: a finished
+     * (ENDLIST) playlist is a working replay, not a dead live link.
+     */
+    fun isReplay(item: SportsLiveItem, nowMs: Long): Boolean =
+        item.kind == SportsLiveKind.REPLAY ||
+            (item.viaOverride && item.kind == SportsLiveKind.EVENTS && !item.isLive && !isUpcoming(item, nowMs))
+
     private fun belongsTo(item: SportsLiveItem, tab: SportsLiveTab, nowMs: Long): Boolean {
         val replay = item.kind == SportsLiveKind.REPLAY
         return when (tab) {
@@ -1211,9 +1220,7 @@ object SportsLiveItemBucketer {
             SportsLiveTab.CHANNELS -> item.isChannel && !replay
             // A finished event from a catalog the user included by override is shown on demand as a
             // replay rather than dropped; rule-claimed catalogs keep the 4-hour cut-off.
-            SportsLiveTab.REPLAYS -> (replay ||
-                (item.viaOverride && item.kind == SportsLiveKind.EVENTS && !item.isLive && !isUpcoming(item, nowMs))) &&
-                !SportsLiveNonSport.isNonSport(item)
+            SportsLiveTab.REPLAYS -> isReplay(item, nowMs) && !SportsLiveNonSport.isNonSport(item)
             // Results come from the score feed, never from addon items.
             SportsLiveTab.RESULTS -> false
         }

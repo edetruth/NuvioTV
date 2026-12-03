@@ -4,29 +4,38 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.Stream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** What one look at a game's HLS manifest says (#60 phase 2). */
+/** What one look at a game's HLS manifest says (#60 phase 2); the shared rule is [SportsLiveLinkVerdict] (#586). */
 enum class LinkCheckResult {
-    /** 404, an empty manifest, or one that ends (`#EXT-X-ENDLIST`): the stream is over. */
+    /** 404/410, a DNS failure, an empty or segment-less or ended playlist, or one gone stale: the stream is over. */
     DEAD,
 
-    /** A playlist that goes on. */
+    /** A live media playlist whose segments are moving or fresh. */
     ALIVE,
 
-    /** Anything else (no answer, a timeout, a 403 (often a geo block or token), a server error): no verdict. */
+    /** Anything else (no answer, a timeout, a 403 (often a geo block or token), a 429, a server error): no verdict. */
     UNKNOWN
 }
 
 /**
  * A manifest fetch's answer: the HTTP [code], the [body] (the first part of it) when successful, and [finalUrl], where it
- * was read after any redirects (#279: a playlist's relative links resolve against it); null when not known.
+ * was read after any redirects (#279: a playlist's relative links resolve against it); null when not known. [dateMs] is
+ * the server's own clock (its `Date` header plus `Age`), so freshness is judged without the device clock's skew (#586);
+ * [dnsFailed] says the host does not exist (code 0), which every caller reads as a dead link (#586).
  */
-data class ManifestResponse(val code: Int, val body: String?, val finalUrl: String? = null)
+data class ManifestResponse(
+    val code: Int,
+    val body: String?,
+    val finalUrl: String? = null,
+    val dateMs: Long? = null,
+    val dnsFailed: Boolean = false
+)
 
 /**
  * One link check: the card ([key], its [SportsLiveItem.streamKey]), its already-resolved [url] and the
@@ -44,24 +53,6 @@ data class LinkCheckRequest(
 )
 
 object SportsLiveManifestVerdict {
-    private const val END_LIST = "#EXT-X-ENDLIST"
-    private const val PLAYLIST_HEADER = "#EXTM3U"
-
-    /** [response]: null when there was no answer at all. */
-    fun classify(response: ManifestResponse?): LinkCheckResult {
-        val code = response?.code ?: return LinkCheckResult.UNKNOWN
-        // A 403 is often a geo block or an expired token, not an ended stream: no verdict.
-        if (code == 404) return LinkCheckResult.DEAD
-        if (code !in 200..299) return LinkCheckResult.UNKNOWN
-        val body = response.body
-        return when {
-            body.isNullOrBlank() -> LinkCheckResult.DEAD
-            END_LIST in body -> LinkCheckResult.DEAD
-            body.trimStart().startsWith(PLAYLIST_HEADER) -> LinkCheckResult.ALIVE
-            else -> LinkCheckResult.UNKNOWN
-        }
-    }
-
     /**
      * The check for [item] on [stream], resolved at [resolvedAtMs]: only a fresh resolve (the resolve
      * cache's, at most five minutes old), never an older link that once played, and never a resolve
@@ -129,8 +120,22 @@ class SportsLiveLinkVerdicts {
     /** Card keys whose dead verdict stands. */
     val deadKeys: Set<String> get() = _dead.value.keys
 
+    /** A verdict found on an older link never replaces one found on a newer link (#586: a slow check finishing late). */
     internal fun markDead(key: String, dead: Dead) {
-        _dead.update { current -> if (current.size >= MAX_REMEMBERED) mapOf(key to dead) else current + (key to dead) }
+        _dead.update { current ->
+            val held = current[key]
+            when {
+                held != null && held.resolvedAtMs > dead.resolvedAtMs -> current
+                current.size >= MAX_REMEMBERED -> mapOf(key to dead)
+                else -> current + (key to dead)
+            }
+        }
+    }
+
+    /** A link found alive clears a verdict only when the verdict came from that link or an older one (#586). */
+    internal fun clearIfNotNewer(key: String, resolvedAtMs: Long) {
+        val held = _dead.value[key] ?: return
+        if (held.resolvedAtMs <= resolvedAtMs) clear(key)
     }
 
     internal fun clear(key: String) {
@@ -162,7 +167,8 @@ class SportsLiveLinkChecker(
     private val cooldown: SportsLiveSourceCooldown = SportsLiveSourceCooldown.shared,
     private val trust: SportsLiveSourceTrust = SportsLiveSourceTrust.shared,
     private val verdicts: SportsLiveLinkVerdicts = SportsLiveLinkVerdicts(),
-    private val nowMs: () -> Long = { System.currentTimeMillis() }
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val wait: suspend (Long) -> Unit = { delay(it) }
 ) {
     /** The resolve each card was last checked on, by card key. */
     private val checked = HashMap<String, Long>()
@@ -210,22 +216,38 @@ class SportsLiveLinkChecker(
         return true
     }
 
+    /**
+     * The settled verdict of [SportsLiveLinkVerdict] (#586: a master alone is not alive, an undated playlist is read twice).
+     * A cancelled check gives its slot back so the link is checked again; a check whose link was superseded while it waited
+     * writes nothing.
+     */
     private suspend fun check(request: LinkCheckRequest) {
-        val response = try {
-            fetch(request.url, request.headers)
+        val verdict = try {
+            SportsLiveLinkVerdict.check(fetch, request.url, request.headers, LinkContext.LIVE_GAME, ReadMode.SETTLED, nowMs, wait)
         } catch (e: CancellationException) {
+            release(request)
             throw e
-        } catch (_: Exception) {
-            null
         }
-        val result = SportsLiveManifestVerdict.classify(response)
-        trust.record(request.source, result)
-        when (result) {
-            LinkCheckResult.DEAD -> verdicts.markDead(request.key, SportsLiveLinkVerdicts.Dead(nowMs(), request.resolvedAtMs))
-            // A later link that answers: the card is live again.
-            LinkCheckResult.ALIVE -> verdicts.clear(request.key)
-            LinkCheckResult.UNKNOWN -> Unit
+        val result = when (verdict) {
+            LinkVerdict.DEAD -> LinkCheckResult.DEAD
+            LinkVerdict.LIVE -> LinkCheckResult.ALIVE
+            LinkVerdict.UNKNOWN -> LinkCheckResult.UNKNOWN
         }
+        synchronized(this) {
+            if (checked[request.key] != request.resolvedAtMs) return
+            trust.record(request.source, result)
+            when (result) {
+                LinkCheckResult.DEAD -> verdicts.markDead(request.key, SportsLiveLinkVerdicts.Dead(nowMs(), request.resolvedAtMs))
+                // A later link that answers: the card is live again.
+                LinkCheckResult.ALIVE -> verdicts.clearIfNotNewer(request.key, request.resolvedAtMs)
+                LinkCheckResult.UNKNOWN -> Unit
+            }
+        }
+    }
+
+    @Synchronized
+    private fun release(request: LinkCheckRequest) {
+        if (checked[request.key] == request.resolvedAtMs) checked.remove(request.key)
     }
 
     companion object {
