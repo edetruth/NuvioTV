@@ -790,7 +790,8 @@ class ScoreMatcher(
          */
         private fun slateOf(league: EspnLeague): List<EspnLeague> = when {
             league.sport == SOCCER -> listOf(EspnLeagueMap.SOCCER_ALL)
-            league == EspnLeagueMap.COLLEGE_BASKETBALL -> listOf(league, EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN)
+            // #749 B1-1: the same two schools meet in football and basketball, men's and women's: every college board.
+            league in COLLEGE_FEEDS -> listOf(EspnLeagueMap.COLLEGE_FOOTBALL, EspnLeagueMap.COLLEGE_BASKETBALL, EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN)
             else -> listOf(league)
         }
 
