@@ -147,6 +147,28 @@ class SportsLiveYourTeamsTest {
     }
 
     @Test
+    fun `722 - a Delayed game past its start is not Started on the strip, as Live now reads it`() {
+        val delayed = row("delayed", followed = true, group = ScoreboardGroup.STARTING_SOON, startMs = now - hour).copy(
+            status = com.nuvio.tv.core.sportslive.GameStatus.Postponed("Rain Delay", mayResume = true, wasIn = false)
+        )
+        val entry = YourTeams.strip(listOf(delayed), emptyList(), emptyList(), now, zone).single() as YourTeamsEntry.LaterToday
+        assertFalse(entry.started)
+    }
+
+    @Test
+    fun `722 - a game past its start that Live now holds as Starting soon is not Started on the strip`() {
+        val start = now - 10 * 60_000L
+        val late = row("late", followed = true, group = ScoreboardGroup.STARTING_SOON, startMs = start).copy(
+            status = com.nuvio.tv.core.sportslive.GameStatus.StartingSoon(start, null)
+        )
+        val entry = YourTeams.strip(listOf(late), emptyList(), emptyList(), now, zone).single() as YourTeamsEntry.LaterToday
+        assertFalse(entry.started)
+        // The clock alone still says started where no status contradicts it (an Upcoming game past its start).
+        assertTrue(YourTeams.startedByTruth(com.nuvio.tv.core.sportslive.GameStatus.Upcoming(now - hour, true), now - hour, now))
+        assertFalse(YourTeams.startedByTruth(com.nuvio.tv.core.sportslive.GameStatus.Postponed("Delayed", true, false), now - hour, now))
+    }
+
+    @Test
     fun `L4 - the heading does not count a followed game postponed in its live place, a suspended one it does`() {
         val postponed = liveFollowed.copy(status = com.nuvio.tv.core.sportslive.GameStatus.Postponed("Postponed", mayResume = false))
         assertEquals(0, YourTeams.summary(YourTeams.strip(listOf(postponed), emptyList(), emptyList(), now, zone)).live)

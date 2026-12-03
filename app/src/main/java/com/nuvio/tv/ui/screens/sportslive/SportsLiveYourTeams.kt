@@ -118,6 +118,15 @@ internal object YourTeams {
     /** A game whose start passed stays "Started" this long while no addon lists it live yet (research Q17). */
     const val STARTED_KEEP_MS = 3 * 60 * 60_000L
 
+    /**
+     * #722: "Started" only when nothing Live now reads contradicts it. A game Live now holds as Delayed (Postponed) or
+     * Starting soon (a late start still waiting) is not started on the strip either: its card reads that status's word or
+     * its time, from the same [GameStatus] as the list row, never from the clock alone.
+     */
+    fun startedByTruth(status: com.nuvio.tv.core.sportslive.GameStatus, startMs: Long, nowMs: Long): Boolean =
+        startMs <= nowMs && status !is com.nuvio.tv.core.sportslive.GameStatus.Postponed &&
+            status !is com.nuvio.tv.core.sportslive.GameStatus.StartingSoon
+
     /** At most this many replays, the newest. */
     const val MAX_REPLAYS = 3
 
@@ -149,7 +158,7 @@ internal object YourTeams {
         val startingSoon = liveRows.filter { it.followed && it.group == ScoreboardGroup.STARTING_SOON && it.art != null }
         val later = (upcomingRows.filter { !it.item.isLive } + startingSoon).asSequence()
             .filter { it.followed && it.group != ScoreboardGroup.LIVE && it.art != null && it.item.streamKey !in liveKeys }
-            .mapNotNull { row -> agendaStartOf(row)?.let { start -> YourTeamsEntry.LaterToday(row, start, started = start <= nowMs) } }
+            .mapNotNull { row -> agendaStartOf(row)?.let { start -> YourTeamsEntry.LaterToday(row, start, started = startedByTruth(row.status, start, nowMs)) } }
             .filter { it.startMs > nowMs - STARTED_KEEP_MS && Instant.ofEpochMilli(it.startMs).atZone(zone).toLocalDate() == today }
             .distinctBy { it.row.item.streamKey }
             .sortedBy { it.startMs }
@@ -493,7 +502,14 @@ internal fun SportsLiveYourTeamsStrip(
                         // Started (research Q17), or a game that cannot be reminded (#696: listed live early; its Stage leads with
                         // Watch and its menu has no Remind me): no bell, OK plays.
                         is YourTeamsEntry.LaterToday -> SlimFace(
-                            status = SlimStatus.Time(if (entry.started) startedWord else agendaTimeText(entry.startMs)),
+                            status = SlimStatus.Time(
+                                when {
+                                    entry.started -> startedWord
+                                    entry.row.status is com.nuvio.tv.core.sportslive.GameStatus.Postponed ->
+                                        statusStrings.chip.offWord((entry.row.status as com.nuvio.tv.core.sportslive.GameStatus.Postponed).text, statusStrings.postponed)
+                                    else -> agendaTimeText(entry.startMs)
+                                }
+                            ),
                             corner = when {
                                 ready -> SlimCorner.Ready
                                 !YourTeams.remindable(entry, System.currentTimeMillis()) -> null
