@@ -86,22 +86,23 @@ class StartlessClubInitialsTest {
     private fun strong(name: String, team: ScoreTeam) = ScoreMatcher.isStrongSide(name, team, "afc.cup")
 
     @Test
-    fun `a club's code with its club tag or its initials names it STRONG`() {
+    fun `a club's code with its club tag names it STRONG by ESPN's abbreviation`() {
         listOf(
             "PPCFC" to phnomPenh, "PPC" to phnomPenh, "LCSFC" to lionCity, "MTAFC" to maccabi, "MTA" to maccabi,
-            "NYCFC" to nycfc, "IMCF" to interMiami, "TCV" to congViettel, "TCVFC" to congViettel
+            "NYCFC" to nycfc, "TCV" to congViettel, "TCVFC" to congViettel
         ).forEach { (name, team) -> assertTrue("$name / ${team.displayName}", strong(name, team)) }
     }
 
     @Test
-    fun `no code from a word, a two-word name, two letters or another club`() {
+    fun `no code from a word, two letters, another club or initials`() {
         listOf(
             // Written in lower or mixed case: a word, never a code.
             "Ppcfc" to phnomPenh, "Lcsfc" to lionCity,
-            // A two-word name has no initials ("GFC", "KSC"); two letters left after the tag are no code.
+            // Initials are no code ("GFC", "KSC"); two letters left after the tag are no code.
             "GFC" to gangwon, "KSC" to kitchee, "PPFC" to phnomPenh,
-            // Another club's initials.
-            "PPCFC" to gangwon, "LCSFC" to phnomPenh, "IMFC" to interMiami
+            // Another club's code; a name's initials are no code (review on #765), nor a city written in capitals.
+            "PPCFC" to gangwon, "LCSFC" to phnomPenh, "IMFC" to interMiami, "IMCF" to interMiami,
+            "MINSK" to team("MIN", "Minnesota United FC", "Minnesota")
         ).forEach { (name, team) -> assertFalse("$name / ${team.displayName}", strong(name, team)) }
     }
 
@@ -124,12 +125,10 @@ class StartlessClubInitialsTest {
     }
 
     @Test
-    fun `initials and the code without its tag`() {
-        assertEquals(setOf("ppcfc", "ppc"), ScoreMatcher.initials("Phnom Penh Crown FC"))
-        assertEquals(setOf("mta"), ScoreMatcher.initials("Maccabi Tel-Aviv"))
-        assertEquals(emptySet<String>(), ScoreMatcher.initials("Gangwon FC"))
+    fun `the code without its tag`() {
         assertEquals("ppc", ScoreMatcher.codeWithoutTag("ppcfc"))
         assertNull(ScoreMatcher.codeWithoutTag("bkfc"))
         assertNull(ScoreMatcher.codeWithoutTag("ppcfx"))
+        assertNull(ScoreMatcher.codeWithoutTag("minsk"))
     }
 }
