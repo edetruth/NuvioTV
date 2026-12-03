@@ -2,11 +2,11 @@ package com.nuvio.tv.ui.screens.sportslive
 
 /**
  * #683 item 4 (findings register 5.2): a hidden replay's link text (a stream's name, title and description, its file name)
- * keeps ONLY the parts of a fixed allow-list, in their own order and spelling; everything else (team and channel names,
- * dates, numbers, any word) is dropped. A score or result word in a new shape can never get through, unlike the per-format
+ * keeps ONLY the parts of a fixed allow-list, in their own order and spelling; everything else (team names, dates,
+ * numbers, any word) is dropped. A score or result word in a new shape can never get through, unlike the per-format
  * score masks it replaces for link text (seven patches, #382 to #471).
  *
- * Allowed: quality, language, audio / video codec, source and container, file size, neutral parts (Full Match, 1st / 2nd
+ * Allowed: a TV channel or network's name ([SPORTS_LIVE_BROADCASTERS], data; owner 2026-12-02), quality, language, audio / video codec, source and container, file size, neutral parts (Full Match, 1st / 2nd
  * Half, Part 1 / 2, pre-match, a link's index such as "Server 2") and "Highlights" (kept so a viewer can avoid them). Never
  * kept: Extra Time, OT, Pens, Set 4 / 5, Game 7, post-match, trophy / ceremony, winner and score words, score-like digits
  * ([REPLAY_SPOILER_WORDS] lists the words; a title, which must keep its team names, drops them through [hiddenReplayText]).
@@ -64,7 +64,10 @@ private val LINK_PARTS = listOf(
 )
 
 /** Every allowed part as one pattern; at one place the first part that matches wins, so longer forms come first above. */
-private val ALLOWED_LINK_PART = Regex(LINK_PARTS.joinToString("|", prefix = "$START(?:", postfix = ")$END"), RegexOption.IGNORE_CASE)
+private val ALLOWED_LINK_PART = Regex(
+    "(?:${SPORTS_LIVE_BROADCASTER.pattern})|" + LINK_PARTS.joinToString("|", prefix = "$START(?:", postfix = ")$END"),
+    RegexOption.IGNORE_CASE
+)
 
 /**
  * Words that tell how a game ended or what came after it (#683 item 4): never in a hidden replay's link name (the allow-list

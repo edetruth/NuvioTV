@@ -29,6 +29,12 @@ class SportsLiveReplayLinkNamesTest {
         assertEquals("1080p", sportsLiveReplayLinkName("1080p\nArsenal 1080p"))
         assertEquals("BLURAY DDP5 X264 18.22 GB 1280x720 2.6 Mbps", sportsLiveReplayLinkName("BLURAY DDP5 X264 [18.22 GB] 1280x720 ~2.6 Mbps"))
         assertEquals("480p Auto HLS", sportsLiveReplayLinkName("Channel 21 480p • Auto • HLS • Live"))
+        // A TV channel's name stays, with its number (owner 2026-12-02).
+        assertEquals("ESPN 2", sportsLiveReplayLinkName("ESPN 2 CL"))
+        assertEquals("beIN SPORTS 3", sportsLiveReplayLinkName("beIN SPORTS 3 - AQ"))
+        assertEquals("Sky Sports Main Event HD", sportsLiveReplayLinkName("Sky Sports Main Event HD | Arsenal v Chelsea"))
+        assertEquals("TNT Sports 1 English", sportsLiveReplayLinkName("TNT Sports 1 English"))
+        assertEquals("Canal+ FHD", sportsLiveReplayLinkName("Canal+ FHD"))
     }
 
     @Test
@@ -45,6 +51,9 @@ class SportsLiveReplayLinkNamesTest {
         // A score never hides inside an allowed part: no bare channel layout, no part or link index past its digit.
         assertEquals("", sportsLiveReplayLinkName("Team A 5.1 Team B"))
         assertEquals("", sportsLiveReplayLinkName("Part 12"))
+        // A channel's number never starts a score.
+        assertEquals("ESPN", sportsLiveReplayLinkName("ESPN 2-1"))
+        assertEquals("Sky Sports", sportsLiveReplayLinkName("Sky Sports 3 : 0 Leeds"))
         assertEquals(null, sportsLiveReplayLinkName(null))
     }
 
@@ -76,15 +85,17 @@ class SportsLiveReplayLinkNamesTest {
         val leaks = ArrayList<String>()
         val lost = ArrayList<String>()
         var changed = 0
-        rows.forEach { (_, text) ->
+        var unnamed = 0
+        rows.forEach { (kind, text) ->
             val shown = sportsLiveReplayLinkName(text).orEmpty()
             if (shown != text) changed++
+            if (kind == "real" && shown.isEmpty()) unnamed++
             if (SCORE.containsMatchIn(shown) || REPLAY_SPOILER_WORDS.containsMatchIn(shown) || RESULT.containsMatchIn(shown) ||
-                LONE_NUMBER.findAll(shown).any { !INDEX_WORD.containsMatchIn(shown.substring(0, it.range.first)) }
+                SPORTS_LIVE_BROADCASTER.replace(shown, "").let { plain -> LONE_NUMBER.findAll(plain).any { !INDEX_WORD.containsMatchIn(plain.substring(0, it.range.first)) } }
             ) leaks += "$text -> $shown"
             SAFE.findAll(text).forEach { safe -> if (!shown.contains(safe.value, ignoreCase = true)) lost += "$text -> $shown (${safe.value})" }
         }
-        println("#683 item 4 corpus: ${rows.size} names ($real real, $spoiler spoiler), $changed changed")
+        println("#683 item 4 corpus: ${rows.size} names ($real real, $spoiler spoiler), $changed changed, $unnamed real left unnamed")
         assertEquals(emptyList<String>(), leaks)
         assertEquals(emptyList<String>(), lost)
     }
@@ -106,6 +117,22 @@ class SportsLiveReplayLinkNamesTest {
         // The guard sees a link field handed to the title mask.
         assertTrue(LINK_FIELD.containsMatchIn(TITLE_MASK_CALL.find("x = hiddenReplayText(info.streamName)")!!.groupValues[1]))
         assertTrue(!LINK_FIELD.containsMatchIn(TITLE_MASK_CALL.find("x = hiddenReplayText(info.title)")!!.groupValues[1]))
+    }
+
+    @Test
+    fun `a broadcaster entry is a TV channel, never an add-on, provider or host`() {
+        // Words only add-ons, stream providers, debrid services and hosts use for themselves.
+        val providerWords = Regex(
+            """(?i)add-?on|provider|bridge|iptv|debrid|torrent|cloud|hub|drain|flix|proxy|cdn|server|mirror|stream|replay|""" +
+                """download|premium|direct|links?|\.(?:com|net|org|io|to|tv|me|cc|xyz|uk)\b|https?|www"""
+        )
+        val bad = SPORTS_LIVE_BROADCASTERS.filter { providerWords.containsMatchIn(it) || it.isBlank() || it != it.trim() }
+        assertEquals(emptyList<String>(), bad)
+        assertEquals("each channel listed once", SPORTS_LIVE_BROADCASTERS.size, SPORTS_LIVE_BROADCASTERS.map { it.lowercase() }.toSet().size)
+        // Never part of a longer word: a provider's name built on a channel's stays out ("ESPNPlayHub", "XTNT").
+        listOf("ESPNPlayHub", "XTNT", "SkySportsHub4u", "DAZNflix").forEach { assertEquals(it, "", sportsLiveReplayLinkName(it)) }
+        // The add-on and provider names of the corpus are anonymised to "Source": never a channel.
+        assertTrue(!SPORTS_LIVE_BROADCASTER.containsMatchIn("Source"))
     }
 
     private fun stream(name: String?, title: String?, description: String? = null, url: String? = "https://cdn.example.invalid/r.m3u8") = Stream(
