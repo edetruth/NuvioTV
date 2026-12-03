@@ -519,7 +519,8 @@ class SportsLiveGameViewModelTest {
         val vm = watchedGamePage { watching }
         vm.setVisible(true)
         runCurrent()
-        assertFalse(vm.uiState.value.showsScore)
+        // Nothing of the final until Live now's hold answers (15 s while watched).
+        assertNull(vm.uiState.value.summary)
         // Long past the one 15 s answer, the player still playing: held.
         advanceTimeBy(3 * 60_000L); runCurrent()
         assertSame(nbaSummary, vm.uiState.value.summary)

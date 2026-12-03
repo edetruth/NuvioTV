@@ -404,7 +404,9 @@ class SportsLiveGameViewModel internal constructor(
     // waits until the held-final gate releases it, the same moment as on the cards (#632 B1, #646).
     private val openedUnfinished = request?.event?.isFinal == false
 
-    // #764: the held-final gate was asked for the final of a page opened not final (once; its loop asks again).
+    // #764: the final summary of a page opened not final, and whether the held-final gate was asked for it when it
+    // showed (once; its loop asks again).
+    private var finalToGate: GameSummary? = null
     private var finalGateAsked = false
 
     init {
@@ -415,7 +417,7 @@ class SportsLiveGameViewModel internal constructor(
             viewModelScope.launch {
                 // F6 (#646): a failed read never leaves the page on its skeleton; #654: a cancel stays a cancel.
                 val held = heldFinalsOrNone(heldFinals, listOf(event))
-                page.update { it.copy(heldBack = event.eventId in held, heldChecked = true) }
+                page.update { it.copy(heldBack = it.heldBack || event.eventId in held, heldChecked = true) }
                 releaseHeldFinals(held, listOf(event), heldFinals, now) { ids -> page.update { it.copy(heldBack = event.eventId in ids) } }
             }
             viewModelScope.launch {
@@ -454,7 +456,7 @@ class SportsLiveGameViewModel internal constructor(
             if (now() >= nextFetchAt) {
                 val live = when (val load = fetch(event.league, event.eventId)) {
                     is GameSummaryLoad.Loaded -> {
-                        if (load.final && openedUnfinished && !finalGateAsked) holdFinal(event)
+                        if (load.final && openedUnfinished) finalToGate = load.summary
                         val wait = when {
                             !load.final || sawUnfinished -> delayMs()
                             // #649 B1: a failed read holds the full delay (never 0, the safe side); a cancel stays a cancel.
@@ -484,7 +486,9 @@ class SportsLiveGameViewModel internal constructor(
                 nextFetchAt = if (live) now() + REFRESH_MS else Long.MAX_VALUE
             }
             values.current(now())?.let { shown ->
-                page.update { it.copy(summary = shown, status = GameLoadStatus.READY, retrying = false) }
+                // #764 B1: the final is held from the moment it shows, as on Live now, never while the delayed live score does.
+                val held = if (shown === finalToGate && !finalGateAsked) holdFinal(event) else null
+                page.update { it.copy(summary = shown, status = GameLoadStatus.READY, retrying = false, heldBack = held ?: it.heldBack) }
             }
             val wake = minOf(nextFetchAt, values.nextDueAt(now()) ?: Long.MAX_VALUE)
             if (wake == Long.MAX_VALUE) return
@@ -494,21 +498,28 @@ class SportsLiveGameViewModel internal constructor(
 
     /**
      * #764: a page opened on a game not final (init asked the gate with it, which holds nothing) asks the held-final gate
-     * ([heldFinalDue], the game read as final) when the final arrives, and again as each answer comes due
-     * ([releaseHeldFinals]): a game being watched stays held ([HeldFinal]) until the player stops or the page's Reveal, as
-     * on Live now, never for one answer only.
+     * ([heldFinalDue], the game read as final: Live now's own hold) when the final shows, and again as each answer comes
+     * due ([releaseHeldFinals]): a game being watched stays held ([HeldFinal]) until the player stops or the page's
+     * Reveal, as on Live now, never for one answer only. Returns whether the final is held now.
      */
-    private suspend fun holdFinal(event: ScoreSnapshot) {
-        // The gate read as final ([heldFinalDue]); a due time already past is not held, as the gate answers.
+    private suspend fun holdFinal(event: ScoreSnapshot): Boolean {
+        // The gate read as final; a due time already past is not held, as the gate answers.
         val heldAsFinal: suspend (List<ScoreSnapshot>) -> Map<String, Long> = { events ->
             events.mapNotNull { e -> heldFinalDue(e)?.takeIf { it > now() }?.let { e.eventId to it } }.toMap()
         }
-        val held = heldFinalsOrNone(heldAsFinal, listOf(event))
+        // Review F1: a failed read holds until the gate is asked again (the safe side); a cancel stays a cancel.
+        val held = try {
+            heldAsFinal(listOf(event))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            mapOf(event.eventId to now() + LiveScoresRepository.WATCHED_RECHECK_MS)
+        }
         finalGateAsked = true
-        page.update { it.copy(heldBack = event.eventId in held) }
         viewModelScope.launch {
             releaseHeldFinals(held, listOf(event), heldAsFinal, now) { ids -> page.update { it.copy(heldBack = event.eventId in ids) } }
         }
+        return event.eventId in held
     }
 
     /** Try again on the failure card (#97): the load runs afresh; the button reads "Trying..." until it ends. */
