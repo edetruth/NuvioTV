@@ -88,10 +88,10 @@ class SportsLiveExtraSourcesTest {
 
         SportsLiveExtraSources.markSpoilerSafe("game", true)
         assertTrue(SportsLiveExtraSources.isSpoilerSafe("game"))
-        assertEquals("A – B", SportsLiveExtraSources.orderGroups("game", groups).single().streams.single().name)
+        assertEquals("", SportsLiveExtraSources.orderGroups("game", groups).single().streams.single().name)
         SportsLiveExtraSources.extraStreamsFor("game")
-        assertEquals(listOf("B – A"), SportsLiveExtraSources.availableStreamsFor("game").map { it.name })
-        assertEquals(listOf("B – A"), SportsLiveExtraSources.cachedStreamsFor("game").map { it.name })
+        assertEquals(listOf(""), SportsLiveExtraSources.availableStreamsFor("game").map { it.name })
+        assertEquals(listOf(""), SportsLiveExtraSources.cachedStreamsFor("game").map { it.name })
 
         SportsLiveExtraSources.markSpoilerSafe("game", false)
         assertFalse(SportsLiveExtraSources.isSpoilerSafe("game"))

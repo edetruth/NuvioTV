@@ -470,7 +470,8 @@ class SportsLiveReplayExcludeTest {
         val played = sportsLiveSpoilerSafePlayback(info)
         assertEquals("Team A – Team B", played.title)
         assertEquals("Team A – Team B", played.contentName)
-        assertEquals("Team A – Team B", played.streamName)
+        assertEquals("", played.streamName)
+        assertEquals("", played.streamDescription)
         assertEquals("Team A beat Team B".let(::hiddenReplayText), played.episodeTitle)
         assertNull(played.year)
         assertNull(played.poster)
@@ -497,7 +498,7 @@ class SportsLiveReplayExcludeTest {
         assertEquals("replay", player.contentId)
 
         // rc3 F7: the media session id (system media controls, the debug log) of a hidden replay's file.
-        assertEquals("Team A – Team B.mkv", sportsLiveMediaId("replay", "replay", "Team.A.2-1.Team.B.mkv"))
+        assertEquals("1080p.mkv", sportsLiveMediaId("replay", "replay", "Team.A.2-1.Team.B.1080p.mkv"))
         assertEquals("Film.1994.mkv", sportsLiveMediaId("tt1", "tt1", "Film.1994.mkv"))
     }
 

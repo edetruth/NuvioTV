@@ -209,7 +209,7 @@ class SportsLiveDetailSpoilersTest {
         sportsLiveDetailMeta("folder", folder)
 
         // Its Stream screen: the list (not a Sports & Live playback: opened from the Detail page), the header's meta.
-        assertEquals(listOf("Team A – Team B"), sportsLiveStreamScreenOrder(episode.id, listOf(scored)).map { it.name })
+        assertEquals(listOf(""), sportsLiveStreamScreenOrder(episode.id, listOf(scored)).map { it.name })
         assertNull(sportsLiveStreamScreenMeta(episode.id, folder).poster)
         // The link it hands the player.
         val info = streamPlaybackInfoFor(
@@ -217,7 +217,7 @@ class SportsLiveDetailSpoilersTest {
             contentName = "Team A replays", poster = null, backdrop = null, logo = null, videoId = episode.id, season = 1,
             episode = 1, episodeTitle = null, profileId = 1, contentLanguage = null
         )
-        assertEquals("Team A – Team B", sportsLiveSpoilerSafePlayback(info).streamName)
+        assertEquals("", sportsLiveSpoilerSafePlayback(info).streamName)
     }
 
     @Test
@@ -232,7 +232,7 @@ class SportsLiveDetailSpoilersTest {
         assertEquals(listOf("Team A – Team B highlights"), nextVideos.map { it.title })
         assertNull(nextVideos.single().thumbnail)
         // The Episodes panel's links for another episode, read under the player's content id (the folder).
-        assertEquals(listOf("Team A – Team B"), SportsLiveExtraSources.spoilerSafeStreams("folder", listOf(scored)).map { it.name })
+        assertEquals(listOf(""), SportsLiveExtraSources.spoilerSafeStreams("folder", listOf(scored)).map { it.name })
     }
 
     @Test
@@ -241,7 +241,7 @@ class SportsLiveDetailSpoilersTest {
         assertSame(scored, SportsLiveExtraSources.spoilerSafeStream("folder", scored))
         SportsLiveExtraSources.markSpoilerSafe("folder", true)
         val shown = SportsLiveExtraSources.spoilerSafeStream("folder", scored)
-        assertEquals("Team A – Team B", shown.name)
+        assertEquals("", shown.name)
         assertEquals(scored.url, shown.url)
     }
 
@@ -296,24 +296,26 @@ class SportsLiveDetailSpoilersTest {
             contentName = "Team A replays", poster = null, backdrop = null, logo = null, videoId = "folder:ep9", season = 1,
             episode = 9, episodeTitle = null, profileId = 1, contentLanguage = null
         )
-        assertEquals("Team A – Team B", sportsLiveSpoilerSafePlayback(info).streamName)
+        assertEquals("", sportsLiveSpoilerSafePlayback(info).streamName)
     }
 
     @Test
-    fun `Stream info shows a hidden replay's file name with the score masked`() {
+    fun `Stream info shows a hidden replay's file name with only its allowed parts`() {
         // S7: the file name stays as is for playback (type, episode matching); only the shown text is masked.
         assertEquals("Arsenal.2-1.Chelsea.1080p.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Arsenal.2-1.Chelsea.1080p.mkv"))
         SportsLiveExtraSources.markSpoilerSafe("folder", true)
-        // Read as words (R4-F2): dots, underscores and URL encoding are no word breaks to the masking.
-        assertEquals("Arsenal – Chelsea 1080p.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Arsenal.2-1.Chelsea.1080p.mkv"))
-        assertEquals("Arsenal – Chelsea 1080p.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Arsenal_2-1_Chelsea_1080p.mkv"))
-        assertEquals("Lakers – Celtics.mp4", SportsLiveExtraSources.spoilerSafeText("folder", "Lakers%20102-99%20Celtics.mp4"))
-        assertEquals("Arsenal – Chelsea 1080p.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Arsenal.1-1.Chelsea.AET.1080p.mkv"))
-        // Nothing to mask: the file name as it is, HDR10+ and all.
-        assertEquals("Match.Day.HDR10+.2160p.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Match.Day.HDR10+.2160p.mkv"))
-        assertEquals("Bad%ZZname.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Bad%ZZname.mkv"))
+        // Read as words (R4-F2): dots, underscores and URL encoding are word breaks; only the allowed parts stay (#683 item 4).
+        assertEquals("1080p.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Arsenal.2-1.Chelsea.1080p.mkv"))
+        assertEquals("1080p.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Arsenal_2-1_Chelsea_1080p.mkv"))
+        assertEquals("1080p English.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Arsenal%201-1%20Chelsea%20AET%201080p%20English.mkv"))
+        assertEquals("HDR10+ 2160p H 265.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Match.Day.HDR10+.2160p.H.265.mkv"))
+        // No allowed part left: the extension alone.
+        assertEquals("mp4", SportsLiveExtraSources.spoilerSafeText("folder", "Lakers%20102-99%20Celtics.mp4"))
+        assertEquals("mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Bad%ZZname.mkv"))
+        // Only allowed parts already: the file name as it is.
+        assertEquals("1080p.HEVC.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "1080p.HEVC.mkv"))
         // #471: a literal % elsewhere does not stop the valid escapes from decoding.
-        assertEquals("50% Match – TeamB.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "50%_Match%2010-2%20TeamB.mkv"))
+        assertEquals("Highlights.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "50%_Highlights%2010-2%20TeamB.mkv"))
     }
 
     @Test

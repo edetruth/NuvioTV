@@ -233,7 +233,11 @@ class SportsLiveWatchReplayRowTest {
         assertEquals("Arsenal – Chelsea", hiddenReplayText("Arsenal beat Chelsea"))
         assertEquals("Chelsea – at home", hiddenReplayText("Chelsea lost at home"))
         // One number alone, and numbers that are part of a date, a ratio, a codec or a quality, stay.
-        assertEquals("Lakers vs Celtics Game 7", hiddenReplayText("Lakers vs Celtics Game 7"))
+        assertEquals("Lakers vs Celtics Game 3", hiddenReplayText("Lakers vs Celtics Game 3"))
+        // ...but a game, set or ending that tells how far it went never does (#683 item 4).
+        assertEquals("Lakers vs Celtics –", hiddenReplayText("Lakers vs Celtics Game 7"))
+        assertEquals("Sinner v Alcaraz – highlights", hiddenReplayText("Sinner v Alcaraz Set 5 highlights"))
+        assertEquals("Arsenal v Chelsea – –", hiddenReplayText("Arsenal v Chelsea extra time trophy ceremony"))
         assertEquals("Match 1080p H.265 5.1 16:9 2026-11-22", hiddenReplayText("Match 1080p H.265 5.1 16:9 2026-11-22"))
         assertEquals("Round 2 vs 3rd seed", hiddenReplayText("Round 2 vs 3rd seed"))
         assertEquals("Window seat", hiddenReplayText("Window seat"))
@@ -266,16 +270,16 @@ class SportsLiveWatchReplayRowTest {
     }
 
     @Test
-    fun `a replay's stream reaches the player with its name, title and description masked`() {
+    fun `a replay's stream reaches the player with its name, title and description kept to the allowed parts`() {
         val stream = Stream(
             name = "Replay 3-0", title = "Team A 3-0 Team B", description = "Full match, 3 - 0",
             url = "https://example.invalid/r.m3u8", ytId = null, infoHash = null, fileIdx = null, externalUrl = null,
             behaviorHints = null, addonName = "Sports", addonLogo = null
         )
         val safe = spoilerSafeReplayStream(stream)
-        assertEquals("Replay –", safe.name)
-        assertEquals("Team A – Team B", safe.title)
-        assertEquals("Full match, –", safe.description)
+        assertEquals("Replay", safe.name)
+        assertEquals("", safe.title)
+        assertEquals("Full match", safe.description)
         assertEquals(stream.url, safe.url)
         assertEquals(stream.addonName, safe.addonName)
     }

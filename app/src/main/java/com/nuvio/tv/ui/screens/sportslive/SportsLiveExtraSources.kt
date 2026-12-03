@@ -400,16 +400,17 @@ object SportsLiveExtraSources {
         if (!masked(contentId, inPlayer)) stream else spoilerSafeReplayStream(stream)
 
     /**
-     * [text] about a link of [contentId] (its file name in Stream info, S7): a spoiler-safe replay's with any score masked.
-     * A file name is read as words (R4-F2): URL encoding decoded, dots and underscores as spaces, its extension kept; it
-     * shows that way only when something was masked, else as it is.
+     * [text] about a link of [contentId] (its file name in Stream info, S7): a spoiler-safe replay's keeps only the allowed
+     * link parts ([sportsLiveReplayLinkName], #683 item 4). A file name is read as words (R4-F2): URL encoding decoded, dots
+     * and underscores as spaces, its extension kept (alone, without its dot, when no part is left); it shows that way only
+     * when something was dropped, else as it is.
      */
     fun spoilerSafeText(contentId: String?, text: String?, inPlayer: Boolean = false): String? {
         if (text == null || !masked(contentId, inPlayer)) return text
         val extension = FILE_EXTENSION.find(text)?.value.orEmpty()
         val words = percentDecoded(text.removeSuffix(extension)).replace('_', ' ').replace('.', ' ')
-        val masked = hiddenReplayText(words) ?: words
-        return if (masked == words) text else masked + extension
+        val masked = sportsLiveReplayLinkName(words).orEmpty()
+        return if (masked == words.trim()) text else if (masked.isEmpty()) extension.removePrefix(".") else masked + extension
     }
 
     private val FILE_EXTENSION = Regex("""\.[A-Za-z0-9]{2,4}$""")

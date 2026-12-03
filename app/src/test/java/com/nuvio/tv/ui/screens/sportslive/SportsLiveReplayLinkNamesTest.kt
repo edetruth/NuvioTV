@@ -1,0 +1,141 @@
+package com.nuvio.tv.ui.screens.sportslive
+
+import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.domain.model.StreamBehaviorHints
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * #683 item 4: a hidden replay's link text keeps only the allow-list's parts ([sportsLiveReplayLinkName]). A table of both
+ * classes, the real-name corpus (feed lab, anonymised), what [spoilerSafeReplayStream] does to a link and a notice, and a
+ * source guard that no link field of a hidden replay goes through the title mask instead.
+ */
+class SportsLiveReplayLinkNamesTest {
+
+    @Test
+    fun `allowed parts stay in their order and spelling`() {
+        assertEquals("1080p English", sportsLiveReplayLinkName("Arsenal vs Chelsea 1080p English"))
+        assertEquals("FHD", sportsLiveReplayLinkName("APPLE TV [FHD]"))
+        assertEquals("Server 2 HD", sportsLiveReplayLinkName("Server 2 HD (USA)"))
+        assertEquals("Full Match 2nd Half 720p", sportsLiveReplayLinkName("Lakers v Celtics Full Match 2nd Half 720p"))
+        assertEquals("Highlights", sportsLiveReplayLinkName("Arsenal v Chelsea Highlights"))
+        assertEquals("Extended Highlights", sportsLiveReplayLinkName("Arsenal v Chelsea Extended Highlights"))
+        assertEquals("Part 1 HEVC DD+5.1", sportsLiveReplayLinkName("Final Part 1 HEVC DD+5.1"))
+        assertEquals("2160p HDR10+ DV WEB-DL 4.2 GB", sportsLiveReplayLinkName("Match 2160p HDR10+ DV WEB-DL 4.2 GB"))
+        assertEquals("H 264 AAC 2 0 mkv", sportsLiveReplayLinkName("Team A 2-1 Team B H 264 AAC 2 0 mkv"))
+        assertEquals("EN 🇬🇧 Commentary", sportsLiveReplayLinkName("EN 🇬🇧 Commentary"))
+        assertEquals("1080p", sportsLiveReplayLinkName("1080p\nArsenal 1080p"))
+    }
+
+    @Test
+    fun `scores, result words and how a game ended never stay`() {
+        val spoilers = listOf(
+            "Arsenal 2-1 Chelsea", "Lakers 102 - 99 Celtics", "Team A 1 (4) - (2) 1 Team B", "Team A 2 vs 1 Team B",
+            "Arsenal v Chelsea (4-2 pens)", "Arsenal v Chelsea [AET]", "Arsenal 1-1 Chelsea aet", "Leafs 3-2 Bruins OT",
+            "Rangers 2OT", "after extra time", "on penalties", "Extra Time", "Set 5", "5th set", "Game 7", "Post-match",
+            "Trophy Ceremony", "Trophy Lift", "Celebrations", "Winners", "Final Score 21-17", "FT 2-1", "(3-1 agg)",
+            "W 3, L 2", "Arsenal win", "Chelsea beat Arsenal", "crowned champions", "6-4 3-6 7-6(5)", "Overtime", "Shootout"
+        )
+        spoilers.forEach { assertEquals(it, "", sportsLiveReplayLinkName(it)) }
+        assertEquals("1080p", sportsLiveReplayLinkName("Arsenal 2-1 Chelsea (AET) 1080p"))
+        // A score never hides inside an allowed part: no bare channel layout, no part or link index past its digit.
+        assertEquals("", sportsLiveReplayLinkName("Team A 5.1 Team B"))
+        assertEquals("", sportsLiveReplayLinkName("Part 12"))
+        assertEquals(null, sportsLiveReplayLinkName(null))
+    }
+
+    @Test
+    fun `a hidden replay's link keeps only allowed parts and a notice keeps its message`() {
+        val link = stream(name = "Source\n1080p", title = "Arsenal 2-1 Chelsea | 2026-11-30 | AET", description = "Arsenal won, 1.4 GB English")
+        val shown = spoilerSafeReplayStream(link)
+        assertEquals("1080p", shown.name)
+        assertEquals("", shown.title)
+        assertEquals("1.4 GB English", shown.description)
+
+        // A rate-limit notice (no url) stays a notice: its words are a message, masked as a title.
+        val notice = stream(name = "Source", title = "Rate limit reached, wait 7 min", url = null)
+        val note = spoilerSafeReplayStream(notice)
+        assertEquals("Rate limit reached, wait 7 min", note.title)
+        assertTrue(SportsLiveZapResolver.isNoticeEntry(note))
+        assertTrue("a link stays a link", !SportsLiveZapResolver.isNoticeEntry(shown))
+    }
+
+    @Test
+    fun `corpus of real link names - nothing that tells the result survives, safe parts do`() {
+        val lines = javaClass.classLoader!!.getResourceAsStream("sportslive/replay-link-names.tsv")!!
+            .bufferedReader().readLines().filter { it.isNotBlank() && !it.startsWith("#") }
+        val rows = lines.map { it.substringBefore('\t') to it.substringAfter('\t') }
+        val real = rows.count { it.first == "real" }
+        val spoiler = rows.count { it.first == "spoiler" }
+        assertTrue("both classes present ($real real, $spoiler spoiler)", real >= 500 && spoiler >= 200)
+
+        val leaks = ArrayList<String>()
+        val lost = ArrayList<String>()
+        var changed = 0
+        rows.forEach { (_, text) ->
+            val shown = sportsLiveReplayLinkName(text).orEmpty()
+            if (shown != text) changed++
+            if (SCORE.containsMatchIn(shown) || REPLAY_SPOILER_WORDS.containsMatchIn(shown) || RESULT.containsMatchIn(shown) ||
+                LONE_NUMBER.findAll(shown).any { !INDEX_WORD.containsMatchIn(shown.substring(0, it.range.first)) }
+            ) leaks += "$text -> $shown"
+            SAFE.findAll(text).forEach { safe -> if (!shown.contains(safe.value, ignoreCase = true)) lost += "$text -> $shown (${safe.value})" }
+        }
+        println("#683 item 4 corpus: ${rows.size} names ($real real, $spoiler spoiler), $changed changed")
+        assertEquals(emptyList<String>(), leaks)
+        assertEquals(emptyList<String>(), lost)
+    }
+
+    @Test
+    fun `no hidden replay's link field goes through the title mask`() {
+        val found = ArrayList<String>()
+        listOf(SPORTS_LIVE, PLAYER).map(::File).forEach { root ->
+            assertTrue("run from the app module", root.isDirectory)
+            root.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+                file.readLines().forEachIndexed { i, line ->
+                    TITLE_MASK_CALL.findAll(line).forEach { call ->
+                        if (LINK_FIELD.containsMatchIn(call.groupValues[1])) found += "${file.name} line ${i + 1}: ${call.value}"
+                    }
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), found)
+        // The guard sees a link field handed to the title mask.
+        assertTrue(LINK_FIELD.containsMatchIn(TITLE_MASK_CALL.find("x = hiddenReplayText(info.streamName)")!!.groupValues[1]))
+        assertTrue(!LINK_FIELD.containsMatchIn(TITLE_MASK_CALL.find("x = hiddenReplayText(info.title)")!!.groupValues[1]))
+    }
+
+    private fun stream(name: String?, title: String?, description: String? = null, url: String? = "https://cdn.example.invalid/r.m3u8") = Stream(
+        name = name, title = title, description = description, url = url, ytId = null, infoHash = null, fileIdx = null,
+        externalUrl = null, behaviorHints = StreamBehaviorHints(notWebReady = null, bingeGroup = null, countryWhitelist = null, proxyHeaders = null),
+        addonName = "Source", addonLogo = null
+    )
+
+    private companion object {
+        const val SPORTS_LIVE = "src/main/java/com/nuvio/tv/ui/screens/sportslive"
+        const val PLAYER = "src/main/java/com/nuvio/tv/ui/screens/player"
+
+        /** A score in any of the shapes the earlier masks met: "2-1", "102 - 99", "3–2", "1:0". */
+        val SCORE = Regex("""\d{1,3}\s*[-–—:]\s*\d{1,3}""")
+        val RESULT = Regex("""\b(?:wins?|won|beats?|beat|lost|loses?|victory|champions?|agg)\b""", RegexOption.IGNORE_CASE)
+
+        /** A number standing alone: not part of a word, a size ("1.4 GB") or a channel layout ("5.1"). */
+        val LONE_NUMBER = Regex("""(?<![\w.+])\d{1,3}(?![\w.]|\s*(?:gb|mb|gib|mib)\b)""", RegexOption.IGNORE_CASE)
+
+        /** ... which may only be a link's index or a part, right after its word ("Server 2", "Part 1"). */
+        val INDEX_WORD = Regex("""(?i)(?:server|link|mirror|source|option|backup|stream|part|pt)\s?#?$""")
+
+        /** Parts that must survive wherever a real name has them. */
+        val SAFE = Regex(
+            """(?<![\p{L}\p{N}])(?:2160p|1080p|720p|480p|4K|UHD|FHD|HEVC|English|Spanish|Highlights|Full Match|1st Half|2nd Half)(?![\p{L}\p{N}])""",
+            RegexOption.IGNORE_CASE
+        )
+
+        /** The title mask called on one argument. */
+        val TITLE_MASK_CALL = Regex("""hiddenReplayText\(([^()]*)\)""")
+
+        /** A link's own text: its name, title or description on a stream, a link name or description, a file name. */
+        val LINK_FIELD = Regex("""(?i)(?:stream\w*\.(?:name|title|description)|streamName|streamDescription|filename|\.description)\b""")
+    }
+}
