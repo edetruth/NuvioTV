@@ -312,6 +312,8 @@ class SportsLiveDetailSpoilersTest {
         // No allowed part left: the extension alone.
         assertEquals("mp4", SportsLiveExtraSources.spoilerSafeText("folder", "Lakers%20102-99%20Celtics.mp4"))
         assertEquals("mkv", SportsLiveExtraSources.spoilerSafeText("folder", "Bad%ZZname.mkv"))
+        // Follow-up e: digits alone are no extension, so a score at the end never stays as one.
+        assertEquals("", SportsLiveExtraSources.spoilerSafeText("folder", "Lakers.vs.Celtics.110.99"))
         // Only allowed parts already: the file name as it is.
         assertEquals("1080p.HEVC.mkv", SportsLiveExtraSources.spoilerSafeText("folder", "1080p.HEVC.mkv"))
         // #471: a literal % elsewhere does not stop the valid escapes from decoding.

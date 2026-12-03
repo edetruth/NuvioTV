@@ -15,8 +15,25 @@ package com.nuvio.tv.ui.screens.sportslive
  */
 internal fun sportsLiveReplayLinkName(text: String?): String? {
     text ?: return null
+    val matches = ALLOWED_LINK_PART.findAll(text).toList()
+    // Review B1 B2: a loose number (a channel's, a link index, a part) is kept only when it is the one number in the text:
+    // with any other digit outside the allowed parts, or a second loose number, it may be half of a score, so all go.
+    val outside = StringBuilder(text).also { sb -> matches.forEach { m -> for (i in m.range) sb.setCharAt(i, ' ') } }
+    val keepNumbers = matches.count { hasLooseNumber(it.value) } <= 1 && outside.none(Char::isDigit)
     val seen = HashSet<String>()
-    return ALLOWED_LINK_PART.findAll(text).map { it.value }.filter { seen.add(it.lowercase()) }.joinToString(" ")
+    return matches.mapNotNull { if (keepNumbers) it.value else withoutLooseNumber(it.value) }
+        .filter { seen.add(it.lowercase()) }.joinToString(" ")
+}
+
+/** A link index or a part with its number: "Server 2", "Part 1". */
+private val NUMBERED_PART = Regex("""(?:server|link|mirror|source|option|backup|stream|part|pt)$SEP#?\d{1,2}""", RegexOption.IGNORE_CASE)
+
+private fun hasLooseNumber(part: String): Boolean = NUMBERED_PART.matches(part) || sportsLiveChannelHasNumber(part)
+
+/** [part] without its loose number: a channel's name alone (when that is a channel), nothing for an index or a part. */
+private fun withoutLooseNumber(part: String): String? = when {
+    NUMBERED_PART.matches(part) -> null
+    else -> sportsLiveChannelWithoutNumber(part)
 }
 
 /** Not a letter or digit before / after: whole words only ("HD" never from "HDTVs", "EN" never from "ENGLAND"). */
@@ -38,13 +55,14 @@ private val LINK_PARTS = listOf(
     """[48]k${SEP}uhd""", """[48]k""", """uhd""", """fhd""", """qhd""", """full${SEP}hd""", """hd""", """sd""",
     """hdr10\+""", """hdr10""", """hdr""", """dolby${SEP}vision""", """dovi""", """dv""", """hlg""", """sdr""",
     """(?:24|25|30|50|60|120)${SEP}fps""", """(?:low|high|best|medium|auto)${SEP}quality""", """auto""", """lq""", """hq""",
-    """\d{3,4}x\d{3,4}""", """\d{1,3}(?:[.,]\d{1,2})?${SEP}[km]bps""",
+    """(?:7680|3840|2560|1920|1440|1280|1024|960|854|720|640)x(?:4320|2160|1600|1440|1080|800|720|576|540|480|360)""", """\d{1,3}(?:[.,]\d{1,2})?${SEP}[km]bps""",
     // Video codec, bit depth, source, container.
     """[hx]${SEP}26[45]""", """avc""", """hevc""", """av1""", """vp9""", """vc${SEP}1""", """10${SEP}bit""", """hi10p?""",
     """web${SEP}dl""", """web${SEP}rip""", """web""", """hdtv""", """blu${SEP}ray""", """remux""",
     """mkv""", """mp4""", """m3u8""", """hls""", """dash""", """(?-i:TS)""",
     // Audio.
-    """$AUDIO_CODEC(?:${SEP}[257](?:[ .][01])?)?""", """stereo""", """mono""", """surround""",
+    // A layout attached ("DD2", "DDP5") or a standard one ("AAC 2.0", "DD 5.1"); never a loose number after a codec.
+    """$AUDIO_CODEC(?:[257](?:[ .][01])?|${SEP}(?:2[ .]0|5[ .]1|7[ .]1))?""", """stereo""", """mono""", """surround""",
     // File size.
     """\d{1,4}(?:[.,]\d{1,2})?${SEP}(?:gb|mb|gib|mib)""",
     // Language: names, upper-case codes, flags, multi / dual audio, commentary ("subtitles" alone says nothing: "No subtitles").

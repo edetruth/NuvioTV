@@ -73,7 +73,7 @@ internal fun sportsLiveSpoilerSafePlayback(info: StreamPlaybackInfo): StreamPlay
         contentName = hiddenReplayText(info.contentName),
         episodeTitle = hiddenReplayText(info.episodeTitle),
         streamName = sportsLiveReplayLinkName(info.streamName).orEmpty(),
-        streamDescription = sportsLiveReplayLinkName(info.streamDescription),
+        streamDescription = sportsLiveReplayLinkName(info.streamDescription)?.ifEmpty { null },
         year = null,
         poster = null,
         backdrop = null,

@@ -162,9 +162,9 @@ class SportsLiveReplayLinkNamesTest {
             """(?i)add-?on|provider|bridge|iptv|debrid|torrent|cloud|hub|drain|flix|proxy|cdn|server|mirror|stream|replay|""" +
                 """download|premium|direct|links?|\.(?:com|net|org|io|to|tv|me|cc|xyz|uk)\b|https?|www"""
         )
-        val bad = SPORTS_LIVE_BROADCASTERS.filter { providerWords.containsMatchIn(it) || it.isBlank() || it != it.trim() }
+        val bad = SPORTS_LIVE_BROADCASTERS.map { it.name }.filter { providerWords.containsMatchIn(it) || it.isBlank() || it != it.trim() }
         assertEquals(emptyList<String>(), bad)
-        assertEquals("each channel listed once", SPORTS_LIVE_BROADCASTERS.size, SPORTS_LIVE_BROADCASTERS.map { it.lowercase() }.toSet().size)
+        assertEquals("each channel listed once", SPORTS_LIVE_BROADCASTERS.size, SPORTS_LIVE_BROADCASTERS.map { it.name.lowercase() }.toSet().size)
         // Never part of a longer word: a provider's name built on a channel's stays out ("ESPNPlayHub", "XTNT").
         listOf("ESPNPlayHub", "XTNT", "SkySportsHub4u", "DAZNflix").forEach { assertEquals(it, "", sportsLiveReplayLinkName(it)) }
         // The add-on and provider names of the corpus are anonymised to "Source": never a channel.

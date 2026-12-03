@@ -558,8 +558,9 @@ internal fun sportsLivePlayerArgs(args: PlayerNavigationArgs, inPlayer: Boolean 
     return args.copy(
         title = hiddenReplayText(args.title) ?: args.title,
         contentName = hiddenReplayText(args.contentName),
-        streamName = sportsLiveReplayLinkName(args.streamName),
-        streamDescription = sportsLiveReplayLinkName(args.streamDescription),
+        // Follow-up f: nothing left is no name (null), as the lists show it, never an empty one.
+        streamName = sportsLiveReplayLinkName(args.streamName)?.ifEmpty { null },
+        streamDescription = sportsLiveReplayLinkName(args.streamDescription)?.ifEmpty { null },
         initialEpisodeTitle = hiddenReplayText(args.initialEpisodeTitle),
         year = null,
         poster = null,

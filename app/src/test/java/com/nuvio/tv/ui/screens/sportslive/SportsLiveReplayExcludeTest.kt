@@ -471,7 +471,7 @@ class SportsLiveReplayExcludeTest {
         assertEquals("Team A – Team B", played.title)
         assertEquals("Team A – Team B", played.contentName)
         assertEquals("", played.streamName)
-        assertEquals("", played.streamDescription)
+        assertNull(played.streamDescription)
         assertEquals("Team A beat Team B".let(::hiddenReplayText), played.episodeTitle)
         assertNull(played.year)
         assertNull(played.poster)
