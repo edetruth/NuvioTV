@@ -60,6 +60,17 @@ class SportsLiveReplayDateTest {
     }
 
     @Test
+    fun `the day and time are joined by a spaced middle dot`() {
+        val start = ZonedDateTime.of(2026, 12, 2, 20, 30, 0, 0, eastern).toInstant().toEpochMilli()
+        val label = replayWhenLabel(replay(start), now, null, "Today", "Yesterday", eastern, Locale.US)
+        assertEquals("Yesterday · 8:30 PM", label)
+        // The source file itself is valid UTF-8 (a lone 0xB7 byte once replaced the separator).
+        val roots = listOf("src/main/java/com/nuvio/tv", "app/src/main/java/com/nuvio/tv").map(::File).first { it.exists() }
+        val bytes = File(roots, "ui/screens/sportslive/SportsLiveAgendaView.kt").readBytes()
+        Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes))
+    }
+
+    @Test
     fun `the toast wraps its title and line instead of clipping one line`() {
         assertTrue(SportsLiveTokens.Toast.MaxLines >= 2)
         val roots = listOf("src/main/java/com/nuvio/tv", "app/src/main/java/com/nuvio/tv").map(::File).first { it.exists() }

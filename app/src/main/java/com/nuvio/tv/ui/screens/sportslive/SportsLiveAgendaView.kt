@@ -255,7 +255,7 @@ internal fun replayWhenLabel(
         AgendaDayKind.YESTERDAY -> yesterday
         else -> agendaDateText(date, locale)
     }
-    return listOfNotNull(label, replayTimeText(item, zone, locale)).joinToString(" · ")
+    return listOfNotNull(label, replayTimeText(item, zone, locale)).joinToString(" Â· ")
 }
 
 /**
