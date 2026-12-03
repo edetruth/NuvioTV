@@ -653,6 +653,10 @@ class ScoreMatcher(
         // matched only by a side written in capitals ([Side.codes]), never by a word ("Day" is not Dayton's DAY).
         private val code: String? = team.abbreviation?.let { SportsLiveTeams.normalise(fold(it)) }?.takeIf { it.isNotEmpty() }
 
+        // #765: the codes this team answers to: its abbreviation and its full names' [initials] ("Phnom Penh Crown FC" is
+        // "ppcfc" and "ppc", "Inter Miami CF" "imcf"), read like the abbreviation (a side written in capitals only).
+        private val codes: Set<String> = setOfNotNull(code) + fullNames.flatMap { initials(it) }
+
         private val strongKeys: Set<String> = buildSet {
             for (name in fullNames) {
                 add(SportsLiveTeams.normalise(name))
@@ -678,7 +682,7 @@ class ScoreMatcher(
 
         /** True when [side] names this team at all (any of [score]'s ways), its qualifier aside ([touches]). */
         fun names(side: Side): Boolean =
-            (code != null && code in side.codes) ||
+            side.codes.any { it in codes } ||
                 side.keys.any { it in strongKeys || it in locationKeys } || side.collegeKeys.any { it in strongKeys } ||
                 fullNames.any { SportsLiveTeams.matches(side.base, it) }
 
@@ -689,7 +693,7 @@ class ScoreMatcher(
         /** [womenFeed]: the event is on a women's feed, where a card's women's marker is what the feed already says. */
         fun score(side: Side, womenFeed: Boolean = false): Int = when {
             !sameQualifier(side, womenFeed) -> 0
-            code != null && code in side.codes -> STRONG
+            side.codes.any { it in codes } -> STRONG
             side.keys.any { it in strongKeys } -> STRONG
             side.collegeKeys.any { it in strongKeys } -> STRONG
             // Only a full name of two words or more (a variant has at least two), never an abbreviation or a city.
@@ -825,7 +829,7 @@ class ScoreMatcher(
                 base, keys, qualifier, collegeAlternates(SportsLiveTeams.normalise(base)) - keys,
                 innerWordDropped(SportsLiveTeams.normalise(team)) - keys,
                 exact = SportsLiveTeams.normalise(team),
-                codes = if (code == null) emptySet() else setOf(code) + ALTERNATE_CODES[code].orEmpty(),
+                codes = if (code == null) emptySet() else setOfNotNull(code, codeWithoutTag(code)) + ALTERNATE_CODES[code].orEmpty(),
                 cityTail = cityTail(SportsLiveTeams.normalise(team)),
                 veto = SportsLiveSquad.unread(name)
             )
@@ -911,6 +915,32 @@ class ScoreMatcher(
             if (code.any { it.isLetter() && !it.isUpperCase() }) return null
             return code.lowercase()
         }
+
+        // #765: club tags an addon may write at the end of a club's code ("PPCFC", "MTAFC").
+        private val CODE_TAGS = setOf("fc", "sc", "cf", "ac", "fk", "sk", "bk", "sv", "if")
+
+        /**
+         * #765: [code] (a [writtenCode]) without a club tag at its end ("PPCFC" is ESPN's "PPC", "MTAFC" Maccabi Tel-Aviv's
+         * "MTA", "LCSFC" Lion City Sailors' "LCS"), only when three letters or more are left; null otherwise.
+         */
+        internal fun codeWithoutTag(code: String): String? {
+            if (code.length < 5) return null
+            val tag = code.takeLast(2)
+            return code.dropLast(2).takeIf { tag in CODE_TAGS && it.count(Char::isLetter) >= 3 }
+        }
+
+        /**
+         * #765: the initials of a team's full [name] of three words or more ("Phnom Penh Crown FC" as "ppcfc"), and of the
+         * name without its club tags ([CLUB_TAGS]) when three words or more are left ("ppc"). A hyphen parts words
+         * ("Maccabi Tel-Aviv" as "mta"), an apostrophe does not. Empty for a shorter name: two letters name no club.
+         */
+        internal fun initials(name: String): Set<String> {
+            val words = fold(name).lowercase().replace("'", "").split(NOT_A_LETTER).filter { it.isNotEmpty() }
+            val trimmed = words.dropLastWhile { it in CLUB_TAGS }.dropWhile { it in CLUB_TAGS }
+            return listOf(words, trimmed).filter { it.size >= 3 }.mapTo(HashSet()) { list -> list.joinToString("") { it.take(1) } }
+        }
+
+        private val NOT_A_LETTER = Regex("""[^\p{L}\p{N}]+""")
 
         /**
          * Codes addons write for a team that ESPN abbreviates otherwise (live.29 step 3; our own list of common

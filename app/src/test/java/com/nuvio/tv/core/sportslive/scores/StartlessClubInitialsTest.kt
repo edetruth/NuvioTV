@@ -10,6 +10,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -54,10 +57,61 @@ class StartlessClubInitialsTest {
     @Test
     fun `the real card PPCFC vs Gangwon takes ESPN's sole final of the day`() {
         assertEquals("ppc", soleFinal("PPCFC vs Gangwon"))
+        // The ordinary no-start match (ESPN's day, the pair's one meeting) takes it as well.
+        val card = ScoreCard.from(card("PPCFC vs Gangwon"))!!
+        assertEquals("ppc", ScoreMatcher(zone = { ZoneOffset.UTC }).match(card, listOf(ppc), ms("2026-12-03T14:30:00Z"))?.eventId)
     }
 
     @Test
     fun `the full-name copy Phnom Penh Crown vs Gangwon FC takes it too`() {
         assertEquals("ppc", soleFinal("Phnom Penh Crown vs Gangwon FC"))
+    }
+
+    @Test
+    fun `fails closed - a second meeting of the pair that day gives no final`() {
+        val again = ppc.copy(eventId = "again", startMs = ms("2026-12-03T18:00:00Z"))
+        assertNull(soleFinal("PPCFC vs Gangwon", slate = listOf(ppc, again)))
+    }
+
+    // ESPN's real teams (scoreboards and team lists of 2026-12-03): abbreviation, displayName, shortDisplayName.
+    private val lionCity = team("LCS", "Lion City Sailors FC", "LC Sailors")
+    private val maccabi = team("MTA", "Maccabi Tel-Aviv", "Maccabi Tel-Aviv")
+    private val nycfc = team("NYC", "New York City FC", "NYCFC")
+    private val interMiami = team("MIA", "Inter Miami CF", "Miami")
+    private val congViettel = team("TCV", "The Cong-Viettel FC", "The Cong-Viettel")
+    private val phnomPenh = team("PPC", "Phnom Penh Crown FC", "Phnom Penh")
+    private val gangwon = team("GAN", "Gangwon FC", "Gangwon")
+    private val kitchee = team("KIT", "Kitchee SC", "Kitchee SC")
+
+    private fun strong(name: String, team: ScoreTeam) = ScoreMatcher.isStrongSide(name, team, "afc.cup")
+
+    @Test
+    fun `a club's code with its club tag or its initials names it STRONG`() {
+        listOf(
+            "PPCFC" to phnomPenh, "PPC" to phnomPenh, "LCSFC" to lionCity, "MTAFC" to maccabi, "MTA" to maccabi,
+            "NYCFC" to nycfc, "IMCF" to interMiami, "TCV" to congViettel, "TCVFC" to congViettel
+        ).forEach { (name, team) -> assertTrue("$name / ${team.displayName}", strong(name, team)) }
+    }
+
+    @Test
+    fun `no code from a word, a two-word name, two letters or another club`() {
+        listOf(
+            // Written in lower or mixed case: a word, never a code.
+            "Ppcfc" to phnomPenh, "Lcsfc" to lionCity,
+            // A two-word name has no initials ("GFC", "KSC"); two letters left after the tag are no code.
+            "GFC" to gangwon, "KSC" to kitchee, "PPFC" to phnomPenh,
+            // Another club's initials.
+            "PPCFC" to gangwon, "LCSFC" to phnomPenh, "IMFC" to interMiami
+        ).forEach { (name, team) -> assertFalse("$name / ${team.displayName}", strong(name, team)) }
+    }
+
+    @Test
+    fun `initials and the code without its tag`() {
+        assertEquals(setOf("ppcfc", "ppc"), ScoreMatcher.initials("Phnom Penh Crown FC"))
+        assertEquals(setOf("mta"), ScoreMatcher.initials("Maccabi Tel-Aviv"))
+        assertEquals(emptySet<String>(), ScoreMatcher.initials("Gangwon FC"))
+        assertEquals("ppc", ScoreMatcher.codeWithoutTag("ppcfc"))
+        assertNull(ScoreMatcher.codeWithoutTag("bkfc"))
+        assertNull(ScoreMatcher.codeWithoutTag("ppcfx"))
     }
 }
