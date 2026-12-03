@@ -59,6 +59,41 @@ class SportsLiveReplayLinkNamesTest {
     }
 
     @Test
+    fun `a number beside a channel, a link index or a part stays only when no other number is left (review B1 B2)`() {
+        // B1: a channel whose name ends in a digit, or takes one, never takes a score's first number with it.
+        assertEquals("", sportsLiveReplayLinkName("France 2-1 Belgium"))
+        assertEquals("", sportsLiveReplayLinkName("Italy vs France 3-1"))
+        assertEquals("mkv", sportsLiveReplayLinkName("France.2-1.Belgium.mkv"))
+        assertEquals("", sportsLiveReplayLinkName("Italy 3 France 2"))
+        assertEquals("ESPN", sportsLiveReplayLinkName("ESPN2-1"))
+        assertEquals("ITV", sportsLiveReplayLinkName("ITV1 2-0"))
+        // B2: any separator, or none, between the numbers.
+        listOf(
+            "Sky Sports 3 x 0 Leeds" to "Sky Sports", "TNT 99 110" to "TNT", "ESPN 2 1" to "ESPN", "ESPN 2 vs 1" to "ESPN",
+            "Sky Sports 2 (1)" to "Sky Sports", "ESPN 2/1" to "ESPN", "ESPN 2.1" to "ESPN", "ESPN 2 \u2212 1" to "ESPN",
+            "beIN SPORTS 3 \u00a0 1" to "beIN SPORTS", "beIN SPORTS 3 \uff1a 1" to "beIN SPORTS"
+        ).forEach { (text, shown) -> assertEquals(text, shown, sportsLiveReplayLinkName(text)) }
+        // A channel keeps only a number of its own: "ESPN 7" is no ESPN channel.
+        assertEquals("ESPN", sportsLiveReplayLinkName("ESPN 7"))
+        assertEquals("TNT Sports", sportsLiveReplayLinkName("TNT Sports 9"))
+        // Follow-up a: a link index or a part with a score after it, or two of them, lose their numbers.
+        assertEquals("", sportsLiveReplayLinkName("Stream 2-1"))
+        assertEquals("", sportsLiveReplayLinkName("Part 2 - 1"))
+        assertEquals("HD", sportsLiveReplayLinkName("Server 2 HD Link 1"))
+        assertEquals("ESPN", sportsLiveReplayLinkName("ESPN 2 Server 1"))
+        // Follow-up b: only a real resolution, never two numbers with an x between.
+        assertEquals("", sportsLiveReplayLinkName("Lakers 102x100 Celtics"))
+        assertEquals("1920x1080", sportsLiveReplayLinkName("1920x1080"))
+        // An audio layout is attached or standard, never a loose number.
+        assertEquals("AAC", sportsLiveReplayLinkName("Team A AAC 2 Team B 1"))
+        assertEquals("AAC 2.0", sportsLiveReplayLinkName("AAC 2.0"))
+        // Kept when it is the only number: the channel's own.
+        assertEquals("ESPN 2 HD", sportsLiveReplayLinkName("ESPN 2 HD"))
+        assertEquals("beIN SPORTS 3", sportsLiveReplayLinkName("beIN SPORTS 3 - AQ"))
+        assertEquals("France 2 1080p", sportsLiveReplayLinkName("France 2 1080p"))
+    }
+
+    @Test
     fun `a hidden replay's link keeps only allowed parts and a notice keeps its message`() {
         val link = stream(name = "Source\n1080p", title = "Arsenal 2-1 Chelsea | 2026-11-30 | AET", description = "Arsenal won, 1.4 GB English")
         val shown = spoilerSafeReplayStream(link)
