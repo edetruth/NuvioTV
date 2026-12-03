@@ -56,6 +56,10 @@ import java.util.Locale
 internal fun agendaDateText(date: LocalDate, locale: Locale = Locale.getDefault()): String =
     DateTimeFormatter.ofPattern("EEE d MMM", locale).format(date)
 
+/** A game's day as the Agenda writes it, from its ESPN start in [zone]: the day [GameDay] files an ESPN-matched replay under (#761). */
+internal fun gameDayText(startMs: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =
+    agendaDateText(Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate(), locale)
+
 /** A start's time as the Agenda writes it: "3:30 PM" (the locale's short time). */
 internal fun agendaTimeText(startMs: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =
     DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(Instant.ofEpochMilli(startMs).atZone(zone))

@@ -51,6 +51,15 @@ class SportsLiveReplayDateTest {
     }
 
     @Test
+    fun `the game screen's day is the list's day and wording for an ESPN start`() {
+        // 8:30 PM New York on 2 Dec is 01:30 UTC on the 3rd: each zone's own day, in the list's format.
+        val start = ZonedDateTime.of(2026, 12, 2, 20, 30, 0, 0, eastern).toInstant().toEpochMilli()
+        assertEquals("Wed 2 Dec", gameDayText(start, eastern, Locale.US))
+        assertEquals("Thu 3 Dec", gameDayText(start, ZoneOffset.UTC, Locale.US))
+        assertEquals(agendaDateText(replayListDay(replay(start), null, now + 5 * 86_400_000L, eastern)!!, Locale.US), gameDayText(start, eastern, Locale.US))
+    }
+
+    @Test
     fun `the toast wraps its title and line instead of clipping one line`() {
         assertTrue(SportsLiveTokens.Toast.MaxLines >= 2)
         val roots = listOf("src/main/java/com/nuvio/tv", "app/src/main/java/com/nuvio/tv").map(::File).first { it.exists() }

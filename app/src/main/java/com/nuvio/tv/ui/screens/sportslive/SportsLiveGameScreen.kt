@@ -633,7 +633,7 @@ private fun GameStatusLine(summary: GameSummary?, event: ScoreSnapshot, showsSco
     val date = remember(startMs, state, locale) {
         startMs?.let { start ->
             val zoned = Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault())
-            val day = DateTimeFormatter.ofPattern("EEE d MMM", locale).format(zoned)
+            val day = gameDayText(start, locale = locale)
             if (state == ScoreState.PRE) day + " " + DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(zoned) else day
         }
     }
