@@ -400,19 +400,25 @@ object SportsLiveExtraSources {
         if (!masked(contentId, inPlayer)) stream else spoilerSafeReplayStream(stream)
 
     /**
-     * [text] about a link of [contentId] (its file name in Stream info, S7): a spoiler-safe replay's with any score masked.
-     * A file name is read as words (R4-F2): URL encoding decoded, dots and underscores as spaces, its extension kept; it
-     * shows that way only when something was masked, else as it is.
+     * [text] about a link of [contentId] (its file name in Stream info, S7): a spoiler-safe replay's keeps only the allowed
+     * link parts ([sportsLiveReplayLinkName], #683 item 4). A file name is read as words (R4-F2): URL encoding decoded, dots
+     * and underscores as spaces, its extension kept (alone, without its dot, when no part is left); it shows that way only
+     * when something was dropped, else as it is.
      */
     fun spoilerSafeText(contentId: String?, text: String?, inPlayer: Boolean = false): String? {
         if (text == null || !masked(contentId, inPlayer)) return text
         val extension = FILE_EXTENSION.find(text)?.value.orEmpty()
         val words = percentDecoded(text.removeSuffix(extension)).replace('_', ' ').replace('.', ' ')
-        val masked = hiddenReplayText(words) ?: words
-        return if (masked == words) text else masked + extension
+        val masked = sportsLiveReplayLinkName(words).orEmpty()
+        return if (masked == words.trim()) text else if (masked.isEmpty()) extension.removePrefix(".") else masked + extension
     }
 
-    private val FILE_EXTENSION = Regex("""\.[A-Za-z0-9]{2,4}$""")
+    // An extension is kept only when it is a known container (#683 review): anything else after the last dot is read as
+    // words, so a score there ("3x1", "2-0", "110.99") never stays as one.
+    private val FILE_EXTENSION = Regex(
+        """\.(?:mkv|mp4|m4v|mov|avi|webm|flv|wmv|ts|m2ts|mts|m3u8|m3u|mpd|mpg|mpeg|3gp|ogv|vob|divx|rmvb)$""",
+        RegexOption.IGNORE_CASE
+    )
 
     /** [text] with its %XX escapes decoded as UTF-8 ("+" stays: "HDR10+"); a "%" that starts none stays as it is (#471). */
     private fun percentDecoded(text: String): String {

@@ -549,14 +549,18 @@ fun sportsLiveStreamRoute(state: StreamScreenUiState): StreamScreenUiState {
     )
 }
 
-/** The player's [args] as its route gave them (a restored back stack, any caller): a hidden replay's text masked, no art or year. */
+/**
+ * The player's [args] as its route gave them (a restored back stack, any caller): a hidden replay's titles masked, its link
+ * name and description kept to the allowed parts ([sportsLiveReplayLinkName], #683 item 4), no art or year.
+ */
 internal fun sportsLivePlayerArgs(args: PlayerNavigationArgs, inPlayer: Boolean = false): PlayerNavigationArgs {
     if (!SportsLiveExtraSources.masked(args.contentId, inPlayer) && !SportsLiveExtraSources.masked(args.videoId, inPlayer)) return args
     return args.copy(
         title = hiddenReplayText(args.title) ?: args.title,
         contentName = hiddenReplayText(args.contentName),
-        streamName = hiddenReplayText(args.streamName),
-        streamDescription = hiddenReplayText(args.streamDescription),
+        // Follow-up f: nothing left is no name (null), as the lists show it, never an empty one.
+        streamName = sportsLiveReplayLinkName(args.streamName)?.ifEmpty { null },
+        streamDescription = sportsLiveReplayLinkName(args.streamDescription)?.ifEmpty { null },
         initialEpisodeTitle = hiddenReplayText(args.initialEpisodeTitle),
         year = null,
         poster = null,

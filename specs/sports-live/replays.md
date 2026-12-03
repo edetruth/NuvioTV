@@ -16,6 +16,7 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/GameDay.kt
   - resource: issue:#426
   - resource: issue:#243
+  - resource: issue:#683
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveReplayGate.kt
   - resource: issue:#117
   - resource: issue:#459
@@ -72,6 +73,14 @@ replays with their own lifetime rule (below).
 - Saving a game for later hides its result for 7 days; "Reveal result" undoes it.
 - Replay link names must not leak the result while it is hidden (`sportsLiveHidesReplayLinks`, the replay gate's own
   rule, below). An open link list whose replay becomes hidden meanwhile is masked in place.
+- A hidden replay's link text (a link's name, title and description, the file name in Stream info and the system media
+  controls, the link name an internal or external player is handed) keeps ONLY an allow-list of parts
+  (`sportsLiveReplayLinkName`, #683 item 4): a TV channel or network's name with its number (`SPORTS_LIVE_BROADCASTERS`, a data list; never an add-on or provider), quality, language, audio / video codec, source, container and size, neutral
+  parts (Full Match, 1st / 2nd Half, Part 1 / 2, pre-match, a link index such as "Server 2") and "Highlights" (so a
+  viewer can avoid them). Everything else is dropped, team names and unknown channel names included; a link left with no part shows as
+  a link with no name. A source's notice keeps its message (masked as a title). Titles keep their team names and drop
+  scores, result words and how a game ended or what followed (extra time, pens, Set 4 / 5, Game 7, post-match, trophy
+  ceremony, winners).
 - **The way back** (#686, owner D1): a hidden replay comes back (in the section and, with the gate, everywhere) when
   1) Reveal result is picked on its Replays card (an unmatched replay gets its own record, named by a hash of its stream
   key, never an add-on id; a matched one ends its ESPN game, as Results' Reveal does), 2) it is **watched**: played for
@@ -143,6 +152,10 @@ replays with their own lifetime rule (below).
 - Excluded outside the section, not masked; only replays Sports & Live knows are touched (owner, 2026-12-01, #686 #117)
 - D4 also under Search's and Discover's no-results message, for a profile with sports add-ons whose rule can hide a
   replay (owner, 2026-12-01, #705 #686)
+- Hidden replays' link names keep only allowed parts (quality, language, codec, neutral parts, Highlights), never a
+  deny-list of score formats (live.32 plan item 3 categories, owner 2026-12-01, #683)
+- Known TV channel and network names stay in a hidden replay's link names (a fixed data list); the title rule stays as built
+  (owner, 2026-12-02, #683)
 
 # Related specs
 * [Results](/sports-live/results.md)

@@ -54,7 +54,7 @@ class SportsLiveSourceNoticesTest {
         assertEquals(listOf(scored), sportsLiveStreamScreenOrder("replay-id", listOf(scored)))
 
         SportsLiveExtraSources.markSpoilerSafe("replay-id", true)
-        assertEquals(listOf("Team A – Team B"), sportsLiveStreamScreenOrder("replay-id", listOf(scored)).map { it.name })
+        assertEquals(listOf(null), sportsLiveStreamScreenOrder("replay-id", listOf(scored)).map { it.name })
         assertEquals(scored.url, sportsLiveStreamScreenOrder("replay-id", listOf(scored)).single().url)
     }
 
@@ -71,8 +71,9 @@ class SportsLiveSourceNoticesTest {
 
         SportsLiveExtraSources.markSpoilerSafe("replay-id", true)
         val masked = sportsLiveSpoilerSafePlayback(info)
-        assertEquals("Team A – Team B", masked.streamName)
-        assertEquals("Full match – 1080p", masked.streamDescription)
+        // #683 item 4: only the allowed parts stay.
+        assertEquals("", masked.streamName)
+        assertEquals("Full match 1080p", masked.streamDescription)
         assertEquals(info.url, masked.url)
 
         // Another title's link, or the same item played as a game, keeps its name.

@@ -257,13 +257,14 @@ internal fun spoilerSafeLinkText(text: String?): String? {
 /**
  * [text], a hidden replay's name or link name, as its lists, Detail page and player show it (#467): any score masked
  * ([spoilerSafeLinkText]), and also two numbers standing alone in one name (a score split by a team name: "Arsenal 2
- * Chelsea 1", "(2) v (1)", "W 3, L 2") and words that say who won ("Arsenal win"). Over-masking a hidden replay's
+ * Chelsea 1", "(2) v (1)", "W 3, L 2"), words that say who won ("Arsenal win") and how it ended or what followed
+ * ([REPLAY_SPOILER_WORDS]: "extra time", "Set 5", "Game 7", "trophy ceremony"). Over-masking a hidden replay's
  * name costs little; a live game's link names ([sportsLiveLinkLabel]) keep their channel numbers.
  */
 internal fun hiddenReplayText(text: String?): String? {
     val scored = spoilerSafeLinkText(text) ?: return null
     val numbers = if (LONE_NUMBER.findAll(scored).take(2).count() < 2) scored else scored.replace(LONE_NUMBER, "–")
-    return numbers.replace(RESULT_WORD, "–")
+    return numbers.replace(RESULT_WORD, "–").replace(REPLAY_SPOILER_WORDS, "–")
 }
 
 /** A number of up to three digits standing alone: not part of a word, a date, a time, a ratio, a codec or a quality. */
@@ -324,12 +325,29 @@ internal fun sportsLiveReplayFolderHides(mode: ScoresMode?, protection: SpoilerP
     mode != ScoresMode.SHOW || protection.saved.isNotEmpty() ||
         (protection.followed.isNotEmpty() && (protection.myTeams || protection.myTeamsResults))
 
-/** [stream] of a replay as the player names it: its name, title and description with any score masked. */
-internal fun spoilerSafeReplayStream(stream: Stream): Stream = stream.copy(
-    name = hiddenReplayText(stream.name),
-    title = hiddenReplayText(stream.title),
-    description = hiddenReplayText(stream.description)
-)
+/**
+ * [stream] of a hidden replay as every list and the player name it (#683 item 4): a link's name, title and description keep
+ * only the allowed parts ([sportsLiveReplayLinkName]: quality, language, codec, neutral parts, "Highlights"). A source's
+ * notice (its message, told apart on the raw entry so it stays a notice) is a message, not a link name: its text is masked
+ * as a title ([hiddenReplayText]). A field with no allowed part is left out (null), so every list and the player name the
+ * link as one with no name (the source's name or "Unknown stream"), never a blank row.
+ */
+internal fun spoilerSafeReplayStream(stream: Stream): Stream =
+    if (SportsLiveZapResolver.isNoticeEntry(stream)) {
+        stream.copy(name = noticeText(stream.name), title = noticeText(stream.title), description = noticeText(stream.description))
+    } else {
+        stream.copy(
+            name = linkPart(stream.name),
+            title = linkPart(stream.title),
+            description = linkPart(stream.description)
+        )
+    }
+
+/** A hidden replay's link field kept to its allowed parts; null when none is left. */
+private fun linkPart(text: String?): String? = sportsLiveReplayLinkName(text)?.ifEmpty { null }
+
+/** A source's notice in a hidden replay's list: a message, masked as a title ([hiddenReplayText]). */
+private fun noticeText(text: String?): String? = hiddenReplayText(text)
 
 sealed interface SportsLivePlayEvent {
     /**

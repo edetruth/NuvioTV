@@ -61,8 +61,8 @@ internal fun sportsLiveStreamScreenOrder(videoId: String?, streams: List<Stream>
 
 /**
  * [info], a link the Stream screen hands the internal or an EXTERNAL player (picked there, auto-picked or the last link
- * reused), as the player names it: for a spoiler-safe replay (#223) its link name and description, title, content name
- * and episode with any score masked, and no year or art (#686 rc3 B4: an old route's raw title reached the external
+ * reused), as the player names it: for a spoiler-safe replay (#223) its link name and description kept to the allowed parts
+ * ([sportsLiveReplayLinkName], #683 item 4), title, content name and episode with any score masked, and no year or art (#686 rc3 B4: an old route's raw title reached the external
  * player's metadata); ids, url and file unchanged. Any other as is.
  */
 internal fun sportsLiveSpoilerSafePlayback(info: StreamPlaybackInfo): StreamPlaybackInfo =
@@ -72,8 +72,8 @@ internal fun sportsLiveSpoilerSafePlayback(info: StreamPlaybackInfo): StreamPlay
         title = hiddenReplayText(info.title) ?: info.title,
         contentName = hiddenReplayText(info.contentName),
         episodeTitle = hiddenReplayText(info.episodeTitle),
-        streamName = hiddenReplayText(info.streamName) ?: info.streamName,
-        streamDescription = hiddenReplayText(info.streamDescription),
+        streamName = sportsLiveReplayLinkName(info.streamName).orEmpty(),
+        streamDescription = sportsLiveReplayLinkName(info.streamDescription)?.ifEmpty { null },
         year = null,
         poster = null,
         backdrop = null,
