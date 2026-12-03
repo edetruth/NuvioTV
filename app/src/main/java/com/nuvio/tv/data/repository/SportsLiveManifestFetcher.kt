@@ -2,6 +2,7 @@ package com.nuvio.tv.data.repository
 
 import com.nuvio.tv.core.network.StreamOrigin
 import com.nuvio.tv.core.sportslive.ManifestResponse
+import com.nuvio.tv.core.sportslive.SportsLiveNetworkEvidence
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,6 +50,7 @@ class SportsLiveManifestFetcher @Inject constructor() {
                     sent.forEach { (name, value) -> runCatching { header(name, value) } }
                 }.get().build()
                 val hop = client.newCall(request).execute().use { response ->
+                    SportsLiveNetworkEvidence.recordResolved(target.host)
                     if (response.isRedirect) {
                         nextHop(target, response.header("Location"))
                             ?: return@withContext null
@@ -70,7 +72,7 @@ class SportsLiveManifestFetcher @Inject constructor() {
             throw e
         } catch (e: Exception) {
             // #586: a host that does not exist is a dead link for every caller, not "no answer".
-            if (isDnsFailure(e)) ManifestResponse(0, null, dnsFailed = true) else null
+            if (isDnsFailure(e)) ManifestResponse(0, null, dnsFailed = true, host = url.toHttpUrlOrNull()?.host) else null
         }
     }
 
