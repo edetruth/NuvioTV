@@ -404,6 +404,9 @@ class SportsLiveGameViewModel internal constructor(
     // waits until the held-final gate releases it, the same moment as on the cards (#632 B1, #646).
     private val openedUnfinished = request?.event?.isFinal == false
 
+    // #764: the held-final gate was asked for the final of a page opened not final (once; its loop asks again).
+    private var finalGateAsked = false
+
     init {
         val event = request?.event
         if (event != null) {
@@ -451,6 +454,7 @@ class SportsLiveGameViewModel internal constructor(
             if (now() >= nextFetchAt) {
                 val live = when (val load = fetch(event.league, event.eventId)) {
                     is GameSummaryLoad.Loaded -> {
+                        if (load.final && openedUnfinished && !finalGateAsked) holdFinal(event)
                         val wait = when {
                             !load.final || sawUnfinished -> delayMs()
                             // #649 B1: a failed read holds the full delay (never 0, the safe side); a cancel stays a cancel.
@@ -485,6 +489,21 @@ class SportsLiveGameViewModel internal constructor(
             val wake = minOf(nextFetchAt, values.nextDueAt(now()) ?: Long.MAX_VALUE)
             if (wake == Long.MAX_VALUE) return
             delay((wake - now()).coerceAtLeast(0))
+        }
+    }
+
+    /**
+     * #764: a page opened on a game not final (init asked the gate with it, which holds nothing) asks the held-final gate
+     * when the final arrives, and again as each answer comes due ([releaseHeldFinals]): a game being watched stays held
+     * ([HeldFinal]) until the player stops or the page's Reveal, as on Live now, never for one answer only.
+     */
+    private suspend fun holdFinal(event: ScoreSnapshot) {
+        val final = event.copy(state = ScoreState.POST, isFinal = true)
+        val held = heldFinalsOrNone(heldFinals, listOf(final))
+        finalGateAsked = true
+        page.update { it.copy(heldBack = event.eventId in held) }
+        viewModelScope.launch {
+            releaseHeldFinals(held, listOf(final), heldFinals, now) { ids -> page.update { it.copy(heldBack = event.eventId in ids) } }
         }
     }
 
