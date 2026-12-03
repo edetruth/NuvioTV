@@ -33,6 +33,7 @@ import com.nuvio.tv.data.local.PlayerSettingsDataStore
 import com.nuvio.tv.data.local.StreamAutoPlayMode
 import com.nuvio.tv.data.repository.SportsLiveLinkProber
 import com.nuvio.tv.data.repository.SportsLiveStreamProbe
+import com.nuvio.tv.data.repository.withSportsLiveTopUps
 import com.nuvio.tv.domain.model.AddonStreams
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.Stream
@@ -512,7 +513,8 @@ class SportsLiveZapResolver @Inject constructor(
      */
     suspend fun resolveAlternate(card: SportsLiveItem, source: SportsLiveItem): SportsLiveExtraLookup =
         try {
-            val fetched = fetchSource(card, source, installedOrder())
+            // #754 A2: the Sources panel waits for a top-up of this source due soon (as the primary's list does).
+            val fetched = fetchSource(card, source, installedOrder(), followTopUps = true)
             SportsLiveExtraLookup(labeled(card, source, fetched.streams), complete = fetched.finished)
         } catch (e: CancellationException) {
             throw e
@@ -705,7 +707,8 @@ class SportsLiveZapResolver @Inject constructor(
     private suspend fun fetchSource(
         card: SportsLiveItem,
         source: SportsLiveItem,
-        installedOrder: List<String>
+        installedOrder: List<String>,
+        followTopUps: Boolean = false
     ): Fetched =
         try {
             var last: NetworkResult<List<AddonStreams>>? = null
@@ -716,6 +719,7 @@ class SportsLiveZapResolver @Inject constructor(
             val stoppedWithStreams = withTimeoutOrNull(timeoutMs) {
                 merge(
                     streamsOf(source)
+                        .let { if (followTopUps) it.withSportsLiveTopUps(source.apiType, source.id) else it }
                         .map<NetworkResult<List<AddonStreams>>, Event> { Event.Result(it) }
                         .onCompletion { cause -> if (cause == null) emit(Event.Finished) },
                     flow { delay(softDeadlineMs); emit(Event.SoftDeadline) }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -276,6 +277,25 @@ class AddonHostPacerTest {
         pacer.withPermit("$HOST/stream/tv/5.json", play) { }
         assertTrue(currentTime - start <= 200L)
         assertEquals(4, pacer.stats().single().cacheHits)
+    }
+
+    @Test
+    fun `automatic retries stay within a tenth of the host's requests over 2 min, at least one`() = runTest {
+        // #754 A2 (3.4): a retry budget per host, like Google SRE's; beyond it nothing is retried automatically.
+        val pacer = pacer()
+        val url = "$HOST/stream/tv/retry.json"
+        assertTrue(pacer.tryRetry(url))
+        assertFalse(pacer.tryRetry(url))
+        val play = handle(AddonRequestPriority.PLAY)
+        repeat(20) { i -> launch { pacer.withPermit("$HOST/stream/tv/s$i.json", play) { } } }
+        advanceTimeBy(100_000)
+        runCurrent()
+        // 20 requests in the window: 2 retries, one of them already spent.
+        assertTrue(pacer.tryRetry(url))
+        assertFalse(pacer.tryRetry(url))
+        advanceTimeBy(121_000)
+        assertTrue(pacer.tryRetry(url))
+        assertTrue("another host has its own budget", pacer.tryRetry("https://other.example.invalid/stream/tv/x.json"))
     }
 
     @Test

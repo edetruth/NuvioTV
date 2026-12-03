@@ -160,12 +160,13 @@ class StreamSearchSessionCacheTest {
         val states = AddonSourceStates()
         var now = 0L
         val cache = StreamSearchSessionCache(nowMs = { now }, sourceStates = states)
-        val key = listingKey("game")
+        // Not a sports id (#754 A2: a sports listing is topped up instead): never marked by another test.
+        val key = listingKey("cancelled-movie")
         val started = CompletableDeferred<Unit>()
         val first = launch {
             cache.observe(key, forceRefresh = false) {
                 flow {
-                    states.set("tv", "game", "B", AddonSourceStates.State.LOADING)
+                    states.set("tv", "cancelled-movie", "B", AddonSourceStates.State.LOADING)
                     emit(NetworkResult.Loading)
                     started.complete(Unit)
                     CompletableDeferred<Unit>().await()
@@ -173,12 +174,12 @@ class StreamSearchSessionCacheTest {
             }.collect { }
         }
         started.await()
-        // A forced refresh more than 10 s later cancels it (A2 replaces this with "fresh since T").
+        // A forced refresh more than 10 s later cancels it (a sports listing gets "fresh since T" instead, #754 A2).
         now += 11_000L
         cache.observe(key, forceRefresh = true) { flow { emit(NetworkResult.Success(emptyList())) } }.first()
         first.join()
-        assertEquals(AddonSourceStates.State.CANCELLED, states.of("tv", "game")["B"])
-        assertTrue(states.hasUnknown("tv", "game"))
+        assertEquals(AddonSourceStates.State.CANCELLED, states.of("tv", "cancelled-movie")["B"])
+        assertTrue(states.hasUnknown("tv", "cancelled-movie"))
     }
 
     @Test
@@ -234,33 +235,6 @@ class StreamSearchSessionCacheTest {
         now += 5 * 60_000L
         search()
         assertEquals(1, producers.get())
-    }
-
-    @Test
-    fun `a search that ended with an unknown add-on is kept only briefly`() = runTest {
-        com.nuvio.tv.core.sportslive.SportsLiveAddonFetch.shared.markSports("game")
-        val states = AddonSourceStates()
-        var now = 0L
-        val cache = StreamSearchSessionCache(nowMs = { now }, sourceStates = states)
-        val producers = AtomicInteger(0)
-        val key = listingKey("game")
-        suspend fun search() = cache.observe(key, forceRefresh = false) {
-            flow {
-                producers.incrementAndGet()
-                states.set("tv", "game", "A", AddonSourceStates.State.OK)
-                states.set("tv", "game", "B", AddonSourceStates.State.RATE_LIMITED)
-                emit(NetworkResult.Success(listOf(AddonStreams("A", null, emptyList()))))
-            }
-        }.first { it is NetworkResult.Success }
-        search()
-        withContext(Dispatchers.IO) { delay(100) }
-        now += 30_000L
-        search()
-        assertEquals(1, producers.get())
-        // Past a minute (not 15) the next caller asks again, so the refused add-on gets its chance.
-        now += 60_000L
-        search()
-        assertEquals(2, producers.get())
     }
 
     @Test
