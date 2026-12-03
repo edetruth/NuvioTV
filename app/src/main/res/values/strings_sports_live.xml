@@ -1102,7 +1102,7 @@
     <string name="sports_live_alert_choice_remind">Remind me in 10 min</string>
     <string name="sports_live_alert_hint_up_to_card">Press Up to choose \u00b7 your movie keeps its place</string>
     <!-- #754: an add-on that refused us (rate limit) or was not asked yet is busy, never "no streams". -->
-    <string name="sports_live_addon_busy">%1$s is busy right now</string>
+    <string name="sports_live_addon_busy">A source is busy right now</string>
     <string name="sports_live_addon_busy_line">Try again shortly</string>
     <string name="stream_error_detail_addon_busy">the addon is busy (rate-limited)</string>
 </resources>

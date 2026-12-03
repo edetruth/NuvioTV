@@ -49,7 +49,7 @@ rate-limited add-on looked like an empty one. This is phase A1 of #754 (plan: ta
 - A refusal with a wait of 3 s or less is asked once more inside the search; otherwise the add-on is unknown and the
   search finishes on time.
 - An unknown add-on never ends a game, never makes a game "No stream yet", and a lookup with nothing playable while
-  an add-on is unknown says "‹add-on› is busy right now · Try again shortly" instead of "No streams found".
+  an add-on is unknown says "A source is busy right now · Try again shortly" (no add-on named, #676) instead of "No streams found".
 - A search that ended with an unknown add-on is kept 1 minute instead of 15, so the next open asks again.
 - A search is never cancelled by a narrower search: a cooling add-on is decided inside the one shared search of a
   listing. The cache holds 48 searches and never evicts a running one.
