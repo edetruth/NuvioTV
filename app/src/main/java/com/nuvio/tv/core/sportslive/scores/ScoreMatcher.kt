@@ -930,14 +930,16 @@ class ScoreMatcher(
         }
 
         /**
-         * #765: the initials of a team's full [name] of three words or more ("Phnom Penh Crown FC" as "ppcfc"), and of the
+         * #765: the initials of a team's full [name] of three words or more, a club tag kept whole ([CODE_TAGS]: "Phnom Penh
+         * Crown FC" as "ppcfc", "Inter Miami CF" as "imcf"), and of the
          * name without its club tags ([CLUB_TAGS]) when three words or more are left ("ppc"). A hyphen parts words
          * ("Maccabi Tel-Aviv" as "mta"), an apostrophe does not. Empty for a shorter name: two letters name no club.
          */
         internal fun initials(name: String): Set<String> {
             val words = fold(name).lowercase().replace("'", "").split(NOT_A_LETTER).filter { it.isNotEmpty() }
             val trimmed = words.dropLastWhile { it in CLUB_TAGS }.dropWhile { it in CLUB_TAGS }
-            return listOf(words, trimmed).filter { it.size >= 3 }.mapTo(HashSet()) { list -> list.joinToString("") { it.take(1) } }
+            return listOf(words, trimmed).filter { it.size >= 3 }
+                .mapTo(HashSet()) { list -> list.joinToString("") { word -> if (word in CODE_TAGS) word else word.take(1) } }
         }
 
         private val NOT_A_LETTER = Regex("""[^\p{L}\p{N}]+""")
