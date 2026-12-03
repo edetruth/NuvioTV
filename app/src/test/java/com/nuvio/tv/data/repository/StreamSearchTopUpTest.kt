@@ -79,6 +79,44 @@ class StreamSearchTopUpTest {
     }
 
     @Test
+    fun `withdrawn links never stay in the cache, even while another add-on is unknown`() = runTest {
+        // #754 A2 review B1: the cache kept the last list with links, so a card read "Ready" and OK played a withdrawn
+        // link while Sources said no links. Every reader agrees with the add-ons' current answers.
+        val id = sports("a2-withdrawn")
+        val fake = fake(id).apply {
+            answer("A", Links("a1"), Empty)
+            answer("B", Refused(10 * 60_000L))
+        }
+        val cache = cache()
+        cache.observe(key(id), false, refresh = fake.refresh, producer = fake.producer).toList()
+        assertEquals(listOf("A"), cache.peek(key(id)).orEmpty().map { it.addonName })
+        advanceTimeBy(60_000L)
+
+        // A withdraws its link; B is still refused (unknown): the search is kept, but holds no link.
+        val forced = cache.observe(key(id), true, refresh = fake.refresh, producer = fake.producer).last()
+
+        assertTrue(groupsOf(forced).isEmpty())
+        assertTrue(cache.peek(key(id)).orEmpty().none { it.streams.isNotEmpty() })
+        val plain = cache.observe(key(id), false, refresh = fake.refresh, producer = fake.producer).last()
+        assertTrue(groupsOf(plain).isEmpty())
+        assertNotEquals(NetworkResult.STREAMS_NOT_FOUND_CODE, (plain as NetworkResult.Error).code)
+    }
+
+    @Test
+    fun `a link replaced by another is replaced in the cache too`() = runTest {
+        val id = sports("a2-replaced")
+        val fake = fake(id).apply { answer("A", Links("a1"), Links("a2")) }
+        val cache = cache()
+        cache.observe(key(id), false, refresh = fake.refresh, producer = fake.producer).toList()
+        advanceTimeBy(60_000L)
+
+        cache.observe(key(id), true, refresh = fake.refresh, producer = fake.producer).toList()
+
+        val urls = cache.peek(key(id)).orEmpty().flatMap { it.streams }.map { it.url }
+        assertEquals(listOf("https://a2.example.invalid/live"), urls)
+    }
+
+    @Test
     fun `the next caller tops up only the add-on that had no sure answer, once its cool-down is over`() = runTest {
         // #754 S10: the 60 s rule of A1 asked every add-on again; a top-up asks only the unknown one.
         val id = sports("a2-next-caller")
