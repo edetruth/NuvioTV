@@ -380,6 +380,15 @@ object SportsLiveTruth {
             val closed = config.closedWorldLeagues?.let { set -> leagues.any { it.path in set } } ?: true
             if (start == null && covered && unmatched && closed && !down && !holdExpired) return Verdict.Other
             track()
+            // #751: a covered row with no start that ESPN gave no answer of its own (never matched nor confirmed unmatched: its
+            // board over the budget or not asked yet), ESPN up and its boards not failing, nothing served or seen in play: an
+            // Other stream once [SportsLiveTruthConfig.startlessAnswerMaxMs] has passed since it first needed an answer, never
+            // Probably live for its whole untimed max while Results may show ESPN's final. Its first need stays kept ([track]).
+            val unplaced = start == null && covered && !coverage && served == null && attachment == null && !holdExpired &&
+                !resuming && key !in memory.attachedTo && !down && !off && !unmatched && condition != SpineFeedCondition.FAILING &&
+                (unanswered || condition == SpineFeedCondition.WAITING)
+            val neutralAt = (memory.trackedSince[key] ?: nowMs) + config.startlessAnswerMaxMs
+            if (unplaced && nowMs >= neutralAt) return Verdict.Other
             val first = next.untimed.getOrPut(key) { nowMs }
             val end = first + config.untimedMaxMs
             val ends = listOf(end to TruthStatus.Probably.Ended(EndSignal.UNTIMED_MAX, end))
@@ -388,7 +397,14 @@ object SportsLiveTruth {
                 else -> if (zoneSuspect) WhyCode.ZONE_SUSPECT else WhyCode.NO_START
             }
             val (status, turns) = live(context, ends, row, inputs, nowMs, waiting, checkingUntil, resuming, untilAnswer, answerBy)
-            return game(status, untimedWhy, null, startKnown = false, turns = withFinal(turns, finalTurn))
+            // #751: a wake at that moment (the status it has then), so the pass that makes it an Other stream runs on time.
+            val ended = turns.any { it.atMs <= neutralAt && it.status is TruthStatus.Probably.Ended }
+            val wake = if (unplaced && status !is TruthStatus.Probably.Ended && !ended) {
+                listOf(TruthTurn(neutralAt, turns.lastOrNull { it.atMs <= neutralAt }?.status ?: status))
+            } else {
+                emptyList()
+            }
+            return game(status, untimedWhy, null, startKnown = false, turns = withFinal((turns + wake).sortedBy { it.atMs }, finalTurn))
         }
 
         val cap = capOf(row, attachment, leagues, config)

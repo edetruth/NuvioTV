@@ -38,6 +38,7 @@ sources:
   - resource: issue:#579
   - resource: issue:#719
   - resource: issue:#749
+  - resource: issue:#751
   - resource: notes:plan-live32-719-720.md
   - resource: issue:#563
   - resource: issue:#628
@@ -312,6 +313,7 @@ States × events (lane = where the row is shown; status = what it reads):
 | new row of a slow addon (full load after the early list, #657) | — | its status | joins in its built place below the focus; at or above it, behind "N new" |
 
 # Decisions
+- A live-listed row with no start that ESPN gives no answer of its own (its board over the feed budget or never asked: never matched, never confirmed unmatched) waits as any row (Checking, then Probably live) and becomes an Other stream 5 min (config `startlessAnswerMaxMs`) after it first needed an answer, never Probably live for its whole 4 h untimed max while Results shows ESPN's final; ESPN's final for it (the scores' sole-final rule) is Final at any time; ESPN down, failing boards, Scores Off and channels keep their rules (2026-12-02, #751)
 - A card whose sport is not stated may take ESPN's game within ±3 h (score and LIVE) when it is the pair's only meeting that ESPN day in any sport on every loaded board; else the #719 rule below stands (owner 2026-12-02, #749)
 - A card whose sport is unknown or only inferred (no source names it; the lists' inference or a team search does not count) takes ESPN's game only within ±45 min of its start; a later game is a start hint only, never LIVE or a score (reverses that part of #659) (owner 2026-12-02, #719)
 - A source whose clock is hours early: its catalog's offset is learned from ESPN-matched games and applied to its listings ESPN cannot route, one start everywhere; thin or mixed evidence changes nothing (owner 2026-12-01, #683)

@@ -1222,6 +1222,11 @@ class LiveScoresRepository internal constructor(
         // In card order (followed first), so the budget goes to followed teams' feeds first.
         val needed = LinkedHashSet<ScoreFeed>()
         fun fits(extra: Collection<ScoreFeed>) = needed.size + extra.count { it !in needed } <= MAX_FEEDS
+        // #751: the boards holding a no-start card's [final] ([soleFinalToday]): those already asked, else one within the budget.
+        fun holding(final: ScoreSnapshot): List<ScoreFeed> {
+            val boards = feeds.entries.filter { (_, state) -> state.events.any { it.eventId == final.eventId } }.map { it.key }
+            return boards.filter { it in needed }.ifEmpty { boards.take(1).filter { fits(listOf(it)) } }
+        }
         val matched = HashMap<String, ScoreSnapshot>()
         val learnedBefore = logos.revision.value
         val nowMs = now()
@@ -1376,7 +1381,12 @@ class LiveScoresRepository internal constructor(
                     partial += card.key
                     // A card with no start is matched across a league's days only with every day in (live.23 review M4:
                     // yesterday's feed alone would put last night's final of the pair on today's card): no score this round.
-                    if (card.startMs == null) continue
+                    // #751: but today's final that is the pair's sole meeting today on every board loaded (never yesterday's),
+                    // so the card never reads Probably live for hours while Results shows that final.
+                    if (card.startMs == null) {
+                        soleFinalToday(card, leagues)?.let { final -> settle(entry, dates, cardFeeds + holding(final), final) }
+                        continue
+                    }
                 }
             }
             if (cardFeeds.isEmpty()) {
@@ -1411,6 +1421,11 @@ class LiveScoresRepository internal constructor(
             // #749: a card routed by a sport it does not state, its game 45 min to 3 h from its start: only the pair's one meeting
             // that day on every board loaded. Never for a tennis card or one held to both sides STRONG.
             if (match == null && !entry.tennis && entry.strictLeague == null && !strict) match = soleMeetingNear(card, cardFeeds)
+            // #751: a card with no start the matcher leaves alone (an inferred sport, #719 B3): today's final that is the pair's
+            // sole meeting today, as over the budget above, so the budget never decides between Final and no answer.
+            if (match == null && !entry.tennis && card.startMs == null) {
+                match = soleFinalToday(card, leagues)?.also { final -> cardFeeds += holding(final).filter { it !in cardFeeds } }
+            }
             // A bare "Basketball" / "Football" card its pro feed has answered without: the college feed
             // (#66), after every card's own feeds have their budget, while such a card is tracked.
             val fallback = entry.fallback
@@ -1726,6 +1741,24 @@ class LiveScoresRepository internal constructor(
         if (among.isEmpty()) return null
         val held = logos.directory.leaguesHolding(card.teams.home, card.teams.away)
         return strictMatcher.soleMeetingNear(card, among, boards.values.flatMap { it.events }, held) { league, day -> ScoreFeed(league, day) in boards }
+    }
+
+    /**
+     * #751: a card with no start that its feeds did not answer (over the budget, or an inferred sport the matcher leaves
+     * alone): its game when ESPN has it FINAL on (Eastern) today and it is the pair's sole meeting that day on every board
+     * loaded now ([ScoreMatcher.soleFinalToday]; a board counts once fetched, fresh and not paused, whichever card it is
+     * polled for). Its own [leagues]' today boards (and soccer/all's, for a soccer card), as Results reads today's finals.
+     */
+    private fun soleFinalToday(card: ScoreCard, leagues: List<EspnLeague>): ScoreSnapshot? {
+        if (card.startMs != null) return null
+        val nowMs = now()
+        val today = today()
+        val boards = feeds.filterValues { it.fetched && !it.paused && it.isFresh(nowMs) }
+        val own = if (leagues.isNotEmpty() && leagues.all { it.sport == "soccer" }) leagues + EspnLeagueMap.SOCCER_ALL else leagues
+        val among = feedsOf(own.distinct(), listOf(today)).flatMap { feed -> boards[feed]?.events.orEmpty() }
+        if (among.isEmpty()) return null
+        val held = logos.directory.leaguesHolding(card.teams.home, card.teams.away)
+        return strictMatcher.soleFinalToday(card, among, boards.values.flatMap { it.events }, held, today) { league, day -> ScoreFeed(league, day) in boards }
     }
 
     /**

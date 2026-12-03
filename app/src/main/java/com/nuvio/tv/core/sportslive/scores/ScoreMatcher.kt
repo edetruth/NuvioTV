@@ -356,10 +356,56 @@ class ScoreMatcher(
             .filter { event -> event.startMs != null && abs(event.startMs - start) <= windowMs && score(home, away, event) != null }
             .distinctBy { it.eventId }
             .singleOrNull() ?: return null
+        return soleOn(card, home, away, only, EspnDay.of(start - windowMs), EspnDay.of(start + windowMs), slate, held, loaded)
+    }
+
+    /**
+     * #751: a card with NO start (an add-on listing whose time the app cannot read), whatever its sport's standing (#719 B3
+     * gives an inferred-sport one no game otherwise): the pair's FINAL on ESPN's (US Eastern) [today], when it is the pair's
+     * only game that day among [among] (the card's own boards) and its sole meeting that day on every board loaded, read as
+     * [soleMeetingNear] reads it ([soleOn]: both sides STRONG, never a women's-feed game for a plain card, fails closed while a
+     * board that could hold a second meeting has not answered for [today]). A final of today is never last night's final of
+     * a back-to-back pair, and no other day's board is read. Never cached. Null otherwise, and for a card with a start.
+     */
+    fun soleFinalToday(
+        card: ScoreCard,
+        among: List<ScoreSnapshot>,
+        slate: List<ScoreSnapshot>,
+        held: Collection<EspnLeague>,
+        today: LocalDate,
+        loaded: (EspnLeague, LocalDate) -> Boolean
+    ): ScoreSnapshot? {
+        if (card.startMs != null) return null
+        val home = side(card.teams.home, card)
+        val away = side(card.teams.away, card)
+        val from = today.atStartOfDay(EASTERN).toInstant().toEpochMilli()
+        val until = today.plusDays(1).atStartOfDay(EASTERN).toInstant().toEpochMilli()
+        val only = among
+            .filter { event -> event.startMs != null && event.startMs >= from && event.startMs < until && score(home, away, event) != null }
+            .distinctBy { it.eventId }
+            .singleOrNull() ?: return null
+        if (only.state != ScoreState.POST || !only.isFinal) return null
+        return soleOn(card, home, away, only, today, today, slate, held, loaded)
+    }
+
+    /**
+     * [only], [card]'s one game on its own boards, when the pair meets nowhere else on ESPN's days [first]..[last] ([soleMeetingNear],
+     * [soleFinalToday]): both sides STRONG on it, not a women's-feed game for a plain card, every board that could hold a second
+     * meeting loaded for each of those days, and no second meeting there (names read loosely, any squad). Null otherwise.
+     */
+    private fun soleOn(
+        card: ScoreCard,
+        home: Side,
+        away: Side,
+        only: ScoreSnapshot,
+        first: LocalDate,
+        last: LocalDate,
+        slate: List<ScoreSnapshot>,
+        held: Collection<EspnLeague>,
+        loaded: (EspnLeague, LocalDate) -> Boolean
+    ): ScoreSnapshot? {
         if ((score(home, away, only) ?: 0) < bothStrong) return null
         if (isWomenFeed(only) && !saysWomen(home) && !saysWomen(away)) return null
-        val first = EspnDay.of(start - windowMs)
-        val last = EspnDay.of(start + windowMs)
         val days = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
         val boards = (held + only.league).flatMap(::slateOf).distinct()
         if (days.any { day -> boards.any { !loaded(it, day) } }) return null

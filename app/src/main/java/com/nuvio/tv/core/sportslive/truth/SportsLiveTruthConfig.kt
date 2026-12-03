@@ -30,6 +30,12 @@ data class SportsLiveTruthConfig(
     val sportCapMs: Map<String, Long> = emptyMap(),
     /** An untimed live row is thought over this long after it was first seen. */
     val untimedMaxMs: Long = 4 * HOUR_MS,
+    /**
+     * #751: a covered live row with no start that ESPN has given no answer of its own (never matched, never confirmed
+     * unmatched: its board over the budget or not asked) reads as an Other stream this long after it first needed one,
+     * never Probably live for its whole [untimedMaxMs].
+     */
+    val startlessAnswerMaxMs: Long = 5 * MINUTE_MS,
     /** An unconfirmed live row whose own start is at most this far ahead is "not started yet". */
     val startAheadTrustMs: Long = 3 * HOUR_MS,
     /** #503: a start ahead by a multiple of this (and at least [zoneSuspectMinMs]) is a zone error suspect. */
@@ -124,6 +130,7 @@ data class SportsLiveTruthConfig(
                 mergeOverlapMin = mergeOverlap?.takeIf { it > 0.0 && it <= 1.0 } ?: d.mergeOverlapMin,
                 sportCapMs = caps?.filterValues { it > 0 } ?: d.sportCapMs,
                 untimedMaxMs = long("untimedMaxMs", d.untimedMaxMs),
+                startlessAnswerMaxMs = long("startlessAnswerMaxMs", d.startlessAnswerMaxMs),
                 startAheadTrustMs = long("startAheadTrustMs", d.startAheadTrustMs),
                 zoneSuspectStepMs = long("zoneSuspectStepMs", d.zoneSuspectStepMs),
                 zoneSuspectMinMs = long("zoneSuspectMinMs", d.zoneSuspectMinMs),
@@ -139,7 +146,7 @@ data class SportsLiveTruthConfig(
 
         private val LONG_FIELDS = setOf(
             "matcherWindowMs", "matcherTieBreakMs", "mergeWindowMs", "untimedMaxMs", "startAheadTrustMs", "zoneSuspectStepMs",
-            "zoneSuspectMinMs", "checkingMaxMs", "liveHoldMs", "returnGraceMs", "spineDownAfterMs"
+            "zoneSuspectMinMs", "checkingMaxMs", "liveHoldMs", "returnGraceMs", "spineDownAfterMs", "startlessAnswerMaxMs"
         )
         private val INT_FIELDS = setOf("matcherStrong", "matcherWeak", "matcherMinScore", "matcherBothStrong", "marginMin", "maxFeeds")
         private val LIST_FIELDS = setOf("series", "closedWorldLeagues", "liveCoverageWords")

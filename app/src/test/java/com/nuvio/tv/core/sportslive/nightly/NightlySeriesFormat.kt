@@ -3,6 +3,7 @@ package com.nuvio.tv.core.sportslive.nightly
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
+import com.nuvio.tv.core.sportslive.scores.EspnDay
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ScoreCard
 import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
@@ -339,14 +340,27 @@ internal object NightlySeriesFormat {
 
     /**
      * The event [card] (a merged row) is matched to at [step]: the app's [ScoreMatcher] on the step's events of the
-     * leagues its sources route to ([EspnLeagueMap.leaguesFor]); null when none (or it is no game).
+     * leagues its sources route to ([EspnLeagueMap.leaguesFor]); null when none (or it is no game). #751: a card with no
+     * start the matcher leaves alone takes today's sole final ([ScoreMatcher.soleFinalToday], as the app); one no stated
+     * sport routes (the app routes it by its teams, which the series does not hold) reads every board of the step, every
+     * answered board counts as loaded and no team list holds the pair: never fewer finals than the app takes.
      */
     fun attach(step: Step, card: SportsLiveItem, matcher: ScoreMatcher): Event? {
         val scoreCard = ScoreCard.from(card) ?: return null
         val paths = (listOf(card) + card.alternates).flatMap { EspnLeagueMap.leaguesFor(it) }.mapTo(HashSet()) { it.path }
         val candidates = step.events.filter { it.league.path in paths }
-        if (candidates.isEmpty()) return null
-        val hit = matcher.match(scoreCard, candidates.map(::snapshot), step.atMs) ?: return null
-        return candidates.firstOrNull { it.id == hit.eventId }
+        val hit = candidates.takeIf { it.isNotEmpty() }?.let { matcher.match(scoreCard, it.map(::snapshot), step.atMs) }
+            ?: soleFinalToday(step, scoreCard, candidates.ifEmpty { step.events })
+            ?: return null
+        return step.events.firstOrNull { it.id == hit.eventId }
     }
+
+    private fun soleFinalToday(step: Step, card: ScoreCard, among: List<Event>): ScoreSnapshot? {
+        if (card.startMs != null || among.isEmpty()) return null
+        val today = EspnDay.of(step.atMs)
+        val answered = { league: EspnLeague -> (step.feeds[league.path] ?: step.feedDefault) == "ANSWERED" }
+        return STRICT.soleFinalToday(card, among.map(::snapshot), step.events.map(::snapshot), emptyList(), today) { league, _ -> answered(league) }
+    }
+
+    private val STRICT = ScoreMatcher({ ZoneId.of("UTC") }, minScore = ScoreMatcher.BOTH_STRONG)
 }
