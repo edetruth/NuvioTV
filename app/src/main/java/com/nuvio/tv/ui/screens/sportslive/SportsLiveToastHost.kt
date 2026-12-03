@@ -60,7 +60,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The one toast card (#134): 320 dp on the raised surface, the icon column, a title and an optional line, each
- * one line with an ellipsis. The icon's colour carries the meaning ([toastIcon]). Never focusable. The alert
+ * wrapping to [SportsLiveTokens.Toast.MaxLines] lines, then an ellipsis (#761: a long title or a large text size). The icon's colour carries the meaning ([toastIcon]). Never focusable. The alert
  * cards (#136) can take the same look by drawing their body in [SportsLiveToastFrame].
  */
 @Composable
@@ -70,8 +70,7 @@ fun SportsLiveToastCard(toast: SportsLiveToast, modifier: Modifier = Modifier) {
             text = toast.title,
             style = SportsLiveTokens.style(SportsLiveTokens.Toast.Title),
             color = Colors.TextPrimary,
-            maxLines = 1,
-            softWrap = false,
+            maxLines = SportsLiveTokens.Toast.MaxLines,
             overflow = TextOverflow.Ellipsis
         )
         toast.line?.let { line ->
@@ -79,8 +78,7 @@ fun SportsLiveToastCard(toast: SportsLiveToast, modifier: Modifier = Modifier) {
                 text = line,
                 style = SportsLiveTokens.style(SportsLiveTokens.Toast.Line),
                 color = Colors.TextSecondary,
-                maxLines = 1,
-                softWrap = false,
+                maxLines = SportsLiveTokens.Toast.MaxLines,
                 overflow = TextOverflow.Ellipsis
             )
         }

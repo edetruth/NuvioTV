@@ -72,11 +72,12 @@ internal data class SportsLiveMoreHeading(val title: String, val status: String?
  * not a two-team match by its one-line title, with its sport tag.
  */
 @Composable
-internal fun rememberMoreHeading(item: SportsLiveItem, row: ScoreboardRow?): SportsLiveMoreHeading {
+internal fun rememberMoreHeading(item: SportsLiveItem, row: ScoreboardRow?, replayWhen: String? = null): SportsLiveMoreHeading {
     val strings = rememberGameStatusStrings()
     val vs = stringResource(R.string.sports_live_matchup, "\u0000", "\u0001")
     val tag = row?.let { rowTagText(it) }.orEmpty()
-    val kickoff = row?.art?.let { kickoffText(it) }
+    // A replay's date is the Replays list's own, never the art's short date (#761).
+    val kickoff = replayWhen ?: row?.art?.let { kickoffText(it) }
     return remember(item, row, strings, vs, tag, kickoff) {
         val art = row?.art?.takeIf { row.twoSided }
         val title = when {
