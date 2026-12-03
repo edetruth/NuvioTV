@@ -89,7 +89,8 @@ class SoleFinalTodayTest {
         item: SportsLiveItem = card(),
         among: List<ScoreSnapshot>,
         slate: List<ScoreSnapshot> = among,
-        held: List<EspnLeague> = emptyList(),
+        // #749 B1: a loaded list holding the pair in the game's sport (the lists the card's sport was inferred from).
+        held: List<EspnLeague> = listOf(EspnLeague("soccer", "esp.1")),
         loaded: (EspnLeague, LocalDate) -> Boolean = { _, _ -> true }
     ): String? = strict.soleFinalToday(ScoreCard.from(item)!!, among, slate, held, today, loaded)?.eventId
 
@@ -171,7 +172,12 @@ class SoleFinalTodayTest {
         io = EmptyCoroutineContext,
         health = EspnFeedHealth { base + testScheduler.currentTime },
         notifyOutage = {},
-        logos = TeamLogoBook(),
+        logos = TeamLogoBook().apply {
+            // #749 B1: the list that holds the pair (the card's sport is inferred from it).
+            directory.put(EspnLeague("soccer", "esp.1"), listOf("Barcelona", "Atlético Madrid").mapIndexed { i, name ->
+                DirectoryTeam("$i", name, name, null, name, name, "https://example.invalid/i/$i.png")
+            }, base)
+        },
         followedLeagues = flowOf(emptyList()),
         watching = WatchingNow(),
         espnStarts = SportsLiveEspnStarts()

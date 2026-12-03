@@ -210,11 +210,18 @@ object SportsLiveSquad {
     private val titles = Memo(8_192) { title: String -> titleUncached(title) }
 
     // #748: a title's squad words, less those its two sides carry themselves ("Leeds United U21" is that side's marker only).
+    // #749 B2: a heading or tail outside both sides keeps its words even when a side repeats them ("WSL - Arsenal vs
+    // Chelsea Women"): the text left once both sides are cut out is read on its own.
     private fun titleUncached(title: String): String? {
         val all = competitionUncached(title, side = true) ?: return null
         val (first, second) = SportsLiveTeams.writtenOrder(title) ?: return all
         val own = union(competitionUncached(first, side = true), competitionUncached(second, side = true)) ?: return all
-        return join(parts(all) - parts(own).toSet())
+        // Only when both sides are found as written; else the sides' words could be read as the heading's (fail to #748).
+        val sides = listOf(first, second)
+        val outside = if (sides.all { title.contains(it, ignoreCase = true) }) {
+            competitionUncached(sides.fold(title) { text, side -> text.replaceFirst(side, " ", ignoreCase = true) }, side = true)
+        } else null
+        return union(outside, join(parts(all) - parts(own).toSet()))
     }
 
     // Where a listing joins two competitions ("EPL & WSL", "NBA / WNBA", "Football, WSL", "MLS and NWSL", "EPL - WSL",

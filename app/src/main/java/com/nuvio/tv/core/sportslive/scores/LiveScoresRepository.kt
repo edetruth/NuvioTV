@@ -381,6 +381,12 @@ class LiveScoresRepository internal constructor(
     private var raw: Map<String, ScoreSnapshot> = emptyMap()
     /** The keys of [raw] matched as piggyback cards (#206), for [attachments]. */
     private var piggybackKeys: Set<String> = emptySet()
+
+    /**
+     * #749 B4/B6: this pass's sole-meeting matches ([soleMeetingNear]), by card key, with the boards each rests on
+     * ([ScoreMatcher.soleBoards]): those stay polled, and such a match is kept nowhere beyond this pass. Guarded by [lock].
+     */
+    private val soleBoards = HashMap<String, List<ScoreFeed>>()
     /** The profile's Score delay, and Real-time scores (Q18): the delay while no video plays. */
     private var settingDelayMs = 0L
     private var realTime = false
@@ -1228,6 +1234,7 @@ class LiveScoresRepository internal constructor(
             return boards.filter { it in needed }.ifEmpty { boards.take(1).filter { fits(listOf(it)) } }
         }
         val matched = HashMap<String, ScoreSnapshot>()
+        soleBoards.clear()
         val learnedBefore = logos.revision.value
         val nowMs = now()
         val deferred = ArrayList<Deferral>()
@@ -1246,6 +1253,8 @@ class LiveScoresRepository internal constructor(
         fun noteStart(entry: TrackedCard, cardFeeds: List<ScoreFeed>, match: ScoreSnapshot?) {
             val keys = entry.liveKeys
             if (match != null) {
+                // #749 B6: a sole-meeting match leaves no start behind (it holds only while the slate says so).
+                if (entry.card.key in soleBoards) return
                 val later = SportsLiveEspnStarts.laterStart(match, nowMs)
                 when {
                     later != null && keys.isNotEmpty() -> espnStarts.record(keys, later, nowMs)
@@ -1296,9 +1305,17 @@ class LiveScoresRepository internal constructor(
                 return
             }
             if (entry.liveKeys.isNotEmpty()) noEspnGames.forget(entry.liveKeys)
-            noteClock(entry, match, nowMs)
             unmatchedKeys -= card.key
             learnLogos(match)
+            // #749 B4/B6: a sole-meeting match keeps every board it rests on polled (the other ESPN day too, so it does not
+            // flap at Eastern midnight) and is recorded nowhere: no source clock, merge, women's or remembered-league entry.
+            soleBoards[card.key]?.let { boards ->
+                needed += cardFeeds
+                boards.filter { it !in needed }.let { if (fits(it)) needed += it }
+                matched[card.key] = match
+                return
+            }
+            noteClock(entry, match, nowMs)
             // Matched: only the feeds holding the game (and any not fetched yet) keep polling, so a
             // late game does not also poll the next Eastern day all night.
             needed += cardFeeds.filter { feed ->
@@ -1488,8 +1505,14 @@ class LiveScoresRepository internal constructor(
             val near = piggybackMatch(entry, polled)
             val match = near ?: slippedMatch(entry, fresh) ?: continue
             // #659: a slipped listing's game is served as ESPN has it, found again each refresh; its start is never kept.
-            if (near != null) noteStart(entry, emptyList(), match)
-            noteClock(entry, match, nowMs)
+            // #749 B4/B6: a sole-meeting match keeps its boards polled and leaves no start or source clock behind.
+            val sole = soleBoards[entry.card.key]
+            if (sole != null) {
+                sole.filter { it !in needed }.let { if (fits(it)) needed += it }
+            } else {
+                if (near != null) noteStart(entry, emptyList(), match)
+                noteClock(entry, match, nowMs)
+            }
             unmatchedKeys -= entry.card.key
             learnLogos(match)
             matched[entry.card.key] = match
@@ -1739,8 +1762,12 @@ class LiveScoresRepository internal constructor(
         val boards = feeds.filterValues { it.fetched && !it.paused && it.isFresh(nowMs) }
         val among = cardFeeds.flatMap { feed -> boards[feed]?.events.orEmpty() }
         if (among.isEmpty()) return null
+        // #749 B1: no list holding the pair (none loaded yet, failed, evicted) gives none inside the matcher (±45 min).
         val held = logos.directory.leaguesHolding(card.teams.home, card.teams.away)
-        return strictMatcher.soleMeetingNear(card, among, boards.values.flatMap { it.events }, held) { league, day -> ScoreFeed(league, day) in boards }
+        val match = strictMatcher.soleMeetingNear(card, among, boards.values.flatMap { it.events }, held) { league, day -> ScoreFeed(league, day) in boards }
+            ?: return null
+        soleBoards[card.key] = strictMatcher.soleBoards(card, match, held)
+        return match
     }
 
     /**

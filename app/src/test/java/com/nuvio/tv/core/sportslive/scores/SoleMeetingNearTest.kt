@@ -1,6 +1,8 @@
 package com.nuvio.tv.core.sportslive.scores
 
 import com.nuvio.tv.core.sportslive.SportsLiveEspnStarts
+import com.nuvio.tv.core.sportslive.SportsLiveMatchedEvents
+import com.nuvio.tv.core.sportslive.SportsLiveSquad
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
@@ -16,10 +18,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -55,7 +59,13 @@ class SoleMeetingNearTest {
         isFinal = false, home = team(home), away = team(away)
     )
 
-    private fun item(title: String = "Borussia Dortmund vs Bayer Leverkusen", sport: String? = null, at: String = start, live: Boolean = false) =
+    private fun item(
+        title: String = "Borussia Dortmund vs Bayer Leverkusen",
+        sport: String? = null,
+        at: String = start,
+        live: Boolean = false,
+        inferred: Boolean = false
+    ) =
         SportsLiveItem(
             meta = MetaPreview(
                 id = "$title|$sport|$at", type = ContentType.UNKNOWN, rawType = "sport", name = title, poster = null,
@@ -64,7 +74,7 @@ class SoleMeetingNearTest {
             ),
             addonId = "a", addonName = "a", addonBaseUrl = "https://example.invalid", catalogKey = "c", catalogName = "Live",
             kind = SportsLiveKind.EVENTS, isLive = live, isChannel = false, startMs = ms(at), sport = sport,
-            startHasTimeOfDay = true, teams = SportsLiveTeams.parse(title)
+            startHasTimeOfDay = true, teams = SportsLiveTeams.parse(title), sportInferred = inferred
         )
 
     private val strict = ScoreMatcher(zone = { ZoneOffset.UTC }, minScore = ScoreMatcher.BOTH_STRONG)
@@ -73,7 +83,8 @@ class SoleMeetingNearTest {
         card: SportsLiveItem = item(),
         among: List<ScoreSnapshot>,
         slate: List<ScoreSnapshot> = among,
-        held: List<EspnLeague> = emptyList(),
+        // The loaded team lists that hold the pair (B1: required; a soccer list for the soccer pair by default).
+        held: List<EspnLeague> = listOf(ger1),
         loaded: (EspnLeague, LocalDate) -> Boolean = { _, _ -> true }
     ): String? = strict.soleMeetingNear(ScoreCard.from(card)!!, among, slate, held, loaded)?.eventId
 
@@ -132,8 +143,9 @@ class SoleMeetingNearTest {
         // Men's college basketball needs the women's college slate (the same schools play the same day).
         val college = game("2026-11-29T19:00:00Z", league = EspnLeagueMap.COLLEGE_BASKETBALL, home = "Duke Blue Devils", away = "North Carolina Tar Heels")
         val collegeCard = item(title = "Duke Blue Devils vs North Carolina Tar Heels")
-        assertEquals("g", sole(card = collegeCard, among = listOf(college)))
-        assertNull(sole(card = collegeCard, among = listOf(college), loaded = { league, _ -> league != EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN }))
+        val collegeHeld = listOf(EspnLeagueMap.COLLEGE_BASKETBALL)
+        assertEquals("g", sole(card = collegeCard, among = listOf(college), held = collegeHeld))
+        assertNull(sole(card = collegeCard, among = listOf(college), held = collegeHeld, loaded = { league, _ -> league != EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN }))
     }
 
     @Test
@@ -142,8 +154,8 @@ class SoleMeetingNearTest {
         assertNull(sole(among = emptyList(), slate = listOf(soccer)))
         // One side named only WEAK (a nickname ending).
         val nfl = game("2026-11-29T19:00:00Z", league = EspnLeagueMap.NFL, home = "Las Vegas Raiders", away = "Cleveland Browns")
-        assertEquals("g", sole(card = item(title = "Las Vegas Raiders vs Cleveland Browns"), among = listOf(nfl)))
-        assertNull(sole(card = item(title = "Raiders vs Cleveland Browns"), among = listOf(nfl)))
+        assertEquals("g", sole(card = item(title = "Las Vegas Raiders vs Cleveland Browns"), among = listOf(nfl), held = listOf(EspnLeagueMap.NFL)))
+        assertNull(sole(card = item(title = "Raiders vs Cleveland Browns"), among = listOf(nfl), held = listOf(EspnLeagueMap.NFL)))
         val nwsl = game("2026-11-29T19:00:00Z", league = EspnLeagueMap.NWSL, home = "Portland Thorns", away = "Seattle Reign")
         assertNull(sole(card = item(title = "Portland Thorns vs Seattle Reign"), among = listOf(nwsl)))
     }
@@ -154,10 +166,49 @@ class SoleMeetingNearTest {
         assertEquals("g", ScoreMatcher(zone = { ZoneOffset.UTC }).match(ScoreCard.from(item(sport = "Soccer"))!!, listOf(game("2026-11-29T19:00:00Z")), ms(start))?.eventId)
     }
 
+    // --- Fail-closed round (review of #749) --------------------------------------------------------------------------
+
+    @Test
+    fun `B1 no loaded team list holding the pair in the games sport gives none`() {
+        val soccer = game("2026-11-29T19:00:00Z")
+        // None loaded yet, or a list that failed or was evicted: nothing vouches that no other sport has the pair.
+        assertNull(sole(among = listOf(soccer), held = emptyList()))
+        // Only another sport's list holds the pair: the soccer game's own family is unvouched.
+        assertNull(sole(among = listOf(soccer), held = listOf(basketball)))
+        // Any soccer list vouches for a soccer game, its own league's or another's.
+        assertEquals("g", sole(among = listOf(soccer), held = listOf(EspnLeague("soccer", "uefa.champions"))))
+        val nba = game("2026-11-29T19:00:00Z", league = EspnLeagueMap.NBA)
+        assertNull(sole(among = listOf(nba), held = listOf(ger1)))
+        assertEquals("g", sole(among = listOf(nba), held = listOf(EspnLeagueMap.NBA)))
+    }
+
+    @Test
+    fun `B3 a second meeting named only as the matcher reads loosely still counts`() {
+        val card = item(title = "Sabah Baku vs Qarabag")
+        val sabah = game("2026-11-29T19:00:00Z", id = "men", home = "Sabah Baku", away = "Qarabag")
+        // The same day, another game of the pair whose board names the club without its city (the city-tail reading).
+        val other = game("2026-11-29T22:30:00Z", id = "other", home = "Sabah", away = "Qarabag")
+        assertEquals("men", sole(card = card, among = listOf(sabah)))
+        assertNull(sole(card = card, among = listOf(sabah), slate = listOf(sabah, other)))
+    }
+
+    @Test
+    fun `B2 a heading still vetoes both sides when a side repeats its squad word`() {
+        assertEquals("w", SportsLiveSquad.ofTitle("WSL - Arsenal vs Chelsea Women"))
+        assertEquals("u21", SportsLiveSquad.ofTitle("U21 Premier League - Arsenal U21 vs Chelsea U21"))
+        // #748 stands: a squad word on one side alone is that side's.
+        assertNull(SportsLiveSquad.ofTitle("Fleetwood Town vs Leeds United U21"))
+        assertNull(SportsLiveSquad.ofTitle("Arsenal Women vs Chelsea Women"))
+    }
+
     // --- The repository's no-sport near match (#206) reads the same rule ------------------------------------------------
 
     private class Provider(private val boards: Map<ScoreFeed, List<ScoreSnapshot>>) : ScoreProvider {
-        override suspend fun scoreboard(league: EspnLeague, date: LocalDate): ScoreboardResult = ScoreboardResult(boards[ScoreFeed(league, date)].orEmpty())
+        val calls = mutableListOf<ScoreFeed>()
+        override suspend fun scoreboard(league: EspnLeague, date: LocalDate): ScoreboardResult {
+            calls += ScoreFeed(league, date)
+            return ScoreboardResult(boards[ScoreFeed(league, date)].orEmpty())
+        }
         override suspend fun recentScoreboard(league: EspnLeague, date: LocalDate): ScoreboardResult? = null
         override suspend fun scheduleScoreboard(league: EspnLeague, date: LocalDate): ScoreboardResult = scoreboard(league, date)
         override suspend fun teamList(league: EspnLeague): List<DirectoryTeam>? = null
@@ -174,8 +225,10 @@ class SoleMeetingNearTest {
         }
     }
 
-    private fun TestScope.repository(boards: Map<ScoreFeed, List<ScoreSnapshot>>, logos: TeamLogoBook) = LiveScoresRepository(
-        provider = Provider(boards),
+    private fun TestScope.repository(boards: Map<ScoreFeed, List<ScoreSnapshot>>, logos: TeamLogoBook) = repository(Provider(boards), logos)
+
+    private fun TestScope.repository(provider: Provider, logos: TeamLogoBook) = LiveScoresRepository(
+        provider = provider,
         settings = MutableStateFlow(ScoreSettings()),
         mySports = MutableStateFlow(MySports.DEFAULT),
         scope = backgroundScope,
@@ -220,6 +273,37 @@ class SoleMeetingNearTest {
         repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(routed, routedHoops, card))
         runCurrent()
         assertNull(repo.scores.value[card.streamKey])
+    }
+
+    @Test
+    fun `B1 a no-sport card while no team list is loaded gets none`() = runTest {
+        val repo = repository(mapOf(ScoreFeed(soccerAll, day) to listOf(offset, other)), TeamLogoBook())
+        val card = item()
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(routed, card))
+        runCurrent()
+        assertNull(repo.scores.value[card.streamKey])
+    }
+
+    @Test
+    fun `B4 B6 a sole match keeps both ESPN days polled and is recorded nowhere`() = runTest {
+        SportsLiveMatchedEvents.shared.clear()
+        // An inferred-sport card at 22:00 Eastern: its window runs into the next Eastern day, where ESPN has its game 2 h on.
+        val late = game("2026-11-30T05:00:00Z", id = "late")
+        val provider = Provider(mapOf(ScoreFeed(soccerAll, day) to listOf(other), ScoreFeed(soccerAll, day.plusDays(1)) to listOf(late)))
+        val repo = repository(provider, lists(ger1))
+        val card = item(sport = "Soccer", inferred = true, at = "2026-11-30T03:00:00Z")
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(card))
+        runCurrent()
+        assertEquals("late", repo.scores.value[card.streamKey]?.eventId)
+        // B6: no merge record (nor a remembered league, start or source clock) outlives the slate check.
+        assertNull(SportsLiveMatchedEvents.shared.leagueOf(card.streamKey))
+        // B4: the other Eastern day's board stays polled, so the match does not drop when that board would be retired.
+        val asked = provider.calls.count { it == ScoreFeed(soccerAll, day) }
+        advanceTimeBy(30 * 60_000L)
+        runCurrent()
+        assertTrue(provider.calls.count { it == ScoreFeed(soccerAll, day) } > asked)
+        assertEquals("late", repo.scores.value[card.streamKey]?.eventId)
+        SportsLiveMatchedEvents.shared.clear()
     }
 
     @Test

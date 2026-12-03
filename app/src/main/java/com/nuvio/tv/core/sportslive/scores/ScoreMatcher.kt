@@ -339,7 +339,10 @@ class ScoreMatcher(
      * sport, are two meetings). Fails closed: every board that could hold a second meeting must have answered for each of
      * those days ([loaded]): the whole soccer slate (soccer/all) for a soccer game or a soccer league in [held], else the
      * game's own league, its women's college counterpart, and each league of [held] (whose loaded team lists hold the pair).
-     * Never cached: the slate may change on the next poll. Null otherwise.
+     * #749 B1: [held] must hold the pair in the game's own sport family ([slateOf]: any soccer list for a soccer game): no
+     * list (none loaded yet, one failed or was evicted) or only another sport's can't vouch that no other sport has the pair,
+     * so none. Never cached: the slate may change on the next poll. Null otherwise. A sport ESPN does not carry at all
+     * (EuroLeague, handball) stays unseen: no board can show its meeting.
      */
     fun soleMeetingNear(
         card: ScoreCard,
@@ -406,9 +409,10 @@ class ScoreMatcher(
     ): ScoreSnapshot? {
         if ((score(home, away, only) ?: 0) < bothStrong) return null
         if (isWomenFeed(only) && !saysWomen(home) && !saysWomen(away)) return null
-        val days = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
-        val boards = (held + only.league).flatMap(::slateOf).distinct()
-        if (days.any { day -> boards.any { !loaded(it, day) } }) return null
+        val family = slateOf(only.league)
+        // #749 B1: a card whose sport is not stated needs a loaded list holding the pair in the game's own sport family.
+        if (!card.sportStated && held.none { league -> slateOf(league).any { it in family } }) return null
+        if (boardsOn(first, last, only, held).any { !loaded(it.league, it.date) }) return null
         val from = first.atStartOfDay(EASTERN).toInstant().toEpochMilli()
         val until = last.plusDays(1).atStartOfDay(EASTERN).toInstant().toEpochMilli()
         val bareHome = side(card.teams.home)
@@ -420,12 +424,34 @@ class ScoreMatcher(
         return only.takeUnless { second }
     }
 
-    /** True when [home] and [away] each name a different team of [event], in either order, whatever their squad ([touches]). */
+    /**
+     * #749: the boards [game] as [card]'s sole meeting near its start rests on ([soleMeetingNear]): on each ESPN (Eastern) day
+     * of the card's window, the whole slate ([slateOf]) of [game]'s league and of each league of [held]. B4: the repository
+     * keeps them polled while it serves such a match. Empty for a card with no time of day.
+     */
+    fun soleBoards(card: ScoreCard, game: ScoreSnapshot, held: Collection<EspnLeague>): List<ScoreFeed> {
+        val start = card.startMs?.takeIf { card.hasTimeOfDay } ?: return emptyList()
+        return boardsOn(EspnDay.of(start - windowMs), EspnDay.of(start + windowMs), game, held)
+    }
+
+    /** [soleOn]'s boards: the slate of [game]'s league and of each of [held], on each ESPN day [first]..[last]. */
+    private fun boardsOn(first: LocalDate, last: LocalDate, game: ScoreSnapshot, held: Collection<EspnLeague>): List<ScoreFeed> {
+        val leagues = (held + game.league).flatMap(::slateOf).distinct()
+        return generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }
+            .flatMap { day -> leagues.map { ScoreFeed(it, day) } }.toList()
+    }
+
+    /**
+     * True when [home] and [away] each name a different team of [event], in either order, whatever their squad ([touches]);
+     * #749 B3: also by every name [score] reads (a two-word variant, a soccer club's one-word name with its city).
+     */
     private fun namesPair(home: Side, away: Side, event: ScoreSnapshot): Boolean {
         val college = isCollegeFeed(event)
+        val soccer = event.league.sport == SOCCER
         val first = competitor(event.home, null, college)
         val second = competitor(event.away, null, college)
-        return (first.names(home) && second.names(away)) || (second.names(home) && first.names(away))
+        return (first.namesLoosely(home, soccer) && second.namesLoosely(away, soccer)) ||
+            (second.namesLoosely(home, soccer) && first.namesLoosely(away, soccer))
     }
 
     /** The pair's only meeting among [events], both sides STRONG; a women's-feed game only for a card naming a women's side. */
@@ -672,6 +698,10 @@ class ScoreMatcher(
             (code != null && code in side.codes) ||
                 side.keys.any { it in strongKeys || it in locationKeys } || side.collegeKeys.any { it in strongKeys } ||
                 fullNames.any { SportsLiveTeams.matches(side.base, it) }
+
+        /** #749 B3: [names], or a name only [score] or [level] reads: a two-word variant, a soccer club's name with its city. */
+        fun namesLoosely(side: Side, soccer: Boolean): Boolean =
+            names(side) || side.looseKeys.any { it in strongKeys } || (soccer && side.cityTail?.let { it in oneWordKeys } == true)
 
         /** [womenFeed]: the event is on a women's feed, where a card's women's marker is what the feed already says. */
         fun score(side: Side, womenFeed: Boolean = false): Int = when {
