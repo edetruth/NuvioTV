@@ -61,6 +61,7 @@ internal class StreamSearchSessionCache(
         val priority = AddonPriorityHandle()
         // #754: a search that ended with an add-on unknown (refused, not sent, timed out) is kept only briefly.
         var ttlMs: Long? = null
+        var startedAtMs: Long = 0L
         var lastSuccessfulResult: NetworkResult.Success<List<AddonStreams>>? = null
     }
 
@@ -129,6 +130,16 @@ internal class StreamSearchSessionCache(
             removeExpiredLocked()
             removeObsoleteSessionsLocked(key)
 
+            // #754 S3: a forced refresh of a sports listing joins a search that started under 10 s ago instead of
+            // cancelling it (the focus re-probe used to cancel the row prefetch 100 ms in).
+            val recent = sessions[key]?.takeIf {
+                forceRefresh && it.completedAtMs == null && !it.invalidated && nowMs() - it.startedAtMs < JOIN_RECENT_MS &&
+                    com.nuvio.tv.core.sportslive.SportsLiveAddonFetch.shared.isSports(key.videoId)
+            }
+            if (recent != null) {
+                leave = recent.priority.join(priority)
+                return@withLock recent
+            }
             if (forceRefresh) {
                 sessions.remove(key)?.cancelAndComplete(key)
             } else {
@@ -139,6 +150,7 @@ internal class StreamSearchSessionCache(
             }
 
             createSession(key, producer).also { session ->
+                session.startedAtMs = nowMs()
                 leave = session.priority.join(priority)
                 sessions[key] = session
                 trimToSizeLocked()
@@ -213,7 +225,12 @@ internal class StreamSearchSessionCache(
             if (sessions[key] !== session) return@withLock
             if (session.lastSuccessfulResult != null) {
                 session.completedAtMs = nowMs()
-                if (sourceStates.hasUnknown(key.type, key.videoId)) session.ttlMs = UNKNOWN_TTL_MS
+                // Sports ids only (#754 S1): movies and series keep upstream's cache time.
+                if (com.nuvio.tv.core.sportslive.SportsLiveAddonFetch.shared.isSports(key.videoId) &&
+                    sourceStates.hasUnknown(key.type, key.videoId)
+                ) {
+                    session.ttlMs = UNKNOWN_TTL_MS
+                }
             } else {
                 sessions.remove(key)
             }
@@ -286,5 +303,6 @@ internal class StreamSearchSessionCache(
         // #754 (B6): a game with 5 listings is 5 searches.
         const val DEFAULT_MAX_ENTRIES = 48
         const val UNKNOWN_TTL_MS = 60_000L
+        const val JOIN_RECENT_MS = 10_000L
     }
 }

@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive
 
+import com.nuvio.tv.core.network.AddonSourceStates
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.domain.model.Stream
 import kotlinx.coroutines.CancellationException
@@ -70,12 +71,14 @@ class SportsLiveAddonFetch(private val timeoutMs: Long = SportsLiveStreamThresho
 
     /**
      * Addon [addonKey]'s streams: [streams]' answer, or when that is an empty success, [inlineFromMeta]'s
-     * streams (asked at the same time). Null when the addon did not answer within the timeout.
+     * streams. Null when the addon did not answer within the timeout. [inlineFromMeta] answers null when the meta
+     * request got no sure answer (not sent, refused, failed): then the result is unknown
+     * ([AddonSourceStates.UNANSWERED_CODE], #754 B1), never "no streams", and nothing is learned about the add-on.
      */
     suspend fun fetch(
         addonKey: String,
         streams: suspend () -> NetworkResult<List<Stream>>,
-        inlineFromMeta: suspend () -> List<Stream>,
+        inlineFromMeta: suspend () -> List<Stream>?,
         /** The addon's name, for debug timing lines only. */
         label: String = ""
     ): NetworkResult<List<Stream>>? {
@@ -95,19 +98,19 @@ class SportsLiveAddonFetch(private val timeoutMs: Long = SportsLiveStreamThresho
     private suspend fun fetchNow(
         addonKey: String,
         streams: suspend () -> NetworkResult<List<Stream>>,
-        inlineFromMeta: suspend () -> List<Stream>
+        inlineFromMeta: suspend () -> List<Stream>?
     ): NetworkResult<List<Stream>> =
         coroutineScope {
             val askMeta = synchronized(noInlineStreams) { addonKey !in noInlineStreams }
             val alongside = askMeta && synchronized(noInlineStreams) { addonKey in inlineStreams }
-            val meta: Deferred<List<Stream>>? = if (alongside) {
+            val meta: Deferred<List<Stream>?>? = if (alongside) {
                 async {
                     try {
                         inlineFromMeta()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        emptyList()
+                        null
                     }
                 }
             } else {
@@ -118,13 +121,21 @@ class SportsLiveAddonFetch(private val timeoutMs: Long = SportsLiveStreamThresho
                 meta?.cancel()
                 return@coroutineScope answer
             }
-            val inline = meta?.await() ?: try {
-                inlineFromMeta()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList()
-            }
+            val inline = (
+                if (meta != null) {
+                    meta.await()
+                } else {
+                    try {
+                        inlineFromMeta()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                )
+                // #754 B1: no sure answer from the meta request: unknown, and nothing is learned about the add-on.
+                ?: return@coroutineScope NetworkResult.Error("meta not answered", AddonSourceStates.UNANSWERED_CODE)
             synchronized(noInlineStreams) {
                 if (inline.isEmpty()) {
                     noInlineStreams += addonKey

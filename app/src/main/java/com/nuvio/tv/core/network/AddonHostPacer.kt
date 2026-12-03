@@ -190,7 +190,8 @@ class AddonHostPacer(
             } else if (code == 429 || (code == 503 && !retryAfter.isNullOrBlank())) {
                 host.refused++
                 noteRefusal(host, now, parseRetryAfterMs(retryAfter, now))
-            } else if (code in 200..499) {
+            } else if (code in 200..499 && url in host.outstanding) {
+                // #754 S2: only a request the pacer sent is evidence; catalogs and meta pages never raise the rate.
                 noteAccepted(host, now)
             }
         }

@@ -53,14 +53,23 @@ class AddonSourceStates(private val maxVideos: Int = 200) {
     fun unknownOrPending(type: String, videoId: String): List<String> =
         of(type, videoId).filterValues { it.unknown || it.pending }.keys.toList()
 
-    /** True when an add-on of [videoId] has no sure answer: a search of it cannot be final. */
-    fun hasUnknown(type: String, videoId: String): Boolean = of(type, videoId).values.any { it.unknown }
+    /**
+     * True when an add-on of [videoId] has no sure answer: unknown, or still pending (#754 S3: a newer search of the
+     * same game reset it while this one was cut off). A search of it cannot be final.
+     */
+    fun hasUnknown(type: String, videoId: String): Boolean = of(type, videoId).values.any { it.unknown || it.pending }
 
     internal fun clear() = synchronized(this) { videos.clear() }
 
-    private fun keyOf(type: String, videoId: String) = "$type\u0000$videoId"
+    private fun keyOf(type: String, videoId: String) = "${type.lowercase()}\u0000$videoId"
 
     companion object {
+        /**
+         * The code of an add-on request with no sure answer (#754 B1): not sent by the pacer, or its meta fallback was
+         * not answered. Never "no streams".
+         */
+        const val UNANSWERED_CODE = -754
+
         /** The process-wide states the app uses; off until the application switches them on. */
         val shared = AddonSourceStates().also { it.enabled = false }
     }

@@ -66,7 +66,7 @@ import javax.inject.Inject
 private const val TAG = "StreamRepositoryImpl"
 
 /** #754: the code of an add-on request the pacer did not send (its host cooling down, or deferred): unknown. */
-internal const val PACER_NOT_SENT_CODE = -754
+internal const val PACER_NOT_SENT_CODE = AddonSourceStates.UNANSWERED_CODE
 private const val FAKE_429_ADDON = "fake429_addon"
 private const val FAKE_429_RETRY_AFTER_S = "30"
 
@@ -380,11 +380,22 @@ class StreamRepositoryImpl @Inject constructor(
                                         val inlineStreams = if (sportsFetch != null) emptyList() else pacedInlineMeta(
                                             addon, type, videoId, handle
                                         )
+                                        // #754 B1: a meta request with no sure answer is unknown, never "no streams".
                                         sourceStates.set(
                                             type, videoId, addon.displayName,
-                                            if (inlineStreams.isNotEmpty()) AddonSourceStates.State.OK else AddonSourceStates.State.EMPTY
+                                            when {
+                                                inlineStreams == null -> AddonSourceStates.State.DEFERRED
+                                                inlineStreams.isNotEmpty() -> AddonSourceStates.State.OK
+                                                else -> AddonSourceStates.State.EMPTY
+                                            }
                                         )
-                                        if (inlineStreams.isNotEmpty()) {
+                                        if (inlineStreams == null) {
+                                            attemptedFailures += StreamAttemptFailure(
+                                                addonName = addon.displayName,
+                                                kind = StreamFailureKind.REQUEST_FAILED,
+                                                detail = context.getString(com.nuvio.tv.R.string.stream_error_detail_addon_busy)
+                                            )
+                                        } else if (inlineStreams.isNotEmpty()) {
                                             resultChannel.send(
                                                 AddonStreams(
                                                     addonName = addon.displayName,
@@ -870,7 +881,16 @@ class StreamRepositoryImpl @Inject constructor(
                 return result
             }
             if (result is NetworkResult.Error) {
-                state(if (timedOut) AddonSourceStates.State.TIMED_OUT else AddonSourceStates.State.FAILED)
+                // #754 S1: a client error (404 "no streams for this id", 400...) is the add-on's answer; a server or
+                // network failure, a timeout, a refusal or an unanswered meta request is unknown.
+                state(
+                    when {
+                        timedOut -> AddonSourceStates.State.TIMED_OUT
+                        result.code == AddonSourceStates.UNANSWERED_CODE -> AddonSourceStates.State.DEFERRED
+                        isFinalClientError(result) -> AddonSourceStates.State.EMPTY
+                        else -> AddonSourceStates.State.FAILED
+                    }
+                )
                 if (timedOut) SportsLiveDebugTiming.log { "addonTimeout source=${SportsLiveDebugTiming.label(addon.displayName)}" }
             }
             if (attempt > 1) SportsLiveDebugTiming.log { "addonRetry ok=${result is NetworkResult.Success} source=${SportsLiveDebugTiming.label(addon.displayName)}" }
@@ -878,12 +898,20 @@ class StreamRepositoryImpl @Inject constructor(
         }
     }
 
-    /** [addon]'s inline streams from its meta (the stream fallback), as its own paced request (#754). */
-    private suspend fun pacedInlineMeta(addon: Addon, type: String, videoId: String, handle: AddonPriorityHandle): List<Stream> =
+    /**
+     * [addon]'s inline streams from its meta (the stream fallback), as its own paced request (#754); null when the
+     * request got no sure answer (not sent, refused, failed: B1).
+     */
+    private suspend fun pacedInlineMeta(addon: Addon, type: String, videoId: String, handle: AddonPriorityHandle): List<Stream>? =
         when (val outcome = pacer.withPermit(addon.baseUrl, handle) { fetchInlineStreamsFromMeta(addon, type, videoId) }) {
             is AddonHostPacer.Outcome.Sent -> outcome.value
-            is AddonHostPacer.Outcome.NotSent -> emptyList()
+            is AddonHostPacer.Outcome.NotSent -> null
         }
+
+    /** A client error other than a refusal or a request timeout: the add-on's own answer (#754 S1). */
+    private fun isFinalClientError(error: NetworkResult.Error): Boolean =
+        error.message.equals("Not Found", ignoreCase = true) ||
+            (error.code != null && error.code in 400..499 && error.code != 408 && error.code != 429)
 
     /** [addon]'s stream url for [videoId] of [type]. */
     private fun streamUrlOf(addon: Addon, type: String, videoId: String): String {
@@ -934,12 +962,13 @@ class StreamRepositoryImpl @Inject constructor(
      * Fetch meta for the given content and extract inline streams from the
      * matching video entry.  Returns an empty list when the addon doesn't
      * support meta or the video has no inline streams.
+     * Fork #754 B1: null when the request got no sure answer (refused, server or network failure).
      */
     private suspend fun fetchInlineStreamsFromMeta(
         addon: Addon,
         type: String,
         videoId: String
-    ): List<Stream> {
+    ): List<Stream>? {
         // For inline streams the meta is fetched using the content-level ID
         // (everything before the video-specific suffix).  For "other" type
         // the videoId IS the content ID; for series it is contentId:S:E.
@@ -984,12 +1013,13 @@ class StreamRepositoryImpl @Inject constructor(
                     Log.d(TAG, "Inline streams from meta: addon=${addon.displayName} videoId=$videoId found=${streams.size}")
                     streams
                 }
-                else -> emptyList()
+                is NetworkResult.Error -> if (isFinalClientError(result)) emptyList() else null
+                NetworkResult.Loading -> null
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.w(TAG, "Failed to fetch inline streams from meta for ${addon.displayName}: ${e.message}")
-            emptyList()
+            null
         }
     }
 
