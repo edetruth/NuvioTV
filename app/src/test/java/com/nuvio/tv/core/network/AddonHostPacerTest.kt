@@ -242,7 +242,7 @@ class AddonHostPacerTest {
     fun `782 at capacity one queued background and focus leave the last token and a start goes at once`() = runTest {
         val pacer = pacer()
         downToCapacityOne(pacer)
-        // Past the 5-min pause after the refusals, with the only token refilled.
+        // Past the 5-min pause after the refusals, before the 10-min regrow.
         advanceTimeBy(6 * 60_000L)
         val sent = mutableListOf<Pair<String, Long>>()
         val background = async { pacer.withPermit("$HOST/stream/tv/b.json", handle(AddonRequestPriority.BACKGROUND)) { sent += "background" to currentTime } }
@@ -267,6 +267,78 @@ class AddonHostPacerTest {
         val start = currentTime
         val outcome = pacer.withPermit("$HOST/stream/tv/e.json", handle(AddonRequestPriority.BACKGROUND, essential = true)) { currentTime }
         assertEquals(AddonHostPacer.Outcome.Sent(start, 0L), outcome)
+    }
+
+    @Test
+    fun `782 at capacity two a background check still goes from a full bucket and leaves a token`() = runTest {
+        val pacer = pacer(AddonHostPacer.Config(capacity = 2))
+        val sent = mutableListOf<String>()
+        pacer.withPermit("$HOST/stream/tv/b.json", handle(AddonRequestPriority.BACKGROUND)) { sent += "background" }
+        val play = pacer.withPermit("$HOST/stream/tv/p.json", handle(AddonRequestPriority.PLAY)) { sent += "play" }
+        assertEquals(listOf("background", "play"), sent)
+        assertTrue(play is AddonHostPacer.Outcome.Sent)
+        assertEquals(0L, currentTime)
+    }
+
+    @Test
+    fun `782 a host at capacity one regrows to two after 10 minutes without a refusal`() = runTest {
+        val pacer = pacer()
+        downToCapacityOne(pacer)
+        advanceTimeBy(6 * 60_000L)
+        val early = pacer.withPermit("$HOST/stream/tv/a.json", handle(AddonRequestPriority.BACKGROUND)) { }
+        assertEquals(AddonHostPacer.Outcome.NotSent(AddonHostPacer.Reason.DEFERRED), early)
+        assertEquals(1, pacer.stats().single().capacity)
+        advanceTimeBy(5 * 60_000L)
+        val later = pacer.withPermit("$HOST/stream/tv/b.json", handle(AddonRequestPriority.BACKGROUND)) { }
+        assertTrue(later is AddonHostPacer.Outcome.Sent)
+        assertEquals(2, pacer.stats().single().capacity)
+    }
+
+    @Test
+    fun `782 a refusal at capacity one restarts the regrow timer`() = runTest {
+        val pacer = pacer()
+        downToCapacityOne(pacer)
+        advanceTimeBy(8 * 60_000L)
+        pacer.onResponse("$HOST/stream/tv/r.json", 429, "2", fromCache = false)
+        advanceTimeBy(8 * 60_000L)
+        val early = pacer.withPermit("$HOST/stream/tv/a.json", handle(AddonRequestPriority.BACKGROUND)) { }
+        assertEquals(AddonHostPacer.Outcome.NotSent(AddonHostPacer.Reason.DEFERRED), early)
+        assertEquals(1, pacer.stats().single().capacity)
+        advanceTimeBy(3 * 60_000L)
+        val later = pacer.withPermit("$HOST/stream/tv/b.json", handle(AddonRequestPriority.BACKGROUND)) { }
+        assertTrue(later is AddonHostPacer.Outcome.Sent)
+    }
+
+    @Test
+    fun `782 the regrow sends nothing and a start is never delayed by it`() = runTest {
+        val pacer = pacer()
+        downToCapacityOne(pacer)
+        advanceTimeBy(11 * 60_000L)
+        val sentBefore = pacer.stats().single().sent
+        val start = currentTime
+        val play = pacer.withPermit("$HOST/stream/tv/p.json", handle(AddonRequestPriority.PLAY)) { currentTime }
+        assertEquals(AddonHostPacer.Outcome.Sent(start, 0L), play)
+        assertEquals(sentBefore + 1, pacer.stats().single().sent)
+    }
+
+    @Test
+    fun `782 at capacity one a queued start goes before a queued essential check and the check follows`() = runTest {
+        val pacer = pacer()
+        downToCapacityOne(pacer)
+        advanceTimeBy(60_000L)
+        // The only token is spent, then both wait for the refill.
+        pacer.withPermit("$HOST/stream/tv/first.json", handle(AddonRequestPriority.PLAY)) { }
+        val sent = mutableListOf<Pair<String, Long>>()
+        val ended = async { pacer.withPermit("$HOST/stream/tv/e.json", handle(AddonRequestPriority.BACKGROUND, essential = true)) { sent += "ended" to currentTime } }
+        val play = async { pacer.withPermit("$HOST/stream/tv/p.json", handle(AddonRequestPriority.PLAY)) { sent += "play" to currentTime } }
+        runCurrent()
+        assertTrue(sent.isEmpty())
+        advanceTimeBy(60_000L)
+        assertEquals(listOf("play"), sent.map { it.first })
+        advanceTimeBy(120_000L)
+        assertTrue(ended.await() is AddonHostPacer.Outcome.Sent)
+        assertTrue(play.await() is AddonHostPacer.Outcome.Sent)
+        assertEquals("ended", sent.last().first)
     }
 
     @Test

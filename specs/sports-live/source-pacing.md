@@ -116,6 +116,7 @@ The pacer above is the one add-on budget; nothing else paces the same requests t
   never Offline) and is not retried in a loop. A check given up is cancelled at once and frees the host. The prober
   and the manifest fetcher share it. The playing link is never touched.
 - In the pacer a start (PLAY) is spaced only from other starts (150 ms), never from a background send.
+- Nothing below PLAY takes a host's last token, except the essential checks (#782). A host stuck at capacity 1 regrows to 2 after 10 min without a refusal (time only, nothing is sent, a start is never delayed; a refusal restarts the timer). The timed ended re-check is essential like the focus re-probe (#782 F1).
 
 # Not yet (B, live.33)
 Per-source rows in the Sources list ("busy, back in about N min"), "Try busy sources again", the kept busy chips, the

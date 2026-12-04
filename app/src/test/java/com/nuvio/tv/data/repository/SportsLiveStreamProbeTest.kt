@@ -272,6 +272,8 @@ class SportsLiveStreamProbeTest {
         runCurrent()
 
         assertEquals(listOf(false, true), streams.forceRefreshes)
+        // #782 F1: the timed re-check is essential too, or a one-token add-on would never be asked and it would lose a try.
+        assertEquals(listOf(true, true), streams.essentials)
         assertEquals(emptySet<String>(), probe.ended.value)
     }
 

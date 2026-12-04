@@ -200,9 +200,10 @@ class SportsLiveStreamProbe @Inject constructor(
                 if (entries[key] !== entry || !inFlight.add(key)) return@launch
             }
             val rechecked = try {
-                // Bypasses the stream session cache, which would replay the old empty answer.
+                // Bypasses the stream session cache, which would replay the old empty answer. Essential (#782 F1): at a
+                // one-token add-on a plain background check is never sent and would spend one of its tries unanswered.
                 permits.run {
-                    record(item, search(item, forceRefresh = true, AddonPriorityRequest(AddonRequestPriority.BACKGROUND)), entry.rechecks + 1)
+                    record(item, search(item, forceRefresh = true, AddonPriorityRequest(AddonRequestPriority.BACKGROUND, essential = true)), entry.rechecks + 1)
                 }
             } finally {
                 inFlight.remove(key)
