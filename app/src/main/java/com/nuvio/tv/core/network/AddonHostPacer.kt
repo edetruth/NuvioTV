@@ -19,8 +19,8 @@ import kotlin.math.pow
  * - One token per HTTP request ([withPermit]). PLAY may spend the whole bucket; FOCUS leaves [Config.playReserve]
  *   tokens for PLAY; NEAR and BACKGROUND go only from a full bucket (the host's current capacity), so background
  *   work runs one by one at the refill pace and never bursts. Nothing below PLAY takes the last token (#782),
- *   except essential checks; at capacity 1 one background probe per [Config.recoveryProbeMs] still goes so the
- *   host's bucket can grow back.
+ *   except essential checks. A host stuck at capacity 1 regrows to 2 after [Config.regrowAfterMs] without a
+ *   refusal (nothing is sent for it, so a start is never delayed).
  * - Starts conservative ([Config]: 4 at once, then one per 6 s) and learns each host: a refusal (HTTP 429, a 503
  *   with Retry-After, or an add-on's rate-limit notice) halves the refill rate once per refusal episode (floor
  *   1/min) and lowers the capacity by one; accepted requests raise them step by step ([Config.stepUpAfter]).
@@ -64,8 +64,8 @@ class AddonHostPacer(
         val backoffCapMs: Long = 20_000L,
         val backoffMinMs: Long = 1_000L,
         val pollMs: Long = 500L,
-        /** At capacity 1 one request below PLAY may take the only token this often, so accepted answers can regrow the host (#782 F2). */
-        val recoveryProbeMs: Long = 2 * 60_000L
+        /** At capacity 1 with no refusal for this long the capacity grows by one; sends nothing (#782 F2). */
+        val regrowAfterMs: Long = 10 * 60_000L
     )
 
     sealed interface Outcome<out T> {
@@ -107,7 +107,7 @@ class AddonHostPacer(
         var lastRefill = nowMs()
         var lastStart = Long.MIN_VALUE / 2
         var lastPlayStart = Long.MIN_VALUE / 2
-        var lastRecoveryProbe = Long.MIN_VALUE / 2
+        var lastRegrow = Long.MIN_VALUE / 2
         var coolUntil = 0L
         var episode = false
         var refusalsInEpisode = 0
@@ -313,6 +313,10 @@ class AddonHostPacer(
         val host = host(key)
         val now = nowMs()
         refill(host, now)
+        if (host.capacity == 1 && now - max(host.lastRefusal, host.lastRegrow) >= config.regrowAfterMs) {
+            host.capacity = 2
+            host.lastRegrow = now
+        }
         fun stop(reason: Reason, until: Long? = null): Decision {
             host.waiters.remove(waiter)
             if (reason == Reason.DEFERRED) host.deferred++ else host.notSentCooling++
@@ -326,16 +330,9 @@ class AddonHostPacer(
         }
         val priority = effectivePriority(waiter, now)
         if (priority != AddonRequestPriority.PLAY && !waiter.handle.essential && paused(host, now)) return stop(Reason.DEFERRED)
-        var need = threshold(priority, host, waiter.handle.essential)
+        val need = threshold(priority, host, waiter.handle.essential)
         // #782: at capacity 1 work below PLAY can never leave PLAY a token: not sent (unknown), instead of waiting forever.
-        // F2: except one probe per recoveryProbeMs, from a full bucket, so a host stuck at 1 can regrow.
-        var recovery = false
-        if (need > host.capacity) {
-            if (host.capacity == 1 && host.tokens >= 1.0 && now - host.lastRecoveryProbe >= config.recoveryProbeMs) {
-                need = 1.0
-                recovery = true
-            } else return stop(Reason.DEFERRED)
-        }
+        if (need > host.capacity) return stop(Reason.DEFERRED)
         val better = host.waiters.any { other ->
             other !== waiter && !other.dropped && other.handle.hasCallers && rank(other, now) < rank(waiter, now)
         }
@@ -346,7 +343,6 @@ class AddonHostPacer(
         if (host.tokens >= need && spaceLeft <= 0) {
             host.tokens -= 1.0
             host.lastStart = now
-            if (recovery) host.lastRecoveryProbe = now
             if (priority == AddonRequestPriority.PLAY) host.lastPlayStart = now
             host.waiters.remove(waiter)
             host.outstanding += url

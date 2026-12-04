@@ -242,10 +242,8 @@ class AddonHostPacerTest {
     fun `782 at capacity one queued background and focus leave the last token and a start goes at once`() = runTest {
         val pacer = pacer()
         downToCapacityOne(pacer)
-        // Past the 5-min pause after the refusals; the one recovery probe (F2) is used up first, its token refilled.
+        // Past the 5-min pause after the refusals, before the 10-min regrow.
         advanceTimeBy(6 * 60_000L)
-        pacer.withPermit("$HOST/stream/tv/probe.json", handle(AddonRequestPriority.BACKGROUND)) { }
-        advanceTimeBy(60_000L)
         val sent = mutableListOf<Pair<String, Long>>()
         val background = async { pacer.withPermit("$HOST/stream/tv/b.json", handle(AddonRequestPriority.BACKGROUND)) { sent += "background" to currentTime } }
         val near = async { pacer.withPermit("$HOST/stream/tv/n.json", handle(AddonRequestPriority.NEAR)) { sent += "near" to currentTime } }
@@ -283,29 +281,44 @@ class AddonHostPacerTest {
     }
 
     @Test
-    fun `782 at capacity one only one background probe per two minutes goes`() = runTest {
+    fun `782 a host at capacity one regrows to two after 10 minutes without a refusal`() = runTest {
         val pacer = pacer()
         downToCapacityOne(pacer)
         advanceTimeBy(6 * 60_000L)
-        fun background(tag: String) = async { pacer.withPermit("$HOST/stream/tv/$tag.json", handle(AddonRequestPriority.BACKGROUND)) { tag } }
-        assertTrue(background("a").await() is AddonHostPacer.Outcome.Sent)
-        advanceTimeBy(60_000L)
-        assertEquals(AddonHostPacer.Outcome.NotSent(AddonHostPacer.Reason.DEFERRED), background("b").await())
-        advanceTimeBy(60_000L)
-        assertTrue(background("c").await() is AddonHostPacer.Outcome.Sent)
+        val early = pacer.withPermit("$HOST/stream/tv/a.json", handle(AddonRequestPriority.BACKGROUND)) { }
+        assertEquals(AddonHostPacer.Outcome.NotSent(AddonHostPacer.Reason.DEFERRED), early)
+        assertEquals(1, pacer.stats().single().capacity)
+        advanceTimeBy(5 * 60_000L)
+        val later = pacer.withPermit("$HOST/stream/tv/b.json", handle(AddonRequestPriority.BACKGROUND)) { }
+        assertTrue(later is AddonHostPacer.Outcome.Sent)
+        assertEquals(2, pacer.stats().single().capacity)
     }
 
     @Test
-    fun `782 a host at capacity one grows back to two through accepted probes`() = runTest {
+    fun `782 a refusal at capacity one restarts the regrow timer`() = runTest {
         val pacer = pacer()
         downToCapacityOne(pacer)
-        advanceTimeBy(6 * 60_000L)
-        repeat(20) { i ->
-            val url = "$HOST/stream/tv/g$i.json"
-            pacer.withPermit(url, handle(AddonRequestPriority.BACKGROUND)) { pacer.onResponse(url, 200, null, fromCache = false) }
-            advanceTimeBy(3 * 60_000L)
-        }
-        assertEquals(2, pacer.stats().single().capacity)
+        advanceTimeBy(8 * 60_000L)
+        pacer.onResponse("$HOST/stream/tv/r.json", 429, "2", fromCache = false)
+        advanceTimeBy(8 * 60_000L)
+        val early = pacer.withPermit("$HOST/stream/tv/a.json", handle(AddonRequestPriority.BACKGROUND)) { }
+        assertEquals(AddonHostPacer.Outcome.NotSent(AddonHostPacer.Reason.DEFERRED), early)
+        assertEquals(1, pacer.stats().single().capacity)
+        advanceTimeBy(3 * 60_000L)
+        val later = pacer.withPermit("$HOST/stream/tv/b.json", handle(AddonRequestPriority.BACKGROUND)) { }
+        assertTrue(later is AddonHostPacer.Outcome.Sent)
+    }
+
+    @Test
+    fun `782 the regrow sends nothing and a start is never delayed by it`() = runTest {
+        val pacer = pacer()
+        downToCapacityOne(pacer)
+        advanceTimeBy(11 * 60_000L)
+        val sentBefore = pacer.stats().single().sent
+        val start = currentTime
+        val play = pacer.withPermit("$HOST/stream/tv/p.json", handle(AddonRequestPriority.PLAY)) { currentTime }
+        assertEquals(AddonHostPacer.Outcome.Sent(start, 0L), play)
+        assertEquals(sentBefore + 1, pacer.stats().single().sent)
     }
 
     @Test
