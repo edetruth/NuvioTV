@@ -9,6 +9,8 @@ owners: none
 sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveGameEnd.kt
   - resource: issue:#524
+  - resource: issue:#721
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveAutoStart.kt
   - resource: issue:#581
   - resource: issue:#286
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveStartingCard.kt
@@ -111,6 +113,10 @@ end card, waiting, starting, pause screen; the others wait and return. Dual scre
   ended's own time or first sighting). Live now, Home, the panel and the dual picker linger a final 30 min and an estimate
   6 h from that one time, so a game leaves every list together; the picker no longer re-dates a final on each build.
 - Dual screen pane end cards offer only Watch next; Back closes the card.
+- **No automatic nuvio:// page** (#721, `SportsLiveAutoStart.mayAutoStart`): no automatic pick for Sports & Live content
+  (zap, readiness, race, failover, the Stream screen's autoplay and fallback, next episode, an expired link's
+  refresh that finds no fresh copy) ever opens a nuvio:// page link; the origin is the Sports & Live mark set at every
+  entry (`markSportsPlayback`). Such a link still opens when picked by hand; movies and series keep upstream autoplay.
 
 # Related specs
 * [Player panel](/sports-live/player-panel.md)
