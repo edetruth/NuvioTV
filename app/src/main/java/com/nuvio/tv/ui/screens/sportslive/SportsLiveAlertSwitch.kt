@@ -1,33 +1,105 @@
 package com.nuvio.tv.ui.screens.sportslive
 
 import com.nuvio.tv.core.sportslive.SportsLiveGameReadiness
+import com.nuvio.tv.core.sportslive.alerts.SportsLiveAlertSwitchGate
 import com.nuvio.tv.core.sportslive.alerts.SwitchCheck
 import com.nuvio.tv.core.sportslive.alerts.SwitchStep
 import com.nuvio.tv.domain.model.SportsLiveItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 
-/** RED STUB (#481): replaced by the implementation. */
+/**
+ * Make before break for an alert's Watch (#481), on every screen: OK on a card ([begin]) reads the card that will play
+ * ([freshCard]: the newest load's copy, live) and decides by [SportsLiveAlertSwitchGate], checking the game ([check], capped
+ * at [SportsLiveAlertSwitchGate.CHECK_CAP_MS]) when the gate asks for it, while the countdown runs. The switch then
+ * [await]s that decision. One decision at a time: a newer OK or [cancel] (Back) cancels the older one. Main thread only.
+ */
 internal class SportsLiveAlertSwitch(
     private val scope: CoroutineScope,
     private val freshCard: suspend (SportsLiveItem) -> SportsLiveItem,
     private val readiness: SportsLiveGameReadiness,
     private val check: suspend (SportsLiveItem) -> SwitchCheck
 ) {
+    /** What the switch does: [step] with [card], the copy of the game that is read, checked and played. */
     data class Decision(val card: SportsLiveItem, val step: SwitchStep)
 
-    fun begin(cardId: Long, item: SportsLiveItem, protects: Boolean) = Unit
+    private class Pending(val cardId: Long, val decision: Deferred<Decision>)
 
-    fun done(cardId: Long): Boolean = false
+    private var pending: Pending? = null
 
-    suspend fun await(cardId: Long, item: SportsLiveItem, protects: Boolean): Decision = Decision(item, SwitchStep.SWITCH)
+    /** OK on card [cardId] about [item]: its decision starts now; [protects]: something plays that it would replace. */
+    fun begin(cardId: Long, item: SportsLiveItem, protects: Boolean) {
+        if (pending?.cardId == cardId) return
+        pending?.decision?.cancel()
+        pending = Pending(cardId, scope.async { decide(item, protects) })
+    }
 
-    fun cancel() = Unit
+    /** True when card [cardId]'s decision is known (the switch need not wait). */
+    fun done(cardId: Long): Boolean = pending?.takeIf { it.cardId == cardId }?.decision?.isCompleted == true
+
+    /** The decision for card [cardId], begun at OK, or now when it was not. */
+    suspend fun await(cardId: Long, item: SportsLiveItem, protects: Boolean): Decision {
+        begin(cardId, item, protects)
+        val mine = checkNotNull(pending)
+        try {
+            return mine.decision.await()
+        } finally {
+            if (pending === mine) pending = null
+        }
+    }
+
+    /** Back: the decision under way stops; nothing switches. */
+    fun cancel() {
+        pending?.decision?.cancel()
+        pending = null
+    }
+
+    private suspend fun decide(item: SportsLiveItem, protects: Boolean): Decision {
+        // The decision runs in the screen's scope: nothing may fail it (a failed child would cancel that scope).
+        val card = try {
+            freshCard(item)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            item
+        }
+        val step = SportsLiveAlertSwitchGate.before(
+            readiness.of(card),
+            readiness.heldWithin(card, SportsLiveAlertSwitchGate.READY_FRESH_MS),
+            protects
+        )
+        if (step != SwitchStep.CHECK) return Decision(card, step)
+        val found = try {
+            withTimeoutOrNull(SportsLiveAlertSwitchGate.CHECK_CAP_MS) { check(card) } ?: SwitchCheck.BUSY
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A check that broke proves nothing: stay, never switching blind.
+            SwitchCheck.BUSY
+        }
+        return Decision(card, SportsLiveAlertSwitchGate.after(found))
+    }
 }
 
+/**
+ * The switch itself (#481), one place for Watch and Watch both on every screen: a game cleared to switch goes beside the
+ * game playing ([watchBoth], Watch both) or plays here ([watch]); one that stays reaches no screen, and the viewer is told
+ * why ([say]).
+ */
 internal fun sportsLiveAlertSwitchTo(
     decision: SportsLiveAlertSwitch.Decision,
     both: Boolean,
     watchBoth: (SportsLiveItem) -> Boolean,
     watch: (SportsLiveItem) -> Unit,
     say: (SwitchStep, SportsLiveItem) -> Unit
-) = Unit
+) {
+    val card = decision.card
+    when (decision.step) {
+        SwitchStep.SWITCH -> if (!(both && watchBoth(card))) watch(card)
+        SwitchStep.STAY_DEAD, SwitchStep.STAY_BUSY -> say(decision.step, card)
+        SwitchStep.CHECK -> Unit
+    }
+}

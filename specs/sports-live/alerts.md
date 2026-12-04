@@ -19,6 +19,9 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveOverMovie.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveActivitySeams.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAlertSurfaces.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/SportsLiveAlertSwitchGate.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAlertSwitch.kt
+  - resource: issue:#481
   - resource: issue:#564
   - resource: issue:#533
   - resource: issue:#498
@@ -94,6 +97,16 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   or **Left** gives focus back to the movie. Until Up is pressed, OK resumes the movie. Pausing or leaving the movie while
   the game is live raises the one deferred offer.
 - **Over a sports stream** the card is compact; Watch zaps, Watch both opens dual screen.
+- **Make before break** (#481, one rule for every screen: `SportsLiveAlertSwitchGate`, run by `SportsLiveAlertSwitch`):
+  OK starts the decision while the countdown runs, on the game's fresh card (`SportsLiveAlerts.cardToWatch`). A game
+  with "No stream yet" never replaces anything (nor opens while browsing): the card closes and the toast says "No stream
+  for <game> right now". A game Ready with a link verified in the last 60 s switches at once. Otherwise, while something
+  plays (the full player, a movie, dual screen, the mini player), the game is checked first (`checkForSwitch`: the held
+  link probed again, else a fresh search and probe, PLAY priority, at most 10 s): Ready or links that can't be tested
+  (debrid, server, YouTube) switch as before; no working stream stays with the toast above; no sure answer (busy add-on,
+  timeout) stays with "A source is busy right now / Try again shortly". While Watch waits past the countdown the card
+  says "Switching to <game>..." and Back still stays. With nothing playing, no extra check. A hidden result's replay
+  keeps its own lookup.
 - "At tip-off" setting: Remind me (default) or Switch automatically (10 s countdown, never over a live game on screen,
   never for the no-stream note).
 - **Key precedence** (`SportsLiveActivitySeams.dispatchKeyEvent`): an alert card's keys (`SportsLiveAlertSurfaces`: a plain
@@ -141,6 +154,7 @@ ESPN game, or a game attached mid-way, are asked once):
 - Reminders ("Remind me") are unchanged: offered only before a timed start.
 
 # Decisions
+- Alert Watch makes before it breaks: dead stays + "No stream for X right now"; unknown is checked first while something plays; links that can't be tested switch as before; busy stays + busy message; browsing gets no extra check; guide picks and the dual picker unchanged (2026-12-04, #481)
 - ESPN-first: a Probably live game whose links can't be checked gets its kickoff card once, at once, no red, saying its streams can't be checked; no 20-min wait, no repeated searches, no "no stream yet" note (2026-11-25, #533)
 - Close finish only for profiles that follow a team or picked My sports; none under Hide (2026-11-25, #564 #566)
 - Shared budget of 6 score / close-finish cards an hour, 2 min apart; kickoff and full-time cards are exempt (2026-11-25, #564 #565)

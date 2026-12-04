@@ -104,7 +104,9 @@ class SportsLiveOneCornerTest {
         val fresh = promptCard.copy(isLive = true, addonName = "b")
         val paired = mutableListOf<SportsLiveItem>()
         val watched = mutableListOf<SportsLiveItem>()
-        sportsLiveKickoffBoth(promptCard, { fresh }, { paired += it; true }) { watched += it }
+        // #481: the switch reads, checks and plays the fresh card (one runner for every alert kind).
+        val decision = freshSwitch(fresh).await(1L, promptCard, protects = false)
+        sportsLiveAlertSwitchTo(decision, both = true, watchBoth = { paired += it; true }, watch = { watched += it }) { _, _ -> }
         assertEquals(listOf(fresh), paired)
         assertTrue(watched.isEmpty())
     }
@@ -114,9 +116,17 @@ class SportsLiveOneCornerTest {
         val promptCard = game("Boston Celtics at New York Knicks", live = false)
         val fresh = promptCard.copy(isLive = true)
         val watched = mutableListOf<SportsLiveItem>()
-        sportsLiveKickoffBoth(promptCard, { fresh }, { false }) { watched += it }
+        val decision = freshSwitch(fresh).await(1L, promptCard, protects = false)
+        sportsLiveAlertSwitchTo(decision, both = true, watchBoth = { false }, watch = { watched += it }) { _, _ -> }
         assertEquals(listOf(fresh), watched)
     }
+
+    private fun kotlinx.coroutines.test.TestScope.freshSwitch(fresh: SportsLiveItem) = SportsLiveAlertSwitch(
+        scope = backgroundScope,
+        freshCard = { fresh },
+        readiness = com.nuvio.tv.core.sportslive.SportsLiveGameReadiness(),
+        check = { com.nuvio.tv.core.sportslive.alerts.SwitchCheck.READY }
+    )
 
     private fun game(name: String, live: Boolean) = SportsLiveItem(
         meta = MetaPreview(

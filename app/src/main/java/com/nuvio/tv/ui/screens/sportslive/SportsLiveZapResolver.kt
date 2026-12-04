@@ -5,6 +5,7 @@ import com.nuvio.tv.core.debrid.DirectDebridResolver
 import com.nuvio.tv.core.network.AddonHostPacer
 import com.nuvio.tv.core.network.AddonPriorityElement
 import com.nuvio.tv.core.network.AddonRequestPriority
+import com.nuvio.tv.core.sportslive.alerts.SwitchCheck
 import com.nuvio.tv.core.network.AddonSourceStates
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.network.addonPriorityOf
@@ -946,15 +947,20 @@ class SportsLiveZapResolver @Inject constructor(
         }
     }
 
-    private suspend fun checkAheadNow(item: SportsLiveItem) {
+    /**
+     * The check behind [checkAhead] and [checkForSwitch]; what it found ([SwitchCheck]). [fromCache]: a link the resolve
+     * cache holds stands in for the search (a switch check never trusts it alone, #481).
+     */
+    private suspend fun checkAheadNow(item: SportsLiveItem, fromCache: Boolean = true): SwitchCheck {
         val skipped = checkAheadSkipped()
         val sources = listOf(item) + item.alternates
         val checkable = sources.filter { SportsLiveSourceCooldown.keyOf(it.addonBaseUrl) !in skipped }
-        if (checkable.isEmpty()) return
+        if (checkable.isEmpty()) return SwitchCheck.BUSY
         val settings = playerSettingsDataStore.playerSettings.first()
         val installedOrder = installedOrder()
         // A cached link since found protected (#166) is never probed: it could mark the game ready.
-        val cached = resolveCache.get(item.streamKey)?.takeUnless { workingLinks.isQuarantined(item.streamKey, it) || isNonStream(it) }
+        val cached = resolveCache.get(item.streamKey)?.takeIf { fromCache }
+            ?.takeUnless { workingLinks.isQuarantined(item.streamKey, it) || isNonStream(it) }
         // Only a search of every source can prove no working stream; a cached link alone cannot.
         var complete = cached == null && checkable.size == sources.size
         val streams = if (cached != null) {
@@ -976,23 +982,34 @@ class SportsLiveZapResolver @Inject constructor(
         val picked = preferredStream(ordered, settings, installedOrder.toSet())
             ?: ordered.firstOrNull()?.takeUnless { honoursAutoPlayFilters(settings) }
         if (picked == null) {
-            if (complete) readiness.noStream(item.streamKey)
-            return
+            if (!complete) return SwitchCheck.BUSY
+            readiness.noStream(item.streamKey)
+            return SwitchCheck.DEAD
         }
-        val probe = probe ?: return
+        val probe = probe ?: return SwitchCheck.UNVERIFIABLE
         val candidates = if (honoursAutoPlayFilters(settings)) listOf(picked) else listOf(picked) + ordered.filter { it != picked }
         val entrants = SportsLiveLinkRace.entrants(probeableOf(candidates), SportsLiveLinkRace::probeable, minAddons = 1)
-        if (entrants.isEmpty()) return
+        if (entrants.isEmpty()) return SwitchCheck.UNVERIFIABLE
         val context = linkContextOf(item)
         val (winner, results) = SportsLiveLinkRace.race(entrants, SportsLiveStreamThresholds.RACE_PROBE_TIMEOUT_MS, nowMs) { probe(it, context) }
         learn(item, results)
         SportsLiveDebugTiming.log {
             "checkAhead entrants=${entrants.size} outcome=${if (winner != null) "ready" else results.joinToString(",") { it.verdict.name }}"
         }
-        when {
-            winner != null -> hold(item, winner)
-            complete && results.size == entrants.size && results.all { it.verdict == ProbeVerdict.DEAD } ->
+        val allDead = results.size == entrants.size && results.all { it.verdict == ProbeVerdict.DEAD }
+        return when {
+            winner != null -> {
+                hold(item, winner)
+                SwitchCheck.READY
+            }
+            allDead && complete -> {
                 readiness.noStream(item.streamKey)
+                SwitchCheck.DEAD
+            }
+            // Other sources were not searched to the end: they may still hold a working link.
+            allDead -> SwitchCheck.BUSY
+            // Probes said nothing for sure (403, 429, a timeout): the links could not be tested.
+            else -> SwitchCheck.UNVERIFIABLE
         }
     }
 
@@ -1002,9 +1019,22 @@ class SportsLiveZapResolver @Inject constructor(
         resolveCache.put(item.streamKey, link)
     }
 
-    /** RED STUB (#481). */
-    suspend fun checkForSwitch(item: SportsLiveItem): com.nuvio.tv.core.sportslive.alerts.SwitchCheck =
-        com.nuvio.tv.core.sportslive.alerts.SwitchCheck.UNVERIFIABLE
+    /**
+     * The check an alert's Watch waits on before it replaces what plays (#481, make before break): in the PLAY lane, as
+     * the viewer waits on it (#782: it may take a host's last token). A held link is probed again first ([verifyAndHold],
+     * no search); still live, it stays held and the game is [SwitchCheck.READY]. Otherwise the held link goes and the game
+     * is searched and probed afresh, the resolve cache never standing in for the search. The caller caps the wait.
+     */
+    suspend fun checkForSwitch(item: SportsLiveItem): SwitchCheck = withContext(AddonPriorityElement(AddonRequestPriority.PLAY)) {
+        val held = readiness.heldLink(item)
+        if (held != null) {
+            if (verifyAndHold(item, held) == ProbeVerdict.OK) return@withContext SwitchCheck.READY
+            readiness.linkFailed(item.streamKey, held.getStreamUrl())
+            item.alternates.forEach { readiness.linkFailed(it.streamKey, held.getStreamUrl()) }
+            resolveCache.invalidate(item.streamKey)
+        }
+        checkAheadNow(item, fromCache = false)
+    }
 
     /**
      * Keeps a "▶ Ready" game's link verified before its hold lapses (1b): one probe of the held link, no search and no
