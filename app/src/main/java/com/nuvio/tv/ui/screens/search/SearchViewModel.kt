@@ -63,6 +63,7 @@ class SearchViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
+    private val searchAddonBudget = com.nuvio.tv.core.sportslive.SportsLiveAddonBudget() // Fork #789
     private val sportsLiveSuggestions = com.nuvio.tv.ui.screens.sportslive.SportsLiveSuggestionSources(MAX_SUGGESTIONS) // Fork #686
     val uiState: StateFlow<SearchUiState> = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownStateFlow(_uiState.asStateFlow()) { com.nuvio.tv.ui.screens.sportslive.sportsLiveSearchState(it, sportsLiveSuggestions) } // Fork #686: no hidden replay, again on every gate change
 
@@ -713,7 +714,7 @@ class SearchViewModel @Inject constructor(
 
             val jobs = searchTargets.map { (addon, catalog) ->
                 launch {
-                    loadCatalog(addon, catalog, query, generation)
+                    searchAddonBudget.catalogSlot(addon.baseUrl) { loadCatalog(addon, catalog, query, generation) } // Fork #789: at most 4 searches in flight per add-on
                 }
             }
             pendingCatalogResponses = jobs.size

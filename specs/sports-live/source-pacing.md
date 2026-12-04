@@ -128,6 +128,7 @@ Retry-After. Debug log lines under `NuvioTiming`: `pace send`, `pace notSent`, `
 `addonRetry`, `addonTimeout`.
 
 # Decisions
+- 2026-12-03 (#789): Search launches run through a per-add-on slot of 4 (own SportsLiveAddonBudget instance per search screen, not shared with Sports & Live catalog loads); a new query cancels the old jobs and frees their slots; results and order unchanged.
 - 2026-12-03 (#786): the add-on HTTP client has its own dispatcher (64 calls, 16 per host; OkHttp's default is 5 per host, shared with all traffic), so a zap's PLAY request, sent at once by the pacer, never queues in the client behind in-flight neighbour or background calls to the same host. Cause is by elimination (the TV log shows the pacer sent it with wait=0, then 7.1 s to the response, and no other limiter on the path); not proven on the device.
 - 2026-12-03 (#109 review BLOCK fix): a start never waits behind background work in any limiter: PLAY lane in the stream-host limiter (no turn, no cool-down), PLAY spaced only from PLAY in the pacer.
 - 2026-12-03 (#109, builder, owner-approved plan rev 2 narrowed): no second per-add-on token bucket and no 2-lookups cap (the #754 pacer is the budget; a separate in-flight cap inverts priority); catalog fan-out is per add-on; stream hosts get their own limiter.
