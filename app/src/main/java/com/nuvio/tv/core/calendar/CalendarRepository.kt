@@ -180,12 +180,12 @@ class CalendarRepository @Inject constructor(
     val series: Flow<List<CalendarSeries>> = combine(snapshots, targets) { snapshot, targets ->
         val byId = snapshot.series.associateBy { it.contentId }
         targets.mapNotNull { byId[it.contentId] }
-    }.distinctUntilChanged()
+    }.let { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownCalendar(it) }.distinctUntilChanged() // Fork #762: no hidden replay in the Calendar
 
     val premieres: Flow<List<CalendarSeries>> = combine(snapshots, premiereTargets) { snapshot, candidates ->
         val byId = snapshot.series.associateBy { it.contentId }
         candidates.mapNotNull { byId[it.contentId] }
-    }.distinctUntilChanged()
+    }.let { com.nuvio.tv.ui.screens.sportslive.sportsLiveShownCalendar(it) }.distinctUntilChanged() // Fork #762: no hidden replay in Home's premieres
 
     val premiereRefreshIds: Flow<Set<String>> = combine(snapshots, premiereTargets) { snapshot, candidates ->
         val byId = snapshot.series.associateBy { it.contentId }
@@ -300,7 +300,7 @@ class CalendarRepository @Inject constructor(
     }
 
     private suspend fun pushPending(current: SyncScope, snapshot: CalendarSnapshot): CalendarSnapshot {
-        val rows = snapshot.series.filter { it.contentId in snapshot.pending }
+        val rows = com.nuvio.tv.ui.screens.sportslive.sportsLiveShownCalendarSeries(snapshot.series.filter { it.contentId in snapshot.pending }) // Fork #775: a hidden replay is never uploaded
         return try {
             remote.push(current.profileId, rows)
             snapshot.copy(pending = emptySet()).also { save(current.key, it) }

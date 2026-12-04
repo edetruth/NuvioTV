@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.domain.model.CalendarSeries
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.LibraryEntry
 import com.nuvio.tv.domain.model.MetaPreview
@@ -177,6 +178,25 @@ class SportsLiveSuggestionSources(private val max: Int = Int.MAX_VALUE) {
 
 /** Library [entries] without hidden replays (counts, type tabs, genre and year chips are built from these: rc3 F1). */
 fun sportsLiveShownLibraryEntries(entries: List<LibraryEntry>): List<LibraryEntry> = entries.shownOnly { !sportsLiveExcluded(it.id) }
+
+/**
+ * #762, #775: the calendar's [series] (the Calendar screen, its account sync, Home's library premieres) without hidden
+ * replays: a hidden team folder (a "series") is left out, and so is a hidden episode (by video id) of any other series;
+ * a series the filter left without episodes is dropped. The same list when nothing is hidden.
+ */
+fun sportsLiveShownCalendarSeries(series: List<CalendarSeries>): List<CalendarSeries> = series.shownEachOrDrop { entry ->
+    if (sportsLiveExcluded(entry.contentId)) return@shownEachOrDrop null
+    val episodes = entry.episodes.shownOnly { !sportsLiveExcluded(it.videoId) }
+    when {
+        episodes === entry.episodes -> entry
+        episodes.isEmpty() -> null
+        else -> entry.copy(episodes = episodes)
+    }
+}
+
+/** A calendar list ([series]) through [sportsLiveShownCalendarSeries], again on every gate change. */
+fun sportsLiveShownCalendar(series: Flow<List<CalendarSeries>>): Flow<List<CalendarSeries>> =
+    series.combine(SportsLiveReplayGate.changes) { list, _ -> sportsLiveShownCalendarSeries(list) }
 
 /** The Library's [state] as its screen reads it: its titles without hidden replays, at once on a gate change. */
 fun sportsLiveLibraryState(state: LibraryUiState): LibraryUiState {

@@ -20,6 +20,7 @@ import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
 import com.nuvio.tv.domain.model.SportsLiveKind
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveReplayGate
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveShownCalendarSeries
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -120,6 +121,22 @@ class CalendarRepositoryTest {
         refreshAndWait(repository, 1)
 
         assertEquals(listOf("tt2"), repository.series.first().map { it.contentId })
+    }
+
+    @Test
+    fun `a hidden replay episode is left out and the rest of its series stays`() {
+        val show = CalendarSeries(
+            contentId = "tt9",
+            contentType = "series",
+            episodes = listOf(CalendarEpisode("tt9:1:1", 1, 1, "One", "2026-12-01"), CalendarEpisode("tt9:1:2", 1, 2, "Two", "2026-12-08")),
+            fetchedAt = 0L,
+            nextRefreshAt = 0L
+        )
+        assertTrue(sportsLiveShownCalendarSeries(listOf(show)).single() === show)
+
+        hideReplays("tt9:1:2")
+
+        assertEquals(listOf("tt9:1:1"), sportsLiveShownCalendarSeries(listOf(show)).single().episodes.map { it.videoId })
     }
 
     // #775: the account's calendar table never receives a hidden replay folder's schedule.
