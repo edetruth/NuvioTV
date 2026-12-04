@@ -16,18 +16,26 @@ import com.nuvio.tv.domain.model.LibraryEntry
 import com.nuvio.tv.domain.repository.LibraryRepository
 import com.nuvio.tv.domain.repository.MetaRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
+import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
+import com.nuvio.tv.domain.model.SportsLiveKind
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveReplayGate
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -76,6 +84,63 @@ class CalendarRepositoryTest {
                 )
             )
         }
+    }
+
+    @Before
+    fun setUpGate() {
+        SportsLiveExtraSources.reset()
+        val gateNow = AlertFixtures.START + 60 * 60_000L
+        SportsLiveExtraSources.nowMs = { gateNow }
+        SportsLiveReplayGate.nowMs = { gateNow }
+        SportsLiveReplayGate.activeProfile = { 1 }
+    }
+
+    @After
+    fun tearDownGate() = SportsLiveExtraSources.reset()
+
+    // #762: a team folder is a "series" in the Library, so the Calendar lists it unless the #686 gate leaves it out.
+    @Test
+    fun `the Calendar leaves out a hidden Sports and Live replay folder, again on a gate change`() = runBlocking {
+        val repository = newRepository(libraryIds = listOf("tt1", "replay"))
+        refreshAndWait(repository, 1)
+        val latest = MutableStateFlow<Set<String>?>(null)
+        val job = launch(Dispatchers.Default) { repository.series.collect { list -> latest.value = list.mapTo(HashSet()) { it.contentId } } }
+        withTimeout(5_000) { latest.first { it == setOf("tt1", "replay") } }
+
+        hideReplays("replay") // no rule read yet: the gate fails closed (hidden)
+
+        withTimeout(5_000) { latest.first { it == setOf("tt1") } }
+        job.cancel()
+    }
+
+    @Test
+    fun `the Calendar leaves out a hidden replay episode of a shown series`() = runBlocking {
+        hideReplays("tt1:1:1")
+        val repository = newRepository(libraryIds = listOf("tt1", "tt2"))
+        refreshAndWait(repository, 1)
+
+        assertEquals(listOf("tt2"), repository.series.first().map { it.contentId })
+    }
+
+    // #775: the account's calendar table never receives a hidden replay folder's schedule.
+    @Test
+    fun `a hidden replay folder's schedule is never uploaded`() = runBlocking {
+        hideReplays("replay")
+        val repository = newRepository(libraryIds = listOf("tt1", "replay"))
+        refreshAndWait(repository, 1)
+
+        assertEquals(listOf("tt1"), pushed.single().map { it.contentId })
+    }
+
+    @Test
+    fun `library premieres leave out a hidden replay folder`() = runBlocking {
+        val repository = newRepository(libraryIds = listOf("tt1", "replay"))
+        refreshAndWait(repository, 1)
+        assertEquals(setOf("tt1", "replay"), repository.premieres.first().mapTo(HashSet()) { it.contentId })
+
+        hideReplays("replay")
+
+        assertEquals(listOf("tt1"), repository.premieres.first().map { it.contentId })
     }
 
     @Test
@@ -217,6 +282,10 @@ class CalendarRepositoryTest {
             }
         )
     }
+
+    private fun hideReplays(vararg ids: String) = SportsLiveReplayGate.remember(
+        ids.map { id -> AlertFixtures.item(name = "Team $id vs Team B", id = id, sport = "Soccer").copy(kind = SportsLiveKind.REPLAY) }
+    )
 
     private fun upcomingRelease(): String = Instant.now().plusSeconds(3 * 86_400L).toString()
 
