@@ -29,8 +29,8 @@ import kotlin.math.min
  * monotonic clock; [wallMs] only reads a Retry-After given as an HTTP date.
  */
 class SportsLiveHostLimiter(
-    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
-    private val wallMs: () -> Long = { System.currentTimeMillis() }
+    private val wallMs: () -> Long = { System.currentTimeMillis() },
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L }
 ) {
     companion object {
         const val MAX_COOLDOWN_MS = 120_000L
