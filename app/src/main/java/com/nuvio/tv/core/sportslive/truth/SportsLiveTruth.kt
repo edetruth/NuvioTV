@@ -195,6 +195,8 @@ object SportsLiveTruth {
         val inPlayNow = HashSet<String>()
         /** Rows this pass saw over with no time of their own ([TruthMemory.endedSince]). */
         val endedSince = HashMap<String, Long>()
+        /** #793: the over answers served (or kept) this pass ([TruthMemory.servedOver]): listed rows only. */
+        val servedOver = HashMap<String, KeptOver>()
 
         fun build(previous: TruthMemory, listed: Set<String>, config: SportsLiveTruthConfig, nowMs: Long): TruthMemory {
             // An untimed row that left the list keeps its first sighting for two of its maxes (review F8): a row that comes
@@ -211,7 +213,7 @@ object SportsLiveTruth {
             }
             return previous.copy(
                 wasIn = wasIn, trackedSince = trackedSince, firstSeenUntimed = HashMap(kept), attachedTo = attachedTo,
-                lastAttachment = lastAttachment, endedSince = endedSince
+                lastAttachment = lastAttachment, endedSince = endedSince, servedOver = servedOver
             )
         }
     }
@@ -229,13 +231,20 @@ object SportsLiveTruth {
         if (row.kind == SportsLiveKind.REPLAY) return Verdict.Skip
         val key = row.streamKey
         val off = inputs.scoresOff
-        val served = inputs.served[key]?.takeIf { it.state != ScoreState.UNKNOWN }
+        val fresh = inputs.served[key]?.takeIf { it.state != ScoreState.UNKNOWN }
+        // #793: nothing served for it now (the player in front polls no board): the last over answer served stands, never
+        // Checking then Probably live. Not under Off, nor for a card listed for a game that starts after that answer.
+        val keptOver = if (fresh != null || off) null else memory.servedOver[key]?.takeIf { kept ->
+            SportsLiveEndedGames.timedStart(row)?.let { it <= kept.atMs } ?: true
+        }
+        val served = fresh ?: keptOver?.status
         val inPlay = served != null && served.inPlay()
         // The attach of the very event served (its flow and the statuses' may skew for a moment, review F2); a silent hold,
         // which the repository no longer attaches, keeps the last one (review F10).
         val attachment = if (served != null) {
             inputs.attachments[key]?.takeIf { it.eventId == served.eventId }
                 ?: memory.lastAttachment[key]?.takeIf { it.eventId == served.eventId }
+                ?: keptOver?.attachment?.takeIf { it.eventId == served.eventId }
         } else {
             inputs.attachments[key] ?: memory.lastAttachment[key]?.takeIf { !off && it.eventId == memory.attachedTo[key] }
         }
@@ -256,6 +265,11 @@ object SportsLiveTruth {
             }
             // Kept when the remembered in-play events are capped (review D4).
             if (served != null && delayedInPlay) next.inPlayNow += served.eventId
+            // #793: an over answer (a final, or off with no resume; a held final is in play) is kept for the next pass.
+            if (served != null && !inPlay && ((served.state == ScoreState.POST && served.isFinal) || (served.state == ScoreState.OFF && !served.mayResume))) {
+                val since = memory.servedOver[key]?.takeIf { it.status.eventId == served.eventId }?.atMs ?: nowMs
+                next.servedOver[key] = KeptOver(served, attachment, since)
+            }
         }
         // ESPN's own kickoff when it gave one (review F1, F4), else the row's.
         val start = served?.startMs ?: SportsLiveEndedGames.timedStart(row)

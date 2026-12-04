@@ -145,7 +145,10 @@ event (Team page rows, Standings rows).
   while a player played is paused (a failing or over-budget board is the #490 hold's, a kept score never); the game
   played keeps its last status until its first answer (at most 10 s after the return), other games stay live only while
   their usual length runs, then read Checking (at most 4 s, even past their cap) until ESPN answers; only in-play
-  statuses are kept, so no result shows early. A no-stream lookup or a dead link ends a game only once it is untimed or
+  statuses are kept, so no result shows early. The pass itself keeps the last over answer it was served for a listed
+  row (an ESPN final, or postponed/cancelled with no resume; never a held final, never under Off) while nothing is
+  served for it, so a final never turns Checking then Probably live because the player polls no board (#793); a new
+  answer replaces it, a card listed for a game starting after it does not inherit it. A no-stream lookup or a dead link ends a game only once it is untimed or
   past its usual length, and never one ESPN saw in play. Under Off neither the hold nor the return runs, only a start or
   a postponement/cancellation is read (never a final, even before the repository cleared Show's), and there is no ESPN
   outage state. An untimed row's first sighting is kept per profile across restarts
