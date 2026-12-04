@@ -122,6 +122,14 @@ class SportsLiveGameReadiness(
     /** The verified link [item] holds while it is READY (its own, else a merged source's); null otherwise. */
     fun heldLink(item: SportsLiveItem): Stream? = synchronized(this) { heldLinkLocked(item) }
 
+    /** True when [item] (or, merged card, any of its sources) holds a link verified within [ms] (#481: fresh enough to switch on). */
+    fun heldWithin(item: SportsLiveItem, ms: Long): Boolean = synchronized(this) {
+        val now = nowMs()
+        (listOf(item) + item.alternates).any { source ->
+            standing(source.streamKey)?.takeIf { it.mark == SportsLiveReadyMark.READY && it.link != null }?.let { now - it.atMs < ms } == true
+        }
+    }
+
     /** When [gameKey]'s held link was last verified, while it is held; null otherwise. */
     fun heldAt(gameKey: String): Long? = synchronized(this) {
         standing(gameKey)?.takeIf { it.link != null }?.atMs

@@ -54,6 +54,8 @@ import com.nuvio.tv.core.sportslive.alerts.AlertSpot
 import com.nuvio.tv.core.sportslive.alerts.SportsLiveAlertCards
 import com.nuvio.tv.core.sportslive.alerts.SportsLiveAlertKeys
 import com.nuvio.tv.core.sportslive.alerts.SportsLiveTipOffSwitch
+import com.nuvio.tv.core.sportslive.alerts.SportsLiveAlertSwitchGate
+import com.nuvio.tv.core.sportslive.alerts.SwitchStep
 import com.nuvio.tv.core.sportslive.alerts.SportsLiveAlertPlacement
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.domain.model.SportsLiveItem
@@ -127,7 +129,9 @@ class SportsLiveAlertsViewModel @Inject constructor(
     /** My games' readiness checks (1b): run beside the alerts while the app is in the foreground. */
     val readyKeeper: SportsLiveReadyKeeper,
     /** #686: the one entry point every replay start goes through (resume, watched record). */
-    val replayStarts: SportsLiveReplayStarts
+    val replayStarts: SportsLiveReplayStarts,
+    /** #481: the check an alert's Watch waits on before it replaces what plays. */
+    val zapResolver: SportsLiveZapResolver
 ) : ViewModel()
 
 /** How Watch from an alert leaves the screen under it (live.24), by what plays there. */
@@ -166,7 +170,9 @@ private data class CardUi(
     /** A countdown's time left when the app left the foreground: it resumes from there. */
     val pausedLeftMs: Long? = null,
     /** Over a movie, the viewer moved onto the card's Watch (RC review decision): only then are OK and Back its. */
-    val focused: Boolean = false
+    val focused: Boolean = false,
+    /** #481: Watch was chosen and waits for the check; the card stays up, "Switching to ‹game›…", until it is known. */
+    val switching: Boolean = false
 )
 
 /**
@@ -309,9 +315,35 @@ fun SportsLiveAlertsHost(
     val swap = remember { CardSwap() }
     fun uiFor(shown: AlertCard): CardUi = ui.takeIf { it.cardId == shown.id } ?: CardUi(shown.id)
 
+    // #481 make before break: OK starts the decision (the fresh card's readiness, a check when something plays) while
+    // the countdown runs; Watch waits for it, and only a game cleared by it replaces what plays.
+    val switcher = remember(scope) {
+        SportsLiveAlertSwitch(
+            scope = scope,
+            freshCard = { alerts.cardToWatch(it) },
+            readiness = SportsLiveGameReadiness.shared,
+            check = { viewModel.zapResolver.checkForSwitch(it) }
+        )
+    }
+
     /** [item] plays here: [on]'s own way (a zap, the highlighted pane), else as Watch on a kickoff. */
     fun playHere(item: SportsLiveItem, on: SportsLiveAlertSurface?) {
         if (on?.watch(item) != true) scope.launch { playViewModel.play(alerts.cardToWatch(item)) }
+    }
+
+    /** A followed team's hidden result: its replay plays (its own lookup), not the game (#481 leaves it as it was). */
+    fun hiddenReplay(alert: SportsLiveAlert): Boolean = alert is SportsLiveAlert.FullTime && alert.resultHidden
+
+    /** [shown]'s Watch decision starts now (#481), while its countdown runs; only while something plays (Q4). */
+    fun beginSwitch(shown: AlertCard) {
+        if (hiddenReplay(shown.alert) || !SportsLiveAlertSwitchGate.protects(currentWatching)) return
+        switcher.begin(shown.id, shown.alert.item, protects = true)
+    }
+
+    /** Back on a card: it closes, and a Watch decision under way stops (#481). */
+    fun closeOnBack(shown: AlertCard) {
+        switcher.cancel()
+        alerts.close(shown, AlertAnswer.DISMISS)
     }
 
     /** The screen's own overlays are up (the guide, controls, a menu, a dialog): a card waits under them. */
@@ -341,12 +373,43 @@ fun SportsLiveAlertsHost(
 
     /** [choice] on [shown]'s countdown card, or its countdown running out: its game plays here (or both games). */
     fun act(shown: AlertCard, choice: AlertChoice) {
+        val alert = shown.alert
+        val item = alert.item
+        // #481 make before break, only while something plays; with nothing playing Watch goes as before (Q4).
+        if (!hiddenReplay(alert) && SportsLiveAlertSwitchGate.protects(currentWatching)) {
+            val state = uiFor(shown)
+            if (state.switching) return
+            // The card stays up until the decision is known; only then does anything switch.
+            ui = state.copy(switching = true)
+            val on = currentSurface
+            val entryId = navController.currentBackStackEntry?.id
+            val both = choice == AlertChoice.WATCH_BOTH
+            scope.launch {
+                val decision = switcher.await(shown.id, item, protects = true)
+                // Back closed the card meanwhile: nothing switches.
+                if (currentCard?.id != shown.id) return@launch
+                ui = uiFor(shown).copy(countdown = null, switching = false)
+                alerts.close(shown, AlertAnswer.WATCH)
+                // The screen under the card changed meanwhile: the decision was about the one before.
+                if (navController.currentBackStackEntry?.id != entryId || currentSurface !== on) return@launch
+                sportsLiveAlertSwitchTo(decision, both, watchBoth = { on?.watchBoth(it) == true }, watch = { playHere(it, on) }) { step, card ->
+                    if (step == SwitchStep.STAY_DEAD) {
+                        SportsLiveToasts.show(SportsLiveToastKind.INFO, context.getString(R.string.sports_live_zap_no_stream, card.displayName))
+                    } else {
+                        SportsLiveToasts.show(
+                            SportsLiveToastKind.INFO,
+                            context.getString(R.string.sports_live_addon_busy),
+                            context.getString(R.string.sports_live_addon_busy_line)
+                        )
+                    }
+                }
+            }
+            return
+        }
         ui = uiFor(shown).copy(countdown = null)
         alerts.close(shown, AlertAnswer.WATCH)
         val on = currentSurface
-        val item = shown.alert.item
         val both = choice == AlertChoice.WATCH_BOTH
-        val alert = shown.alert
         when {
             // A followed team's hidden result (review M1): its replay from the start, spoiler-safe; never a score.
             alert is SportsLiveAlert.FullTime && alert.resultHidden -> scope.launch {
@@ -380,6 +443,7 @@ fun SportsLiveAlertsHost(
             return
         }
         ui = uiFor(shown).copy(countdown = AlertCountdown.start(shown.id, System.currentTimeMillis()))
+        beginSwitch(shown)
     }
 
     fun keyContext(): AlertKeyContext {
@@ -406,13 +470,14 @@ fun SportsLiveAlertsHost(
                 when (action) {
                     AlertKeyAction.PASS, AlertKeyAction.CONSUME -> Unit
                     AlertKeyAction.OK -> if (keyContext().cardOk) onOk(shown)
-                    AlertKeyAction.DISMISS, AlertKeyAction.CANCEL -> alerts.close(shown, AlertAnswer.DISMISS)
+                    AlertKeyAction.DISMISS, AlertKeyAction.CANCEL -> closeOnBack(shown)
                     AlertKeyAction.PRESS -> uiFor(shown).countdown?.let { act(shown, it.selected) }
                     AlertKeyAction.FOCUS -> { ui = uiFor(shown).copy(focused = true) }
                     AlertKeyAction.UNFOCUS -> { ui = uiFor(shown).copy(focused = false) }
                     AlertKeyAction.MOVE -> {
                         val state = uiFor(shown)
-                        state.countdown?.let { ui = state.copy(countdown = it.move()) }
+                        // #481: the choice is made once Watch waits for its check.
+                        if (!state.switching) state.countdown?.let { ui = state.copy(countdown = it.move()) }
                     }
                 }
             }
@@ -455,6 +520,7 @@ fun SportsLiveAlertsHost(
                                 autoTried = true,
                                 countdown = if (auto) AlertCountdown.start(shown.id, nowMs, SportsLiveAlertCards.TIP_OFF_COUNTDOWN_MS) else null
                             )
+                            if (auto) beginSwitch(shown)
                         }
                         ui = state
                         when (state.clock.fate(shown, nowMs, durationOf(shown.alert))) {
@@ -524,7 +590,7 @@ fun SportsLiveAlertsHost(
     // as by the key.
     // Over a movie only once the card has focus (RC review decision): Back is the movie's until then.
     val backIsCards = countdown != null || (actionable && (state.focused || !SportsLiveAlertKeys.needsFocus(watching)))
-    TakeBack(!leaving && visible && backIsCards) { currentCard?.let { alerts.close(it, AlertAnswer.DISMISS) } }
+    TakeBack(!leaving && visible && backIsCards) { currentCard?.let { closeOnBack(it) } }
     // Audit G34: nothing draws into the picture-in-picture window, a countdown card up when it opened included.
     val inPip by SportsLivePip.inPip.collectAsState()
     if (inPip) return
@@ -614,6 +680,7 @@ fun SportsLiveAlertsHost(
                             // Dual screen (user, live.24): the game goes into the pane without sound, the one heard plays on.
                             intoPane = panes?.let { if (it.bigSmall) DualInto.SMALL else DualInto.OTHER },
                             secondsLeft = running.secondsLeft(nowMs),
+                            checking = state.switching,
                             selected = running.selected,
                             canBoth = canBoth(),
                             movieTitle = playerTitle?.takeIf { watching.inPlayer && !watching.sportsPlayback }?.let(::sportsLivePlainTitle),
@@ -895,6 +962,8 @@ private fun AlertCountdownCard(
     replay: Boolean,
     intoPane: DualInto?,
     secondsLeft: Int?,
+    /** #481: Watch waits for the game's check: "Switching to ‹game›…", no number. */
+    checking: Boolean,
     selected: AlertChoice,
     canBoth: Boolean,
     movieTitle: String?,
@@ -912,7 +981,9 @@ private fun AlertCountdownCard(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = if (secondsLeft != null) {
+            text = if (checking) {
+                stringResource(R.string.sports_live_zap_switching, game)
+            } else if (secondsLeft != null) {
                 when (if (replay) null else intoPane) {
                     DualInto.SMALL -> stringResource(R.string.sports_live_alert_switching_into_small, game, secondsLeft)
                     DualInto.OTHER -> stringResource(R.string.sports_live_alert_switching_into_other, game, secondsLeft)
