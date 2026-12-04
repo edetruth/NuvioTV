@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.sportslive
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.core.sportslive.EndedGame
 import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.SportsLiveCarriers
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.SportsLivePlayingGame
@@ -361,7 +362,9 @@ internal data class FrozenPanelOrder(
  * keeps its place and its group header, its score, clock and status updated in place; a row gone from [fresh]
  * stays where it was, dimmed ([ZapPanelRow.gone]) and out of the zap order; a row new to the list is appended to
  * the end of its group, tagged New ([ZapPanelRow.isNew]). A game that ends ([ZapPanelRow.finished]) is the exception: it
- * goes to the start of Just ended at once (#216: FT games sat under LIVE while the panel was open).
+ * goes to the start of Just ended at once (#216: FT games sat under LIVE while the panel was open). #785: a row whose copy
+ * a merge folded into another card is not gone: that card's line is its game ([SportsLiveCarriers]), kept once, in its
+ * own place when it had one, else in the folded row's place; never a dimmed or New second line of the game.
  */
 internal fun freezePanelLineup(fresh: List<ZapPanelRow>, frozen: FrozenPanelOrder?): Pair<List<ZapPanelRow>, FrozenPanelOrder> {
     if (frozen == null) {
@@ -374,14 +377,23 @@ internal fun freezePanelLineup(fresh: List<ZapPanelRow>, frozen: FrozenPanelOrde
         return fresh to snapshot
     }
     val freshByKey = fresh.associateBy { it.item.streamKey }
+    val carriers = SportsLiveCarriers(fresh.map { it.item })
+    val listed = HashSet<String>()
     val rows = ArrayList<ZapPanelRow>(frozen.keys.size + fresh.size)
     frozen.keys.forEach { key ->
         val placed = frozen.placed[key] ?: return@forEach
         val row = freshByKey[key]
         if (row != null) {
-            rows += row.copy(placed = placed, isNew = key in frozen.added)
-        } else {
-            frozen.last[key]?.let { rows += it.copy(placed = placed, gone = true) }
+            if (listed.add(key)) rows += row.copy(placed = placed, isNew = key in frozen.added)
+            return@forEach
+        }
+        val last = frozen.last[key] ?: return@forEach
+        val card = carriers.of(last.item)
+        when {
+            card == null -> rows += last.copy(placed = placed, gone = true)
+            // Its card keeps its own line.
+            card.streamKey in frozen.placed -> Unit
+            listed.add(card.streamKey) -> rows += freshByKey.getValue(card.streamKey).copy(placed = placed, isNew = key in frozen.added)
         }
     }
     // Ended since the panel opened: out of its old group, to the start of Just ended (#515: a postponed or cancelled one
@@ -399,7 +411,7 @@ internal fun freezePanelLineup(fresh: List<ZapPanelRow>, frozen: FrozenPanelOrde
     val added = LinkedHashSet(frozen.added)
     fresh.forEach { row ->
         val key = row.item.streamKey
-        if (key in frozen.placed) return@forEach
+        if (key in frozen.placed || key in listed) return@forEach
         // The end of its group's run; with none, where its group would start.
         val lastOfGroup = rows.indexOfLast { it.placed == row.section }
         val at = if (lastOfGroup >= 0) {

@@ -545,7 +545,7 @@ class SportsLiveViewModel internal constructor(
     // and it runs off the main thread.
     // A team list landing or a team identified (live.18) buckets the same load again, so copies that resolve to
     // the same teams fold without waiting for the next catalog refresh; Live now's focused card stays put
-    // ([sportsLiveKeepFocused]).
+    // ([sportsLiveKeepFocused]), unless it folded into another card: that card is its game (#785).
     // RC regression (#143): bucketing the whole load (4-6 s on the onn) ran every few seconds while team lists and
     // identities kept landing; now at most once per rebucketGapMs after the first.
     // live.26: Upcoming opened while its sorting is stale ([SortInputs.upcomingStale]) sorts again at once, outside the

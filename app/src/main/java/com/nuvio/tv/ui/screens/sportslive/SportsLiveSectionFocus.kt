@@ -14,6 +14,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import com.nuvio.tv.core.sportslive.SportsLiveCarriers
 import com.nuvio.tv.core.sportslive.SportsLiveChannelBrowseKind
 import com.nuvio.tv.core.sportslive.SportsLiveToastKind
 import com.nuvio.tv.core.sportslive.SportsLiveToasts
@@ -292,7 +293,8 @@ internal fun SportsLiveSectionFocusEffects(
             }
             return@LaunchedEffect
         }
-        val nextKey = sportsLiveKeyAfterRemoval(shownKeys, itemKeys, key)
+        // #785: a card a merge folded into another listed card is that card's game: focus goes there, not to the next row.
+        val nextKey = SportsLiveCarriers(items).ofKey(key)?.listKey ?: sportsLiveKeyAfterRemoval(shownKeys, itemKeys, key)
         val next = items.firstOrNull { it.listKey == nextKey }
         focusedCardKey = nextKey
         onSelectItem(next?.id)
