@@ -21,6 +21,10 @@ allprojects {
             // Upstream aeddda7f4 (live.31 merge): android.icu MeasureFormat is a null stub in JVM unit tests (#455).
             excludeTestsMatching '*.HeroMetadataFormatterTest.formats hours and minutes'
             excludeTestsMatching '*.HeroMetadataFormatterTest.drops the minute part when a runtime is whole hours'
+            // Upstream tests open a localhost socket with no connect/read timeout and hang the whole run (0% CPU,
+            // jstack in Net.connect0) on the Mac and CI; we do not change upstream test code (#773, #455).
+            excludeTestsMatching '*.LocalhostZeroCopyDataSourceTest'
+            excludeTestsMatching '*.DefaultDataSourceRoutingTest.testRoutingToLocalhostZeroCopyWhenEnabled'
         }
     }
 }
