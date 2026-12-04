@@ -313,12 +313,15 @@ class AddonHostPacerTest {
         val pacer = pacer()
         downToCapacityOne(pacer)
         advanceTimeBy(60_000L)
+        // The only token is spent, then both wait for the refill.
+        pacer.withPermit("$HOST/stream/tv/first.json", handle(AddonRequestPriority.PLAY)) { }
         val sent = mutableListOf<Pair<String, Long>>()
         val ended = async { pacer.withPermit("$HOST/stream/tv/e.json", handle(AddonRequestPriority.BACKGROUND, essential = true)) { sent += "ended" to currentTime } }
         val play = async { pacer.withPermit("$HOST/stream/tv/p.json", handle(AddonRequestPriority.PLAY)) { sent += "play" to currentTime } }
         runCurrent()
-        val start = currentTime
-        assertEquals(listOf("play" to start), sent)
+        assertTrue(sent.isEmpty())
+        advanceTimeBy(60_000L)
+        assertEquals(listOf("play"), sent.map { it.first })
         advanceTimeBy(120_000L)
         assertTrue(ended.await() is AddonHostPacer.Outcome.Sent)
         assertTrue(play.await() is AddonHostPacer.Outcome.Sent)
