@@ -1366,7 +1366,7 @@ class SportsLiveViewModelTest {
     }
 
     @Test
-    fun `a team directory change merges the current load again after 2 s without moving the focused row`() = runTest {
+    fun `a team directory change merges the current load again after 2 s and the focused copy becomes its game's card`() = runTest {
         val items = listOf("a", "b", "c").map { item(it, isLive = true, sport = "Soccer", name = it.uppercase()) }
         nextLoad = load(items)
         val directoryChanges = MutableSharedFlow<Unit>()
@@ -1405,13 +1405,14 @@ class SportsLiveViewModelTest {
         advanceTimeBy(1_900); runCurrent()
         assertEquals(before, bucketCalls)
         advanceTimeBy(200); runCurrent()
-        // Merged again, once, from the same load (no catalog request): the focused "b" stays where it was.
+        // Merged again, once, from the same load (no catalog request). #785: the focused "b" is now a copy inside "a", so it
+        // is not kept as a second row of the game (TV: one row with Ready, one without); the selection is that game's card.
         assertEquals(before + 1, bucketCalls)
-        assertEquals(listOf("a", "b", "c"), viewModel.uiState.value.visibleItems.map { it.id })
-        assertEquals("b", viewModel.uiState.value.selectedItemId)
+        assertEquals(listOf("a", "c"), viewModel.uiState.value.visibleItems.map { it.id })
+        assertEquals("a", viewModel.uiState.value.selectedItemId)
         assertEquals(1, viewModel.uiState.value.visibleItems.first { it.id == "a" }.alternates.size)
 
-        // Focus moves on: the copy leaves.
+        // Focus moves on: still one row per game.
         viewModel.selectItem("c")
         runCurrent()
         assertEquals(listOf("a", "c"), viewModel.uiState.value.visibleItems.map { it.id })
