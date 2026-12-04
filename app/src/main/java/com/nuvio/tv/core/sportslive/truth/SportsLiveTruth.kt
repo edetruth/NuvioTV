@@ -62,7 +62,8 @@ data class TruthInputs(
      * a row just demanded (a section open) whose league reads answered (today's board) while its own board (yesterday's,
      * for a late game) has not. Its league answering is no answer for it: Checking while an answer can still come
      * ([inFlight], at most [SportsLiveTruth.UNANSWERED_MAX_MS]; else [SportsLiveTruthConfig.checkingMaxMs], the moment
-     * the repository takes to see a row just demanded), then Probably live with the "scores unavailable" reason.
+     * the repository takes to see a row just demanded), then Probably live with the "scores unavailable" reason. #792: the
+     * same wait for a row whose league has not answered at all yet (a cold start) while its boards are [inFlight].
      */
     val unanswered: Set<String> = emptySet(),
     /**
@@ -310,8 +311,11 @@ object SportsLiveTruth {
         val covered = !teamless && (leagues.isNotEmpty() || served != null || attachment != null || holdExpired || resuming)
         // The repository keeps its no-match set across a switch to Off (review F11): not read under Off.
         val unmatched = !off && key in inputs.unmatched
-        // #596: its league answered, but ESPN gave no answer of its own for this row yet (below).
-        val unanswered = served == null && condition == SpineFeedCondition.ANSWERED && key in inputs.unanswered
+        // #596: its league answered, but ESPN gave no answer of its own for this row yet (below). #792: or its league has not
+        // answered yet (a cold start's first boards, slow on a TV) while its own boards are being asked: the same wait, never
+        // Probably live after the usual moment because the first answers are slow.
+        val unanswered = served == null && key in inputs.unanswered && (condition == SpineFeedCondition.ANSWERED ||
+            (condition == SpineFeedCondition.WAITING && key in inputs.inFlight))
         val why = when {
             // Before coverage: a piggyback or tennis game (no league of its own) too (review F10).
             holdExpired -> WhyCode.HOLD_EXPIRED
