@@ -1,8 +1,6 @@
 package com.nuvio.tv.data.repository
 
 import android.util.Log
-import com.nuvio.tv.BuildConfig
-import com.nuvio.tv.data.remote.api.ImdbTapframeApi
 import com.nuvio.tv.data.remote.api.SeriesGraphApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +14,6 @@ import javax.inject.Singleton
 
 @Singleton
 class ImdbEpisodeRatingsRepository @Inject constructor(
-    private val imdbTapframeApi: ImdbTapframeApi,
     private val seriesGraphApi: SeriesGraphApi
 ) {
     private data class CacheEntry(
@@ -30,11 +27,6 @@ class ImdbEpisodeRatingsRepository @Inject constructor(
     private val inFlight = mutableMapOf<String, kotlinx.coroutines.Deferred<List<ExternalEpisodeRating>>>()
     private val inFlightMutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    // A build without these base urls points both APIs at a localhost placeholder (NetworkModule): skip them
-    // instead of a failed request per series on every Home load.
-    private val primaryConfigured = BuildConfig.IMDB_TAPFRAME_API_BASE_URL.isNotBlank()
-    private val fallbackConfigured = BuildConfig.IMDB_RATINGS_API_BASE_URL.isNotBlank()
 
     internal suspend fun getEpisodeRatings(
         imdbId: String?,
@@ -69,10 +61,7 @@ class ImdbEpisodeRatingsRepository @Inject constructor(
         val deferred = inFlightMutex.withLock {
             inFlight[cacheKey] ?: scope.async {
                 try {
-                    fetchEpisodeRatings(
-                        imdbId = normalizedImdbId,
-                        tmdbId = normalizedTmdbId
-                    ).also { result ->
+                    fetchEpisodeRatings(tmdbId = normalizedTmdbId).also { result ->
                         cache[cacheKey] = CacheEntry(
                             episodes = result,
                             expiresAtMs = System.currentTimeMillis() + cacheTtlMs
@@ -91,35 +80,12 @@ class ImdbEpisodeRatingsRepository @Inject constructor(
         return deferred.await()
     }
 
-    private suspend fun fetchEpisodeRatings(
-        imdbId: String?,
-        tmdbId: Int?
-    ): List<ExternalEpisodeRating> {
-        if (!imdbId.isNullOrBlank() && primaryConfigured) {
-            val primary = fetchFromImdbTapframe(imdbId)
-            if (primary.any { it.rating != null }) return primary
-            Log.w(tag, "Primary episode ratings empty for imdbId=$imdbId, trying fallback.")
-        }
-
-        if (tmdbId != null && tmdbId > 0 && fallbackConfigured) {
+    private suspend fun fetchEpisodeRatings(tmdbId: Int?): List<ExternalEpisodeRating> {
+        if (tmdbId != null && tmdbId > 0) {
             return fetchFromSeriesGraph(tmdbId)
         }
 
         return emptyList()
-    }
-
-    private suspend fun fetchFromImdbTapframe(imdbId: String): List<ExternalEpisodeRating> {
-        return try {
-            val response = imdbTapframeApi.getSeasonRatings(imdbId)
-            if (!response.isSuccessful) {
-                Log.w(tag, "Failed primary season ratings for imdbId=$imdbId (${response.code()})")
-                return emptyList()
-            }
-            toEpisodeRatings(response.body().orEmpty())
-        } catch (e: Exception) {
-            Log.w(tag, "Error fetching primary season ratings for imdbId=$imdbId", e)
-            emptyList()
-        }
     }
 
     private suspend fun fetchFromSeriesGraph(tmdbId: Int): List<ExternalEpisodeRating> {
