@@ -96,6 +96,8 @@ end card, waiting, starting, pause screen; the others wait and return. Dual scre
   and Home leave it out, and the section's "Watch with another game" from More live passes over it too. The probe's no-stream verdict, dead link checks and Live now's classic
   estimates are not read again; a game with no working stream is still skipped as a stream (tried and failed, "No stream
   yet"), never as a game over. A game the pass does not judge yet is not over (Checking).
+  The pass keeps a served final (or postponement) while a player covers every screen and nobody polls (#793), so Up
+  next never offers a game Live now lists under Just ended.
 
 | Game in the lineup | Truth status | Classic | ESPN-first |
 |---|---|---|---|

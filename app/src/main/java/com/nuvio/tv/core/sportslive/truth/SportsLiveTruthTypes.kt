@@ -3,6 +3,7 @@ package com.nuvio.tv.core.sportslive.truth
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.SpineAttachment
+import com.nuvio.tv.core.sportslive.scores.SpineStatus
 
 /**
  * live.29 "Trust what's live" (#367): the types of the one truth pass (plan `plan-live29-espn-first.md` §1). The pass
@@ -109,6 +110,9 @@ data class TruthGame(
     val endedAtMs: Long? = null
 )
 
+/** #793: an over answer served for a row ([status]), its attach ([attachment]) and when the pass first saw it ([atMs]). */
+data class KeptOver(val status: SpineStatus, val attachment: SpineAttachment?, val atMs: Long)
+
 /** At [atMs] the row's status becomes [status], by the clock alone. */
 data class TruthTurn(val atMs: Long, val status: TruthStatus)
 
@@ -161,7 +165,13 @@ data class TruthMemory(
      */
     val lastAttachment: Map<String, SpineAttachment> = emptyMap(),
     /** Stream key → when the pass first saw it over with no time of its own ([TruthGame.endedAtMs], live.29 #581). */
-    val endedSince: Map<String, Long> = emptyMap()
+    val endedSince: Map<String, Long> = emptyMap(),
+    /**
+     * #793: stream key -> the last over answer the pass was served for it (an ESPN final, or postponed/cancelled with no
+     * resume). Judged from while nothing is served for the row (the player in front polls no board): a final is never
+     * forgotten into Probably live. Kept only while the row is listed and not under Off; any new answer replaces it.
+     */
+    val servedOver: Map<String, KeptOver> = emptyMap()
 ) {
     companion object {
         /** The least wait before a clock-driven change: a wake never re-arms at once (the #419 class). */
