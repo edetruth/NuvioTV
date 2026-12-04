@@ -304,7 +304,7 @@ class SportsLiveTruthHubTest {
     }
 
     @Test
-    fun `J29-1 cold open with ESPN slow 8 s - Checking in place, then Probably live, then red in place, and Home agrees`() = runTest {
+    fun `J29-1 cold open with ESPN slow 8 s - Checking in place while its board is asked, then red in place, and Home agrees`() = runTest {
         val gate = CompletableDeferred<Unit>()
         provider.gate = gate
         provider.respond = pacersOnly { ScoreState.IN }
@@ -315,9 +315,10 @@ class SportsLiveTruthHubTest {
         runCurrent()
         assertTrue(rig.status(pacersCard) is TruthStatus.Checking)
         assertTrue(rig.status(lakersCard) is TruthStatus.Checking)
-        // ESPN still silent past the wait: shown by start time, never red.
+        // #792: ESPN still silent past the usual moment while its board is being asked (a cold start's first answers are
+        // slow): still Checking, as a row whose league answered (#596), never Probably live nor red.
         advanceTimeBy(config.checkingMaxMs); runCurrent()
-        assertEquals(TruthStatus.Probably.Live(), rig.status(pacersCard))
+        assertTrue(rig.status(pacersCard) is TruthStatus.Checking)
         advanceTimeBy(8_000L - config.checkingMaxMs); runCurrent()
         provider.gate = null
         gate.complete(Unit)
