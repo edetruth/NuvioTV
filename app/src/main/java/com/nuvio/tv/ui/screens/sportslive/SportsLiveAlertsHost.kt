@@ -326,18 +326,18 @@ fun SportsLiveAlertsHost(
         )
     }
 
-    /** [item], the fresh card ([SportsLiveAlerts.cardToWatch]), plays here: [on]'s own way (a zap, the quiet pane), else as Watch on a kickoff. */
+    /** [item] plays here: [on]'s own way (a zap, the highlighted pane), else as Watch on a kickoff. */
     fun playHere(item: SportsLiveItem, on: SportsLiveAlertSurface?) {
-        if (on?.watch(item) != true) playViewModel.play(item)
+        if (on?.watch(item) != true) scope.launch { playViewModel.play(alerts.cardToWatch(item)) }
     }
 
     /** A followed team's hidden result: its replay plays (its own lookup), not the game (#481 leaves it as it was). */
     fun hiddenReplay(alert: SportsLiveAlert): Boolean = alert is SportsLiveAlert.FullTime && alert.resultHidden
 
-    /** [shown]'s Watch decision starts now (#481), while its countdown runs. */
+    /** [shown]'s Watch decision starts now (#481), while its countdown runs; only while something plays (Q4). */
     fun beginSwitch(shown: AlertCard) {
-        if (hiddenReplay(shown.alert)) return
-        switcher.begin(shown.id, shown.alert.item, SportsLiveAlertSwitchGate.protects(currentWatching))
+        if (hiddenReplay(shown.alert) || !SportsLiveAlertSwitchGate.protects(currentWatching)) return
+        switcher.begin(shown.id, shown.alert.item, protects = true)
     }
 
     /** Back on a card: it closes, and a Watch decision under way stops (#481). */
@@ -375,17 +375,17 @@ fun SportsLiveAlertsHost(
     fun act(shown: AlertCard, choice: AlertChoice) {
         val alert = shown.alert
         val item = alert.item
-        if (!hiddenReplay(alert)) {
+        // #481 make before break, only while something plays; with nothing playing Watch goes as before (Q4).
+        if (!hiddenReplay(alert) && SportsLiveAlertSwitchGate.protects(currentWatching)) {
             val state = uiFor(shown)
             if (state.switching) return
-            // #481 make before break: the card stays up until the decision is known; only then does anything switch.
+            // The card stays up until the decision is known; only then does anything switch.
             ui = state.copy(switching = true)
             val on = currentSurface
             val entryId = navController.currentBackStackEntry?.id
             val both = choice == AlertChoice.WATCH_BOTH
-            val protects = SportsLiveAlertSwitchGate.protects(currentWatching)
             scope.launch {
-                val decision = switcher.await(shown.id, item, protects)
+                val decision = switcher.await(shown.id, item, protects = true)
                 // Back closed the card meanwhile: nothing switches.
                 if (currentCard?.id != shown.id) return@launch
                 ui = uiFor(shown).copy(countdown = null, switching = false)
@@ -408,9 +408,11 @@ fun SportsLiveAlertsHost(
         }
         ui = uiFor(shown).copy(countdown = null)
         alerts.close(shown, AlertAnswer.WATCH)
+        val on = currentSurface
+        val both = choice == AlertChoice.WATCH_BOTH
         when {
             // A followed team's hidden result (review M1): its replay from the start, spoiler-safe; never a score.
-            alert is SportsLiveAlert.FullTime -> scope.launch {
+            alert is SportsLiveAlert.FullTime && alert.resultHidden -> scope.launch {
                 val replay = alerts.replayFor(alert)
                 if (replay == null) {
                     SportsLiveToasts.show(SportsLiveToastKind.INFO, context.getString(R.string.sports_live_alert_no_replay_yet))
@@ -423,7 +425,13 @@ fun SportsLiveAlertsHost(
                     playViewModel.playReplay(replays, title)
                 }
             }
-            else -> Unit
+            // A kickoff plays its fresh card (the newest load's copy, live, with its live link, #162).
+            shown.alert is SportsLiveAlert.Kickoff -> scope.launch {
+                if (both) sportsLiveKickoffBoth(item, alerts::cardToWatch, { on?.watchBoth(it) == true }) { playHere(it, on) }
+                else playHere(alerts.cardToWatch(item), on)
+            }
+            both && on?.watchBoth(item) == true -> Unit
+            else -> playHere(item, on)
         }
     }
 
@@ -717,6 +725,20 @@ fun SportsLiveAlertsHost(
     }
 }
 
+
+/**
+ * ▲ Both on a kickoff prompt (live.20): the game's fresh card ([freshCard], the one Watch plays: the newest load's copy,
+ * live, with its live link) goes beside the game playing ([both]); when dual screen cannot open, it plays as Watch.
+ */
+internal suspend fun sportsLiveKickoffBoth(
+    item: SportsLiveItem,
+    freshCard: suspend (SportsLiveItem) -> SportsLiveItem,
+    both: (SportsLiveItem) -> Boolean,
+    watch: (SportsLiveItem) -> Unit
+) {
+    val fresh = freshCard(item)
+    if (!both(fresh)) watch(fresh)
+}
 
 /**
  * While [active], Back is [onBack]'s (#136). The callback is added when it turns active, so it is the

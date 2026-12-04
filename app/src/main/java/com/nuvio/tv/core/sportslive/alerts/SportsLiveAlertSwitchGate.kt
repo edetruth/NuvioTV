@@ -13,7 +13,7 @@ enum class SwitchCheck {
     /** No sure answer in time: an add-on busy, cooling down or slow, or the search did not finish. */
     BUSY,
 
-    /** Links came back, but none the probe can test (debrid, server, YouTube, torrent) or none answered for sure. */
+    /** Links came back, but none the probe can test (debrid, server, YouTube, torrent). */
     UNVERIFIABLE
 }
 
@@ -21,13 +21,16 @@ enum class SwitchCheck {
 enum class SwitchStep { SWITCH, STAY_DEAD, STAY_BUSY, CHECK }
 
 /**
- * Make before break (#481): the one rule every alert Watch / Watch both goes through, on every screen (the full player, a
- * movie, dual screen, the mini player, browsing). A game known dead never replaces what plays (nor opens while browsing);
- * a game Ready with a freshly verified link switches at once; otherwise, while something plays, the game is checked first
- * and the switch happens only when the check allows it. With nothing playing there is nothing to protect: no extra check.
+ * Make before break (#481): the one rule every alert Watch / Watch both goes through while something plays (the full
+ * player, a movie, dual screen, the mini player). A game known dead never replaces what plays; a game Ready with a freshly
+ * verified link switches at once; otherwise the game is checked first and the switch happens only when the check allows
+ * it. With nothing playing there is nothing to protect: Watch goes as it did before #481 (Q4).
  */
 object SportsLiveAlertSwitchGate {
-    /** The longest the viewer waits for the check (6 s search + 3 s probe, and a margin); past it: [SwitchCheck.BUSY]. */
+    /**
+     * The longest the viewer waits for the whole decision: the fresh card's load ([FRESH_CARD_MS]) and the check (up to a 6 s
+     * search and a 3 s probe, so a slow one is cut); past it: [SwitchCheck.BUSY].
+     */
     const val CHECK_CAP_MS = 10_000L
 
     /** The longest the fresh card's load may take, inside [CHECK_CAP_MS]; past it nothing switches (busy, stay). */
@@ -41,8 +44,8 @@ object SportsLiveAlertSwitchGate {
 
     /** The step before any check, from the game's [mark], whether its held link is [readyFresh], and [protects]. */
     fun before(mark: SportsLiveReadyMark?, readyFresh: Boolean, protects: Boolean): SwitchStep = when {
-        mark == SportsLiveReadyMark.NO_STREAM -> SwitchStep.STAY_DEAD
         !protects -> SwitchStep.SWITCH
+        mark == SportsLiveReadyMark.NO_STREAM -> SwitchStep.STAY_DEAD
         mark == SportsLiveReadyMark.READY && readyFresh -> SwitchStep.SWITCH
         else -> SwitchStep.CHECK
     }

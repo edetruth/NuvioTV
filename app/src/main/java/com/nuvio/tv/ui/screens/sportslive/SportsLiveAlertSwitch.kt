@@ -58,6 +58,8 @@ internal class SportsLiveAlertSwitch(
     }
 
     private suspend fun decide(item: SportsLiveItem, protects: Boolean): Decision {
+        // Nothing plays (Q4): nothing to protect, so no load, no limit and no check; Watch goes as before #481.
+        if (!protects) return Decision(item, SwitchStep.SWITCH)
         var card = item
         // One cap for the whole decision, the fresh card's load included (#481 review); past it: busy, stay.
         val step = withTimeoutOrNull(SportsLiveAlertSwitchGate.CHECK_CAP_MS) {

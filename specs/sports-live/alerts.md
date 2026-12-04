@@ -97,15 +97,17 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   or **Left** gives focus back to the movie. Until Up is pressed, OK resumes the movie. Pausing or leaving the movie while
   the game is live raises the one deferred offer.
 - **Over a sports stream** the card is compact; Watch zaps, Watch both opens dual screen.
-- **Make before break** (#481, one rule for every screen: `SportsLiveAlertSwitchGate`, run by `SportsLiveAlertSwitch`):
-  OK starts the decision while the countdown runs, on the game's fresh card (`SportsLiveAlerts.cardToWatch`; not loaded within 2 s: nothing switches, busy message). A game
-  with "No stream yet" never replaces anything (nor opens while browsing): the card closes and the toast says "No stream
-  for <game> right now". A game Ready with a link verified in the last 60 s switches at once. Otherwise, while something
-  plays (the full player, a movie, dual screen, the mini player), the game is checked first (`checkForSwitch`: the held
+- **Make before break** (#481, one rule while something plays: `SportsLiveAlertSwitchGate`, run by
+  `SportsLiveAlertSwitch`): with the full player, a movie, dual screen or the mini player on, OK starts the decision while
+  the countdown runs, on the game's fresh card (`SportsLiveAlerts.cardToWatch`; not loaded within 2 s: nothing switches,
+  busy message). A game with "No stream yet" never replaces what plays: the card closes and the toast says "No stream
+  for <game> right now". A game Ready with a link verified in the last 60 s switches at once. Otherwise the game is
+  checked first (`checkForSwitch`: the held
   link probed again, else a fresh search and probe, PLAY priority, at most 10 s): Ready or links that can't be tested
   (debrid, server, YouTube) switch as before; no working stream stays with the toast above; no sure answer (busy add-on,
   a probe that timed out or was refused, 403 or 429) stays with "A source is busy right now / Try again shortly". While Watch waits past the countdown the card
-  says "Switching to <game>..." and Back still stays. With nothing playing, no extra check. A hidden result's replay
+  says "Switching to <game>..." and Back still stays. With nothing playing (browsing, Home) the gate does not run: Watch, Watch both and the tip-off auto switch go exactly
+  as before #481 (Q4). A hidden result's replay
   keeps its own lookup.
 - "At tip-off" setting: Remind me (default) or Switch automatically (10 s countdown, never over a live game on screen,
   never for the no-stream note).
