@@ -2,18 +2,26 @@ package com.nuvio.tv.data.repository
 
 import com.nuvio.tv.core.network.StreamOrigin
 import com.nuvio.tv.core.sportslive.ManifestResponse
+import com.nuvio.tv.core.sportslive.SportsLiveHostLimiter
 import com.nuvio.tv.core.sportslive.SportsLiveNetworkEvidence
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Reads the start of a game's HLS manifest for the ended-game link check (#60 phase 2). Its own bare
@@ -24,6 +32,11 @@ import javax.inject.Singleton
  */
 @Singleton
 class SportsLiveManifestFetcher @Inject constructor() {
+
+    /** #109: stream hosts are asked one request at a time and left alone after a 429. */
+    internal var hostLimiter: SportsLiveHostLimiter = SportsLiveHostLimiter.shared
+
+    private class Step(val next: HttpUrl? = null, val done: ManifestResponse? = null)
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -49,20 +62,29 @@ class SportsLiveManifestFetcher @Inject constructor() {
                 val request = Request.Builder().url(target).apply {
                     sent.forEach { (name, value) -> runCatching { header(name, value) } }
                 }.get().build()
-                val hop = client.newCall(request).execute().use { response ->
-                    SportsLiveNetworkEvidence.recordResolved(target.host)
-                    if (response.isRedirect) {
-                        nextHop(target, response.header("Location"))
-                            ?: return@withContext null
-                    } else {
-                        return@withContext ManifestResponse(
-                            response.code,
-                            if (response.isSuccessful) bodyStart(response, maxBytes) else null,
-                            finalUrl = target.toString(),
-                            dateMs = serverNowMs(response)
-                        )
+                // #109: one request at a time per stream host; a host that answered 429 is not asked until its cool-down
+                // ends (no verdict meanwhile, never dead).
+                val step = hostLimiter.withHost(target.toString()) {
+                    // Cancelled with its coroutine (#109 review): a check given up frees the host's turn at once.
+                    client.newCall(request).await().use { response ->
+                        SportsLiveNetworkEvidence.recordResolved(target.host)
+                        hostLimiter.noteResponse(target.toString(), response.code, response.header("Retry-After"))
+                        if (response.isRedirect) {
+                            Step(next = nextHop(target, response.header("Location")))
+                        } else {
+                            Step(
+                                done = ManifestResponse(
+                                    response.code,
+                                    if (response.isSuccessful) bodyStart(response, maxBytes) else null,
+                                    finalUrl = target.toString(),
+                                    dateMs = serverNowMs(response)
+                                )
+                            )
+                        }
                     }
-                }
+                } ?: return@withContext null
+                step.done?.let { return@withContext it }
+                val hop = step.next ?: return@withContext null
                 sent = StreamOrigin.headersFor(link, hop, headers)
                 target = hop
             }
@@ -74,6 +96,20 @@ class SportsLiveManifestFetcher @Inject constructor() {
             // #586: a host that does not exist is a dead link for every caller, not "no answer".
             if (isDnsFailure(e)) ManifestResponse(0, null, dnsFailed = true, host = url.toHttpUrlOrNull()?.host) else null
         }
+    }
+
+    /** [this] call's response, sent asynchronously so that cancelling the coroutine cancels the call; its failure is thrown. */
+    private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { cancel() }
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                if (cont.isActive) cont.resume(response) else response.close()
+            }
+        })
     }
 
     private fun bodyStart(response: okhttp3.Response, maxBytes: Long): String? =

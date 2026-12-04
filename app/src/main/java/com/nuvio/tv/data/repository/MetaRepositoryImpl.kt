@@ -11,6 +11,8 @@ import com.nuvio.tv.data.mediaserver.messageRes
 import com.nuvio.tv.data.mediaserver.serverFailure
 import com.nuvio.tv.data.remote.api.AddonApi
 import com.nuvio.tv.domain.model.Addon
+import com.nuvio.tv.core.network.AddonHostPacer
+import com.nuvio.tv.core.network.pacedInBackground
 import com.nuvio.tv.domain.model.EpisodeScheduleResult
 import com.nuvio.tv.domain.model.Meta
 import com.nuvio.tv.domain.model.AddonResource
@@ -44,6 +46,9 @@ class MetaRepositoryImpl @Inject constructor(
     private val addonRepository: AddonRepository,
     private val serverCatalog: ServerCatalog
 ) : MetaRepository {
+    /** #774: the calendar's schedule fetches are paced per host like the stream path. */
+    internal var pacer: AddonHostPacer = AddonHostPacer.shared
+
     companion object {
         private const val TAG = "MetaRepository"
         /** Default TTL when addon response has no Cache-Control header (6 hours). */
@@ -556,7 +561,14 @@ class MetaRepositoryImpl @Inject constructor(
         var failed = false
         for ((addon, candidateType) in candidates) {
             try {
-                val response = api.getMetaSchedule(buildMetaUrl(addon.baseUrl, candidateType, id))
+                val url = buildMetaUrl(addon.baseUrl, candidateType, id)
+                pacer.label(url, addon.displayName)
+                // #774: a bulk calendar run asks each host at its refill pace; a request not sent is unknown (retried later).
+                val response = pacer.pacedInBackground(url) { api.getMetaSchedule(url) }
+                if (response == null) {
+                    failed = true
+                    continue
+                }
                 val meta = response.body()?.meta
                 if (response.isSuccessful && !meta?.name.isNullOrBlank()) {
                     return EpisodeScheduleResult.Found(meta!!.toEpisodeSchedule())

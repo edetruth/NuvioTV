@@ -1079,6 +1079,22 @@ class SportsLiveZapResolverTest {
     }
 
     @Test
+    fun `109 a start's race probes run in the PLAY lane, a check-ahead's do not`() = runTest {
+        streams.response = { twoAddons() }
+        val lanes = mutableListOf<AddonRequestPriority?>()
+        val resolver = racingResolver(emptyMap())
+        resolver.probe = { _, _ ->
+            lanes += kotlin.coroutines.coroutineContext[com.nuvio.tv.core.network.AddonPriorityElement]?.request?.priority
+            ProbeVerdict.UNKNOWN
+        }
+        resolver.resolve(ITEM)
+        assertTrue(lanes.isNotEmpty() && lanes.all { it == AddonRequestPriority.PLAY })
+        lanes.clear()
+        racingResolver(emptyMap()).also { it.probe = resolver.probe }.checkAhead(ITEM)
+        assertTrue(lanes.isNotEmpty() && lanes.none { it == AddonRequestPriority.PLAY })
+    }
+
+    @Test
     fun `a kickoff link verified as the player opens it is held, a dead one is not`() = runTest {
         val resolver = racingResolver(mapOf(raceSd to (10L to ProbeVerdict.OK), raceOther to (10L to ProbeVerdict.DEAD)))
 
