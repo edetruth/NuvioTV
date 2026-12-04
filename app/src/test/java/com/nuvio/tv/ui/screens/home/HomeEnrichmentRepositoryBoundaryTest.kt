@@ -209,6 +209,10 @@ class HomeEnrichmentRepositoryBoundaryTest {
                 every { liveNow(any()) } returns flowOf(emptyList())
                 every { enabled } returns flowOf(false)
             },
+            calendarRepository = mockk(relaxed = true) {
+                every { premieres } returns kotlinx.coroutines.flow.flowOf(emptyList())
+                every { premiereRefreshIds } returns kotlinx.coroutines.flow.flowOf(emptySet())
+            },
             trailerPlayerPool = mockk(relaxed = true),
             backgroundTrailerController = mockk(relaxed = true)
         )

@@ -107,6 +107,7 @@ fun HomeScreen(
                 viewModel.beginShuffleHomeVisit()
                 viewModel.refreshHomeCatalogsIfStale()
                 viewModel.refreshContinueWatchingIfReleased()
+                viewModel.refreshLibraryPremieresIfStale()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
