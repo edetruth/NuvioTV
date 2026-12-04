@@ -6,15 +6,22 @@ import com.nuvio.tv.core.sportslive.SportsLiveHostLimiter
 import com.nuvio.tv.core.sportslive.SportsLiveNetworkEvidence
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Reads the start of a game's HLS manifest for the ended-game link check (#60 phase 2). Its own bare
@@ -58,7 +65,8 @@ class SportsLiveManifestFetcher @Inject constructor() {
                 // #109: one request at a time per stream host; a host that answered 429 is not asked until its cool-down
                 // ends (no verdict meanwhile, never dead).
                 val step = hostLimiter.withHost(target.toString()) {
-                    client.newCall(request).execute().use { response ->
+                    // Cancelled with its coroutine (#109 review): a check given up frees the host's turn at once.
+                    client.newCall(request).await().use { response ->
                         SportsLiveNetworkEvidence.recordResolved(target.host)
                         hostLimiter.noteResponse(target.toString(), response.code, response.header("Retry-After"))
                         if (response.isRedirect) {
@@ -88,6 +96,20 @@ class SportsLiveManifestFetcher @Inject constructor() {
             // #586: a host that does not exist is a dead link for every caller, not "no answer".
             if (isDnsFailure(e)) ManifestResponse(0, null, dnsFailed = true, host = url.toHttpUrlOrNull()?.host) else null
         }
+    }
+
+    /** [this] call's response, sent asynchronously so that cancelling the coroutine cancels the call; its failure is thrown. */
+    private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { cancel() }
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                if (cont.isActive) cont.resume(response) else response.close()
+            }
+        })
     }
 
     private fun bodyStart(response: okhttp3.Response, maxBytes: Long): String? =

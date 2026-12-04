@@ -186,6 +186,12 @@ class SportsLiveStreamProbe @Inject constructor(
             }
             return
         }
+        scheduleRecheck(item, entry)
+    }
+
+    /** Re-checks [item]'s ended [entry] after [ENDED_TTL_MS] in the background. */
+    private fun scheduleRecheck(item: SportsLiveItem, entry: Entry) {
+        val key = item.streamKey
         scope.launch {
             delay(ENDED_TTL_MS)
             // Only if no newer result replaced this one, and no probe of it is running; checked
@@ -193,16 +199,17 @@ class SportsLiveStreamProbe @Inject constructor(
             synchronized(lock) {
                 if (entries[key] !== entry || !inFlight.add(key)) return@launch
             }
-            try {
+            val rechecked = try {
                 // Bypasses the stream session cache, which would replay the old empty answer.
-                // A re-check dropped from the queue (#109) is an inconclusive one: the verdict stands and the count moves on.
-                val rechecked = permits.run {
+                permits.run {
                     record(item, search(item, forceRefresh = true, AddonPriorityRequest(AddonRequestPriority.BACKGROUND)), entry.rechecks + 1)
                 }
-                if (rechecked == null) record(item, null, entry.rechecks + 1)
             } finally {
                 inFlight.remove(key)
             }
+            // A re-check dropped from the queue (#109) asked nothing: the entry, its count and its probe time stay, and
+            // it is tried again after the same wait.
+            if (rechecked == null) scheduleRecheck(item, entry)
         }
     }
 

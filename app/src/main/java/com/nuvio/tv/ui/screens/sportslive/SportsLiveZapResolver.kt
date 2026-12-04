@@ -865,7 +865,12 @@ class SportsLiveZapResolver @Inject constructor(
         val entrants = SportsLiveLinkRace.entrants(ordered, SportsLiveLinkRace::probeable)
         if (entrants.isEmpty()) return picked
         val context = linkContextOf(item)
-        val (winner, results) = SportsLiveLinkRace.race(entrants, SportsLiveStreamThresholds.RACE_PROBE_TIMEOUT_MS, nowMs) { probe(it, context) }
+        // #109: a start's probes go in the PLAY lane (no wait behind background link checks on a host); a prefetch keeps
+        // its own lane, raised to PLAY when OK or a zap joins it.
+        val lane = currentCoroutineContext()[AddonPriorityElement] ?: AddonPriorityElement(AddonRequestPriority.PLAY)
+        val (winner, results) = withContext(lane) {
+            SportsLiveLinkRace.race(entrants, SportsLiveStreamThresholds.RACE_PROBE_TIMEOUT_MS, nowMs) { probe(it, context) }
+        }
         learn(item, results)
         SportsLiveDebugTiming.log {
             "race entrants=${entrants.size} winner=${winner?.let { SportsLiveDebugTiming.label(it.addonName) } ?: "none"} " +

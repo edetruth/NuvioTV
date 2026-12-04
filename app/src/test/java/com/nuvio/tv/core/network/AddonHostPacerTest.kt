@@ -41,6 +41,25 @@ class AddonHostPacerTest {
     }
 
     @Test
+    fun `109 a start is never spaced behind a background send that just went`() = runTest {
+        val pacer = pacer()
+        val sent = mutableListOf<Pair<String, Long>>()
+        launch { pacer.send("$HOST/meta/series/b.json", handle(AddonRequestPriority.BACKGROUND), sent, { currentTime }, "b") }
+        runCurrent()
+        launch { pacer.send("$HOST/stream/tv/p.json", handle(AddonRequestPriority.PLAY), sent, { currentTime }, "play") }
+        runCurrent()
+        assertEquals(listOf("b" to 0L, "play" to 0L), sent)
+        // Two starts stay spaced from each other.
+        launch { pacer.send("$HOST/stream/tv/p2.json", handle(AddonRequestPriority.PLAY), sent, { currentTime }, "play2") }
+        advanceTimeBy(149)
+        runCurrent()
+        assertEquals(2, sent.size)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals("play2" to 150L, sent.last())
+    }
+
+    @Test
     fun `focus cannot take the last two tokens`() = runTest {
         val pacer = pacer()
         val sent = mutableListOf<Pair<String, Long>>()

@@ -102,6 +102,7 @@ class AddonHostPacer(
         var tokens = config.capacity.toDouble()
         var lastRefill = nowMs()
         var lastStart = Long.MIN_VALUE / 2
+        var lastPlayStart = Long.MIN_VALUE / 2
         var coolUntil = 0L
         var episode = false
         var refusalsInEpisode = 0
@@ -325,11 +326,13 @@ class AddonHostPacer(
         }
         if (better) return Decision.Wait(config.pollMs)
         val need = threshold(priority, host)
-        val spacing = if (priority == AddonRequestPriority.PLAY) config.playSpacingMs else config.otherSpacingMs
-        val spaceLeft = host.lastStart + spacing - now
+        // #109: PLAY is spaced from PLAY only, so a background send never delays a start; the rest from every send.
+        val spaceLeft = if (priority == AddonRequestPriority.PLAY) host.lastPlayStart + config.playSpacingMs - now
+        else host.lastStart + config.otherSpacingMs - now
         if (host.tokens >= need && spaceLeft <= 0) {
             host.tokens -= 1.0
             host.lastStart = now
+            if (priority == AddonRequestPriority.PLAY) host.lastPlayStart = now
             host.waiters.remove(waiter)
             host.outstanding += url
             host.sent++

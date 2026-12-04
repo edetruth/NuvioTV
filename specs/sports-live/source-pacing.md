@@ -95,16 +95,22 @@ The pacer above is the one add-on budget; nothing else paces the same requests t
   parallel). A load's wait (15 s, or 6 s for a slow add-on) starts when its slot is taken, not while it queues.
 - Background probes (focus probes, ended re-probes, a manual refresh clearing every ended verdict): 3 run, at most 6
   wait, a newer one drops the oldest. A dropped probe changes nothing (the next focus asks again); a dropped
-  ended re-check counts as inconclusive, so the verdict stands.
+  ended re-check asks nothing and counts nothing (its re-check count and probe time stay) and is tried again after
+  the usual 3 minutes.
 - Calendar schedule fetches (the per-series meta schedule): sent through the pacer as BACKGROUND work, one by one at
   the host's refill pace. One not sent (host cooling down, queue full) is a failed fetch that the calendar retries
   later, never "no schedule".
 - Not paced, only observed (one per user action; a 429 still cools the host for everyone): meta pages, subtitles,
   manifests, events, upstream catalog browsing.
-- Stream hosts (link checks, the start race, the live check) have their own limiter, separate from the add-on pacer:
-  one request in flight per host; a 429 cools that host for its Retry-After (at most 120 s, 30 s when none), during
-  which nothing is sent and the check reads "no verdict" (never dead, never Offline) and is not retried in a loop.
-  The prober and the manifest fetcher share it. The playing link is never touched.
+- Stream hosts (link checks, the start race, the live check) have their own limiter, separate from the add-on pacer,
+  with two lanes. A start the user waits on (OK, a zap, a prefetch OK or a zap joined: PLAY) is sent at once, never
+  behind background checks and never held by a cool-down; its 429 still cools the host for the rest. Everything else
+  (link checks, ready checks, prefetches, the kickoff and waiting-screen live checks) is background: one request in
+  flight per host (a start in flight counts), and a 429 cools that host for its Retry-After (at most 120 s, 30 s when
+  none, on a monotonic clock), during which nothing background is sent and the check reads "no verdict" (never dead,
+  never Offline) and is not retried in a loop. A check given up is cancelled at once and frees the host. The prober
+  and the manifest fetcher share it. The playing link is never touched.
+- In the pacer a start (PLAY) is spaced only from other starts (150 ms), never from a background send.
 
 # Not yet (B, live.33)
 Per-source rows in the Sources list ("busy, back in about N min"), "Try busy sources again", the kept busy chips, the
@@ -116,6 +122,7 @@ Retry-After. Debug log lines under `NuvioTiming`: `pace send`, `pace notSent`, `
 `addonRetry`, `addonTimeout`.
 
 # Decisions
+- 2026-12-03 (#109 review BLOCK fix): a start never waits behind background work in any limiter: PLAY lane in the stream-host limiter (no turn, no cool-down), PLAY spaced only from PLAY in the pacer.
 - 2026-12-03 (#109, builder, owner-approved plan rev 2 narrowed): no second per-add-on token bucket and no 2-lookups cap (the #754 pacer is the budget; a separate in-flight cap inverts priority); catalog fan-out is per add-on; stream hosts get their own limiter.
 - 2026-12-02 (#754, owner): after a refusal, prefetch to that host pauses 5 minutes; the focused game's ended re-probe and the kickoff probe stay exempt once the host's own cool-down is over.
 - 2026-12-02 (#754, owner Q3): movies and series are paced and retried too; their search timing and forced refresh stay as they were.
