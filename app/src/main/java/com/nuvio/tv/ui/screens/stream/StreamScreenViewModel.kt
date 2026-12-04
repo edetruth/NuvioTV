@@ -5,6 +5,7 @@ import android.util.Log
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveLocalStamps
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerSafePlayback
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveStreamScreenMeta
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveAutoPickable
 import com.nuvio.tv.data.repository.withSportsLiveTopUps
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -685,7 +686,7 @@ class StreamScreenViewModel @Inject constructor(
                     } else null
                     // Fall back to binge group alone
                     bingeAndFilename ?: bingeAndInfoHash ?: StreamAutoPlaySelector.selectAutoPlayStream(
-                        streams = allStreams,
+                        streams = sportsLiveAutoPickable(allStreams, contentId, videoId), // Fork #721: never a nuvio:// page for Sports & Live
                         mode = playerSettings.streamAutoPlayMode,
                         regexPattern = playerSettings.streamAutoPlayRegex,
                         source = playerSettings.streamAutoPlaySource,
@@ -709,7 +710,7 @@ class StreamScreenViewModel @Inject constructor(
                     null
                 } else {
                     StreamAutoPlaySelector.selectAutoPlayStream(
-                        streams = allStreams,
+                        streams = sportsLiveAutoPickable(allStreams, contentId, videoId), // Fork #721: never a nuvio:// page for Sports & Live
                         mode = playerSettings.streamAutoPlayMode,
                         regexPattern = playerSettings.streamAutoPlayRegex,
                         source = playerSettings.streamAutoPlaySource,
@@ -917,7 +918,7 @@ class StreamScreenViewModel @Inject constructor(
                                 )
                                 val allStreams = orderedStreams.flatMap { it.streams }
                                 val earlyMatch = StreamAutoPlaySelector.selectAutoPlayStream(
-                                    streams = allStreams,
+                                    streams = sportsLiveAutoPickable(allStreams, contentId, videoId), // Fork #721: never a nuvio:// page for Sports & Live
                                     mode = playerSettings.streamAutoPlayMode,
                                     regexPattern = playerSettings.streamAutoPlayRegex,
                                     source = playerSettings.streamAutoPlaySource,
@@ -1647,7 +1648,7 @@ class StreamScreenViewModel @Inject constructor(
             },
             nextCandidate = { failed, triedKeys ->
                 nextSourceFallbackCandidate(
-                    streams = _uiState.value.allStreams,
+                    streams = sportsLiveAutoPickable(_uiState.value.allStreams, contentId, videoId), // Fork #721: never a nuvio:// page for Sports & Live
                     settings = settings,
                     installedAddonNames = autoPlayInstalledAddonNames,
                     triedKeys = triedKeys,

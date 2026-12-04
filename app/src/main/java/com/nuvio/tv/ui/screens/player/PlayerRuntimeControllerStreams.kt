@@ -21,6 +21,7 @@ import com.nuvio.tv.ui.components.SourceChipItem
 import com.nuvio.tv.ui.components.SourceChipStatus
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources
 import com.nuvio.tv.ui.screens.sportslive.withSportsLiveExtras
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveAutoPickable
 import com.nuvio.tv.data.repository.withSportsLiveTopUps
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -1521,7 +1522,7 @@ private suspend fun PlayerRuntimeController.selectEpisodeAutoPlayStream(
 ): Stream? {
     val installedAddonNames = streamAddonsFor(video.id).map { it.displayName }.toSet()
     return StreamAutoPlaySelector.selectAutoPlayStream(
-        streams = streams,
+        streams = sportsLiveAutoPickable(streams, contentId), // Fork #721: never a nuvio:// page for Sports & Live
         mode = settings.streamAutoPlayMode,
         regexPattern = settings.streamAutoPlayRegex,
         source = settings.streamAutoPlaySource,
@@ -2205,7 +2206,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 )
                 val allStreams = orderedStreams.flatMap { it.streams }
                 return StreamAutoPlaySelector.selectAutoPlayStream(
-                    streams = allStreams,
+                    streams = sportsLiveAutoPickable(allStreams, contentId), // Fork #721: never a nuvio:// page for Sports & Live
                     mode = effectiveMode,
                     regexPattern = effectiveRegex,
                     source = effectiveSource,
@@ -2252,7 +2253,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                 }
                 // Early fallback: binge group alone
                 return StreamAutoPlaySelector.selectAutoPlayStream(
-                    streams = allStreams,
+                    streams = sportsLiveAutoPickable(allStreams, contentId), // Fork #721: never a nuvio:// page for Sports & Live
                     mode = effectiveMode,
                     regexPattern = effectiveRegex,
                     source = effectiveSource,
@@ -2484,7 +2485,7 @@ private suspend fun PlayerRuntimeController.resolveNextEpisodeStream(
         },
         nextCandidate = { failed, triedKeys ->
             nextSourceFallbackCandidate(
-                streams = streams,
+                streams = sportsLiveAutoPickable(streams, contentId), // Fork #721: never a nuvio:// page for Sports & Live
                 settings = settings,
                 installedAddonNames = installedAddonNames,
                 triedKeys = triedKeys,

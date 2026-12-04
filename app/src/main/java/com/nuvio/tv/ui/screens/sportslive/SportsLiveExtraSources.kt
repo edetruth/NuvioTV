@@ -647,6 +647,14 @@ private fun appendExtraGroups(
 }
 
 /**
+ * [streams] an automatic pick may choose from (#721). A pick that originates from Sports & Live (any of [ids], the
+ * content or video id, marked by [SportsLiveExtraSources.markSportsPlayback] at every Sports & Live entry) only gets the
+ * streams that [SportsLiveAutoStart.mayAutoStart]; any other content keeps its list (nuvio:// pages are intended there).
+ */
+internal fun sportsLiveAutoPickable(streams: List<Stream>, vararg ids: String?): List<Stream> =
+    if (ids.any(SportsLiveExtraSources::isSportsPlayback)) streams.filter(SportsLiveAutoStart::mayAutoStart) else streams
+
+/**
  * The source fallback's next candidate when [extras] (a merged game's other addons' streams) exist.
  * The card's sources (the primary's streams, and the extras grouped by addon/provider name) are
  * tried in reliability order ([sourceScore], see [SportsLiveSourceReliability.rank]; the primary
