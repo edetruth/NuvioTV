@@ -109,6 +109,18 @@ class SportsLiveOneRowPerGameTest {
     }
 
     @Test
+    fun `Upcoming does not keep a focused copy a merge folded into a listed card`() {
+        fun later(item: SportsLiveItem) = item.copy(isLive = false, startMs = now + 60 * 60_000L, listedStartMs = now + 60 * 60_000L)
+        val shortLater = later(short)
+        val fullLater = later(full)
+        val sorted = SportsLiveItemBucketer.merge(listOf(shortLater, later(kings), fullLater), listOf("streams", "bridge"), now, nba)
+        assertEquals(1, blazers(sorted).size)
+        val shown = sportsLiveUpcomingShown(listOf(shortLater, later(kings), fullLater), sorted, emptyMap(), now, fullLater.id, emptySet())
+        assertEquals(sorted.map { it.id }, shown.items.map { it.id })
+        assertNull(shown.heldId)
+    }
+
+    @Test
     fun `the open player panel keeps the game on one line when a merge folds a copy`() {
         val opened = listOf(short, kings, full).map { ZapPanelRow(it, ZapPanelGroup.LIVE_NOW, chip = null, art = null) }
         val (_, frozen) = freezePanelLineup(opened, null)

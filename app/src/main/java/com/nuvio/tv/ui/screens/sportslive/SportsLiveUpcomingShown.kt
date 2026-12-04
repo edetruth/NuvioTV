@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import com.nuvio.tv.core.sportslive.SportsLiveCarriers
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
@@ -21,7 +22,8 @@ internal class SportsLiveUpcomingShown(val items: List<SportsLiveItem>, val held
  * A game ESPN shows in play that Live now does not list stays: Upcoming is then its only row to watch it from. A late
  * start ESPN still has before the game ([ScoreState.PRE]) and a game with no time of its own stay, as the Agenda has them.
  * Rows never jump under focus: a started game other than a final keeps its place while it has focus ([focusedId]),
- * where it was in [previous] (Upcoming as last shown), and leaves on the next build once focus moves on.
+ * where it was in [previous] (Upcoming as last shown), and leaves on the next build once focus moves on. #785: a focused
+ * row a merge folded into another card is not kept: that card is its game.
  */
 internal fun sportsLiveUpcomingShown(
     previous: List<SportsLiveItem>,
@@ -57,6 +59,8 @@ internal fun sportsLiveUpcomingShown(
     // The focused row as it is now (a sorting that still has it), else as last shown.
     val focused = sorted.firstOrNull { it.id == focusedId } ?: previous.firstOrNull { it.id == focusedId }
     if (focused == null || final(focused)) return SportsLiveUpcomingShown(listed, null)
+    // #785: a copy a merge folded into another card is that card's game, never kept as a second row of it.
+    if (sorted.none { it.id == focusedId } && SportsLiveCarriers(sorted).of(focused) != null) return SportsLiveUpcomingShown(listed, null)
     val index = previous.indexOfFirst { it.id == focusedId }
     if (index < 0) return SportsLiveUpcomingShown(listed, null)
     val listedIds = listed.mapTo(HashSet()) { it.id }
