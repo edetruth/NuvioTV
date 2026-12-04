@@ -44,12 +44,20 @@ class SportsLiveAlertSwitchTest {
     )
 
     @Test
-    fun `a game known dead stays, with no check, whatever plays`() = runTest {
+    fun `a game known dead stays, with no check, while something plays`() = runTest {
         readiness.noStream(GAME.streamKey)
-        listOf(true, false).forEach { protects ->
-            val decision = switcher().await(1L, GAME, protects)
-            assertEquals(SwitchStep.STAY_DEAD, decision.step)
-        }
+        assertEquals(SwitchStep.STAY_DEAD, switcher().await(1L, GAME, protects = true).step)
+        assertTrue(checked.isEmpty())
+    }
+
+    @Test
+    fun `with nothing playing the gate stays out of the way, as before 481, even for a game known dead (Q4)`() = runTest {
+        readiness.noStream(GAME.streamKey)
+        var loads = 0
+        val decision = switcher { loads++; it.copy(addonId = "fresh") }.await(1L, GAME, protects = false)
+        assertEquals(SwitchStep.SWITCH, decision.step)
+        assertEquals(GAME, decision.card)
+        assertEquals(0, loads)
         assertTrue(checked.isEmpty())
     }
 
@@ -171,9 +179,9 @@ class SportsLiveAlertSwitchTest {
     }
 
     @Test
-    fun `a fresh card not loaded in time stays busy, with no check and no switch on the alert's own card (481 fix-check)`() = runTest {
+    fun `a fresh card not loaded in time stays busy while something plays, and is not waited for when nothing plays (481 fix-checks)`() = runTest {
         var freshCancelled = false
-        listOf(true, false).forEach { protects ->
+        listOf(true).forEach { protects ->
             val switch = SportsLiveAlertSwitch(
                 scope = backgroundScope,
                 freshCard = {
@@ -196,6 +204,12 @@ class SportsLiveAlertSwitchTest {
             assertTrue(freshCancelled)
         }
         assertTrue(checked.isEmpty())
+
+        // Nothing plays: no load, no limit, no busy message; Watch goes the way it went before #481.
+        val browsing = SportsLiveAlertSwitch(backgroundScope, freshCard = { awaitCancellation() }, readiness = readiness, check = { SwitchCheck.BUSY })
+        val start = currentTime
+        assertEquals(SportsLiveAlertSwitch.Decision(GAME, SwitchStep.SWITCH), browsing.await(2L, GAME, protects = false))
+        assertEquals(start, currentTime)
     }
 
     @Test
@@ -208,7 +222,7 @@ class SportsLiveAlertSwitchTest {
             check = { SwitchCheck.READY }
         )
         assertEquals(SwitchStep.STAY_BUSY, switch.await(1L, GAME, protects = true).step)
-        assertEquals(SwitchStep.STAY_BUSY, switch.await(2L, GAME, protects = false).step)
+        assertEquals(SwitchStep.SWITCH, switch.await(2L, GAME, protects = false).step)
     }
 
     @Test

@@ -12,9 +12,14 @@ class SportsLiveAlertSwitchGateTest {
     private val gate = SportsLiveAlertSwitchGate
 
     @Test
-    fun `a game known dead never replaces anything, and is not opened while browsing either`() {
-        listOf(true, false).forEach { protects ->
-            assertEquals(SwitchStep.STAY_DEAD, gate.before(SportsLiveReadyMark.NO_STREAM, readyFresh = false, protects = protects))
+    fun `a game known dead never replaces what plays`() {
+        assertEquals(SwitchStep.STAY_DEAD, gate.before(SportsLiveReadyMark.NO_STREAM, readyFresh = false, protects = true))
+    }
+
+    @Test
+    fun `with nothing playing the gate always lets Watch go as before 481, a game known dead included (Q4)`() {
+        listOf(SportsLiveReadyMark.NO_STREAM, SportsLiveReadyMark.READY, null).forEach { mark ->
+            assertEquals(SwitchStep.SWITCH, gate.before(mark, readyFresh = false, protects = false))
         }
     }
 
