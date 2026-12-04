@@ -329,11 +329,12 @@ class SportsLiveTruthTest {
         val silent = gameOf(pass(unattached(nba, SpineFeedCondition.WAITING), busy + 5 * MIN, first.memory), nba)
         assertEquals(TruthStatus.Probably.Live(), silent.status)
         assertEquals(WhyCode.HOLD_EXPIRED, silent.why)
-        // A final served last is an answer, not a silence: the row waits for its feed like any other.
+        // A final served last is an answer, not a silence: #793, it stays the final it was (never the hold's silence).
         val ended = pass(attached(nba, served(ScoreState.POST, final = true)))
         assertTrue(ended.memory.attachedTo.isEmpty())
         val after = gameOf(pass(unattached(nba, SpineFeedCondition.FAILING), busy + 5 * MIN, ended.memory), nba)
-        assertEquals(WhyCode.SPINE_DOWN, after.why)
+        assertEquals(TruthStatus.Confirmed.Final, after.status)
+        assertEquals(WhyCode.ATTACHED, after.why)
     }
 
     @Test
