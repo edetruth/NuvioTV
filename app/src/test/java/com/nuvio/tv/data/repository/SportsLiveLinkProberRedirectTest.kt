@@ -1,5 +1,6 @@
 package com.nuvio.tv.data.repository
 
+import com.nuvio.tv.core.sportslive.SportsLiveHostLimiter
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -30,7 +31,7 @@ class SportsLiveLinkProberRedirectTest {
         link.enqueue(MockResponse().setResponseCode(302).addHeader("Location", other.url("/live/master.m3u8").toString()))
         other.enqueue(MockResponse().setBody(master))
         other.enqueue(MockResponse().setBody(media))
-        SportsLiveLinkProber().probe(link.url("/master.m3u8").toString(), headers)
+        SportsLiveLinkProber().also { it.hostLimiter = SportsLiveHostLimiter() }.probe(link.url("/master.m3u8").toString(), headers)
         assertEquals("v", link.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("X-Custom"))
         val hop = other.takeRequest(5, TimeUnit.SECONDS)!!
         val variant = other.takeRequest(5, TimeUnit.SECONDS)!!
@@ -47,7 +48,7 @@ class SportsLiveLinkProberRedirectTest {
     fun `a master on the link's own origin has its variant read with the stream's headers`() = runBlocking {
         link.enqueue(MockResponse().setBody(master))
         link.enqueue(MockResponse().setBody(media))
-        SportsLiveLinkProber().probe(link.url("/live/master.m3u8").toString(), headers)
+        SportsLiveLinkProber().also { it.hostLimiter = SportsLiveHostLimiter() }.probe(link.url("/live/master.m3u8").toString(), headers)
         link.takeRequest(5, TimeUnit.SECONDS)
         val variant = link.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("/live/v/index.m3u8", variant.path)

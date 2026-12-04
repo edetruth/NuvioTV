@@ -1,6 +1,7 @@
 package com.nuvio.tv.data.repository
 
 import android.content.Context
+import com.nuvio.tv.core.network.AddonHostPacer
 import com.nuvio.tv.data.remote.api.AddonApi
 import com.nuvio.tv.data.remote.dto.MetaScheduleDto
 import com.nuvio.tv.data.remote.dto.MetaScheduleResponseDto
@@ -14,6 +15,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -137,6 +139,51 @@ class MetaRepositoryEpisodeScheduleTest {
     }
 
     private fun notFound(): Response<MetaScheduleResponseDto> = Response.error(404, "".toResponseBody())
+
+    @Test
+    fun `774 schedule fetches go through the pacer and a host that is cooling down is not asked`() = runTest {
+        val api = mockk<AddonApi>()
+        coEvery { api.getMetaSchedule(any()) } returns Response.success(MetaScheduleResponseDto(MetaScheduleDto(name = "Show")))
+        val pacer = AddonHostPacer(nowMs = { testScheduler.currentTime }).also { it.coolDown("https://first.example/", 2) }
+        val repository = newRepository(api, addon("first")).also { it.pacer = pacer }
+
+        // Unknown, never "missing": the calendar retries a failed fetch later.
+        assertEquals(EpisodeScheduleResult.Failed, repository.getEpisodeSchedule("series", contentId))
+        coVerify(exactly = 0) { api.getMetaSchedule(any()) }
+        assertEquals(1, pacer.stats().size)
+    }
+
+    @Test
+    fun `774 an unpaced host is asked as before and counted by the pacer`() = runTest {
+        val api = mockk<AddonApi>()
+        coEvery { api.getMetaSchedule(any()) } returns Response.success(MetaScheduleResponseDto(MetaScheduleDto(name = "Show")))
+        val pacer = AddonHostPacer(nowMs = { testScheduler.currentTime })
+        val repository = newRepository(api, addon("first")).also { it.pacer = pacer }
+
+        assertTrue(repository.getEpisodeSchedule("series", contentId) is EpisodeScheduleResult.Found)
+        val stats = pacer.stats().single()
+        assertEquals(1, stats.sent)
+        assertEquals("first", stats.label)
+    }
+
+    @Test
+    fun `774 a calendar run to one host is spread at the refill pace and never bursts`() = runTest {
+        val api = mockk<AddonApi>()
+        val sentAt = mutableListOf<Long>()
+        coEvery { api.getMetaSchedule(any()) } coAnswers {
+            sentAt += testScheduler.currentTime
+            Response.success(MetaScheduleResponseDto(MetaScheduleDto(name = "Show")))
+        }
+        val pacer = AddonHostPacer(nowMs = { testScheduler.currentTime })
+        val repository = newRepository(api, addon("first")).also { it.pacer = pacer }
+
+        val jobs = List(3) { i -> async { repository.getEpisodeSchedule("series", "tt$i") } }
+        jobs.forEach { it.await() }
+
+        assertEquals(3, sentAt.size)
+        // Background work goes from a full bucket only: the first at once, the next ones one refill (6 s) apart.
+        assertTrue("sent at $sentAt", sentAt[1] - sentAt[0] >= 5_000L && sentAt[2] - sentAt[1] >= 5_000L)
+    }
 
     private fun addon(name: String, idPrefixes: List<String> = listOf("tt")) = Addon(
         id = "$name.addon",

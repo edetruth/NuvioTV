@@ -6,6 +6,7 @@ import com.nuvio.tv.core.network.AddonRequestPriority
 import com.nuvio.tv.core.network.AddonSourceStates
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
+import com.nuvio.tv.core.sportslive.SportsLiveDropOldestGate
 import com.nuvio.tv.core.sportslive.SportsLiveNoticeEntries
 import com.nuvio.tv.core.sportslive.SportsLiveSourceCooldown
 import com.nuvio.tv.domain.model.AddonStreams
@@ -23,8 +24,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -50,6 +49,9 @@ class SportsLiveStreamProbe @Inject constructor(
 ) {
     companion object {
         const val CONCURRENCY = 3
+
+        /** Probes waiting for a slot (#109): a newer one drops the oldest, so scrolling never queues dozens of searches. */
+        const val QUEUE_BOUND = 6
         const val PROBE_TIMEOUT_MS = 8_000L
         const val ENDED_TTL_MS = 180_000L
         const val KICKOFF_GRACE_MS = 30 * 60 * 1000L
@@ -91,7 +93,7 @@ class SportsLiveStreamProbe @Inject constructor(
 
     private val entries = ConcurrentHashMap<String, Entry>()
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
-    private val permits = Semaphore(CONCURRENCY)
+    private val permits = SportsLiveDropOldestGate(CONCURRENCY, QUEUE_BOUND)
     private val lock = Any()
     private val scope by lazy { CoroutineScope(SupervisorJob() + dispatcher) }
 
@@ -118,7 +120,8 @@ class SportsLiveStreamProbe @Inject constructor(
         scope.launch {
             try {
                 // #754 F4: the focused game's re-probe is background work that must not starve.
-                permits.withPermit { record(item, search(item, forceRefresh, AddonPriorityRequest(AddonRequestPriority.BACKGROUND, essential = true))) }
+                // A probe dropped from the queue (#109) changes nothing: the next focus probes again.
+                permits.run { record(item, search(item, forceRefresh, AddonPriorityRequest(AddonRequestPriority.BACKGROUND, essential = true))) }
             } finally {
                 inFlight.remove(key)
             }
@@ -192,9 +195,11 @@ class SportsLiveStreamProbe @Inject constructor(
             }
             try {
                 // Bypasses the stream session cache, which would replay the old empty answer.
-                permits.withPermit {
+                // A re-check dropped from the queue (#109) is an inconclusive one: the verdict stands and the count moves on.
+                val rechecked = permits.run {
                     record(item, search(item, forceRefresh = true, AddonPriorityRequest(AddonRequestPriority.BACKGROUND)), entry.rechecks + 1)
                 }
+                if (rechecked == null) record(item, null, entry.rechecks + 1)
             } finally {
                 inFlight.remove(key)
             }

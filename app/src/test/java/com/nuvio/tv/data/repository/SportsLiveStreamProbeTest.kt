@@ -87,6 +87,26 @@ class SportsLiveStreamProbeTest {
     }
 
     @Test
+    fun `109 the probe queue holds 6 and drops the oldest, a dropped item is probed again on its next focus`() = runTest {
+        (1..12).forEach { streams.responses["g$it"] = { flow { emit(NetworkResult.Loading); awaitCancellation() } } }
+        val probe = newProbe()
+
+        (1..12).forEach { probe.reprobeIfStale(item("g$it")) }
+        runCurrent()
+        // 3 run, 6 wait, g4-g6 were dropped for the newer ones.
+        assertEquals(listOf("g1", "g2", "g3"), streams.calls.map { it.second })
+        advanceTimeBy(3 * (SportsLiveStreamProbe.PROBE_TIMEOUT_MS + 1))
+        runCurrent()
+        assertEquals((listOf(1, 2, 3) + (7..12)).map { "g$it" }, streams.calls.map { it.second })
+        assertEquals(emptySet<String>(), probe.ended.value)
+
+        probe.reprobeIfStale(item("g4"))
+        runCurrent()
+        assertEquals("g4", streams.calls.last().second)
+        advanceTimeBy(SportsLiveStreamProbe.PROBE_TIMEOUT_MS + 1)
+    }
+
+    @Test
     fun `a stream with an info hash keeps the item alive even when not yet playable`() = runTest {
         streams.responses["torrent"] = {
             result(stream(infoHash = "0123456789abcdef0123456789abcdef01234567").copy(

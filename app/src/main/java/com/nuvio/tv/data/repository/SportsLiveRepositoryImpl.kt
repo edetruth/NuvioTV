@@ -9,6 +9,7 @@ import com.nuvio.tv.core.sportslive.debug.ShownGamesLog
 import com.nuvio.tv.core.sportslive.SportsLiveChannelRegions
 import com.nuvio.tv.core.sportslive.SportsLiveDebugTiming
 import com.nuvio.tv.core.sportslive.SportsLiveSharedBuckets
+import com.nuvio.tv.core.sportslive.SportsLiveAddonBudget
 import com.nuvio.tv.core.sportslive.SportsLiveSourceBudget
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.SportsLiveHomeLiveNow
@@ -74,6 +75,9 @@ class SportsLiveRepositoryImpl @Inject constructor(
     /** #657: each addon's wait per catalog (15 s; shorter for an addon that keeps timing out). */
     @VisibleForTesting
     internal var sourceBudget = SportsLiveSourceBudget { nowMs() }
+
+    /** #109: one add-on gets [SportsLiveAddonBudget.CATALOG_FAN_OUT] catalog loads at once; its wait starts when the slot is taken. */
+    internal var addonBudget = SportsLiveAddonBudget.shared
 
     /** The one sorting per load the section, Home and the player share (live.20). */
     @VisibleForTesting
@@ -286,7 +290,9 @@ class SportsLiveRepositoryImpl @Inject constructor(
                 .map { catalog ->
                     async(ioDispatcher) {
                         val fetchedAt = System.nanoTime()
-                        val result = fetchFirstPage(catalog, budgets.getValue(catalog.addon.baseUrl)) { timedOut += catalog.key }
+                        val result = addonBudget.catalogSlot(catalog.addon.baseUrl) {
+                            fetchFirstPage(catalog, budgets.getValue(catalog.addon.baseUrl)) { timedOut += catalog.key }
+                        }
                         SportsLiveDebugTiming.log {
                             val size = if (result is NetworkResult.Success) result.data.items.size else null
                             "sportsOpen stage=catalog ms=${(System.nanoTime() - fetchedAt) / 1_000_000} source=${SportsLiveDebugTiming.label(catalog.addon.displayName)} " +
