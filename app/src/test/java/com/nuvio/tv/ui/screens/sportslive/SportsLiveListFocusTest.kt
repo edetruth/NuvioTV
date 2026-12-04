@@ -131,9 +131,10 @@ class SportsLiveListFocusTest {
             frozen, built, liveCount = built.size - 1, lateIds = setOf("m", "late", "ended"), anchorId = "a"
         )
         // "other" is new but not from a late addon: it waits as before; "ended" is past the live rows: it waits too.
-        // "late" goes right after the nearest built row before it that is shown ("a"; "b" is kept though the load dropped it).
-        assertEquals(listOf("a", "late", "b"), ids(joined.items))
-        assertEquals(listOf("m", "other", "ended"), ids(joined.heldBack))
+        // #785: "b" is folded into "m", so "m" takes b's place (never b kept beside it as a second row of the game).
+        // "late" goes right after the nearest built row before it that is shown ("m").
+        assertEquals(listOf("a", "m", "late"), ids(joined.items))
+        assertEquals(listOf("other", "ended"), ids(joined.heldBack))
     }
 
     @Test
