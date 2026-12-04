@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive
 
 import androidx.compose.ui.focus.FocusRequester
+import com.nuvio.tv.core.sportslive.SportsLiveCarriers
 import com.nuvio.tv.domain.model.SportsLiveItem
 
 /**
@@ -37,12 +38,14 @@ fun sportsLiveUpInList(target: FocusRequester, onScreen: Boolean): FocusRequeste
  * [current] with the focused card ([focusedId]) kept when the list no longer has it (#145): a load or a
  * verdict never takes the card from under the user. It goes back where it was in [previous], after the
  * nearest card before it still listed (first when none is); it leaves on the next build once focus moves.
- * An emptied list (a profile switch, every catalog gone) keeps nothing.
+ * An emptied list (a profile switch, every catalog gone) keeps nothing. #785: a card a merge folded into another card
+ * of [current] is not gone: that card is its game, so it is never added back as a second row of the game.
  */
 fun sportsLiveKeepFocused(previous: List<SportsLiveItem>, current: List<SportsLiveItem>, focusedId: String?): List<SportsLiveItem> {
     if (focusedId == null || current.isEmpty() || current.any { it.id == focusedId }) return current
     val index = previous.indexOfFirst { it.id == focusedId }
     if (index < 0) return current
+    if (SportsLiveCarriers(current).of(previous[index]) != null) return current
     val listed = current.mapTo(HashSet()) { it.id }
     val before = previous.subList(0, index).lastOrNull { it.id in listed }
     val at = if (before == null) 0 else current.indexOfFirst { it.id == before.id } + 1
@@ -54,13 +57,13 @@ fun sportsLiveKeepFocused(previous: List<SportsLiveItem>, current: List<SportsLi
  * as shown, in its order and with its count, each row refreshed from [current] (its score, its state) and a row a load
  * dropped kept in place; the rows [current] adds are held back ([SportsLiveFrozenList.heldBack]) for the "N new" on
  * Refresh, which shows them. The list changes only when the user asks, or once they leave it. Nothing shown yet (the
- * first load) or an emptied list: [current] as it is.
+ * first load) or an emptied list: [current] as it is. #785: a row a merge folded into another card is that card
+ * ([sportsLiveCarried]), never kept as a second row of the game.
  */
 fun sportsLiveFreeze(previous: List<SportsLiveItem>, current: List<SportsLiveItem>): SportsLiveFrozenList {
     if (previous.isEmpty() || current.isEmpty()) return SportsLiveFrozenList(current, emptyList())
-    val byId = current.associateBy { it.id }
-    val shown = previous.map { byId[it.id] ?: it }
-    val shownIds = previous.mapTo(HashSet()) { it.id }
+    val shown = sportsLiveCarried(previous, current).map { (row, card) -> card ?: row }
+    val shownIds = shown.mapTo(HashSet()) { it.id }
     return SportsLiveFrozenList(shown, current.filter { it.id !in shownIds })
 }
 
@@ -68,15 +71,39 @@ fun sportsLiveFreeze(previous: List<SportsLiveItem>, current: List<SportsLiveIte
  * Live now once shown this visit (J1, live.23: "4 games, then 33 arrive and the rows reshuffle"): [previous]'s rows still
  * in [current], in [previous]'s order and refreshed from [current]; a row a load dropped goes; the rows [current] adds
  * wait ([SportsLiveFrozenList.heldBack]) for "N new". Nothing shown yet, nothing of it left, or an emptied list:
- * [current] as it is.
+ * [current] as it is. #785: a row a merge folded into another card is that card ([sportsLiveCarried]): the game stays,
+ * once, instead of leaving while its card waits for "N new".
  */
 fun sportsLiveCalm(previous: List<SportsLiveItem>, current: List<SportsLiveItem>): SportsLiveFrozenList {
     if (previous.isEmpty() || current.isEmpty()) return SportsLiveFrozenList(current, emptyList())
-    val byId = current.associateBy { it.id }
-    val kept = previous.mapNotNull { byId[it.id] }
+    val kept = sportsLiveCarried(previous, current).mapNotNull { it.second }
     if (kept.isEmpty()) return SportsLiveFrozenList(current, emptyList())
-    val shownIds = previous.mapTo(HashSet()) { it.id }
+    val shownIds = kept.mapTo(HashSet()) { it.id }
     return SportsLiveFrozenList(kept, current.filter { it.id !in shownIds })
+}
+
+/**
+ * #785 (one game, one row): [previous]'s rows, in order, each with the card of [current] that carries it now: itself
+ * (by id, refreshed), else the card a merge folded it into ([SportsLiveCarriers]); null when no card carries it (a load
+ * dropped it: the caller keeps or drops it). A card is listed once: in its own place when it was shown as itself, else
+ * in the place of the first row it carries; a folded copy beside it leaves.
+ */
+private fun sportsLiveCarried(previous: List<SportsLiveItem>, current: List<SportsLiveItem>): List<Pair<SportsLiveItem, SportsLiveItem?>> {
+    val byId = current.associateBy { it.id }
+    val carriers = SportsLiveCarriers(current)
+    val ownPlace = previous.mapNotNullTo(HashSet()) { row -> byId[row.id]?.id }
+    val placed = HashSet<String>()
+    val rows = ArrayList<Pair<SportsLiveItem, SportsLiveItem?>>(previous.size)
+    for (row in previous) {
+        val own = byId[row.id]
+        val card = own ?: carriers.of(row)
+        when {
+            card == null -> rows += row to null
+            own == null && card.id in ownPlace -> Unit
+            placed.add(card.id) -> rows += row to card
+        }
+    }
+    return rows
 }
 
 /**
