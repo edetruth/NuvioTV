@@ -109,6 +109,7 @@ object SportsLiveRecoveryCandidates {
         gameKey,
         streams.filterNot { stream ->
             workingLinks.isQuarantined(gameKey, stream) ||
+                stream.isExternal() ||
                 stream.addonName.trim() in coolingAddonNames ||
                 UnplayableStreamFilter.isUnplayableJunk(stream) ||
                 SportsLiveNoticeEntries.isNotice(stream) ||

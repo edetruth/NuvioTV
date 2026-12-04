@@ -2,7 +2,7 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import androidx.annotation.VisibleForTesting
 import com.nuvio.tv.core.network.NetworkResult
-import com.nuvio.tv.core.player.StreamAutoPlaySelector
+import com.nuvio.tv.core.sportslive.SportsLiveAutoStart
 import com.nuvio.tv.core.sportslive.SportsLiveSourceLabels
 import com.nuvio.tv.core.sportslive.SportsLiveSourceReliability
 import com.nuvio.tv.data.local.PlayerSettings
@@ -679,7 +679,7 @@ internal fun sportsLiveFallbackCandidate(
         stream.sourceFallbackKey() !in triedKeys &&
             !(failedInfoHash != null && stream.addonName == failedAddonName &&
                 stream.getEffectiveInfoHash().equals(failedInfoHash, ignoreCase = true)) &&
-            !stream.isExternal() && StreamAutoPlaySelector.isPlayable(stream)
+            SportsLiveAutoStart.mayAutoStart(stream)
     }
     if (extras.isEmpty()) return pick(streams)
     // The Sources panel's list holds the extras too; they are tried as their own sources.
@@ -687,6 +687,7 @@ internal fun sportsLiveFallbackCandidate(
     val primary = streams.filterNot { it.sourceFallbackKey() in extraKeys }
     val untried = extras.filterNot { stream ->
         stream.sourceFallbackKey() in triedKeys ||
+            stream.isExternal() ||
             stream.serverTarget != null ||
             stream.youTubeIdToResolve() != null ||
             (failedInfoHash != null && stream.addonName == failedAddonName &&
@@ -706,7 +707,7 @@ internal fun sportsLiveFallbackCandidate(
     eligible.forEach { index -> pick(groups[index])?.let { return it } }
     if (!extrasAllowed || honoursAutoPlayFilters(settings)) return null
     return ranked.filter { it != 0 }.firstNotNullOfOrNull { index ->
-        groups[index].firstOrNull(StreamAutoPlaySelector::isPlayable)
+        groups[index].firstOrNull(SportsLiveAutoStart::mayAutoStart)
     }
 }
 

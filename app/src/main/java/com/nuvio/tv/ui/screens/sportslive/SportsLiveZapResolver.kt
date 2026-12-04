@@ -10,6 +10,7 @@ import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.network.addonPriorityOf
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
 import com.nuvio.tv.core.sportslive.SportsLiveAddonFetch
+import com.nuvio.tv.core.sportslive.SportsLiveAutoStart
 import com.nuvio.tv.core.sportslive.LinkContext
 import com.nuvio.tv.core.sportslive.ProbeVerdict
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
@@ -658,7 +659,7 @@ class SportsLiveZapResolver @Inject constructor(
         // Then, only when the user's settings do not narrow what may play, the first playable stream.
         val firstPlayable = { lists: List<List<Stream>> ->
             if (honoursAutoPlayFilters(settings)) null
-            else lists.firstNotNullOfOrNull { streams -> streams.firstOrNull(StreamAutoPlaySelector::isPlayable) }
+            else lists.firstNotNullOfOrNull { streams -> streams.firstOrNull(SportsLiveAutoStart::mayAutoStart) }
         }
         firstPlayable(fetched.map { workingLinks.withoutQuarantined(item.streamKey, it) })
             ?.let { return SportsLiveLookup.Found(it) }
@@ -804,14 +805,14 @@ class SportsLiveZapResolver @Inject constructor(
                         val preferred = preferredStream(fresh, settings, installedOrder.toSet())
                         picked = when {
                             finished -> Decision(
-                                preferred ?: fresh.firstOrNull(StreamAutoPlaySelector::isPlayable)
+                                preferred ?: fresh.firstOrNull(SportsLiveAutoStart::mayAutoStart)
                                     ?: preferredStream(ordered, settings, installedOrder.toSet())
-                                    ?: ordered.firstOrNull(StreamAutoPlaySelector::isPlayable)
+                                    ?: ordered.firstOrNull(SportsLiveAutoStart::mayAutoStart)
                             )
                             // B2: the first pick plays once slower addons had the grace to answer with a better one.
                             graceOver && preferred != null -> Decision(preferred)
                             // Past the soft deadline, a slow addon is not waited for when something plays (#158).
-                            softPassed -> (preferred ?: fresh.firstOrNull(StreamAutoPlaySelector::isPlayable))?.let(::Decision)
+                            softPassed -> (preferred ?: fresh.firstOrNull(SportsLiveAutoStart::mayAutoStart))?.let(::Decision)
                             else -> null
                         }
                         if (picked != null) break
@@ -860,7 +861,7 @@ class SportsLiveZapResolver @Inject constructor(
         val probe = probe ?: return picked
         if (honoursAutoPlayFilters(settings) || workingLinks.isGood(item.streamKey, picked.getStreamUrl())) return picked
         // Only links the player opens as they are; one the app prepares first (debrid, a server) is never probed.
-        val ordered = probeableOf(listOf(picked) + candidates.filter { it != picked && !it.isExternal() && StreamAutoPlaySelector.isPlayable(it) })
+        val ordered = probeableOf(listOf(picked) + candidates.filter { it != picked && SportsLiveAutoStart.mayAutoStart(it) })
         if (ordered.firstOrNull() != picked) return picked
         val entrants = SportsLiveLinkRace.entrants(ordered, SportsLiveLinkRace::probeable)
         if (entrants.isEmpty()) return picked
@@ -966,7 +967,7 @@ class SportsLiveZapResolver @Inject constructor(
             }
         }
         val ordered = workingLinks.withoutQuarantined(item.streamKey, workingLinks.order(item.streamKey, linkSpeed.order(item.id, streams)))
-            .filter(StreamAutoPlaySelector::isPlayable)
+            .filter(SportsLiveAutoStart::mayAutoStart)
         val picked = preferredStream(ordered, settings, installedOrder.toSet())
             ?: ordered.firstOrNull()?.takeUnless { honoursAutoPlayFilters(settings) }
         if (picked == null) {
@@ -1058,9 +1059,9 @@ class SportsLiveZapResolver @Inject constructor(
      * External links (incl. nuvio:// pages, auto-playable upstream since the live.31 merge) never start a game.
      */
     private fun preferredStream(all: List<Stream>, settings: PlayerSettings, installedNames: Set<String>): Stream? {
-        val streams = all.filterNot(Stream::isExternal)
+        val streams = all.filter(SportsLiveAutoStart::mayAutoStart)
         return if (settings.streamAutoPlayMode == StreamAutoPlayMode.MANUAL) {
-            streams.firstOrNull(StreamAutoPlaySelector::isPlayable)
+            streams.firstOrNull(SportsLiveAutoStart::mayAutoStart)
         } else {
             StreamAutoPlaySelector.selectAutoPlayStream(
                 streams = streams,
