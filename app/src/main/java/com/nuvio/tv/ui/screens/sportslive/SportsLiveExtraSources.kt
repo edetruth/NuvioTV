@@ -655,6 +655,15 @@ internal fun sportsLiveAutoPickable(streams: List<Stream>, vararg ids: String?):
     if (ids.any(SportsLiveExtraSources::isSportsPlayback)) streams.filter(SportsLiveAutoStart::mayAutoStart) else streams
 
 /**
+ * The sink guard (#721): whether an external link ([isExternal], a nuvio:// page) about to be opened must be refused
+ * because nobody picked it ([userPicked] false) and the playback is Sports & Live (any of [ids] marked by
+ * [SportsLiveExtraSources.markSportsPlayback]). Checked where the player and the Stream screen open external links, so
+ * no automatic path can open one for Sports & Live, whichever list it picked from. Other content is unchanged.
+ */
+internal fun sportsLiveRefusesAutoExternal(isExternal: Boolean, userPicked: Boolean, vararg ids: String?): Boolean =
+    isExternal && !userPicked && ids.any(SportsLiveExtraSources::isSportsPlayback)
+
+/**
  * The source fallback's next candidate when [extras] (a merged game's other addons' streams) exist.
  * The card's sources (the primary's streams, and the extras grouped by addon/provider name) are
  * tried in reliability order ([sourceScore], see [SportsLiveSourceReliability.rank]; the primary

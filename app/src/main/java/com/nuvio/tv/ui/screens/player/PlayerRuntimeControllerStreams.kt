@@ -22,6 +22,7 @@ import com.nuvio.tv.ui.components.SourceChipStatus
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources
 import com.nuvio.tv.ui.screens.sportslive.withSportsLiveExtras
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveAutoPickable
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveRefusesAutoExternal
 import com.nuvio.tv.data.repository.withSportsLiveTopUps
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -861,9 +862,15 @@ private fun PlayerRuntimeController.persistTorrentStreamForReuse(stream: Stream)
 
 private fun PlayerRuntimeController.openExternalStreamInBrowser(
     stream: Stream,
-    fromEpisodePanel: Boolean
+    fromEpisodePanel: Boolean,
+    userPicked: Boolean
 ): Boolean {
     if (!stream.isExternal()) return false
+    // Fork #721: the one guard for every automatic path - Sports & Live never opens an external link nobody picked.
+    if (sportsLiveRefusesAutoExternal(stream.isExternal(), userPicked, contentId, currentVideoId)) {
+        refuseSportsAutoExternal(fromEpisodePanel)
+        return true
+    }
 
     val externalUrl = stream.getStreamUrl()
     if (externalUrl.isNullOrBlank()) {
@@ -918,16 +925,41 @@ private fun PlayerRuntimeController.openExternalStreamInBrowser(
     return true
 }
 
+/**
+ * Fork #721: an automatic pick of an external link for Sports & Live is not opened. A source switch goes to the
+ * Sports & Live recovery instead (once a failover run still finishing has ended), an episode switch to its stream
+ * list for the viewer to pick.
+ */
+private fun PlayerRuntimeController.refuseSportsAutoExternal(fromEpisodePanel: Boolean) {
+    Log.w(PlayerRuntimeController.TAG, "Sports & Live: an automatically picked external link was not opened")
+    if (fromEpisodePanel) {
+        _uiState.update {
+            it.finishEpisodeAutoPlaySearch(showStreamPicker = true).copy(showEpisodeStreams = true, isLoadingEpisodeStreams = false)
+        }
+        return
+    }
+    val message = context.getString(com.nuvio.tv.R.string.sports_live_link_not_working)
+    val running = sourceFallbackJob
+    scope.launch {
+        running?.join()
+        if (!trySportsRecoveryAfterError(message)) {
+            _uiState.update { it.copy(error = message, isBuffering = false, showLoadingOverlay = false, showPauseOverlay = false) }
+        }
+    }
+}
+
 @androidx.annotation.OptIn(UnstableApi::class)
 internal fun PlayerRuntimeController.switchToSourceStream(
-    stream: Stream
+    stream: Stream,
+    /** True only for the viewer's own pick (Sources panel); every automatic path leaves it false (#721). */
+    userPicked: Boolean = false
 ) {
     if (resolveUsenetForSwitch(stream, fromEpisodePanel = false)) return
     sourceStreamsScope?.cancel()
     sourceStreamsScope = null
     sourceStreamsJob = null
     streamRepository.setLocalPluginSearchPaused(true)
-    if (openExternalStreamInBrowser(stream = stream, fromEpisodePanel = false)) {
+    if (openExternalStreamInBrowser(stream = stream, fromEpisodePanel = false, userPicked = userPicked)) {
         return
     }
 
@@ -938,7 +970,7 @@ internal fun PlayerRuntimeController.switchToSourceStream(
             val prepared = prepareServerStream(stream)
             debridResolveJob = null
             if (prepared != null) {
-                switchToSourceStream(prepared)
+                switchToSourceStream(prepared, userPicked = userPicked)
             } else {
                 _uiState.update { it.copy(isLoadingSourceStreams = false) }
             }
@@ -953,7 +985,7 @@ internal fun PlayerRuntimeController.switchToSourceStream(
             val resolved = resolveYouTubeStream(stream)
             debridResolveJob = null
             if (resolved != null) {
-                switchToSourceStream(resolved)
+                switchToSourceStream(resolved, userPicked = userPicked)
             } else {
                 _uiState.update {
                     it.copy(
@@ -973,7 +1005,7 @@ internal fun PlayerRuntimeController.switchToSourceStream(
             val resolved = resolveDirectDebridStreamIfNeeded(stream, currentSeason, currentEpisode)
             debridResolveJob = null
             if (resolved != null && !resolved.getStreamUrl().isNullOrBlank()) {
-                switchToSourceStream(resolved)
+                switchToSourceStream(resolved, userPicked = userPicked)
             } else if (resolved != null) {
                 switchToTorrentSourceStream(resolved)
             } else {
@@ -997,7 +1029,7 @@ internal fun PlayerRuntimeController.switchToSourceStream(
                 val resolved = resolveDirectDebridStreamIfNeeded(stream, currentSeason, currentEpisode)
                 if (resolved != null && !resolved.getStreamUrl().isNullOrBlank()) {
                     debridResolveJob = null
-                    switchToSourceStream(resolved)
+                    switchToSourceStream(resolved, userPicked = userPicked)
                 } else {
                     debridResolveJob = null
                     _uiState.update {
@@ -1636,13 +1668,15 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
     isAutoPlay: Boolean = false,
     continuingSelection: Boolean = false,
     fallbackStreams: List<Stream>? = null,
-    autoSelection: SourceFallbackHandoff.TriedSources? = null
+    autoSelection: SourceFallbackHandoff.TriedSources? = null,
+    /** True only for the viewer's own pick (episode stream list); every automatic path leaves it false (#721). */
+    userPicked: Boolean = false
 ) {
     if (!continuingSelection) {
         beginStreamFallbackSession(stream, fallbackStreams ?: _uiState.value.episodeFilteredStreams.ifEmpty { _uiState.value.episodeAllStreams })
     }
     if (resolveUsenetForSwitch(stream, fromEpisodePanel = true, forcedTargetVideo, isAutoPlay)) return
-    if (openExternalStreamInBrowser(stream = stream, fromEpisodePanel = true)) {
+    if (openExternalStreamInBrowser(stream = stream, fromEpisodePanel = true, userPicked = userPicked)) {
         return
     }
 
@@ -1653,7 +1687,7 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
             val prepared = prepareServerStream(stream)
             debridResolveJob = null
             if (prepared != null) {
-                switchToEpisodeStream(prepared, forcedTargetVideo, isAutoPlay, autoSelection = autoSelection)
+                switchToEpisodeStream(prepared, forcedTargetVideo, isAutoPlay, autoSelection = autoSelection, userPicked = userPicked)
             } else {
                 _uiState.update {
                     it.finishEpisodeAutoPlaySearch(showStreamPicker = true).copy(isLoadingEpisodeStreams = false)
@@ -1670,7 +1704,7 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
             val resolved = resolveYouTubeStream(stream)
             debridResolveJob = null
             if (resolved != null) {
-                switchToEpisodeStream(resolved, forcedTargetVideo, isAutoPlay, autoSelection = autoSelection)
+                switchToEpisodeStream(resolved, forcedTargetVideo, isAutoPlay, autoSelection = autoSelection, userPicked = userPicked)
             } else {
                 _uiState.update {
                     it.finishEpisodeAutoPlaySearch(showStreamPicker = true).copy(
@@ -1692,7 +1726,7 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
             val resolved = resolveDirectDebridStreamIfNeeded(stream, resolveSeason, resolveEpisode)
             debridResolveJob = null
             if (resolved != null && !resolved.getStreamUrl().isNullOrBlank()) {
-                switchToEpisodeStream(resolved, forcedTargetVideo, isAutoPlay, continuingSelection = true, autoSelection = autoSelection)
+                switchToEpisodeStream(resolved, forcedTargetVideo, isAutoPlay, continuingSelection = true, autoSelection = autoSelection, userPicked = userPicked)
             } else if (resolved != null) {
                 switchToTorrentEpisodeStream(resolved, forcedTargetVideo, isAutoPlay)
             } else {
@@ -1718,7 +1752,7 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
                 val resolved = resolveDirectDebridStreamIfNeeded(stream, resolveSeason, resolveEpisode)
                 if (resolved != null && !resolved.getStreamUrl().isNullOrBlank()) {
                     debridResolveJob = null
-                    switchToEpisodeStream(resolved, forcedTargetVideo, isAutoPlay, continuingSelection = true, autoSelection = autoSelection)
+                    switchToEpisodeStream(resolved, forcedTargetVideo, isAutoPlay, continuingSelection = true, autoSelection = autoSelection, userPicked = userPicked)
                 } else {
                     debridResolveJob = null
                     _uiState.update {

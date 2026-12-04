@@ -109,7 +109,7 @@ internal fun findCachedSourceRefreshCandidate(
     val addonName = expected.addonName?.takeIf { it.isNotBlank() } ?: return null
     return streams
         .asSequence()
-        .filter { it.addonName == addonName }
+        .filter { it.addonName == addonName && !it.isExternal() } // #721: a played link is never an external page
         .mapNotNull { stream ->
             val url = stream.getStreamUrl()
             val hasFreshUrl = !url.isNullOrBlank() && url != failedUrl

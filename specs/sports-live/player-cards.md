@@ -117,6 +117,10 @@ end card, waiting, starting, pause screen; the others wait and return. Dual scre
   (zap, readiness, race, failover, the Stream screen's autoplay and fallback, next episode, an expired link's
   refresh that finds no fresh copy) ever opens a nuvio:// page link; the origin is the Sports & Live mark set at every
   entry (`markSportsPlayback`). Such a link still opens when picked by hand; movies and series keep upstream autoplay.
+  Backstop at the sinks (`sportsLiveRefusesAutoExternal`): where the player and the Stream screen open an external
+  link, one not picked by the viewer is refused for Sports & Live whatever path chose it - the player goes to the
+  Sports & Live recovery (episode autoplay: the episode's stream list), the Stream screen ends its autoplay and keeps
+  the list. An expired link's refresh never picks an external entry.
 
 # Related specs
 * [Player panel](/sports-live/player-panel.md)
