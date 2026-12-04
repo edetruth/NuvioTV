@@ -4,6 +4,7 @@ import com.nuvio.tv.core.sportslive.LinkContext
 import com.nuvio.tv.core.sportslive.LinkVerdict
 import com.nuvio.tv.core.sportslive.ProbeVerdict
 import com.nuvio.tv.core.sportslive.SportsLiveLinkFixtures
+import com.nuvio.tv.core.sportslive.SportsLiveHostLimiter
 import com.nuvio.tv.core.sportslive.SportsLiveNetworkEvidence
 import com.nuvio.tv.core.sportslive.SportsLiveLinkFixtures.MASTER
 import com.nuvio.tv.core.sportslive.SportsLiveLinkFixtures.SERVER_NOW
@@ -38,13 +39,13 @@ class SportsLiveLinkProberVerdictTest {
     fun `a host that does not exist is dead only while the network is up, the same as the other callers (755)`() = runBlocking {
         val gone = "http://no-such-host.invalid/live/index.m3u8"
         SportsLiveNetworkEvidence.resetForTest(validated = { false })
-        val offline = SportsLiveLinkProber().probe(gone, emptyMap())
+        val offline = SportsLiveLinkProber().also { it.hostLimiter = SportsLiveHostLimiter() }.probe(gone, emptyMap())
         // Only judged where this machine's resolver answers NXDOMAIN rather than timing out or hijacking.
         assumeTrue(offline != ProbeVerdict.OK)
         assertEquals(ProbeVerdict.UNKNOWN, offline)
         SportsLiveNetworkEvidence.resetForTest(validated = { true })
         SportsLiveNetworkEvidence.recordResolved("site.api.espn.com")
-        assertEquals(ProbeVerdict.DEAD, SportsLiveLinkProber().probe(gone, emptyMap()))
+        assertEquals(ProbeVerdict.DEAD, SportsLiveLinkProber().also { it.hostLimiter = SportsLiveHostLimiter() }.probe(gone, emptyMap()))
     }
 
     private fun httpDate(ms: Long): String =
@@ -58,7 +59,7 @@ class SportsLiveLinkProberVerdictTest {
         }
 
     private fun probe(context: LinkContext = LinkContext.LIVE_GAME): ProbeVerdict = runBlocking {
-        SportsLiveLinkProber().probe(server.url("/live/index.m3u8").toString(), emptyMap(), context)
+        SportsLiveLinkProber().also { it.hostLimiter = SportsLiveHostLimiter() }.probe(server.url("/live/index.m3u8").toString(), emptyMap(), context)
     }
 
     private fun LinkVerdict.asProbe() = when (this) {
@@ -106,7 +107,7 @@ class SportsLiveLinkProberVerdictTest {
     fun `a refused connection says nothing, it is not dead (586)`() {
         val url = server.url("/live/index.m3u8").toString()
         server.shutdown()
-        assertEquals(ProbeVerdict.UNKNOWN, runBlocking { SportsLiveLinkProber().probe(url, emptyMap()) })
+        assertEquals(ProbeVerdict.UNKNOWN, runBlocking { SportsLiveLinkProber().also { it.hostLimiter = SportsLiveHostLimiter() }.probe(url, emptyMap()) })
     }
 
     @Test

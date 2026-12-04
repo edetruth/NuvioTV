@@ -8,6 +8,7 @@ import com.nuvio.tv.core.sportslive.ProbeVerdict
 import com.nuvio.tv.core.sportslive.ReadMode
 import com.nuvio.tv.core.sportslive.SportsLiveLinkVerdict
 import com.nuvio.tv.core.sportslive.SportsLiveNetworkEvidence
+import com.nuvio.tv.core.sportslive.SportsLiveHostLimiter
 import com.nuvio.tv.core.sportslive.SportsLiveLinkCause
 import com.nuvio.tv.core.sportslive.SportsLiveLinkMarks
 import com.nuvio.tv.core.sportslive.SportsLiveManifestDrm
@@ -120,8 +121,18 @@ class SportsLiveLinkProber @Inject constructor() {
         return null
     }
 
-    /** One request: its answer, and the redirect's location when it is one. */
+    /** #109: stream hosts are asked one request at a time and left alone after a 429. */
+    internal var hostLimiter: SportsLiveHostLimiter = SportsLiveHostLimiter.shared
+
+    /**
+     * One request: its answer, and the redirect's location when it is one. A host cooling down after a 429 is not
+     * asked: no verdict (UNKNOWN), never dead.
+     */
     private suspend fun call(request: Request, readBody: Boolean): Pair<Answer, String?> =
+        hostLimiter.withHost(request.url.toString()) { send(request, readBody) }
+            ?: (Answer(0, request.url, null, ProbeVerdict.UNKNOWN) to null)
+
+    private suspend fun send(request: Request, readBody: Boolean): Pair<Answer, String?> =
         suspendCancellableCoroutine { cont ->
             val call = client.newCall(request)
             cont.invokeOnCancellation { call.cancel() }
@@ -137,6 +148,7 @@ class SportsLiveLinkProber @Inject constructor() {
                     val result = try {
                         response.use {
                             SportsLiveNetworkEvidence.recordResolved(request.url.host)
+                            hostLimiter.noteResponse(request.url.toString(), it.code, it.header("Retry-After"))
                             val location = if (it.isRedirect) it.header("Location") else null
                             val body = if (readBody && it.isSuccessful && location == null) bodyStart(it) else null
                             Answer(it.code, request.url, body, dateMs = SportsLiveManifestFetcher.serverNowMs(it)) to location

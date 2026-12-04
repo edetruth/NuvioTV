@@ -87,6 +87,53 @@ class SportsLiveStreamProbeTest {
     }
 
     @Test
+    fun `109 the probe queue holds 6 and drops the oldest, a dropped item is probed again on its next focus`() = runTest {
+        (1..12).forEach { streams.responses["g$it"] = { flow { emit(NetworkResult.Loading); awaitCancellation() } } }
+        val probe = newProbe()
+
+        (1..12).forEach { probe.reprobeIfStale(item("g$it")) }
+        runCurrent()
+        // 3 run, 6 wait, g4-g6 were dropped for the newer ones.
+        assertEquals(listOf("g1", "g2", "g3"), streams.calls.map { it.second })
+        advanceTimeBy(3 * (SportsLiveStreamProbe.PROBE_TIMEOUT_MS + 1))
+        runCurrent()
+        assertEquals((listOf(1, 2, 3) + (7..12)).map { "g$it" }, streams.calls.map { it.second })
+        assertEquals(emptySet<String>(), probe.ended.value)
+
+        probe.reprobeIfStale(item("g4"))
+        runCurrent()
+        assertEquals("g4", streams.calls.last().second)
+        advanceTimeBy(SportsLiveStreamProbe.PROBE_TIMEOUT_MS + 1)
+    }
+
+    @Test
+    fun `109 an ended re-check dropped from the queue asks nothing, counts nothing and is tried again`() = runTest {
+        streams.responses["x"] = { flowOf(NetworkResult.Success(emptyList())) }
+        (1..9).forEach { streams.responses["g$it"] = { flow { emit(NetworkResult.Loading); awaitCancellation() } } }
+        val probe = newProbe()
+        probe.reprobeIfStale(item("x"))
+        runCurrent()
+        assertEquals(setOf("sports|x"), probe.ended.value)
+
+        // Three slow probes hold every slot when x's re-check comes due; six newer ones then push it out of the queue.
+        advanceTimeBy(SportsLiveStreamProbe.ENDED_TTL_MS - 10)
+        (1..3).forEach { probe.reprobeIfStale(item("g$it")) }
+        advanceTimeBy(10)
+        runCurrent()
+        (4..9).forEach { probe.reprobeIfStale(item("g$it")) }
+        runCurrent()
+        fun xCalls() = streams.calls.count { it.second == "x" }
+        assertEquals(1, xCalls())
+        assertEquals(setOf("sports|x"), probe.ended.value)
+
+        // Still every re-check it is owed: two more, three minutes apart.
+        advanceTimeBy(SportsLiveStreamProbe.MAX_ENDED_RECHECKS * SportsLiveStreamProbe.ENDED_TTL_MS + 1)
+        runCurrent()
+        assertEquals(1 + SportsLiveStreamProbe.MAX_ENDED_RECHECKS, xCalls())
+        advanceTimeBy(SportsLiveStreamProbe.ENDED_FINAL_TTL_MS + 1)
+    }
+
+    @Test
     fun `a stream with an info hash keeps the item alive even when not yet playable`() = runTest {
         streams.responses["torrent"] = {
             result(stream(infoHash = "0123456789abcdef0123456789abcdef01234567").copy(

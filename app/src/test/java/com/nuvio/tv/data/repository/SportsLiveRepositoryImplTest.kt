@@ -406,6 +406,24 @@ class SportsLiveRepositoryImplTest {
     }
 
     @Test
+    fun `109 a load asks one addon for at most 4 catalogs at once and the rest follow as slots free`() = runTest {
+        val catalogs = (1..6).map { catalog("sport", "c$it", "Live Now $it") }
+        val many = addon("many", "Many Sports", *catalogs.toTypedArray())
+        addons.value = listOf(many)
+        val gates = catalogs.associate { ("many" to it.id) to CompletableDeferred<Unit>() }
+        catalogRepository.gates.putAll(gates)
+        val repository = newRepository().also { it.addonBudget = com.nuvio.tv.core.sportslive.SportsLiveAddonBudget() }
+
+        val loading = async { repository.load() }
+        runCurrent()
+        assertEquals(com.nuvio.tv.core.sportslive.SportsLiveAddonBudget.CATALOG_FAN_OUT, catalogRepository.calls)
+
+        gates.values.forEach { it.complete(Unit) }
+        loading.await()
+        assertEquals(6, catalogRepository.calls)
+    }
+
+    @Test
     fun `liveNow is empty when showHomeRow is false`() = runTest {
         catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
         val repository = newRepository()
