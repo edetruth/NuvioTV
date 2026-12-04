@@ -61,7 +61,10 @@ internal class SportsLiveAlertSwitch(
         var card = item
         // One cap for the whole decision, the fresh card's load included (#481 review); past it: busy, stay.
         val step = withTimeoutOrNull(SportsLiveAlertSwitchGate.CHECK_CAP_MS) {
-            card = withTimeoutOrNull(SportsLiveAlertSwitchGate.FRESH_CARD_MS) { orNull { freshCard(item) } } ?: item
+            // Only a fresh card ever switches (#481 fix-check): the alert's own may not be live (a kickoff's), and over a
+            // movie it would stop the movie for a stream list. Not loaded in time, or failed: can't confirm, stay.
+            card = withTimeoutOrNull(SportsLiveAlertSwitchGate.FRESH_CARD_MS) { orNull { freshCard(item) } }
+                ?: return@withTimeoutOrNull SwitchStep.STAY_BUSY
             val before = SportsLiveAlertSwitchGate.before(
                 readiness.of(card),
                 readiness.heldWithin(card, SportsLiveAlertSwitchGate.READY_FRESH_MS),

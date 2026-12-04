@@ -98,7 +98,7 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   the game is live raises the one deferred offer.
 - **Over a sports stream** the card is compact; Watch zaps, Watch both opens dual screen.
 - **Make before break** (#481, one rule for every screen: `SportsLiveAlertSwitchGate`, run by `SportsLiveAlertSwitch`):
-  OK starts the decision while the countdown runs, on the game's fresh card (`SportsLiveAlerts.cardToWatch`). A game
+  OK starts the decision while the countdown runs, on the game's fresh card (`SportsLiveAlerts.cardToWatch`; not loaded within 2 s: nothing switches, busy message). A game
   with "No stream yet" never replaces anything (nor opens while browsing): the card closes and the toast says "No stream
   for <game> right now". A game Ready with a link verified in the last 60 s switches at once. Otherwise, while something
   plays (the full player, a movie, dual screen, the mini player), the game is checked first (`checkForSwitch`: the held

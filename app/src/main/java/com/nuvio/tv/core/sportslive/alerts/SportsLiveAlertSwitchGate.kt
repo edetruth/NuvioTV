@@ -30,7 +30,7 @@ object SportsLiveAlertSwitchGate {
     /** The longest the viewer waits for the check (6 s search + 3 s probe, and a margin); past it: [SwitchCheck.BUSY]. */
     const val CHECK_CAP_MS = 10_000L
 
-    /** The longest the fresh card's load may take, inside [CHECK_CAP_MS]; past it the alert's own card is used. */
+    /** The longest the fresh card's load may take, inside [CHECK_CAP_MS]; past it nothing switches (busy, stay). */
     const val FRESH_CARD_MS = 2_000L
 
     /** A held link verified longer ago than this is probed again before it replaces what plays. */
