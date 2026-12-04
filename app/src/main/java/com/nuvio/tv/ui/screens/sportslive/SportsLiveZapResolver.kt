@@ -1002,6 +1002,10 @@ class SportsLiveZapResolver @Inject constructor(
         resolveCache.put(item.streamKey, link)
     }
 
+    /** RED STUB (#481). */
+    suspend fun checkForSwitch(item: SportsLiveItem): com.nuvio.tv.core.sportslive.alerts.SwitchCheck =
+        com.nuvio.tv.core.sportslive.alerts.SwitchCheck.UNVERIFIABLE
+
     /**
      * Keeps a "▶ Ready" game's link verified before its hold lapses (1b): one probe of the held link, no search and no
      * addon request. Still live: held afresh. Otherwise its mark goes and a full check ([checkAhead]) follows. With no
