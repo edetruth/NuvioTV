@@ -107,8 +107,7 @@ class SportsLiveStreamHostLimitWiringTest {
                     hang.await(30, TimeUnit.SECONDS) // the host never answers the first check
                     MockResponse().setResponseCode(500)
                 } else {
-                    MockResponse().setResponseCode(200).setBody("#EXTM3U
-")
+                    MockResponse().setResponseCode(200).setBody("#EXTM3U\n")
                 }
         }
         try {
