@@ -947,15 +947,42 @@ class SportsLiveZapResolverTest {
         streams.response = { result(PREPARE_PRIMARY) }
         assertEquals(SwitchCheck.UNVERIFIABLE, racingResolver(emptyMap()).checkForSwitch(ITEM))
 
-        // Probes that say nothing for sure (403, 429, timeout) cannot test the links either.
-        readiness.clear()
-        streams.response = { twoAddons() }
-        assertEquals(SwitchCheck.UNVERIFIABLE, racingResolver(emptyMap()).checkForSwitch(ITEM))
-
         readiness.clear()
         streams.response = { result(NUVIO) }
         assertNotEquals(SwitchCheck.READY, racingResolver(mapOf(NUVIO to (0L to ProbeVerdict.OK))).checkForSwitch(ITEM))
         assertNull(readiness.heldLink(ITEM))
+    }
+
+    @Test
+    fun `probes that time out or are refused (403, 429) are busy, so working playback stays (481 review B1)`() = runTest {
+        streams.response = { twoAddons() }
+        // Every probe says nothing for sure.
+        assertEquals(SwitchCheck.BUSY, racingResolver(emptyMap()).checkForSwitch(ITEM))
+
+        // One refused, one dead: still no sure answer.
+        readiness.clear()
+        val mixed = racingResolver(mapOf(raceSd to (10L to ProbeVerdict.DEAD), raceOther to (10L to ProbeVerdict.UNKNOWN)))
+        assertEquals(SwitchCheck.BUSY, mixed.checkForSwitch(ITEM))
+        assertNotEquals(SportsLiveReadyMark.NO_STREAM, readiness.of(ITEM))
+    }
+
+    @Test
+    fun `a held link whose re-probe says nothing for sure keeps its Ready mark (481 review)`() = runTest {
+        streams.response = { twoAddons() }
+        var otherVerdict = ProbeVerdict.OK
+        val resolver = racingResolver(emptyMap())
+        resolver.probe = { link, _ ->
+            probed += link.addonName
+            if (link == raceOther) otherVerdict else ProbeVerdict.DEAD
+        }
+        resolver.checkAhead(ITEM)
+        assertEquals(raceOther, readiness.heldLink(ITEM))
+
+        otherVerdict = ProbeVerdict.UNKNOWN
+        resolver.checkForSwitch(ITEM)
+
+        assertEquals(raceOther, readiness.heldLink(ITEM))
+        assertFalse(links.isQuarantined(ITEM.streamKey, raceOther.url))
     }
 
     @Test

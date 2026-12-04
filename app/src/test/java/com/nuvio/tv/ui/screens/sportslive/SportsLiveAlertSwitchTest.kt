@@ -171,6 +171,61 @@ class SportsLiveAlertSwitchTest {
     }
 
     @Test
+    fun `a slow fresh-card load counts inside the cap, falls back to the alert's card, and stays busy at 10 s (481 review)`() = runTest {
+        var freshCancelled = false
+        var checkCancelled = false
+        answer = {
+            try {
+                awaitCancellation()
+            } finally {
+                checkCancelled = true
+            }
+        }
+        val switch = SportsLiveAlertSwitch(
+            scope = backgroundScope,
+            freshCard = {
+                try {
+                    awaitCancellation()
+                } finally {
+                    freshCancelled = true
+                }
+            },
+            readiness = readiness,
+            check = { item ->
+                checked += item
+                answer(item)
+            }
+        )
+        val start = currentTime
+        val decision = switch.await(1L, GAME, protects = true)
+        assertEquals(SwitchStep.STAY_BUSY, decision.step)
+        assertEquals(GAME, decision.card)
+        assertEquals(SportsLiveAlertSwitchGate.CHECK_CAP_MS, currentTime - start)
+        assertTrue(freshCancelled)
+        assertTrue(checkCancelled)
+        assertEquals(listOf(GAME), checked)
+    }
+
+    @Test
+    fun `a fresh-card load past its own limit uses the alert's card and still decides`() = runTest {
+        readiness.noStream(GAME.streamKey)
+        val switch = SportsLiveAlertSwitch(
+            scope = backgroundScope,
+            freshCard = {
+                delay(SportsLiveAlertSwitchGate.FRESH_CARD_MS + 5_000)
+                it.copy(addonId = "late")
+            },
+            readiness = readiness,
+            check = { SwitchCheck.READY }
+        )
+        val start = currentTime
+        val decision = switch.await(1L, GAME, protects = true)
+        assertEquals(GAME, decision.card)
+        assertEquals(SwitchStep.STAY_DEAD, decision.step)
+        assertEquals(SportsLiveAlertSwitchGate.FRESH_CARD_MS, currentTime - start)
+    }
+
+    @Test
     fun `a check that fails stays busy, never switching blind`() = runTest {
         answer = { error("probe broke") }
         assertEquals(SwitchStep.STAY_BUSY, switcher().await(1L, GAME, protects = true).step)
