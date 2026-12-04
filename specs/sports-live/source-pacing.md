@@ -35,6 +35,11 @@ rate-limited add-on looked like an empty one. This is phases A1 and A2 of #754 (
 - Starting values: a bucket of 4, refilling one token per 6 s. Only PLAY may spend the whole bucket; FOCUS leaves
   2 tokens; NEAR and BACKGROUND go only from a full bucket, one by one. At least 150 ms (PLAY) or 250 ms between
   starts to one host.
+- The last token is always PLAY's (#782): nothing below PLAY takes it, so a start never waits a refill behind
+  background work. When refusals have shrunk a host's bucket to 1, only PLAY and the essential checks (the focused
+  game's ended re-probe, the kickoff probe; ended games must leave Live on time) are sent there; the rest is not
+  sent (unknown, no verdict) until the bucket grows again. A cool-down still holds a start too: the add-on itself
+  refused, so a start goes first when the cool-down is over, never during it.
 - Priorities: PLAY (OK, Watch, a settled zap, a list the user opened, every movie or series search), FOCUS (a
   rested row, a hover preview), NEAR (zap neighbours, kickoff alerts, the ready check within 10 min of kickoff;
   served as FOCUS after 20 s), BACKGROUND (re-probes, ended re-checks, the periodic ready check; at most 6 queued

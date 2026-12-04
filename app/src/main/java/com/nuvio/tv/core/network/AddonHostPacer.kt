@@ -18,7 +18,7 @@ import kotlin.math.pow
  *
  * - One token per HTTP request ([withPermit]). PLAY may spend the whole bucket; FOCUS leaves [Config.playReserve]
  *   tokens for PLAY; NEAR and BACKGROUND go only from a full bucket (the host's current capacity), so background
- *   work runs one by one at the refill pace and never bursts.
+ *   work runs one by one at the refill pace and never bursts. Nothing below PLAY takes the last token (#782).
  * - Starts conservative ([Config]: 4 at once, then one per 6 s) and learns each host: a refusal (HTTP 429, a 503
  *   with Retry-After, or an add-on's rate-limit notice) halves the refill rate once per refusal episode (floor
  *   1/min) and lowers the capacity by one; accepted requests raise them step by step ([Config.stepUpAfter]).
@@ -321,11 +321,13 @@ class AddonHostPacer(
         }
         val priority = effectivePriority(waiter, now)
         if (priority != AddonRequestPriority.PLAY && !waiter.handle.essential && paused(host, now)) return stop(Reason.DEFERRED)
+        val need = threshold(priority, host, waiter.handle.essential)
+        // #782: at capacity 1 work below PLAY can never leave PLAY a token: not sent (unknown), instead of waiting forever.
+        if (need > host.capacity) return stop(Reason.DEFERRED)
         val better = host.waiters.any { other ->
             other !== waiter && !other.dropped && other.handle.hasCallers && rank(other, now) < rank(waiter, now)
         }
         if (better) return Decision.Wait(config.pollMs)
-        val need = threshold(priority, host)
         // #109: PLAY is spaced from PLAY only, so a background send never delays a start; the rest from every send.
         val spaceLeft = if (priority == AddonRequestPriority.PLAY) host.lastPlayStart + config.playSpacingMs - now
         else host.lastStart + config.otherSpacingMs - now
@@ -367,10 +369,15 @@ class AddonHostPacer(
         }
     }
 
-    private fun threshold(priority: AddonRequestPriority, host: Host): Double = when (priority) {
-        AddonRequestPriority.PLAY -> 1.0
-        AddonRequestPriority.FOCUS -> min(1 + config.playReserve, host.capacity).toDouble()
-        else -> host.capacity.toDouble()
+    /**
+     * Tokens a request needs before it may take one. #782: work below PLAY never takes a host's last token, so a start
+     * arriving next never waits a refill (12-60 s after refusals) behind work it outranks. Only an [essential] check
+     * may (it matters at capacity 1 only): ended games must leave Live on time (#754 F4).
+     */
+    private fun threshold(priority: AddonRequestPriority, host: Host, essential: Boolean): Double {
+        if (priority == AddonRequestPriority.PLAY) return 1.0
+        val need = if (priority == AddonRequestPriority.FOCUS) min(1 + config.playReserve, host.capacity) else host.capacity
+        return (if (essential) need else max(2, need)).toDouble()
     }
 
     private fun paused(host: Host, now: Long): Boolean {
