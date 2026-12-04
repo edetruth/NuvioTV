@@ -25,6 +25,8 @@ allprojects {
             // jstack in Net.connect0) on the Mac and CI; we do not change upstream test code (#773, #455).
             excludeTestsMatching '*.LocalhostZeroCopyDataSourceTest'
             excludeTestsMatching '*.DefaultDataSourceRoutingTest.testRoutingToLocalhostZeroCopyWhenEnabled'
+            // Upstream test with a localhost socket timeout: flaky, failed in the #782 and #785 runs (#773).
+            excludeTestsMatching '*.UsenetSourcesConfigServerTest'
         }
     }
 }
