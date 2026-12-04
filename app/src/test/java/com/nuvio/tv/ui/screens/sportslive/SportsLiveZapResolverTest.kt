@@ -54,6 +54,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveReadyMark
 import com.nuvio.tv.core.sportslive.SportsLiveGameReadiness
 import com.nuvio.tv.core.sportslive.SportsLiveLinkSpeed
 import com.nuvio.tv.core.sportslive.SportsLiveSourceCooldown
+import com.nuvio.tv.core.sportslive.alerts.SwitchCheck
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SportsLiveZapResolverTest {
@@ -881,6 +882,122 @@ class SportsLiveZapResolverTest {
         streams.response = { flow { emit(NetworkResult.Loading); awaitCancellation() } }
         racingResolver(emptyMap()).checkAhead(ITEM)
         assertNull(readiness.of(ITEM))
+    }
+
+    // ---- #481: the check an alert's Watch waits on before it replaces what plays ----
+
+    @Test
+    fun `the switch check holds a live link and says ready`() = runTest {
+        streams.response = { twoAddons() }
+        val resolver = racingResolver(mapOf(raceSd to (100L to ProbeVerdict.DEAD), raceOther to (200L to ProbeVerdict.OK)))
+
+        assertEquals(SwitchCheck.READY, resolver.checkForSwitch(ITEM))
+        assertEquals(raceOther, readiness.heldLink(ITEM))
+    }
+
+    @Test
+    fun `the switch check searches and probes at play priority, as the viewer waits on it`() = runTest {
+        streams.response = { twoAddons() }
+        val probeLanes = mutableListOf<AddonRequestPriority?>()
+        val resolver = racingResolver(emptyMap()).also { resolver ->
+            resolver.probe = { link, _ ->
+                probeLanes += kotlinx.coroutines.currentCoroutineContext()[com.nuvio.tv.core.network.AddonPriorityElement]?.request?.priority
+                if (link == raceOther) ProbeVerdict.OK else ProbeVerdict.DEAD
+            }
+        }
+
+        resolver.checkForSwitch(ITEM)
+
+        assertEquals(listOf(AddonRequestPriority.PLAY), streams.priorities.map { it.priority }.distinct())
+        assertTrue(probeLanes.isNotEmpty())
+        assertTrue(probeLanes.all { it == AddonRequestPriority.PLAY })
+    }
+
+    @Test
+    fun `the switch check says dead only after a full search with nothing playable or every best link dead`() = runTest {
+        streams.response = { flowOf(NetworkResult.Loading, success()) }
+        assertEquals(SwitchCheck.DEAD, racingResolver(emptyMap()).checkForSwitch(ITEM))
+
+        readiness.clear()
+        streams.response = { twoAddons() }
+        val resolver = racingResolver(mapOf(raceSd to (10L to ProbeVerdict.DEAD), raceOther to (10L to ProbeVerdict.DEAD)))
+        assertEquals(SwitchCheck.DEAD, resolver.checkForSwitch(ITEM))
+    }
+
+    @Test
+    fun `the switch check is busy when the search does not finish, an add-on is busy, or every source cools down`() = runTest {
+        streams.response = { flow { emit(NetworkResult.Loading); awaitCancellation() } }
+        assertEquals(SwitchCheck.BUSY, racingResolver(emptyMap()).checkForSwitch(ITEM))
+
+        val states = AddonSourceStates()
+        streams.response = { flowOf(success()) }
+        val busy = racingResolver(emptyMap()).also { it.sourceStates = states }
+        states.set(ITEM.apiType, ITEM.id, "B", AddonSourceStates.State.RATE_LIMITED)
+        assertEquals(SwitchCheck.BUSY, busy.checkForSwitch(ITEM))
+        assertNotEquals(SportsLiveReadyMark.NO_STREAM, readiness.of(ITEM))
+
+        streams.response = { twoAddons() }
+        val cooling = racingResolver(mapOf(raceOther to (10L to ProbeVerdict.OK)))
+        cooling.cooldown = SportsLiveSourceCooldown(nowMs = { 0L }).also { it.note(ITEM.addonBaseUrl, "Sports", 5) }
+        assertEquals(SwitchCheck.BUSY, cooling.checkForSwitch(ITEM))
+    }
+
+    @Test
+    fun `links the probe cannot test switch as today, and a nuvio link is never ready (721)`() = runTest {
+        streams.response = { result(PREPARE_PRIMARY) }
+        assertEquals(SwitchCheck.UNVERIFIABLE, racingResolver(emptyMap()).checkForSwitch(ITEM))
+
+        // Probes that say nothing for sure (403, 429, timeout) cannot test the links either.
+        readiness.clear()
+        streams.response = { twoAddons() }
+        assertEquals(SwitchCheck.UNVERIFIABLE, racingResolver(emptyMap()).checkForSwitch(ITEM))
+
+        readiness.clear()
+        streams.response = { result(NUVIO) }
+        assertNotEquals(SwitchCheck.READY, racingResolver(mapOf(NUVIO to (0L to ProbeVerdict.OK))).checkForSwitch(ITEM))
+        assertNull(readiness.heldLink(ITEM))
+    }
+
+    @Test
+    fun `the switch check probes a held link again and keeps it with no search when it still plays`() = runTest {
+        streams.response = { twoAddons() }
+        val resolver = racingResolver(mapOf(raceSd to (100L to ProbeVerdict.DEAD), raceOther to (100L to ProbeVerdict.OK)))
+        resolver.checkAhead(ITEM)
+        val searches = streams.calls.size
+        probed.clear()
+
+        assertEquals(SwitchCheck.READY, resolver.checkForSwitch(ITEM))
+
+        assertEquals(listOf("Other"), probed)
+        assertEquals(searches, streams.calls.size)
+        assertEquals(raceOther, readiness.heldLink(ITEM))
+    }
+
+    @Test
+    fun `a held link that no longer plays is dropped and the switch check searches afresh`() = runTest {
+        streams.response = { twoAddons() }
+        var otherVerdict = ProbeVerdict.OK
+        val resolver = racingResolver(emptyMap())
+        resolver.probe = { link, _ ->
+            probed += link.addonName
+            if (link == raceOther) otherVerdict else ProbeVerdict.DEAD
+        }
+        resolver.checkAhead(ITEM)
+        assertEquals(raceOther, readiness.heldLink(ITEM))
+
+        otherVerdict = ProbeVerdict.DEAD
+        assertEquals(SwitchCheck.DEAD, resolver.checkForSwitch(ITEM))
+        assertNull(readiness.heldLink(ITEM))
+    }
+
+    @Test
+    fun `the switch check never trusts a cached link alone`() = runTest {
+        streams.response = { twoAddons() }
+        val resolver = racingResolver(mapOf(raceSd to (10L to ProbeVerdict.DEAD), raceOther to (50L to ProbeVerdict.OK)))
+        resolveCache.put(ITEM.streamKey, raceSd)
+
+        assertEquals(SwitchCheck.READY, resolver.checkForSwitch(ITEM))
+        assertEquals(raceOther, readiness.heldLink(ITEM))
     }
 
     // ---- #721: a nuvio:// page link never starts a game on its own, on any automatic path ----
