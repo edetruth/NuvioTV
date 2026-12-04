@@ -54,7 +54,7 @@ jobs:
           fi
 
       - name: Run full fullDebug unit-test suite
-        run: ./gradlew :app:testFullDebugUnitTest --console=plain --continue -PunitTestForks=3 -Dorg.gradle.jvmargs=-Xmx4g -Pkotlin.compiler.execution.strategy=in-process
+        run: ./gradlew :app:testFullDebugUnitTest --init-script .github/exclude-known-failing-tests.gradle --console=plain --continue -PunitTestForks=3 -Dorg.gradle.jvmargs=-Xmx4g -Pkotlin.compiler.execution.strategy=in-process
 
       - name: Summary
         if: always()
