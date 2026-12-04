@@ -239,6 +239,56 @@ class AddonHostPacerTest {
     }
 
     @Test
+    fun `782 at capacity one queued background and focus leave the last token and a start goes at once`() = runTest {
+        val pacer = pacer()
+        downToCapacityOne(pacer)
+        // Past the 5-min pause after the refusals, with the only token refilled.
+        advanceTimeBy(6 * 60_000L)
+        val sent = mutableListOf<Pair<String, Long>>()
+        val background = async { pacer.withPermit("$HOST/stream/tv/b.json", handle(AddonRequestPriority.BACKGROUND)) { sent += "background" to currentTime } }
+        val near = async { pacer.withPermit("$HOST/stream/tv/n.json", handle(AddonRequestPriority.NEAR)) { sent += "near" to currentTime } }
+        val focus = async { pacer.withPermit("$HOST/stream/tv/f.json", handle(AddonRequestPriority.FOCUS)) { sent += "focus" to currentTime } }
+        runCurrent()
+        val start = currentTime
+        val play = async { pacer.withPermit("$HOST/stream/tv/p.json", handle(AddonRequestPriority.PLAY)) { sent += "play" to currentTime } }
+        runCurrent()
+        // The start was not kept behind them for a refill (48 s at this rate): it went at once, they were not sent.
+        assertEquals(listOf("play" to start), sent)
+        assertTrue(play.await() is AddonHostPacer.Outcome.Sent)
+        listOf(background, near, focus).forEach { assertEquals(AddonHostPacer.Outcome.NotSent(AddonHostPacer.Reason.DEFERRED), it.await()) }
+    }
+
+    @Test
+    fun `782 at capacity one the essential ended re-check still goes`() = runTest {
+        // F4 (plan-754): ended games must leave Live on time, so the essential checks keep the only token.
+        val pacer = pacer()
+        downToCapacityOne(pacer)
+        advanceTimeBy(60_000L)
+        val start = currentTime
+        val outcome = pacer.withPermit("$HOST/stream/tv/e.json", handle(AddonRequestPriority.BACKGROUND, essential = true)) { currentTime }
+        assertEquals(AddonHostPacer.Outcome.Sent(start, 0L), outcome)
+    }
+
+    @Test
+    fun `782 when the cool-down lifts a queued start goes before queued checks`() = runTest {
+        val pacer = pacer()
+        pacer.onResponse("$HOST/stream/tv/r.json", 429, "2", fromCache = false)
+        val sent = mutableListOf<Pair<String, Long>>()
+        val ended = async { pacer.withPermit("$HOST/stream/tv/e.json", handle(AddonRequestPriority.BACKGROUND, essential = true)) { sent += "ended" to currentTime } }
+        val kickoff = async { pacer.withPermit("$HOST/stream/tv/k.json", handle(AddonRequestPriority.NEAR, essential = true)) { sent += "kickoff" to currentTime } }
+        runCurrent()
+        val play = async { pacer.withPermit("$HOST/stream/tv/p.json", handle(AddonRequestPriority.PLAY)) { sent += "play" to currentTime } }
+        runCurrent()
+        // Nobody is sent while the add-on cools down, a start included (its own 429 holds for every request).
+        assertTrue(sent.isEmpty())
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals("play" to 2_000L, sent.first())
+        advanceTimeBy(120_000)
+        listOf(play, ended, kickoff).forEach { assertTrue(it.await() is AddonHostPacer.Outcome.Sent) }
+    }
+
+    @Test
     fun `near waits at most 20 s before it is served as focus`() = runTest {
         val pacer = pacer()
         // Keep the bucket from ever being full: a PLAY request every 6 s.
@@ -336,6 +386,16 @@ class AddonHostPacerTest {
     /** A paced PLAY request to [url] that the host accepts. */
     private suspend fun accepted(pacer: AddonHostPacer, url: String) {
         pacer.withPermit(url, handle(AddonRequestPriority.PLAY)) { pacer.onResponse(url, 200, null, fromCache = false) }
+    }
+
+    /** Three refusal episodes, each ended by an accepted request: the host's bucket is down to 1 (rate 1.25/min). */
+    private suspend fun TestScope.downToCapacityOne(pacer: AddonHostPacer) {
+        repeat(3) { episode ->
+            pacer.onResponse("$HOST/stream/tv/r$episode.json", 429, "1", fromCache = false)
+            advanceTimeBy(2_000)
+            accepted(pacer, "$HOST/stream/tv/o$episode.json")
+        }
+        assertEquals(1, pacer.stats().single().capacity)
     }
 
     private companion object {
