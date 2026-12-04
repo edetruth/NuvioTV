@@ -104,7 +104,7 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   plays (the full player, a movie, dual screen, the mini player), the game is checked first (`checkForSwitch`: the held
   link probed again, else a fresh search and probe, PLAY priority, at most 10 s): Ready or links that can't be tested
   (debrid, server, YouTube) switch as before; no working stream stays with the toast above; no sure answer (busy add-on,
-  timeout) stays with "A source is busy right now / Try again shortly". While Watch waits past the countdown the card
+  a probe that timed out or was refused, 403 or 429) stays with "A source is busy right now / Try again shortly". While Watch waits past the countdown the card
   says "Switching to <game>..." and Back still stays. With nothing playing, no extra check. A hidden result's replay
   keeps its own lookup.
 - "At tip-off" setting: Remind me (default) or Switch automatically (10 s countdown, never over a live game on screen,

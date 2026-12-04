@@ -58,29 +58,35 @@ internal class SportsLiveAlertSwitch(
     }
 
     private suspend fun decide(item: SportsLiveItem, protects: Boolean): Decision {
-        // The decision runs in the screen's scope: nothing may fail it (a failed child would cancel that scope).
-        val card = try {
-            freshCard(item)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            item
-        }
-        val step = SportsLiveAlertSwitchGate.before(
-            readiness.of(card),
-            readiness.heldWithin(card, SportsLiveAlertSwitchGate.READY_FRESH_MS),
-            protects
-        )
-        if (step != SwitchStep.CHECK) return Decision(card, step)
-        val found = try {
-            withTimeoutOrNull(SportsLiveAlertSwitchGate.CHECK_CAP_MS) { check(card) } ?: SwitchCheck.BUSY
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // A check that broke proves nothing: stay, never switching blind.
-            SwitchCheck.BUSY
-        }
-        return Decision(card, SportsLiveAlertSwitchGate.after(found))
+        var card = item
+        // One cap for the whole decision, the fresh card's load included (#481 review); past it: busy, stay.
+        val step = withTimeoutOrNull(SportsLiveAlertSwitchGate.CHECK_CAP_MS) {
+            card = withTimeoutOrNull(SportsLiveAlertSwitchGate.FRESH_CARD_MS) { orNull { freshCard(item) } } ?: item
+            val before = SportsLiveAlertSwitchGate.before(
+                readiness.of(card),
+                readiness.heldWithin(card, SportsLiveAlertSwitchGate.READY_FRESH_MS),
+                protects
+            )
+            if (before != SwitchStep.CHECK) {
+                before
+            } else {
+                // A check that broke proves nothing: stay, never switching blind.
+                SportsLiveAlertSwitchGate.after(orNull { check(card) } ?: SwitchCheck.BUSY)
+            }
+        } ?: SwitchStep.STAY_BUSY
+        return Decision(card, step)
+    }
+
+    /**
+     * [block], or null when it fails: the decision runs in the screen's scope, where nothing may fail it (a failed child
+     * would cancel that scope). Cancellation passes.
+     */
+    private suspend fun <T> orNull(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 }
 

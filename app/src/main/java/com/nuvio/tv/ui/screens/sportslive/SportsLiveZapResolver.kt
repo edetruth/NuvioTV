@@ -1006,10 +1006,9 @@ class SportsLiveZapResolver @Inject constructor(
                 readiness.noStream(item.streamKey)
                 SwitchCheck.DEAD
             }
-            // Other sources were not searched to the end: they may still hold a working link.
-            allDead -> SwitchCheck.BUSY
-            // Probes said nothing for sure (403, 429, a timeout): the links could not be tested.
-            else -> SwitchCheck.UNVERIFIABLE
+            // Other sources were not searched to the end, or probes said nothing for sure (403, 429, a timeout): no sure
+            // answer, so working playback stays (#481 review B1). UNVERIFIABLE is only for links no probe can test.
+            else -> SwitchCheck.BUSY
         }
     }
 
@@ -1022,16 +1021,20 @@ class SportsLiveZapResolver @Inject constructor(
     /**
      * The check an alert's Watch waits on before it replaces what plays (#481, make before break): in the PLAY lane, as
      * the viewer waits on it (#782: it may take a host's last token). A held link is probed again first ([verifyAndHold],
-     * no search); still live, it stays held and the game is [SwitchCheck.READY]. Otherwise the held link goes and the game
-     * is searched and probed afresh, the resolve cache never standing in for the search. The caller caps the wait.
+     * no search); still live, it stays held and the game is [SwitchCheck.READY]; proved dead, the held link goes. Then the
+     * game is searched and probed afresh, the resolve cache never standing in for the search. The caller caps the wait.
      */
     suspend fun checkForSwitch(item: SportsLiveItem): SwitchCheck = withContext(AddonPriorityElement(AddonRequestPriority.PLAY)) {
         val held = readiness.heldLink(item)
         if (held != null) {
-            if (verifyAndHold(item, held) == ProbeVerdict.OK) return@withContext SwitchCheck.READY
-            readiness.linkFailed(item.streamKey, held.getStreamUrl())
-            item.alternates.forEach { readiness.linkFailed(it.streamKey, held.getStreamUrl()) }
-            resolveCache.invalidate(item.streamKey)
+            val verdict = verifyAndHold(item, held)
+            if (verdict == ProbeVerdict.OK) return@withContext SwitchCheck.READY
+            // Only a link proved dead loses its Ready mark; a re-probe that said nothing for sure keeps it (#481 review).
+            if (verdict == ProbeVerdict.DEAD) {
+                readiness.linkFailed(item.streamKey, held.getStreamUrl())
+                item.alternates.forEach { readiness.linkFailed(it.streamKey, held.getStreamUrl()) }
+                resolveCache.invalidate(item.streamKey)
+            }
         }
         checkAheadNow(item, fromCache = false)
     }
