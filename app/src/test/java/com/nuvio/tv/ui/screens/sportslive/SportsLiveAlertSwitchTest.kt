@@ -171,58 +171,44 @@ class SportsLiveAlertSwitchTest {
     }
 
     @Test
-    fun `a slow fresh-card load counts inside the cap, falls back to the alert's card, and stays busy at 10 s (481 review)`() = runTest {
+    fun `a fresh card not loaded in time stays busy, with no check and no switch on the alert's own card (481 fix-check)`() = runTest {
         var freshCancelled = false
-        var checkCancelled = false
-        answer = {
-            try {
-                awaitCancellation()
-            } finally {
-                checkCancelled = true
-            }
-        }
-        val switch = SportsLiveAlertSwitch(
-            scope = backgroundScope,
-            freshCard = {
-                try {
-                    awaitCancellation()
-                } finally {
-                    freshCancelled = true
+        listOf(true, false).forEach { protects ->
+            val switch = SportsLiveAlertSwitch(
+                scope = backgroundScope,
+                freshCard = {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        freshCancelled = true
+                    }
+                },
+                readiness = readiness,
+                check = { item ->
+                    checked += item
+                    SwitchCheck.READY
                 }
-            },
-            readiness = readiness,
-            check = { item ->
-                checked += item
-                answer(item)
-            }
-        )
-        val start = currentTime
-        val decision = switch.await(1L, GAME, protects = true)
-        assertEquals(SwitchStep.STAY_BUSY, decision.step)
-        assertEquals(GAME, decision.card)
-        assertEquals(SportsLiveAlertSwitchGate.CHECK_CAP_MS, currentTime - start)
-        assertTrue(freshCancelled)
-        assertTrue(checkCancelled)
-        assertEquals(listOf(GAME), checked)
+            )
+            val start = currentTime
+            val decision = switch.await(1L, GAME, protects)
+            assertEquals(SwitchStep.STAY_BUSY, decision.step)
+            assertEquals(SportsLiveAlertSwitchGate.FRESH_CARD_MS, currentTime - start)
+            assertTrue(freshCancelled)
+        }
+        assertTrue(checked.isEmpty())
     }
 
     @Test
-    fun `a fresh-card load past its own limit uses the alert's card and still decides`() = runTest {
-        readiness.noStream(GAME.streamKey)
+    fun `a fresh card that fails to load stays busy, even for a game the alert's card says is Ready`() = runTest {
+        readiness.ready(GAME.streamKey, LINK)
         val switch = SportsLiveAlertSwitch(
             scope = backgroundScope,
-            freshCard = {
-                delay(SportsLiveAlertSwitchGate.FRESH_CARD_MS + 5_000)
-                it.copy(addonId = "late")
-            },
+            freshCard = { error("load broke") },
             readiness = readiness,
             check = { SwitchCheck.READY }
         )
-        val start = currentTime
-        val decision = switch.await(1L, GAME, protects = true)
-        assertEquals(GAME, decision.card)
-        assertEquals(SwitchStep.STAY_DEAD, decision.step)
-        assertEquals(SportsLiveAlertSwitchGate.FRESH_CARD_MS, currentTime - start)
+        assertEquals(SwitchStep.STAY_BUSY, switch.await(1L, GAME, protects = true).step)
+        assertEquals(SwitchStep.STAY_BUSY, switch.await(2L, GAME, protects = false).step)
     }
 
     @Test
