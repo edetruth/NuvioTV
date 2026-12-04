@@ -18,6 +18,17 @@ class SportsLiveRecoveryLadderTest {
     private fun ladder() = SportsLiveRecoveryLadder(budget, nowMs = { now })
 
     @Test
+    fun `a nuvio page link is never a recovery candidate`() {
+        val nuvio = Stream(
+            name = "Open page", title = null, description = null, url = null, ytId = null, infoHash = null, fileIdx = null,
+            externalUrl = "nuvio://page/example", behaviorHints = null, addonName = "Sports", addonLogo = null
+        )
+        val real = nuvio.copy(url = "https://cdn.example.invalid/a.m3u8", externalUrl = null)
+
+        assertEquals(listOf(real), SportsLiveRecoveryCandidates.eligible(GAME, listOf(nuvio, real), links, emptySet()))
+    }
+
+    @Test
     fun `a link is retried as is once, then the next link is tried`() {
         val ladder = ladder()
         assertEquals(Step.RETRY_SAME, ladder.decide(GAME, A, Problem.FROZEN))

@@ -324,6 +324,28 @@ class SportsLiveExtraSourcesTest {
         failedInfoHash = null
     )
 
+    private val nuvioExtra = stream("N", null, "two").copy(externalUrl = "nuvio://page/example")
+
+    @Test
+    fun `a nuvio link among the extras is never the fallback`() {
+        val manual = settings.copy(streamAutoPlayMode = StreamAutoPlayMode.MANUAL)
+        for (mode in listOf(settings, manual)) {
+            val next = sportsLiveFallbackCandidate(
+                streams = primary, extras = listOf(nuvioExtra) + extras, extrasAllowed = true, settings = mode,
+                installedAddonNames = setOf("one", "two"),
+                triedKeys = primary.map { it.sourceFallbackKey() }.toSet(), failedAddonName = "one", failedInfoHash = null
+            )
+            assertEquals(extras[0], next)
+        }
+        assertNull(candidate(emptyList(), listOf(nuvioExtra)))
+        assertNull(
+            sportsLiveFallbackCandidate(
+                streams = emptyList(), extras = listOf(nuvioExtra), extrasAllowed = true, settings = manual,
+                installedAddonNames = setOf("one", "two"), triedKeys = emptySet(), failedAddonName = "one", failedInfoHash = null
+            )
+        )
+    }
+
     @Test
     fun `without extras the candidate is upstream's`() {
         val tried = setOf(primary[0].sourceFallbackKey())

@@ -883,6 +883,76 @@ class SportsLiveZapResolverTest {
         assertNull(readiness.of(ITEM))
     }
 
+    // ---- #721: a nuvio:// page link never starts a game on its own, on any automatic path ----
+
+    @Test
+    fun `a nuvio link first is not picked in manual mode or by the autoplay choice`() = runTest {
+        settings = PlayerSettings(streamAutoPlayMode = StreamAutoPlayMode.MANUAL)
+        streams.response = { result(NUVIO, SD) }
+        assertEquals(SD, newResolver().resolve(ITEM))
+
+        settings = PlayerSettings(streamAutoPlayMode = StreamAutoPlayMode.FIRST_STREAM)
+        assertEquals(SD, newResolver().resolve(ITEM))
+    }
+
+    @Test
+    fun `a list with only a nuvio link resolves to nothing`() = runTest {
+        streams.response = { result(NUVIO) }
+        assertNull(newResolver().resolve(ITEM))
+        settings = PlayerSettings(streamAutoPlayMode = StreamAutoPlayMode.MANUAL)
+        assertNull(newResolver().resolve(ITEM))
+    }
+
+    @Test
+    fun `a nuvio link is not the quarantined fallback either`() = runTest {
+        links.failed(ITEM.streamKey, SD.url)
+        streams.response = { result(NUVIO, SD) }
+        assertEquals(SD, newResolver().resolve(ITEM))
+    }
+
+    @Test
+    fun `a nuvio link is not picked at the soft deadline or when the search finishes`() = runTest {
+        settings = PlayerSettings(streamAutoPlayMode = StreamAutoPlayMode.REGEX_MATCH, streamAutoPlayRegex = "4K")
+        streams.response = { flow { emit(success(NUVIO, SD)); awaitCancellation() } }
+        assertEquals(SD, newResolver().resolve(ITEM))
+
+        streams.response = { flowOf(success(NUVIO, SD)) }
+        assertEquals(SD, newResolver().resolve(ITEM))
+    }
+
+    @Test
+    fun `a merged game never picks a nuvio link from any of its sources`() = runTest {
+        streams.responses["game"] = { flowOf(success(NUVIO)) }
+        streams.responses["alt1"] = { flowOf(success(NUVIO, HD, addon = "Other")) }
+        streams.responses["alt2"] = { flowOf(success(NUVIO, addon = "Third")) }
+        assertEquals(HD, newResolver().resolve(MERGED))
+    }
+
+    @Test
+    fun `a nuvio link is never raced or held as the ready link`() = runTest {
+        streams.response = {
+            flowOf(
+                NetworkResult.Loading,
+                NetworkResult.Success(
+                    listOf(
+                        AddonStreams(addonName = "Sports", addonLogo = null, streams = listOf(NUVIO, raceSd)),
+                        AddonStreams(addonName = "Other", addonLogo = null, streams = listOf(NUVIO, raceOther))
+                    )
+                )
+            )
+        }
+        val resolver = racingResolver(mapOf(raceSd to (100L to ProbeVerdict.OK), raceOther to (300L to ProbeVerdict.OK)))
+        assertEquals(raceSd, resolver.resolve(ITEM))
+        assertEquals(listOf("Other", "Sports"), probed.sorted())
+
+        resolveCache.clear()
+        streams.response = { result(NUVIO) }
+        readiness.clear()
+        resolver.checkAhead(ITEM)
+        assertNull(readiness.heldLink(ITEM))
+        assertTrue(readiness.of(ITEM) != SportsLiveReadyMark.READY)
+    }
+
     // ---- live.20 1b: the HARD RULE, "▶ Ready" holds its verified link and OK plays it ----
 
     @Test
@@ -1202,6 +1272,7 @@ class SportsLiveZapResolverTest {
         val SD = stream(url = "https://cdn.example/sd.m3u8", name = "Sports 720p")
         val HD = stream(url = "https://cdn.example/hd.m3u8", name = "Sports 1080p")
         val WEB = stream(externalUrl = "https://site.example/watch", name = "Watch on web")
+        val NUVIO = stream(externalUrl = "nuvio://page/example", name = "Open page")
         val OTHER_HD = stream(url = "https://cdn3.example/hd.m3u8", name = "Third 1080p", addonName = "Third")
         val JUNK = stream(url = "https://site.example/", name = "Support us")
         val PREPARE_ALT = stream(url = "https://cdn2.example/debrid", name = "Other debrid", addonName = "Other")

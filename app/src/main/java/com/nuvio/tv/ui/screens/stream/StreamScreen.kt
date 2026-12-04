@@ -107,6 +107,7 @@ import com.nuvio.tv.ui.screens.player.LoadingOverlay
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveSourceNoticeRow
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveSourceNotice
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveStreamScreenOrder
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveRefusesAutoExternal
 import com.nuvio.tv.core.sportslive.SportsLiveLinkMark
 import com.nuvio.tv.ui.screens.sportslive.SPORTS_LIVE_FAILED_LINK_ALPHA
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveDidntWorkHeader
@@ -226,8 +227,11 @@ fun StreamScreen(
         }
     }
 
-    fun openExternalInBrowser(playbackInfo: StreamPlaybackInfo): Boolean {
+    fun openExternalInBrowser(playbackInfo: StreamPlaybackInfo, userPicked: Boolean): Boolean {
         if (!playbackInfo.isExternal) return false
+        // Fork #721: the one guard for every automatic path - Sports & Live never opens an external link nobody
+        // picked; the auto-play ends and the list stays for the viewer's own pick.
+        if (sportsLiveRefusesAutoExternal(playbackInfo.isExternal, userPicked, uiState.contentId, uiState.videoId)) return true
         val url = playbackInfo.url?.takeIf { it.isNotBlank() } ?: return false
         val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             .addCategory(Intent.CATEGORY_BROWSABLE)
@@ -250,8 +254,8 @@ fun StreamScreen(
         }
     }
 
-    fun routePlayback(playbackInfo: StreamPlaybackInfo) {
-        if (openExternalInBrowser(playbackInfo)) {
+    fun routePlayback(playbackInfo: StreamPlaybackInfo, userPicked: Boolean) {
+        if (openExternalInBrowser(playbackInfo, userPicked)) {
             return
         }
         val preference = if (playbackInfo.forcesInternalPlayer) PlayerPreference.INTERNAL else playerPreference ?: return
@@ -277,7 +281,7 @@ fun StreamScreen(
     }
 
     fun routeAutoPlay(playbackInfo: StreamPlaybackInfo) {
-        if (openExternalInBrowser(playbackInfo)) {
+        if (openExternalInBrowser(playbackInfo, userPicked = false)) {
             viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
             return
         }
@@ -324,7 +328,7 @@ fun StreamScreen(
             return
         } else {
             pendingRestoreOnResume = true
-            routePlayback(playbackInfo)
+            routePlayback(playbackInfo, userPicked = false)
             viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
         }
     }
@@ -540,7 +544,7 @@ fun StreamScreen(
                             )
                             if (playbackInfo != null) {
                                 pendingRestoreOnResume = true
-                                routePlayback(playbackInfo)
+                                routePlayback(playbackInfo, userPicked = true)
                                 viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
                             }
                         }
@@ -564,7 +568,7 @@ fun StreamScreen(
                             if (playbackInfo != null) {
                                 viewModel.persistBingeGroupForStream(stream)
                                 pendingRestoreOnResume = true
-                                routePlayback(playbackInfo)
+                                routePlayback(playbackInfo, userPicked = true)
                                 viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed)
                             }
                         }
@@ -624,7 +628,7 @@ fun StreamScreen(
                     showP2pConsentDialog = false
                     val info = pendingTorrentPlaybackInfo!!
                     pendingTorrentPlaybackInfo = null
-                    routePlayback(info)
+                    routePlayback(info, userPicked = false)
                 },
                 onDismiss = {
                     showP2pConsentDialog = false

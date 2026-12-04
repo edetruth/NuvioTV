@@ -2178,7 +2178,7 @@ fun PlayerRuntimeController.onEvent(
             filterEpisodeStreamsByAddon(event.addonName)
         }
         is PlayerEvent.OnEpisodeStreamSelected -> {
-            switchToEpisodeStream(event.stream)
+            switchToEpisodeStream(event.stream, userPicked = true)
         }
         PlayerEvent.OnShowSourcesPanel -> {
             showSourcesPanel()
@@ -2215,7 +2215,7 @@ fun PlayerRuntimeController.onEvent(
         }
         is PlayerEvent.OnSourceStreamSelected -> {
             beginStreamFallbackSession(event.stream, _uiState.value.sourceFilteredStreams.ifEmpty { _uiState.value.sourceAllStreams })
-            switchToSourceStream(event.stream)
+            switchToSourceStream(event.stream, userPicked = true)
         }
         PlayerEvent.OnDismissTransientOverlay -> {
             _uiState.update {

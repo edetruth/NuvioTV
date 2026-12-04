@@ -2,7 +2,7 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import androidx.annotation.VisibleForTesting
 import com.nuvio.tv.core.network.NetworkResult
-import com.nuvio.tv.core.player.StreamAutoPlaySelector
+import com.nuvio.tv.core.sportslive.SportsLiveAutoStart
 import com.nuvio.tv.core.sportslive.SportsLiveSourceLabels
 import com.nuvio.tv.core.sportslive.SportsLiveSourceReliability
 import com.nuvio.tv.data.local.PlayerSettings
@@ -647,6 +647,23 @@ private fun appendExtraGroups(
 }
 
 /**
+ * [streams] an automatic pick may choose from (#721). A pick that originates from Sports & Live (any of [ids], the
+ * content or video id, marked by [SportsLiveExtraSources.markSportsPlayback] at every Sports & Live entry) only gets the
+ * streams that [SportsLiveAutoStart.mayAutoStart]; any other content keeps its list (nuvio:// pages are intended there).
+ */
+internal fun sportsLiveAutoPickable(streams: List<Stream>, vararg ids: String?): List<Stream> =
+    if (ids.any(SportsLiveExtraSources::isSportsPlayback)) streams.filter(SportsLiveAutoStart::mayAutoStart) else streams
+
+/**
+ * The sink guard (#721): whether an external link ([isExternal], a nuvio:// page) about to be opened must be refused
+ * because nobody picked it ([userPicked] false) and the playback is Sports & Live (any of [ids] marked by
+ * [SportsLiveExtraSources.markSportsPlayback]). Checked where the player and the Stream screen open external links, so
+ * no automatic path can open one for Sports & Live, whichever list it picked from. Other content is unchanged.
+ */
+internal fun sportsLiveRefusesAutoExternal(isExternal: Boolean, userPicked: Boolean, vararg ids: String?): Boolean =
+    isExternal && !userPicked && ids.any(SportsLiveExtraSources::isSportsPlayback)
+
+/**
  * The source fallback's next candidate when [extras] (a merged game's other addons' streams) exist.
  * The card's sources (the primary's streams, and the extras grouped by addon/provider name) are
  * tried in reliability order ([sourceScore], see [SportsLiveSourceReliability.rank]; the primary
@@ -679,7 +696,7 @@ internal fun sportsLiveFallbackCandidate(
         stream.sourceFallbackKey() !in triedKeys &&
             !(failedInfoHash != null && stream.addonName == failedAddonName &&
                 stream.getEffectiveInfoHash().equals(failedInfoHash, ignoreCase = true)) &&
-            !stream.isExternal() && StreamAutoPlaySelector.isPlayable(stream)
+            SportsLiveAutoStart.mayAutoStart(stream)
     }
     if (extras.isEmpty()) return pick(streams)
     // The Sources panel's list holds the extras too; they are tried as their own sources.
@@ -687,6 +704,7 @@ internal fun sportsLiveFallbackCandidate(
     val primary = streams.filterNot { it.sourceFallbackKey() in extraKeys }
     val untried = extras.filterNot { stream ->
         stream.sourceFallbackKey() in triedKeys ||
+            stream.isExternal() ||
             stream.serverTarget != null ||
             stream.youTubeIdToResolve() != null ||
             (failedInfoHash != null && stream.addonName == failedAddonName &&
@@ -706,7 +724,7 @@ internal fun sportsLiveFallbackCandidate(
     eligible.forEach { index -> pick(groups[index])?.let { return it } }
     if (!extrasAllowed || honoursAutoPlayFilters(settings)) return null
     return ranked.filter { it != 0 }.firstNotNullOfOrNull { index ->
-        groups[index].firstOrNull(StreamAutoPlaySelector::isPlayable)
+        groups[index].firstOrNull(SportsLiveAutoStart::mayAutoStart)
     }
 }
 
