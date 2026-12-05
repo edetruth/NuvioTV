@@ -14,8 +14,9 @@ import java.util.Locale
  * has an end of life. Once it has been listed longer than its sport's longest plausible run ([capOf], the #454 table,
  * #825: cricket 9 h, golf 12 h, an unknown sport 4 h 50), counted from when it was first seen, it is **capped**: it moves to
  * the neutral group (Live now's Other streams, [SportsLiveOtherStreams]; why line [WHY]), never LIVE, never Probably live,
- * never counted, still playable, never dropped while its add-on lists it. Q2: one whose every source's lookups found no
- * stream goes there at once.
+ * never counted, still playable, never dropped while its add-on lists it. An empty stream lookup is no end (#145: the row
+ * stays, dimmed "no streams yet"; Q2's early move is for a dead-link verdict only, which the classic list does not run on
+ * untimed cards; ESPN-first's pass does).
  *
  * Never capped: channels, live-coverage streams (RedZone, Court 1: channels in all but kind), replays, a card with a timed
  * start on any source (timed cards keep the overdue rule, [SportsLiveLiveDuration.isOverdue]), or a card a score source
@@ -35,19 +36,11 @@ class SportsLiveUnconfirmedCards(private val enabled: Boolean = UNCONFIRMED_CARD
 
     /**
      * True when [card] is capped at [nowMs] (see the class doc). Notes the sighting of each of its sources.
-     * [noStreamKeys]: source keys whose every lookup found no stream (Q2).
      */
-    fun capped(
-        card: SportsLiveItem,
-        nowMs: Long,
-        matched: SportsLiveMatchedEvents = SportsLiveMatchedEvents.shared,
-        noStreamKeys: Set<String> = emptySet()
-    ): Boolean {
+    fun capped(card: SportsLiveItem, nowMs: Long, matched: SportsLiveMatchedEvents = SportsLiveMatchedEvents.shared): Boolean {
         if (!enabled || !eligible(card)) return false
         if (sourcesOf(card).any { matched.leagueOf(it.streamKey) != null }) return false
-        val first = firstSeen(card, nowMs)
-        if (card.hasEnded(noStreamKeys)) return true
-        return nowMs - first > capOf(card)
+        return nowMs - firstSeen(card, nowMs) > capOf(card)
     }
 
     /** When the next of [cards] not capped yet will be ([capped]), or null when none will. For a wake, never a poll. */

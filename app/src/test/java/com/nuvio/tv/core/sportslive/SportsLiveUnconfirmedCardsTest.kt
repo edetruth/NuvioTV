@@ -146,12 +146,11 @@ class SportsLiveUnconfirmedCardsTest {
     }
 
     @Test
-    fun `no stream on every source goes neutral at once`() {
+    fun `an empty stream lookup is no end`() {
+        // #145: "no streams yet" keeps the row (dimmed); only the cap moves an untimed card.
         val rule = SportsLiveUnconfirmedCards(enabled = true)
         val card = untimed()
-        assertTrue(rule.capped(card, t0, SportsLiveMatchedEvents(), noStreamKeys = setOf(card.streamKey)))
-        val merged = card.copy(alternates = listOf(untimed(addon = "b")))
-        assertFalse(rule.capped(merged, t0, SportsLiveMatchedEvents(), noStreamKeys = setOf(card.streamKey)))
+        assertFalse(SportsLiveOtherStreams.split(listOf(card), t0, SportsLiveNoEspnGames(), SportsLiveMatchedEvents(), rule).second.isNotEmpty())
     }
 
     @Test
