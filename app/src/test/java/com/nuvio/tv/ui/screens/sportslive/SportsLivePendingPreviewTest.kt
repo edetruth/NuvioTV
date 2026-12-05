@@ -48,8 +48,8 @@ class SportsLivePendingPreviewTest {
 
     @Test
     fun `the same card is loading then matched once its scores land`() {
-        assertEquals(SportsLivePreviewMatch.Loading, sportsLivePreviewMatch(pacers, null, unmatched = false, mode = ScoresMode.HIDE))
-        assertEquals(SportsLivePreviewMatch.Matched(event), sportsLivePreviewMatch(pacers, event, unmatched = false, mode = ScoresMode.HIDE))
+        assertEquals(SportsLivePreviewMatch.Loading, sportsLivePreviewMatch(pacers, null, unmatched = false, mode = ScoresMode.HIDE_UNTIL_FOCUSED))
+        assertEquals(SportsLivePreviewMatch.Matched(event), sportsLivePreviewMatch(pacers, event, unmatched = false, mode = ScoresMode.HIDE_UNTIL_FOCUSED))
     }
 
     @Test
