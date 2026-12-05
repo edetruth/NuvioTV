@@ -447,11 +447,14 @@ class SportsLiveGameViewModel internal constructor(
         val fetch: suspend (EspnLeague, String) -> GameSummaryLoad = if (scoresOff) loadSummaryScoresOff else loadSummary
         val values = buffer
         var nextFetchAt = now()
+        var kickoffAt: Long? = null
         while (true) {
             if (now() >= nextFetchAt) {
                 val live = when (val load = fetch(event.league, event.eventId)) {
                     is GameSummaryLoad.Loaded -> {
                         val wait = when {
+                            // #811: a game not started yet has no result to protect: its Preview shows at once.
+                            notStarted(load.summary) -> 0L
                             !load.final || sawUnfinished -> delayMs()
                             // #649 B1: a failed read holds the full delay (never 0, the safe side); a cancel stays a cancel.
                             openedUnfinished -> try {
@@ -467,7 +470,8 @@ class SportsLiveGameViewModel internal constructor(
                         values.push(load.summary, now(), wait)
                         // A retry that worked waits out the score delay on the skeleton, not on "Trying..." (review R5).
                         if (page.value.status == GameLoadStatus.FAILED) page.update { it.copy(status = GameLoadStatus.LOADING, retrying = false) }
-                        !load.final && load.summary.isLive
+                        kickoffAt = load.summary.startMs.takeIf { load.summary.state == ScoreState.PRE }
+                        !load.final && (load.summary.isLive || preStartWatch(load.summary))
                     }
                     GameSummaryLoad.Failed -> {
                         if (page.value.summary == null && values.nextDueAt(now()) == null) {
@@ -477,7 +481,7 @@ class SportsLiveGameViewModel internal constructor(
                         event.state == ScoreState.IN || page.value.summary?.isLive == true
                     }
                 }
-                nextFetchAt = if (live) now() + REFRESH_MS else Long.MAX_VALUE
+                nextFetchAt = if (live) kickoffAt?.takeIf { it > now() } ?: (now() + REFRESH_MS) else Long.MAX_VALUE
             }
             values.current(now())?.let { shown ->
                 page.update { it.copy(summary = shown, status = GameLoadStatus.READY, retrying = false) }
@@ -487,6 +491,17 @@ class SportsLiveGameViewModel internal constructor(
             delay((wake - now()).coerceAtLeast(0))
         }
     }
+
+    /** #811: ESPN says not started and the scheduled start is not past by [LATE_START_MS] (a late flip counts as started, #826). */
+    private fun notStarted(summary: GameSummary): Boolean =
+        summary.state == ScoreState.PRE && (summary.startMs?.let { now() < it + LATE_START_MS } ?: true)
+
+    /**
+     * #826: an upcoming page asks again at kick-off, then every [REFRESH_MS] for [PRE_WATCH_MS], so a game that starts
+     * while the page is open is seen and its new summaries wait the usual hold.
+     */
+    private fun preStartWatch(summary: GameSummary): Boolean =
+        summary.state == ScoreState.PRE && summary.startMs?.let { now() < it + PRE_WATCH_MS } == true
 
     /** Try again on the failure card (#97): the load runs afresh; the button reads "Trying..." until it ends. */
     fun retry() {
@@ -547,6 +562,12 @@ class SportsLiveGameViewModel internal constructor(
     companion object {
         /** A live game's summary is fetched again this often while the page is visible. */
         const val REFRESH_MS = 30_000L
+
+        /** A game ESPN still calls upcoming this long after its scheduled start counts as started (#826). */
+        const val LATE_START_MS = 5 * 60_000L
+
+        /** How long past its scheduled start an upcoming page keeps asking whether the game began (#826). */
+        const val PRE_WATCH_MS = 30 * 60_000L
     }
 }
 
