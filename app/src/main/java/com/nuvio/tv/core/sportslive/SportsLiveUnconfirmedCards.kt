@@ -51,12 +51,16 @@ class SportsLiveUnconfirmedCards(
         return nowMs - first > cap
     }
 
-    /** When the next of [cards] not capped yet will be ([capped]), or null when none will. For a wake, never a poll. */
+    /**
+     * When the next of [cards] not capped yet will be ([capped]), or null when none will. For a wake, never a poll. A card
+     * not sighted yet counts as first seen at [nowMs] only when [unsighted] (a card a source matched is never sighted).
+     */
     @Synchronized
-    fun nextChangeAt(cards: List<SportsLiveItem>, nowMs: Long): Long? {
+    fun nextChangeAt(cards: List<SportsLiveItem>, nowMs: Long, unsighted: Boolean = true): Long? {
         if (!enabled) return null
         return cards.asSequence().filter(::eligible).mapNotNull { card ->
             val kept = keptOf(card, nowMs)
+            if (kept == null && !unsighted) return@mapNotNull null
             val first = kept?.first ?: nowMs
             val cap = kept?.second ?: capOf(card)
             (first + cap + 1).takeIf { it > nowMs }
@@ -66,10 +70,16 @@ class SportsLiveUnconfirmedCards(
     /** Emits once, then each time one of [cards] becomes capped ([nextChangeAt]); ends when none will. */
     fun wakes(cards: List<SportsLiveItem>, clock: () -> Long = System::currentTimeMillis): Flow<Unit> = flow {
         emit(Unit)
+        // #871: each cap is woken for once, and only from a kept sighting after the first wait (a card no list sighted, as
+        // one a score source matched, would otherwise be waited for again a cap later, for ever). The wait is read off
+        // [clock] but runs on the scheduler's delay; a clock that has not reached a cap already woken for (a test
+        // scheduler, a clock set back) never waits for it again.
+        var woken = Long.MIN_VALUE
         while (true) {
             val now = clock()
-            val next = nextChangeAt(cards, now) ?: break
+            val next = nextChangeAt(cards, maxOf(now, woken), unsighted = woken == Long.MIN_VALUE) ?: break
             delay(next - now)
+            woken = next
             emit(Unit)
         }
     }

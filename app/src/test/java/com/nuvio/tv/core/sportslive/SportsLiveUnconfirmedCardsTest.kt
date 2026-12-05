@@ -14,6 +14,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.TeamDirectory
 import com.nuvio.tv.domain.model.SportsLiveItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
@@ -23,6 +24,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * #808 (+ #825, review B1, #857, #858): an untimed add-on "live" card no score source confirms leaves the live lists for the
@@ -300,5 +302,31 @@ class SportsLiveUnconfirmedCardsTest {
         assertEquals(start + cap + 1, currentTime)
         assertTrue(rule.capped(card, currentTime, SportsLiveMatchedEvents()))
         assertNull(rule.nextChangeAt(listOf(card), currentTime))
+    }
+
+    // #871: the player panel waits on the wall clock with the scheduler's delay. Under a test scheduler the wall clock stands
+    // still while the delay passes, so the wait for one cap came round again for ever and the full suite hung.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a wall clock that stands still wakes once for each cap then ends`() = runTest(timeout = 30.seconds) {
+        val rule = SportsLiveUnconfirmedCards(enabled = true)
+        val soccer = untimed()
+        val cricket = untimed(name = "India vs Australia", sport = "Cricket")
+        assertTrue(rule.capOf(cricket) > rule.capOf(soccer))
+        rule.capped(soccer, t0, SportsLiveMatchedEvents())
+        rule.capped(cricket, t0, SportsLiveMatchedEvents())
+        // Bounded, so the old endless wait fails here instead of hanging: the first build, then one wake per cap.
+        val wakes = rule.wakes(listOf(soccer, cricket)) { t0 }.take(10).toList()
+        assertEquals(3, wakes.size)
+    }
+
+    // #871: a card no list sights (a score source matched it, so [SportsLiveUnconfirmedCards.capped] never notes it) was
+    // waited for again one cap after every wake, for ever: the player panel's test never went idle.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a card never sighted is waited for once then the wakes end`() = runTest(timeout = 30.seconds) {
+        val rule = SportsLiveUnconfirmedCards(enabled = true)
+        val wakes = rule.wakes(listOf(untimed())) { t0 }.take(10).toList()
+        assertEquals(2, wakes.size)
     }
 }
