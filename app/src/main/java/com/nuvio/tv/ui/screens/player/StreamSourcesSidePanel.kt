@@ -606,7 +606,8 @@ internal fun findCurrentStreamIndex(
     currentStreamUrl: String?,
     currentStreamName: String?,
     currentStreamDescription: String?,
-    currentFilename: String?
+    currentFilename: String?,
+    exactSource: Boolean = false
 ): Int {
     if (streams.isEmpty()) return -1
 
