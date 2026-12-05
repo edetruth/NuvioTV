@@ -59,7 +59,7 @@ Sports & Live section, second tab (Live now / Upcoming / Channels / Replays / Re
 | OK | stage **Remind me** / **Reminder on** | sets or cancels the reminder for this game |
 | OK | stage **Watch** | plays the game's best stream |
 | OK | stage **More...** | the card menu |
-| Hold OK | row | the same card menu (Remind me, Choose stream, Watch with another game, Teams..., Details, Hide from Live Now, Report a problem last) |
+| Hold OK | row | the same card menu (Remind me, Game preview, Choose stream, Watch with another game, Teams..., Details, Hide from Live Now, Report a problem last) |
 | Back | list or day bar | focus goes to the active tab (a further Back leaves the section per default navigation) |
 
 The stage's first button is **Remind me** while the timed start is more than 15 min away and a reminder can be set
@@ -81,6 +81,8 @@ always second.
 # Decisions
 * 2026-11-26 (#607 #612): Games to watch are listed by start time, soonest first; the stakes score only decides which games (up to three) are picked. Equal starts keep the stakes order.
 
+* 2026-12-04 (#812): **Game preview** is always in the card menu of an Upcoming game (not a channel), in the same slot after Remind me, matched to an ESPN game yet or not (`sportsLiveAlwaysOffersGamePreview`). Matched: it opens the Game page. Not matched (ESPN does not cover the game, or the match has not landed): it shows the toast "No preview for this game" (`sports_live_no_preview`). Other tabs keep the match gate.
+
 # Related specs
 * [Live Now](/sports-live/live-now.md)
 * [Alerts](/sports-live/alerts.md)
@@ -89,4 +91,5 @@ always second.
 # Known gaps
 * Sorting the next day is triggered by focus (a game on the last sorted day, or Later past it), not by reaching the list's end.
 * A code comment in SportsLiveScreen.kt (agendaJump) says the left and right arrows jump a time slot; the code binds media rewind / fast-forward, not the arrows (follow-up).
+* "No preview for this game" is a toast, not a line on the Game page (the page needs an ESPN event to open; #811 changes its view model). Home's Live now card menu and the player panel keep the match gate (they list live games only).
 * The Agenda's row copy for non-two-team events (races, fights) is not specified here.
