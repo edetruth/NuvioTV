@@ -125,10 +125,10 @@ internal fun StreamSourcesSidePanel(
     // Sports & Live (N2): a source's notices sit after its streams, as info rows nobody can focus or play.
     // Sports & Live (#156): links that failed for the game go to a trailing "Didn't work" group, protected
     // ones too unless hidden (#166); the link playing is never hidden.
-    val orderedStreams = remember(uiState.sourceFilteredStreams, linkMarks, uiState.currentStreamUrl) {
-        val listed = if (sportsLinks) SportsLiveStreamDedupe.dedupe(uiState.sourceFilteredStreams, isNotice = isNotice, keep = { uiState.currentStreamUrl != null && it.getStreamUrl() == uiState.currentStreamUrl }) else uiState.sourceFilteredStreams
+    val orderedStreams = remember(uiState.sourceFilteredStreams, linkMarks, uiState.currentStreamUrl, uiState.currentStreamAddonName) {
+        val listed = if (sportsLinks) SportsLiveStreamDedupe.dedupe(uiState.sourceFilteredStreams, isNotice = isNotice, keep = { isPlayingLink(it, uiState.currentStreamUrl, uiState.currentStreamAddonName) }) else uiState.sourceFilteredStreams
         val noticesLast = sportsLiveNoticesLast(listed, isNotice)
-        linkMarks?.group(noticesLast, isNotice, keep = { it.getStreamUrl() == uiState.currentStreamUrl })?.items ?: noticesLast
+        linkMarks?.group(noticesLast, isNotice, keep = { isPlayingLink(it, uiState.currentStreamUrl, uiState.currentStreamAddonName) })?.items ?: noticesLast
     }
     val playingIndex = remember(
         orderedStreams,
@@ -148,7 +148,8 @@ internal fun StreamSourcesSidePanel(
             currentStreamUrl = uiState.currentStreamUrl,
             currentStreamName = uiState.currentStreamName,
             currentStreamDescription = uiState.currentStreamDescription,
-            currentFilename = currentFilename
+            currentFilename = currentFilename,
+            exactSource = sportsLinks
         ).takeIf { it >= 0 && !isNotice(orderedStreams[it]) } ?: -1
     }
     // #131: the playing source is pinned first, under a "Now playing" header.
@@ -598,6 +599,11 @@ internal fun StreamSourcesSidePanel(
     }
 }
 
+/** Sports & Live (#809): the link playing, under the source label it was launched with (siblings share links, not labels). */
+internal fun isPlayingLink(stream: Stream, currentUrl: String?, currentAddonName: String?): Boolean =
+    currentUrl != null && stream.getStreamUrl() == currentUrl &&
+        (currentAddonName.isNullOrBlank() || stream.addonName == currentAddonName)
+
 internal fun findCurrentStreamIndex(
     streams: List<Stream>,
     currentStreamInfoHash: String?,
@@ -610,6 +616,16 @@ internal fun findCurrentStreamIndex(
     exactSource: Boolean = false
 ): Int {
     if (streams.isEmpty()) return -1
+    // Sports & Live (#809): sibling catalogs of one add-on hold the same links, so the mark needs the exact source
+    // label; the link-only and label-less fallbacks below would mark every sibling.
+    if (exactSource) {
+        if (currentStreamAddonName.isNullOrBlank()) return -1
+        val own = streams.withIndex().filter { it.value.addonName == currentStreamAddonName }
+        return findCurrentStreamIndex(
+            own.map { it.value }, currentStreamInfoHash, currentStreamFileIdx, currentStreamAddonName,
+            currentStreamUrl, currentStreamName, currentStreamDescription, currentFilename
+        ).let { if (it < 0) -1 else own[it].index }
+    }
 
     // Strategy 1: match by infoHash + fileIdx + addonName (most precise for debrid streams)
     if (!currentStreamInfoHash.isNullOrBlank()) {
