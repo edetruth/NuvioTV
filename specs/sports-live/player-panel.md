@@ -62,7 +62,7 @@ Before #583 a list without the game started no session, and that player stayed p
 | Hold OK | a row | row menu (`panelMenuEntries`; the shared menu rules, 7-entry cap and `Teams...` collapse are in [Live Now](/sports-live/live-now.md)): Watch both (dual screen with the playing game) first, Choose stream, Game stats (strict match), Follow / `Teams...`; Watch postgame first on a Just ended row; Add/Remove favorite on a channel |
 | Menu key | guide table | the More menu (a shortcut; Hold OK is the basic route) |
 | Back | panel or guide open | closes it, never leaves the player; Back again leaves per the session's return target |
-| Hold OK | player with a zap session, nothing else open | player menu: Choose stream, Scores ahead (games only), Report a problem last |
+| Hold OK | player with a zap session, nothing else open | player menu: Choose stream (opens the in-player Sources panel, as the cloud icon does), Scores ahead (games only), Report a problem last |
 | Hold OK | replay player (no zap session) | the Hold OK sheet: Report a problem, Cancel |
 | (no key) | guide table | closes itself after 20 s with no key; stays open while its Hold OK menu is up |
 
@@ -76,6 +76,7 @@ Before #583 a list without the game started no session, and that player stayed p
 - Hold OK exists in every player state, so Report a problem is reachable on any remote: with a zap session (a live game, the
   end card) a hold opens the player menu; a **replay** has no zap session, so a hold there opens the app-wide Hold OK sheet
   (Report a problem and Cancel only, `SportsLiveHoldOkHost`), as in [Replays](/sports-live/replays.md).
+- **Choose stream on the game playing** (player menu, or a panel row's Hold OK menu on that game; #818) opens the player's own Sources panel over the video: the game keeps playing, Back closes the panel, picking a link switches in place. On **another** game's row it still opens that game's Stream screen (the session moves to it; Back there goes to Live Now, see the open follow-up). Game stats opens the Game page over the player and Back resumes the game (#145); Scores ahead, Follow and Report act in place.
 - Zap keys are inactive during a watch party.
 - **Marks per game, not per raw id** (#433): a row's ready / no-working-stream mark, the stream lists' "Didn't work" /
   "Played before" marks and the link memory (good / quarantined links, the stream playing for dual screen) are kept by

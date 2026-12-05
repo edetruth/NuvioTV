@@ -240,6 +240,10 @@ fun PlayerScreen(
     // Sports & Live game info (#139): on demand over the game this player plays.
     val sportsLiveGameInfo: SportsLiveGameInfoViewModel = hiltViewModel()
     // Sports & Live (research Q19): on live the first OK shows the controls, ⏸ focused; a second OK pauses.
+    DisposableEffect(sportsLiveZap) {
+        sportsLiveZap.openSources = { viewModel.onEvent(PlayerEvent.OnShowSourcesPanel) }
+        onDispose { sportsLiveZap.openSources = null }
+    }
     val sportsLiveOk = com.nuvio.tv.ui.screens.sportslive.rememberSportsLiveOkHandler(sportsLiveZap, sportsLiveGameInfo, showControls = { viewModel.onEvent(PlayerEvent.OnToggleControls) }, isPlaying = { viewModel.uiState.value.isPlaying })
     val playerBadges = rememberPlayerBadges(viewModel, uiState)
     val partyState by viewModel.party.state.collectAsState()
