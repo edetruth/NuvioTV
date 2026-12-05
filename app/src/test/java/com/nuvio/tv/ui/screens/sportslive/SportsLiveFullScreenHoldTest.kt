@@ -133,6 +133,25 @@ class SportsLiveFullScreenHoldTest {
     }
 
     @Test
+    fun `a claimed reveal is not let go by the old player still fading out, by its step or its exit (868)`() {
+        // The device order on a CH+ zap: the new player opens and claims the reveal while the old player is still
+        // composed (the Player-to-Player fade), and the old player's step loop and its exit run after the claim.
+        var claims = 0
+        hold.hold("game-b", paneA, nowMs = 0L, awaitsClaim = true) { claims++ }
+        assertEquals(SportsLiveHoldStep.HOLD, hold.step("game-b", firstFrame = false, failed = false, nextLink = false, nowMs = 100L))
+        assertEquals(1, claims)
+
+        assertEquals(SportsLiveHoldStep.HOLD, hold.step("game-a", firstFrame = true, failed = false, nextLink = false, nowMs = 150L))
+        hold.releaseFrom("game-a", paneA)
+        assertSame(paneA, hold.held.value!!.player)
+        assertEquals(emptyList<FakePlayer>(), released)
+
+        assertEquals(SportsLiveHoldStep.CROSS_OVER, hold.step("game-b", firstFrame = true, failed = false, nextLink = false, nowMs = 400L))
+        assertEquals(listOf(paneA), released)
+        assertEquals(1, claims)
+    }
+
+    @Test
     fun `once claimed, the reveal is let go like any hold when its player leaves`() {
         hold.hold("game-b", paneA, nowMs = 0L, awaitsClaim = true) {}
         hold.step("game-b", firstFrame = false, failed = false, nextLink = false, nowMs = 10L)
