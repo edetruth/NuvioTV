@@ -93,7 +93,7 @@ internal open class SportsLiveHandoverHold<P : Any>(private val releasePlayer: (
     /**
      * [awaitsClaim] (#804 reveal, #839): held for [contentId]'s player that is still to open, while another player may be on
      * screen: only that game's player steps it ([claim], which runs [onClaim] once, turning its sound on); another player's
-     * step or exit never lets it go.
+     * step or exit never lets it go, also after the claim (#868: the old player is still composed while it fades out).
      */
     class Held<P : Any>(
         val contentId: String,
@@ -111,7 +111,7 @@ internal open class SportsLiveHandoverHold<P : Any>(private val releasePlayer: (
             onClaim?.invoke()
         }
 
-        /** Still waiting for its own game's player: no other player may let it go. */
+        /** Not yet claimed by its own game's player: a switch that ends now lets it go unheard (#841). */
         val waiting: Boolean get() = awaitsClaim && !claimed
     }
 
@@ -130,13 +130,13 @@ internal open class SportsLiveHandoverHold<P : Any>(private val releasePlayer: (
     }
 
     /**
-     * #839: [contentId]'s player left with [player] held: it is let go, unless it is a reveal still waiting for another
-     * game's player (the old full player leaving as the new one opens).
+     * #839: [contentId]'s player left with [player] held: it is let go, unless it is a reveal for another game's player
+     * (the old full player leaving as the new one opens, before or after that one claims it, #868).
      */
     fun releaseFrom(contentId: String?, player: P) {
         val held = _held.value ?: return
         if (held.player !== player) return
-        if (held.waiting && held.contentId != contentId) return
+        if (held.awaitsClaim && held.contentId != contentId) return
         release()
     }
 
@@ -171,12 +171,13 @@ internal open class SportsLiveHandoverHold<P : Any>(private val releasePlayer: (
 
     /**
      * Where [contentId]'s full player is: holds on, or releases the held player on [SportsLiveHoldStep.CROSS_OVER]
-     * or [SportsLiveHoldStep.FALL_BACK]. A player held for another game is released (FALL_BACK), except a #804 reveal still
-     * waiting for its own game's player (#839: the old full player is still on screen), which that step leaves alone.
+     * or [SportsLiveHoldStep.FALL_BACK]. A player held for another game is released (FALL_BACK), except a #804 reveal, which
+     * only its own game's player steps (#839: the old full player is still on screen; #868: also after its claim, while the
+     * old player fades out).
      */
     fun step(contentId: String?, firstFrame: Boolean, failed: Boolean, nextLink: Boolean, nowMs: Long): SportsLiveHoldStep {
         val held = _held.value ?: return SportsLiveHoldStep.FALL_BACK
-        if (held.contentId != contentId && held.waiting) return SportsLiveHoldStep.HOLD
+        if (held.contentId != contentId && held.awaitsClaim) return SportsLiveHoldStep.HOLD
         val step = if (held.contentId != contentId) {
             SportsLiveHoldStep.FALL_BACK
         } else {
@@ -322,7 +323,7 @@ fun SportsLiveHeldPicture(
             delay(HOLD_CHECK_MS)
         }
     }
-    // #839: the old full player leaving never lets go a reveal waiting for the new one.
+    // #839, #868: the old full player leaving never lets go a reveal for the new one.
     DisposableEffect(mine, contentId) { onDispose { SportsLiveFullScreenHold.releaseFrom(contentId, mine.player) } }
     // The held picture has drawn in its new view (live.23 TV test): until then the pane's still covers it.
     var pictureMoved by remember(mine) { mutableStateOf(false) }

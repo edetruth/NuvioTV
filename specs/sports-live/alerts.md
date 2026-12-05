@@ -124,7 +124,7 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   rendered frame copies the picture, holds the player (still silent) and opens the game's full player. That player
   claims the hold (its sound comes on then; opening, it stops the mini player as any player does) and is covered by it
   until its own first frame (the #39 hold). Another full player still on screen (CH±, over a movie) never lets the hold
-  go (#839). A switch that ends after the first frame but before the player opens (Back, a newer zap) lets it go unheard,
+  go (#839), also after the claim while it fades out (#868). A switch that ends after the first frame but before the player opens (Back, a newer zap) lets it go unheard,
   and an unclaimed hold goes after 5 s (#841). What plays never stops before that. No decoder for the hidden player
   (a TV that cannot run two): the limit is noted (#106), no link is marked, and this switch goes the fallback B way
   (a zap as before #804) (#840); the hidden player also yields its decoder to the full player's decoder recovery. No frame in time: what plays stays, "No working stream for <game> yet". Only
