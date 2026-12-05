@@ -276,7 +276,7 @@ class SportsLiveGameViewModel internal constructor(
     /** #646: when the opened game's final is due by the held-final gate ([ResultsRepository.heldFinalDue]); null: not held. */
     private val heldFinalDue: suspend (ScoreSnapshot) -> Long? = { null },
     /** #846: opened before the card has an ESPN game: [request] is null and the page shows [pending]. */
-    val pending: SportsLivePendingPreview? = null
+    internal val pending: SportsLivePendingPreview? = null
 ) : ViewModel() {
 
     @Inject
