@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive.alerts
 
+import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
 import com.nuvio.tv.core.sportslive.scores.MySports
 import com.nuvio.tv.core.sportslive.scores.MySport
 import com.nuvio.tv.core.sportslive.scores.MyLeague
@@ -229,7 +230,8 @@ object SportsLiveAlertScope {
 
     private fun isLiveOrKickingOff(item: SportsLiveItem, nowMs: Long): Boolean {
         val start = item.startMs
-        if (start == null) return item.isLive
+        // #808: an untimed listing no source confirms is not live past its cap (Live now's Other streams).
+        if (start == null) return item.isLive && !SportsLiveUnconfirmedCards.shared.capped(item, nowMs)
         return start <= nowMs + LEAD_MS && nowMs - start <= LIVE_SPAN_MS && (item.isLive || item.startHasTimeOfDay)
     }
 

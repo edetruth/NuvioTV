@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.nuvio.tv.core.LogRedact
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
+import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,11 +40,28 @@ class SportsLiveEndedGamesStore @Inject constructor(
     }
 
     private val key = stringPreferencesKey("final_times")
+    /** #808: first sightings of untimed listings no source confirms ([SportsLiveUnconfirmedCards.shared]), device-wide too. */
+    private val sightingsKey = stringPreferencesKey("unconfirmed_sightings")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pending = Channel<Map<String, SportsLiveEndedGames.FinalTime>>(Channel.CONFLATED)
+    private val pendingSightings = Channel<Map<String, SportsLiveUnconfirmedCards.Sighting>>(Channel.CONFLATED)
 
     /** Restores the stored times into [SportsLiveEndedGames.shared] and saves its changes from then on. */
     fun start() {
+        scope.launch {
+            val stored = runCatching {
+                SportsLiveUnconfirmedCards.decode(context.sportsLiveEndedGamesDataStore.data.first()[sightingsKey])
+            }.getOrElse {
+                Log.w(TAG, "Could not read unconfirmed sightings", LogRedact.error(it))
+                emptyMap()
+            }
+            SportsLiveUnconfirmedCards.shared.install(stored, System.currentTimeMillis()) { seen -> pendingSightings.trySend(seen) }
+            pendingSightings.receiveAsFlow().collect { seen ->
+                runCatching {
+                    context.sportsLiveEndedGamesDataStore.edit { it[sightingsKey] = SportsLiveUnconfirmedCards.encode(seen) }
+                }.onFailure { Log.w(TAG, "Could not save unconfirmed sightings", LogRedact.error(it)) }
+            }
+        }
         scope.launch {
             // A failed read or write only loses the times; it must never crash the app.
             val stored = runCatching {

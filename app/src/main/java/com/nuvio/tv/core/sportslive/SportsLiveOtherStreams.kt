@@ -19,7 +19,9 @@ import kotlinx.coroutines.flow.asStateFlow
  *   teams are that league's teams, and neither plays on them (the score repository decides; it fails open); a soccer row
  *   with no competition is checked so against every soccer scoreboard polled and every loaded soccer list (live.28);
  * - or its title says so on its own ([isNotGameTitle]): a season ("2026-27"), a show after a colon (": The Match"), or a
- *   sport or league word as one side ("Kosárlabda vs NBA").
+ *   sport or league word as one side ("Kosárlabda vs NBA");
+ * - or (#808) its card is an unconfirmed untimed listing past its cap, or with no stream anywhere ([SportsLiveUnconfirmedCards]):
+ *   "Listed by add-on, not confirmed".
  * Never a channel (Live now lists one only with a live signal of its own), never a replay (not on Live now anyway), and
  * never a row a source of which ESPN matched to a game ([SportsLiveMatchedEvents]): a title rule never overrules ESPN.
  */
@@ -30,11 +32,14 @@ object SportsLiveOtherStreams {
         item: SportsLiveItem,
         nowMs: Long,
         verdicts: SportsLiveNoEspnGames = SportsLiveNoEspnGames.shared,
-        matched: SportsLiveMatchedEvents = SportsLiveMatchedEvents.shared
+        matched: SportsLiveMatchedEvents = SportsLiveMatchedEvents.shared,
+        unconfirmed: SportsLiveUnconfirmedCards = SportsLiveUnconfirmedCards.shared,
+        noStreamKeys: Set<String> = emptySet()
     ): Boolean {
         val sources = (listOf(item) + item.alternates).filter { !it.isChannel }
         if (item.isChannel || item.kind == SportsLiveKind.REPLAY || sources.isEmpty()) return false
         if (sources.any { matched.leagueOf(it.streamKey) != null }) return false
+        if (unconfirmed.capped(item, nowMs, matched, noStreamKeys)) return true
         return sources.all { source -> isNotGameTitle(source) || verdicts.holds(source, nowMs) }
     }
 
@@ -43,10 +48,12 @@ object SportsLiveOtherStreams {
         items: List<SportsLiveItem>,
         nowMs: Long,
         verdicts: SportsLiveNoEspnGames = SportsLiveNoEspnGames.shared,
-        matched: SportsLiveMatchedEvents = SportsLiveMatchedEvents.shared
+        matched: SportsLiveMatchedEvents = SportsLiveMatchedEvents.shared,
+        unconfirmed: SportsLiveUnconfirmedCards = SportsLiveUnconfirmedCards.shared,
+        noStreamKeys: Set<String> = emptySet()
     ): Pair<List<SportsLiveItem>, List<SportsLiveItem>> {
         if (items.isEmpty()) return items to emptyList()
-        val (others, games) = items.partition { isOtherStream(it, nowMs, verdicts, matched) }
+        val (others, games) = items.partition { isOtherStream(it, nowMs, verdicts, matched, unconfirmed, noStreamKeys) }
         return games to others
     }
 

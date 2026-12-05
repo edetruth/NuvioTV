@@ -216,6 +216,19 @@ class SportsLiveTruthTest {
     }
 
     @Test
+    fun `untimed row past its untimed max is an other stream, never dropped`() {
+        // #808 (owner 2026-12-04): an untimed row the pass ends goes to the neutral group, as classic's capped listings.
+        val untimed = row(name = "India vs Australia", sport = "Cricket", start = null)
+        val first = pass(unattached(untimed))
+        assertFalse(untimed.streamKey in first.snapshot.otherStreams)
+        val later = pass(unattached(untimed), busy + config.untimedMaxMs + MIN, first.memory)
+        assertTrue(untimed.streamKey in later.snapshot.otherStreams)
+        // A timed row past its cap keeps its Probably ended course (no change).
+        val timed = pass(unattached(nba), busy + 30 * HOUR)
+        assertFalse(nba.streamKey in timed.snapshot.otherStreams)
+    }
+
+    @Test
     fun `an untimed live row is Probably live with no start time and remembers when it was first seen`() {
         val untimed = row(name = "India vs Australia", sport = "Cricket", start = null)
         val result = pass(unattached(untimed))
