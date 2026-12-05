@@ -610,6 +610,73 @@ class SportsLiveGameViewModelTest {
         assertTrue(zero > 0f && three == 3f)
     }
 
+    private fun preNba(startMs: Long?): GameSummary = nbaSummary.copy(state = ScoreState.PRE, isFinal = false, clockText = null, startMs = startMs)
+
+    private fun preEvent(): ScoreSnapshot = liveEvent().copy(state = ScoreState.PRE)
+
+    @Test
+    fun `preview shows at once when pre - no score delay hold (811)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(delaySeconds = 60)
+        val pre = preNba(startMs = 3_600_000L)
+        nextLoad = { GameSummaryLoad.Loaded(pre, final = false) }
+        val vm = viewModel(SportsLiveGameRequest(preEvent()))
+        vm.setVisible(true)
+        runCurrent()
+        assertSame(pre, vm.uiState.value.summary)
+        vm.setVisible(false)
+        runCurrent()
+    }
+
+    @Test
+    fun `page switches to held view when game starts while open (826)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(delaySeconds = 60)
+        val pre = preNba(startMs = 600_000L)
+        val started = liveNba()
+        nextLoad = { GameSummaryLoad.Loaded(if (testScheduler.currentTime < 600_000L) pre else started, final = false) }
+        val vm = viewModel(SportsLiveGameRequest(preEvent()))
+        vm.setVisible(true)
+        runCurrent()
+        assertSame(pre, vm.uiState.value.summary)
+        // Kick-off: the page asks again and the started summary waits the usual hold; the preview stays meanwhile.
+        advanceTimeBy(600_000L); runCurrent()
+        assertSame(pre, vm.uiState.value.summary)
+        advanceTimeBy(59_999L); runCurrent()
+        assertSame(pre, vm.uiState.value.summary)
+        advanceTimeBy(1L); runCurrent()
+        assertEquals(ScoreState.IN, vm.uiState.value.summary?.state)
+        vm.setVisible(false)
+        runCurrent()
+    }
+
+    @Test
+    fun `pre past start treated as started - the hold applies (826)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(delaySeconds = 60)
+        advanceTimeBy(20 * 60_000L)
+        val pre = preNba(startMs = 5 * 60_000L)
+        nextLoad = { GameSummaryLoad.Loaded(pre, final = false) }
+        val vm = viewModel(SportsLiveGameRequest(preEvent()))
+        vm.setVisible(true)
+        runCurrent()
+        assertNull(vm.uiState.value.summary)
+        advanceTimeBy(60_000L); runCurrent()
+        assertSame(pre, vm.uiState.value.summary)
+        vm.setVisible(false)
+        runCurrent()
+    }
+
+    @Test
+    fun `hidden team stays gated - Scores Off asks for nothing before Reveal even when pre (811)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.OFF, delaySeconds = 60)
+        nextLoad = { GameSummaryLoad.Loaded(preNba(startMs = 3_600_000L), final = false) }
+        val vm = viewModel(SportsLiveGameRequest(preEvent(), revealed = false))
+        vm.setVisible(true)
+        runCurrent()
+        assertTrue(requests.isEmpty())
+        assertNull(vm.uiState.value.summary)
+        vm.setVisible(false)
+        runCurrent()
+    }
+
     private fun liveNba(): GameSummary = nbaSummary.copy(state = ScoreState.IN, isFinal = false, clockText = "Q3 8:42")
 
     private fun liveEvent(): ScoreSnapshot = palaceGame.copy(
