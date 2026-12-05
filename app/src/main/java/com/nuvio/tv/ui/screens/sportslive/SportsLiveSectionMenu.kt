@@ -57,9 +57,8 @@ internal fun SportsLiveCardMenuHost(
     onWatchWith: (SportsLiveItem) -> Unit,
     onWatchWithTeam: (SportsLiveItem, SportsLiveItem) -> Unit,
     onChooseStream: (SportsLiveItem) -> Unit,
-    onOpenGame: (SportsLiveItem, ScoreSnapshot) -> Unit,
-    /** #846: Game preview on a card with no ESPN game yet: the page opens loading, then shows the preview or "No preview". */
-    onOpenPendingGame: (SportsLiveItem) -> Unit,
+    /** [ScoreSnapshot] null (#846): Game preview on a card with no ESPN game yet; the page opens loading. */
+    onOpenGame: (SportsLiveItem, ScoreSnapshot?) -> Unit,
     onOpenReplayGame: (SportsLiveItem, ScoreSnapshot) -> Unit,
     onToggleFollow: (SportsLiveItem, FollowTarget) -> Unit,
     onOpenDetail: (SportsLiveItem) -> Unit,
@@ -178,7 +177,7 @@ internal fun SportsLiveCardMenuHost(
             else -> {
                 {
                     menuCardKey = null
-                    onOpenPendingGame(item)
+                    onOpenGame(item, null)
                 }
             }
         },

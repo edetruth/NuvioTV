@@ -444,6 +444,12 @@ fun SportsLiveScreen(
         )
     }
 
+    // #846: a card with no ESPN game yet ([event] null) opens the page loading; it says No preview only once ESPN answered.
+    fun openGamePage(item: SportsLiveItem, event: ScoreSnapshot?) {
+        if (event != null) SportsLiveGameRequests.open(gameRequestFor(item, event))
+        else SportsLiveGameRequests.openPending(SportsLivePendingPreview(item) { matched -> gameRequestFor(item, matched) })
+    }
+
     val showNoAddons = !uiState.hasClaimedCatalogs && !uiState.isLoading && uiState.lastRefreshedMs != null
     when {
         showNoAddons -> {
@@ -470,12 +476,7 @@ fun SportsLiveScreen(
             scoreWithheldOf = scoreWithheldOf,
             gameOf = gameOf,
             onOpenGame = { item, event ->
-                SportsLiveGameRequests.open(gameRequestFor(item, event))
-                onOpenGame()
-            },
-            // #846: a card with no ESPN game yet opens the page loading; the page says No preview only once ESPN answered.
-            onOpenPendingGame = { item ->
-                SportsLiveGameRequests.openPending(SportsLivePendingPreview(item) { event -> gameRequestFor(item, event) })
+                openGamePage(item, event)
                 onOpenGame()
             },
             onRejoin = { item, stream ->
@@ -677,8 +678,7 @@ private fun SportsLiveContent(
     scoreWithheldOf: (ScoreboardRow) -> Boolean,
     /** A card's strictly matched ESPN game (Live now / Upcoming only); null offers no "Game stats". */
     gameOf: (SportsLiveItem) -> ScoreSnapshot?,
-    onOpenGame: (SportsLiveItem, ScoreSnapshot) -> Unit,
-    onOpenPendingGame: (SportsLiveItem) -> Unit,
+    onOpenGame: (SportsLiveItem, ScoreSnapshot?) -> Unit,
     /** OK on Live now's Resume chip (#148): the game's link again, at the live edge. */
     onRejoin: (SportsLiveItem, Stream) -> Unit,
     /** The focused card's key (null: none), for Hide until focused. */
@@ -1292,7 +1292,6 @@ private fun SportsLiveContent(
             onWatchWithTeam = onWatchWithTeam,
             onChooseStream = onChooseStream,
             onOpenGame = onOpenGame,
-            onOpenPendingGame = onOpenPendingGame,
             onOpenReplayGame = onOpenReplayGame,
             onToggleFollow = onToggleFollow,
             onOpenDetail = onOpenDetail,
