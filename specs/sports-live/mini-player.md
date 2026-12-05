@@ -91,6 +91,9 @@ corner, or as a small chip, and Picture-in-picture when the device has it.
   While it plays, the Live now hover preview is off. Report a problem opens the QR prompt only when no video plays.
 
 # Decisions
+- Watch on another game while the mini player plays keeps the mini player playing until that game drew its first frame in
+  a hidden player; only then does it stop and the full player open (no frame in time: it plays on, "No working stream
+  for <game> yet"). Rules in alerts.md, "True make before break" (2026-12-04, #804)
 - The mini player's first frame and failures mark the game by its full game key (addon + id), as the full player and dual
   screen do, so its "Played before" / "Didn't work" marks follow the game into the full player (2026-11-26, #433)
 - The Your teams strip card of the mini player's game reads "Watching"; other live cards stay "Live" (2026-11-25, #551 #555)

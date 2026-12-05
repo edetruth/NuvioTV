@@ -699,6 +699,90 @@ class PlayerZapControllerTest {
         assertEquals("d", SportsLiveZapSessions.activeFor("d")?.current?.id)
     }
 
+    // --- #804: a zap while this player plays starts the game in the background and navigates only at its first frame ---
+
+    private val startFailed = mutableListOf<Pair<String, SportsLiveStartFirst>>()
+
+    private fun TestScope.startFirstController(start: suspend (SportsLiveItem, Stream, () -> Boolean) -> SportsLiveStartFirst) =
+        PlayerZapController(
+            scope = backgroundScope,
+            resolve = { item -> pending.getOrPut(item.id) { CompletableDeferred() }.await() },
+            onNavigate = { item, stream -> navigated += item.id to stream },
+            onNoStream = { item -> noStream += item.id },
+            settleMs = 0L,
+            startFirst = start,
+            onStartFailed = { item, outcome -> startFailed += item.id to outcome }
+        )
+
+    @Test
+    fun `a zap navigates only once the game drew its first frame, on the link that drew`() = runTest {
+        startOn("a")
+        val drew = CompletableDeferred<SportsLiveStartFirst>()
+        val proven = STREAM.copy(url = "https://cdn.example.invalid/proven.m3u8")
+        val controller = startFirstController { _, _, _ -> drew.await() }
+
+        controller.zap("a", forward = true)
+        pending.getOrPut("b") { CompletableDeferred() }.complete(STREAM)
+        runCurrent()
+        assertTrue("the game playing goes on", navigated.isEmpty())
+        drew.complete(SportsLiveStartFirst.Go(proven))
+        runCurrent()
+        assertEquals(listOf("b" to proven), navigated)
+    }
+
+    @Test
+    fun `a zap whose game never draws stays on the game playing and says so, with no further skip (Q3)`() = runTest {
+        startOn("a")
+        val controller = startFirstController { _, _, _ -> SportsLiveStartFirst.Failed }
+
+        controller.zap("a", forward = true)
+        pending.getOrPut("b") { CompletableDeferred() }.complete(STREAM)
+        runCurrent()
+        assertTrue(navigated.isEmpty())
+        assertEquals(listOf("b" to SportsLiveStartFirst.Failed), startFailed)
+        assertEquals("the session goes back to the game playing", "a", SportsLiveZapSessions.current()?.current?.id)
+        assertEquals("no next game is looked up", setOf("b"), pending.keys)
+        assertNull(controller.resolving.value)
+    }
+
+    @Test
+    fun `background_attempt_on_zap_again, the newer zap wins and the older one never navigates`() = runTest {
+        startOn("a")
+        val reveals = mutableMapOf<String, () -> Boolean>()
+        val drews = mutableMapOf<String, CompletableDeferred<SportsLiveStartFirst>>()
+        val controller = startFirstController { item, _, mayReveal ->
+            reveals[item.id] = mayReveal
+            drews.getOrPut(item.id) { CompletableDeferred() }.await()
+        }
+
+        controller.zap("a", forward = true)
+        pending.getOrPut("b") { CompletableDeferred() }.complete(STREAM)
+        runCurrent()
+        assertEquals(true, reveals.getValue("b")())
+        controller.zap("a", forward = true)
+        runCurrent()
+        assertEquals("the older start may no longer show", false, reveals.getValue("b")())
+        pending.getOrPut("c") { CompletableDeferred() }.complete(STREAM)
+        runCurrent()
+        drews.getValue("c").complete(SportsLiveStartFirst.Go(STREAM))
+        runCurrent()
+        assertEquals(listOf("c" to STREAM), navigated)
+    }
+
+    @Test
+    fun `a start ended by Back or a screen change says nothing and keeps the game playing`() = runTest {
+        startOn("a")
+        val controller = startFirstController { _, _, _ -> SportsLiveStartFirst.Cancelled }
+
+        controller.zap("a", forward = true)
+        pending.getOrPut("b") { CompletableDeferred() }.complete(STREAM)
+        runCurrent()
+        assertTrue(navigated.isEmpty())
+        assertTrue(startFailed.isEmpty())
+        assertTrue(noStream.isEmpty())
+        assertEquals("a", SportsLiveZapSessions.current()?.current?.id)
+    }
+
     private companion object {
         val STREAM = Stream(
             name = "HD",

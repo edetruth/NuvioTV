@@ -17,14 +17,22 @@ enum class SwitchCheck {
     UNVERIFIABLE
 }
 
-/** What an alert's Watch does (#481). */
-enum class SwitchStep { SWITCH, STAY_DEAD, STAY_BUSY, CHECK }
+/**
+ * What an alert's Watch does (#481). [SWITCH_ON_FIRST_FRAME] (#804): the game starts in a hidden player while what plays
+ * goes on, and is shown only once it draws its first frame. [STAY_UNVERIFIABLE] (#804, the stop-rule split): links no probe
+ * can test, with no background start allowed, never replace what plays.
+ */
+enum class SwitchStep { SWITCH, SWITCH_ON_FIRST_FRAME, STAY_DEAD, STAY_BUSY, STAY_UNVERIFIABLE, CHECK }
 
 /**
  * Make before break (#481): the one rule every alert Watch / Watch both goes through while something plays (the full
  * player, a movie, dual screen, the mini player). A game known dead never replaces what plays; a game Ready with a freshly
  * verified link switches at once; otherwise the game is checked first and the switch happens only when the check allows
  * it. With nothing playing there is nothing to protect: Watch goes as it did before #481 (Q4).
+ *
+ * #804: while something plays, a switch the gate allows starts the game in the background ([backgroundStart]: allowed on
+ * this screen, [com.nuvio.tv.core.sportslive.SportsLiveBackgroundStartRule]) and shows it at its first frame; where no
+ * background start may run, links no probe can test stay ([SwitchStep.STAY_UNVERIFIABLE]).
  */
 object SportsLiveAlertSwitchGate {
     /**
@@ -42,18 +50,28 @@ object SportsLiveAlertSwitchGate {
     /** Something plays that the switch would replace: the full player (a game or a movie), dual screen, the mini player. */
     fun protects(watching: SportsLiveWatching): Boolean = watching.inPlayer || watching.dual || watching.miniPlaying
 
-    /** The step before any check, from the game's [mark], whether its held link is [readyFresh], and [protects]. */
-    fun before(mark: SportsLiveReadyMark?, readyFresh: Boolean, protects: Boolean): SwitchStep = when {
+    /**
+     * The step before any check, from the game's [mark], whether its held link is [readyFresh], [protects], and whether a
+     * [backgroundStart] may run (#804).
+     */
+    fun before(mark: SportsLiveReadyMark?, readyFresh: Boolean, protects: Boolean, backgroundStart: Boolean = false): SwitchStep = when {
         !protects -> SwitchStep.SWITCH
         mark == SportsLiveReadyMark.NO_STREAM -> SwitchStep.STAY_DEAD
-        mark == SportsLiveReadyMark.READY && readyFresh -> SwitchStep.SWITCH
+        mark == SportsLiveReadyMark.READY && readyFresh -> switch(backgroundStart)
         else -> SwitchStep.CHECK
     }
 
-    /** The step once the check found [check]. */
-    fun after(check: SwitchCheck): SwitchStep = when (check) {
-        SwitchCheck.READY, SwitchCheck.UNVERIFIABLE -> SwitchStep.SWITCH
+    /**
+     * The step once the check found [check], while something plays. Ready goes, at its first frame when a
+     * [backgroundStart] may run (#804 Q1); links no probe can test go only that way, else stay (#804, stop-rule split).
+     */
+    fun after(check: SwitchCheck, backgroundStart: Boolean = false): SwitchStep = when (check) {
+        SwitchCheck.READY -> switch(backgroundStart)
+        SwitchCheck.UNVERIFIABLE -> if (backgroundStart) SwitchStep.SWITCH_ON_FIRST_FRAME else SwitchStep.STAY_UNVERIFIABLE
         SwitchCheck.DEAD -> SwitchStep.STAY_DEAD
         SwitchCheck.BUSY -> SwitchStep.STAY_BUSY
     }
+
+    private fun switch(backgroundStart: Boolean): SwitchStep =
+        if (backgroundStart) SwitchStep.SWITCH_ON_FIRST_FRAME else SwitchStep.SWITCH
 }

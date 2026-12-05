@@ -8,6 +8,10 @@ import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.sportslive.SportsLiveOpenGame
 import com.nuvio.tv.core.sportslive.SportsLivePlayingGame
 import com.nuvio.tv.core.sportslive.SportsLiveSpeedClock
+import com.nuvio.tv.core.sportslive.SportsLiveSwitchMode
+import com.nuvio.tv.core.sportslive.alerts.SportsLiveAlertSwitchGate
+import com.nuvio.tv.core.sportslive.alerts.SwitchCheck
+import com.nuvio.tv.core.sportslive.alerts.SwitchStep
 import com.nuvio.tv.core.sportslive.SportsLiveWorkingLinks
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
@@ -369,6 +373,12 @@ sealed interface SportsLivePlayEvent {
 
     /** OK found nothing yet while a source is busy (#754: refused or not asked yet), never "no streams"; no add-on is named (#676). */
     data object SourcesBusy : SportsLivePlayEvent
+
+    /** #804: none of [name]'s links drew a picture in the background in time; what plays stays. */
+    data class NoWorkingStream(val name: String) : SportsLivePlayEvent
+
+    /** #804 Q2: [name]'s links cannot be checked while something plays; what plays stays, a second Watch switches. */
+    data class CannotCheck(val name: String) : SportsLivePlayEvent
 }
 
 /**
@@ -402,6 +412,9 @@ class SportsLivePlayViewModel @Inject constructor(
     /** Whether Back from the played stream returns to Home (the Home Live now row) rather than the section. */
     private var returnToHomeOnBack = false
 
+    /** #804: how a switch goes while something plays ([SportsLiveSwitchFirst]), replaced in tests. */
+    internal var switchFirst: SportsLiveSwitchFirstPort = SportsLiveSwitchFirst
+
     /** [sportsLiveBackToMiniGame], replaced in tests. */
     internal var backToMini: (SportsLiveItem, Stream?) -> Boolean = { item, stream -> sportsLiveBackToMiniGame(item, stream) }
 
@@ -417,8 +430,12 @@ class SportsLivePlayViewModel @Inject constructor(
         return true
     }
 
-    /** OK on [item]: see [sportsLivePlayAction]. */
-    fun play(item: SportsLiveItem, returnToHomeOnBack: Boolean = false) = start(item, returnToHomeOnBack, choose = false)
+    /**
+     * OK on [item]: see [sportsLivePlayAction]. [prechecked]: an alert's Watch whose game the #481 gate already checked, so
+     * the fallback B checks it no second time (#804).
+     */
+    fun play(item: SportsLiveItem, returnToHomeOnBack: Boolean = false, prechecked: Boolean = false) =
+        start(item, returnToHomeOnBack, choose = false, prechecked = prechecked)
 
     /**
      * OK on a Catch up card (#58): its strict replay matches ([candidates], one per source) play at once,
@@ -481,6 +498,7 @@ class SportsLivePlayViewModel @Inject constructor(
         _state.value = SportsLivePlayState.Idle
         val token = gate.begin(item.streamKey)
         job = viewModelScope.launch { playStream(item, stream, liveEdge = true, token = token) }
+        quiet(job)
     }
 
     fun playCard(item: SportsLiveItem, spoilerSafe: Boolean = false, takeOverPreview: () -> Stream?) {
@@ -501,6 +519,7 @@ class SportsLivePlayViewModel @Inject constructor(
                 run(item, choose = false, token = token, spoilerSafe = spoilerSafe)
             }
         }
+        quiet(job)
     }
 
     /**
@@ -514,7 +533,13 @@ class SportsLivePlayViewModel @Inject constructor(
         }
     )
 
-    private fun start(item: SportsLiveItem, returnToHomeOnBack: Boolean, choose: Boolean, spoilerSafe: Boolean = false) {
+    private fun start(
+        item: SportsLiveItem,
+        returnToHomeOnBack: Boolean,
+        choose: Boolean,
+        spoilerSafe: Boolean = false,
+        prechecked: Boolean = false
+    ) {
         // Watch on the mini player's game (Home's Live now card, the Game or Team page, an alert): back full screen.
         if (!choose && backToMiniGame(item)) return
         job?.cancel()
@@ -522,11 +547,26 @@ class SportsLivePlayViewModel @Inject constructor(
         _state.value = SportsLivePlayState.Idle
         val token = gate.begin(item.streamKey)
         SportsLiveSpeedClock.action("ok")
-        job = viewModelScope.launch { run(item, choose, token, spoilerSafe) }
+        job = viewModelScope.launch { run(item, choose, token, spoilerSafe, prechecked) }
+        quiet(job)
+    }
+
+    /**
+     * #804: while something plays, [job] looks up and starts its game quietly (no dialog over the video), and Back ends it
+     * ([SportsLiveSwitchFirstPort.track]).
+     */
+    private fun quiet(job: Job?) {
+        if (switchFirst.mode() != SportsLiveSwitchMode.NONE) switchFirst.track(job, ::dismiss)
     }
 
     /** [spoilerSafe]: a replay whose result is hidden (#223), every list of its links and its player masking scores. */
-    private suspend fun run(item: SportsLiveItem, choose: Boolean, token: SportsLiveRequestToken, spoilerSafe: Boolean = false) {
+    private suspend fun run(
+        item: SportsLiveItem,
+        choose: Boolean,
+        token: SportsLiveRequestToken,
+        spoilerSafe: Boolean = false,
+        prechecked: Boolean = false
+    ) {
         val eligible = sportsLiveAutoPlayEligible(item)
         if (item.alternates.isEmpty() && (choose || !eligible)) {
             // Nothing to read or look up: the Stream screen opens at once, as before.
@@ -539,7 +579,8 @@ class SportsLivePlayViewModel @Inject constructor(
         when (sportsLivePlayAction(item, mode, openGame, choose)) {
             SportsLivePlayAction.STREAM_SCREEN -> openStreamScreen(item, manualSelection = true, spoilerSafe = spoilerSafe)
             SportsLivePlayAction.PLAY_BEST -> {
-                _state.value = SportsLivePlayState.Resolving(item)
+                // #804 (#738): while something plays the game is looked up and started quietly, no dialog over the video.
+                if (switchFirst.mode() == SportsLiveSwitchMode.NONE) _state.value = SportsLivePlayState.Resolving(item)
                 // The zap's lookup: reliability order, the user's filters, junk dropped, cached.
                 val found = resolver.lookup(item)
                 SportsLiveSpeedClock.stage("resolved", "outcome=${found::class.simpleName}")
@@ -549,7 +590,7 @@ class SportsLivePlayViewModel @Inject constructor(
                 when {
                     found is SportsLiveLookup.Found -> playStream(
                         item, found.stream, autoPicked = item.alternates.isNotEmpty(), announce = eligible, token = token,
-                        spoilerSafe = spoilerSafe
+                        spoilerSafe = spoilerSafe, prechecked = prechecked
                     )
                     !eligible -> noStream(item)
                     // No source returned anything: a toast, and no Stream screen re-asking every addon.
@@ -590,6 +631,7 @@ class SportsLivePlayViewModel @Inject constructor(
         job = viewModelScope.launch {
             playStream(item, stream, autoPicked = item.alternates.isNotEmpty(), announce = sportsLiveAutoPlayEligible(item), token = token)
         }
+        quiet(job)
     }
 
     /** A stream picked in the picker plays. */
@@ -600,6 +642,7 @@ class SportsLivePlayViewModel @Inject constructor(
         _state.value = SportsLivePlayState.Idle
         val token = gate.begin(picking.item.streamKey)
         job = viewModelScope.launch { playStream(picking.item, stream, token = token, spoilerSafe = picking.spoilerSafe) }
+        quiet(job)
     }
 
     /** #686: the open list [shown] is replaced by [masked] (its replay's result became hidden while it was open). */
@@ -646,8 +689,13 @@ class SportsLivePlayViewModel @Inject constructor(
         /** False for a replay: it has no live games to zap through. */
         zapSession: Boolean = true,
         /** A replay's link names may carry its score (#223): Watch replay's, or a hidden one's chosen or played from its card. */
-        spoilerSafe: Boolean = !zapSession
+        spoilerSafe: Boolean = !zapSession,
+        /** The #481 gate already checked the game (an alert's Watch): the fallback B does not check it again. */
+        prechecked: Boolean = false
     ) {
+        // #804 make before break: while something plays, the game switches only once it can play (null: it stays).
+        // A replay (no zap session) keeps its pre-#804 path: its messages would name it, and its name may carry the score.
+        val stream = if (zapSession && !spoilerSafe) switchFirstStream(item, stream, token, prechecked) ?: return else stream
         val target = sportsLiveZapTarget(
             item = item,
             // The player names a spoiler-safe replay's link with the score masked.
@@ -657,8 +705,11 @@ class SportsLivePlayViewModel @Inject constructor(
             directDebridResolver = directDebridResolver,
             autoPicked = autoPicked
         ).copy(liveEdge = liveEdge, replay = !zapSession)
-        // A start made stale meanwhile (#175) opens nothing.
-        if (!gate.mayPlay(token)) return
+        // A start made stale meanwhile (#175) opens nothing, and a game already shown in the background is let go.
+        if (!gate.mayPlay(token)) {
+            if (SportsLiveFullScreenHold.covers(item.id)) SportsLiveFullScreenHold.release()
+            return
+        }
         if (zapSession) ensureZapSession(item)
         // The player (or the primary's Stream screen) gets the other addons' streams for fallback and Sources.
         SportsLiveExtraSources.register(item.id, item)
@@ -697,6 +748,54 @@ class SportsLivePlayViewModel @Inject constructor(
             emptyList()
         }
         SportsLiveZapSessions.ensureFor(item, lineup, returnToHomeOnBack)
+    }
+
+    /**
+     * #804: [stream] for [item], or the link that proved itself, when the switch may go now; null when what plays stays (and
+     * the viewer was told why). Nothing plays: [stream] as is. Approach A: the game starts in a hidden player and goes at its
+     * first frame. Fallback B (no background start here): the game is checked first unless [prechecked], and links no probe
+     * can test stay. A second Watch soon after "Couldn't check" switches as before (Q2).
+     */
+    private suspend fun switchFirstStream(item: SportsLiveItem, stream: Stream, token: SportsLiveRequestToken, prechecked: Boolean): Stream? {
+        val mode = switchFirst.mode()
+        if (mode == SportsLiveSwitchMode.NONE || switchFirst.forced(item)) return stream
+        if (mode == SportsLiveSwitchMode.CHECK) {
+            if (prechecked) return stream
+            val check = try {
+                resolver.checkForSwitch(item)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                SwitchCheck.BUSY
+            }
+            if (!gate.mayPlay(token)) return null
+            return when (SportsLiveAlertSwitchGate.after(check)) {
+                SwitchStep.SWITCH, SwitchStep.SWITCH_ON_FIRST_FRAME -> stream
+                SwitchStep.STAY_DEAD -> null.also { noStream(item) }
+                SwitchStep.STAY_UNVERIFIABLE -> null.also { cannotCheck(item) }
+                SwitchStep.STAY_BUSY, SwitchStep.CHECK -> null.also { _events.send(SportsLivePlayEvent.SourcesBusy) }
+            }
+        }
+        val outcome = switchFirst.startFirst(
+            item = item,
+            first = stream,
+            playable = { sportsLiveLightPlayable(it, directDebridResolver) },
+            nextLink = { tried -> resolver.recoveryStream(item, tried) },
+            mayReveal = { gate.mayPlay(token) }
+        )
+        return when (outcome) {
+            is SportsLiveStartFirst.Go -> outcome.stream
+            SportsLiveStartFirst.Failed -> null.also {
+                if (gate.mayPlay(token)) _events.send(SportsLivePlayEvent.NoWorkingStream(item.displayName))
+            }
+            SportsLiveStartFirst.Unverifiable -> null.also { if (gate.mayPlay(token)) cannotCheck(item) }
+            SportsLiveStartFirst.Cancelled -> null
+        }
+    }
+
+    private suspend fun cannotCheck(item: SportsLiveItem) {
+        switchFirst.noteUnverifiable(item)
+        _events.send(SportsLivePlayEvent.CannotCheck(item.displayName))
     }
 
     private suspend fun noStream(item: SportsLiveItem) {

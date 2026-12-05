@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -297,6 +298,8 @@ fun SportsLiveAlertsHost(
 
     val card by alerts.current.collectAsState()
     val watching by alerts.watchingNow.collectAsState()
+    // #804: every switch (a row's Watch, a zap) reads what plays from the same place.
+    SideEffect { SportsLiveSwitchFirst.watching = watching }
     // 1b: the kickoff card says whether a verified link is held ("Stream ready").
     val readyMarks by SportsLiveGameReadiness.shared.marks.collectAsState()
     val surface by SportsLiveAlertSurfaces.surface.collectAsState()
@@ -322,13 +325,17 @@ fun SportsLiveAlertsHost(
             scope = scope,
             freshCard = { alerts.cardToWatch(it) },
             readiness = SportsLiveGameReadiness.shared,
-            check = { viewModel.zapResolver.checkForSwitch(it) }
+            check = { viewModel.zapResolver.checkForSwitch(it) },
+            backgroundStart = { SportsLiveSwitchFirst.backgroundAllowed() }
         )
     }
 
-    /** [item] plays here: [on]'s own way (a zap, the highlighted pane), else as Watch on a kickoff. */
-    fun playHere(item: SportsLiveItem, on: SportsLiveAlertSurface?) {
-        if (on?.watch(item) != true) scope.launch { playViewModel.play(alerts.cardToWatch(item)) }
+    /**
+     * [item] plays here: [on]'s own way (a zap, the highlighted pane), else as Watch on a kickoff. [prechecked]: the #481
+     * gate checked it already, so the fallback B does not check it again (#804).
+     */
+    fun playHere(item: SportsLiveItem, on: SportsLiveAlertSurface?, prechecked: Boolean = false) {
+        if (on?.watch(item) != true) scope.launch { playViewModel.play(alerts.cardToWatch(item), prechecked = prechecked) }
     }
 
     /** A followed team's hidden result: its replay plays (its own lookup), not the game (#481 leaves it as it was). */
@@ -392,9 +399,12 @@ fun SportsLiveAlertsHost(
                 alerts.close(shown, AlertAnswer.WATCH)
                 // The screen under the card changed meanwhile: the decision was about the one before.
                 if (navController.currentBackStackEntry?.id != entryId || currentSurface !== on) return@launch
-                sportsLiveAlertSwitchTo(decision, both, watchBoth = { on?.watchBoth(it) == true }, watch = { playHere(it, on) }) { step, card ->
+                sportsLiveAlertSwitchTo(decision, both, watchBoth = { on?.watchBoth(it) == true }, watch = { playHere(it, on, prechecked = true) }) { step, card ->
                     if (step == SwitchStep.STAY_DEAD) {
                         SportsLiveToasts.show(SportsLiveToastKind.INFO, context.getString(R.string.sports_live_zap_no_stream, card.displayName))
+                    } else if (step == SwitchStep.STAY_UNVERIFIABLE) {
+                        // #804: links no probe can test never replace what plays where no background start may run.
+                        SportsLiveToasts.show(SportsLiveToastKind.INFO, context.getString(R.string.sports_live_cant_check, card.displayName))
                     } else {
                         SportsLiveToasts.show(
                             SportsLiveToastKind.INFO,

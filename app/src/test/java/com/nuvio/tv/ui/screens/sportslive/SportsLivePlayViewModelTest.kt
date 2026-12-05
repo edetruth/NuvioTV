@@ -3,7 +3,10 @@ package com.nuvio.tv.ui.screens.sportslive
 import com.nuvio.tv.MainDispatcherRule
 import com.nuvio.tv.core.debrid.DirectDebridResolver
 import com.nuvio.tv.core.profile.ProfileManager
+import com.nuvio.tv.core.sportslive.SportsLiveForceSwitch
 import com.nuvio.tv.core.sportslive.SportsLiveOpenGame
+import com.nuvio.tv.core.sportslive.SportsLiveSwitchMode
+import com.nuvio.tv.core.sportslive.alerts.SwitchCheck
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.data.local.PlayerSettingsDataStore
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
@@ -26,7 +29,9 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -784,6 +789,186 @@ class SportsLivePlayViewModelTest {
 
             mini.controller.stop(SportsLiveMiniStop.USER_STOP)
             assertFalse("no mini player", sportsLiveBackToMiniGame(SINGLE, null, mini.controller))
+        }
+
+    // --- #804 true make before break: while something plays, a game switches only once it draws a frame ---
+
+    private class FakeSwitchFirst(
+        var mode: SportsLiveSwitchMode,
+        var outcome: suspend (Stream?) -> SportsLiveStartFirst = { SportsLiveStartFirst.Go(it!!) }
+    ) : SportsLiveSwitchFirstPort {
+        val started = mutableListOf<Pair<SportsLiveItem, Stream?>>()
+        val noted = mutableListOf<SportsLiveItem>()
+        var tracked: Job? = null
+        private val force = SportsLiveForceSwitch()
+
+        override fun mode() = mode
+        override fun forced(item: SportsLiveItem) = force.take(item.streamKey, 0)
+        override fun noteUnverifiable(item: SportsLiveItem) {
+            noted += item
+            force.note(item.streamKey, 0)
+        }
+
+        override suspend fun startFirst(
+            item: SportsLiveItem,
+            first: Stream?,
+            playable: suspend (Stream) -> Boolean,
+            nextLink: suspend (tried: Set<String>) -> Stream?,
+            mayReveal: () -> Boolean
+        ): SportsLiveStartFirst {
+            started += item to first
+            return outcome(first)
+        }
+
+        override fun track(job: Job?, onCancel: () -> Unit) {
+            tracked = job
+        }
+    }
+
+    private fun newViewModel(switchFirst: FakeSwitchFirst) = newViewModel().also { it.switchFirst = switchFirst }
+
+    @Test
+    fun `a Watch while the mini player plays opens nothing until the game drew its first frame, then plays the link that drew (804)`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+            val drew = CompletableDeferred<SportsLiveStartFirst>()
+            val proven = STREAM.copy(url = "https://cdn.example.invalid/proven.m3u8")
+            val first = FakeSwitchFirst(SportsLiveSwitchMode.BACKGROUND) { drew.await() }
+            val viewModel = newViewModel(first)
+            val events = eventsOf(viewModel)
+
+            viewModel.play(SINGLE)
+            runCurrent()
+            assertEquals("no player opens and nothing stops before the first frame", emptyList<SportsLivePlayEvent>(), events)
+            assertEquals(listOf(SINGLE to STREAM), first.started)
+
+            drew.complete(SportsLiveStartFirst.Go(proven))
+            advanceUntilIdle()
+            val play = events.single() as SportsLivePlayEvent.Play
+            assertEquals(proven.url, play.target.playback?.url)
+        }
+
+    @Test
+    fun `quiet_resolve_shows_no_dialog_over_video`() = runTest(mainDispatcherRule.dispatcher) {
+        coEvery { resolver.lookup(any()) } coAnswers { awaitCancellation() }
+        val first = FakeSwitchFirst(SportsLiveSwitchMode.BACKGROUND)
+        val viewModel = newViewModel(first)
+
+        viewModel.play(SINGLE)
+        runCurrent()
+        assertEquals(SportsLivePlayState.Idle, viewModel.state.value)
+        assertTrue("Back ends the quiet lookup", first.tracked?.isActive == true)
+        viewModel.dismiss()
+    }
+
+    @Test
+    fun `with nothing playing a Watch still shows its lookup and plays at once, with no background start`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+            val first = FakeSwitchFirst(SportsLiveSwitchMode.NONE)
+            val viewModel = newViewModel(first)
+            val events = eventsOf(viewModel)
+
+            viewModel.play(SINGLE)
+            advanceUntilIdle()
+            assertEquals(STREAM.url, (events.single() as SportsLivePlayEvent.Play).target.playback?.url)
+            assertTrue(first.started.isEmpty())
+            assertNull(first.tracked)
+        }
+
+    @Test
+    fun `all_dead_stays_with_line, what plays is never stopped (804 repro)`() = runTest(mainDispatcherRule.dispatcher) {
+        coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+        val viewModel = newViewModel(FakeSwitchFirst(SportsLiveSwitchMode.BACKGROUND) { SportsLiveStartFirst.Failed })
+        val events = eventsOf(viewModel)
+
+        viewModel.play(SINGLE)
+        advanceUntilIdle()
+        assertEquals(listOf(SportsLivePlayEvent.NoWorkingStream("A vs B")), events)
+        assertEquals(SportsLivePlayState.Idle, viewModel.state.value)
+    }
+
+    @Test
+    fun `a game that cannot be checked stays, and Watch again on it soon switches as before (Q2)`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+            val first = FakeSwitchFirst(SportsLiveSwitchMode.BACKGROUND) { SportsLiveStartFirst.Unverifiable }
+            val viewModel = newViewModel(first)
+            val events = eventsOf(viewModel)
+
+            viewModel.play(SINGLE)
+            advanceUntilIdle()
+            assertEquals(listOf(SportsLivePlayEvent.CannotCheck("A vs B")), events)
+            assertEquals(listOf(SINGLE), first.noted)
+
+            viewModel.play(SINGLE)
+            advanceUntilIdle()
+            assertEquals(STREAM.url, (events.last() as SportsLivePlayEvent.Play).target.playback?.url)
+            assertEquals("forced: no second background start", 1, first.started.size)
+        }
+
+    @Test
+    fun `a Watch left while its game starts in the background plays nothing later`() = runTest(mainDispatcherRule.dispatcher) {
+        coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+        val drew = CompletableDeferred<SportsLiveStartFirst>()
+        val viewModel = newViewModel(FakeSwitchFirst(SportsLiveSwitchMode.BACKGROUND) { drew.await() })
+        val events = eventsOf(viewModel)
+
+        viewModel.play(SINGLE)
+        runCurrent()
+        viewModel.dismiss()
+        drew.complete(SportsLiveStartFirst.Go(STREAM))
+        advanceUntilIdle()
+        assertEquals(emptyList<SportsLivePlayEvent>(), events)
+    }
+
+    @Test
+    fun `movie_keeps_playing_during_check (fallback B)`() = runTest(mainDispatcherRule.dispatcher) {
+        coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+        val checking = CompletableDeferred<SwitchCheck>()
+        coEvery { resolver.checkForSwitch(any()) } coAnswers { checking.await() }
+        val viewModel = newViewModel(FakeSwitchFirst(SportsLiveSwitchMode.CHECK))
+        val events = eventsOf(viewModel)
+
+        viewModel.play(SINGLE)
+        runCurrent()
+        assertEquals(emptyList<SportsLivePlayEvent>(), events)
+        assertEquals(SportsLivePlayState.Idle, viewModel.state.value)
+        checking.complete(SwitchCheck.READY)
+        advanceUntilIdle()
+        assertEquals(STREAM.url, (events.single() as SportsLivePlayEvent.Play).target.playback?.url)
+    }
+
+    @Test
+    fun `fallback B never switches to links no probe can test, a dead game or a busy check (804 stop-rule split)`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+            val expected = mapOf(
+                SwitchCheck.UNVERIFIABLE to SportsLivePlayEvent.CannotCheck("A vs B"),
+                SwitchCheck.DEAD to SportsLivePlayEvent.NoStream("A vs B"),
+                SwitchCheck.BUSY to SportsLivePlayEvent.SourcesBusy
+            )
+            expected.forEach { (check, event) ->
+                coEvery { resolver.checkForSwitch(any()) } returns check
+                val viewModel = newViewModel(FakeSwitchFirst(SportsLiveSwitchMode.CHECK))
+                val events = eventsOf(viewModel)
+                viewModel.play(SINGLE)
+                advanceUntilIdle()
+                assertEquals(listOf(event), events)
+            }
+        }
+
+    @Test
+    fun `an alert's Watch the gate already checked is not checked a second time in fallback B`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+            val viewModel = newViewModel(FakeSwitchFirst(SportsLiveSwitchMode.CHECK))
+            val events = eventsOf(viewModel)
+
+            viewModel.play(SINGLE, prechecked = true)
+            advanceUntilIdle()
+            assertEquals(STREAM.url, (events.single() as SportsLivePlayEvent.Play).target.playback?.url)
+            coVerify(exactly = 0) { resolver.checkForSwitch(any()) }
         }
 
     private companion object {

@@ -120,6 +120,9 @@ ended split, extra end rules and score wait. Classic is unchanged.
   ready keeper read the truth pass since #524.
 
 # Decisions
+- A guide pick or CH± zap while the full player plays starts the game in the background and opens it only at its first
+  frame; no frame in time: the game playing stays, "No working stream for <game> yet", no skip on (Q3). The in-player
+  Sources pick is unchanged (#829). Rules in alerts.md, "True make before break" (2026-12-04, #804)
 - The stream picker shows a source's name only to tell otherwise-identical links apart (Principle 9) (2026-11-23, #252)
 - Ready marks, link marks and the link memory key by the full game key (addon + id), never the raw id; the full player
   carries it (2026-11-26, #433, Gemini C1)

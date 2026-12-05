@@ -124,6 +124,7 @@ classic pass runs).
   feed's importance order stays.
 
 # Decisions
+- Watch on a Live now card while the mini player plays follows the make-before-break rule of alerts.md (2026-12-04, #804)
 - Home re-sorts confirmed-first only while the Live now row is not focused and keeps the order while it is; design-lead call (the Live now rule: graduation in place, never a card moved under focus), easy to undo, for the user's TV check (2026-11-26, #580)
 
 # Related specs

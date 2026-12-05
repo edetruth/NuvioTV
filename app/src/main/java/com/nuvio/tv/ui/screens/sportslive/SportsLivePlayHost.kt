@@ -69,6 +69,16 @@ fun SportsLivePlayHost(
                         SportsLiveToastKind.PROBLEM,
                         context.getString(R.string.sports_live_zap_no_stream, event.name)
                     )
+                    // #804: what plays stays; the viewer is told why.
+                    is SportsLivePlayEvent.NoWorkingStream -> SportsLiveToasts.show(
+                        SportsLiveToastKind.INFO,
+                        context.getString(R.string.sports_live_no_working_stream_yet, event.name)
+                    )
+                    is SportsLivePlayEvent.CannotCheck -> SportsLiveToasts.show(
+                        SportsLiveToastKind.INFO,
+                        context.getString(R.string.sports_live_cant_check, event.name),
+                        context.getString(R.string.sports_live_cant_check_line)
+                    )
                 }
             }
         }

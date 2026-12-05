@@ -75,6 +75,8 @@ object SportsLiveActivityHooks {
         // A Sports & Live alert card that shows "OK" takes a plain OK and Back; its countdown card every key but the
         // volume (live.24). Before the screens, so the player never sees those presses.
         if (SportsLiveAlertSurfaces.dispatch(event)) return true
+        // #804: Back while a game starts in the background only ends that start; what plays goes on.
+        if (SportsLiveSwitchFirst.onKey(event)) return true
         // Play/Pause while the Sports & Live mini player plays expands it; otherwise upstream behavior.
         if ((event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) &&
             SportsLiveMiniPlayers.controller.isActive
@@ -133,6 +135,8 @@ object SportsLiveActivityHooks {
     }
 
     fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, lifecycle: Lifecycle) {
+        // #804: no background start in picture-in-picture.
+        if (isInPictureInPictureMode) SportsLiveSwitchFirst.cancel()
         // Leaving PiP while stopped means its window was closed; otherwise the full UI is back.
         if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             SportsLivePip.onClosed()
@@ -144,6 +148,8 @@ object SportsLiveActivityHooks {
     fun onStop(isInPictureInPictureMode: Boolean, isChangingConfigurations: Boolean) {
         // L2: a dual pane held for the full player stops with the app, not 30 s later.
         SportsLiveFullScreenHold.onAppStop(isChangingConfigurations)
+        // #804: a game starting in the background never switches while the app is away.
+        if (!isChangingConfigurations) SportsLiveSwitchFirst.cancel()
         when {
             // The PiP window was closed: its playback stops and the players are released.
             isInPictureInPictureMode -> SportsLivePip.onClosed()
@@ -159,6 +165,7 @@ object SportsLiveActivityHooks {
 
     fun onProfileSwitch() {
         SportsLiveMiniPlayers.controller.stop(SportsLiveMiniStop.PROFILE_SWITCH)
+        SportsLiveSwitchFirst.cancel()
     }
 
     /** Back on a root screen: true when it stopped the mini player (the sidebar then stays closed). */
@@ -294,6 +301,8 @@ fun SportsLiveActivityOverlays(navController: NavHostController, currentRoute: S
         navController = navController,
         contentFocusRequester = contentFocus
     )
+    // #804: the hidden player of a game starting in the background (all but invisible), above the screens.
+    SportsLiveSwitchFirstLayer(top?.id)
     // Sports & Live's one toast card (#134): top right, never focused, newest wins.
     SportsLiveToastLayer()
     // Hold OK's Report a problem sheet, on any screen without a hold of its own (#218 everywhere).
