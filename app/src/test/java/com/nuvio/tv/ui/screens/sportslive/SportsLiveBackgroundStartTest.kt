@@ -34,6 +34,7 @@ class SportsLiveBackgroundStartTest {
 
         data class Frame(override val afterMs: Long) : Behaviour
         data class Fail(override val afterMs: Long) : Behaviour
+        data class NoDecoder(override val afterMs: Long) : Behaviour
         data object Never : Behaviour {
             override val afterMs = 0L
         }
@@ -44,13 +45,14 @@ class SportsLiveBackgroundStartTest {
         var releases = 0
         private var pending: Job? = null
 
-        override fun play(stream: Stream, onFirstFrame: () -> Unit, onFailed: () -> Unit): Boolean {
+        override fun play(stream: Stream, onFirstFrame: () -> Unit, onFailed: () -> Unit, onNoDecoder: () -> Unit): Boolean {
             val url = stream.url ?: return false
             played += url
             pending?.cancel()
             pending = when (val behaviour = script[url] ?: Behaviour.Never) {
                 is Behaviour.Frame -> scope.launch { delay(behaviour.afterMs); onFirstFrame() }
                 is Behaviour.Fail -> scope.launch { delay(behaviour.afterMs); onFailed() }
+                is Behaviour.NoDecoder -> scope.launch { delay(behaviour.afterMs); onNoDecoder() }
                 Behaviour.Never -> null
             }
             return true
@@ -65,9 +67,11 @@ class SportsLiveBackgroundStartTest {
     private val players = mutableListOf<FakePlayer>()
     private val revealed = mutableListOf<Pair<Stream, FakePlayer>>()
     private var mayReveal = true
+    private var limitsNoted = 0
 
     private fun TestScope.runner(script: Map<String, Behaviour>) = SportsLiveBackgroundStart(
-        newPlayer = { FakePlayer(backgroundScope, script).also { players += it } }
+        newPlayer = { FakePlayer(backgroundScope, script).also { players += it } },
+        onDecoderLimit = { limitsNoted++ }
     )
 
     /** The links after the first, in order, each once. */
@@ -226,6 +230,27 @@ class SportsLiveBackgroundStartTest {
         advanceUntilIdle()
         assertEquals(1, players.single().releases)
         assertFalse(start.active)
+    }
+
+    @Test
+    fun `a missing decoder ends the start at once as this TV's limit, never as a dead link, and tries no other link (840)`() = runTest {
+        val start = runner(mapOf(A.url!! to Behaviour.NoDecoder(300), B.url!! to Behaviour.Frame(10)))
+        val outcome = async { start.go(A, next(A, B)) }
+        advanceUntilIdle()
+        assertEquals(SportsLiveStartFirst.NoDecoder, outcome.await())
+        assertEquals(1, limitsNoted)
+        assertEquals("no other link tried", listOf(A.url), players.single().played)
+        assertEquals(1, players.single().releases)
+        assertTrue(revealed.isEmpty())
+    }
+
+    @Test
+    fun `the hidden player plays with its audio track off until it is shown, so passthrough sound is off too (838)`() {
+        val base = androidx.media3.common.TrackSelectionParameters.DEFAULT_WITHOUT_CONTEXT
+        val hidden = sportsLiveHiddenTracks(base, silent = true)
+        assertTrue(androidx.media3.common.C.TRACK_TYPE_AUDIO in hidden.disabledTrackTypes)
+        val shown = sportsLiveHiddenTracks(hidden, silent = false)
+        assertFalse(androidx.media3.common.C.TRACK_TYPE_AUDIO in shown.disabledTrackTypes)
     }
 
     @Test

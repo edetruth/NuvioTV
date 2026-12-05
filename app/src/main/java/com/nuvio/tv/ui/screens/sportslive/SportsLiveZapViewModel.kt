@@ -372,6 +372,7 @@ class SportsLiveZapViewModel internal constructor(
                 )
             }
         },
+        onAbandon = { item -> switchFirst.abandon(item) },
         onStartFailed = { item, start ->
             if (start == SportsLiveStartFirst.Unverifiable) {
                 switchFirst.noteUnverifiable(item)

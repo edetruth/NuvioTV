@@ -702,6 +702,7 @@ class PlayerZapControllerTest {
     // --- #804: a zap while this player plays starts the game in the background and navigates only at its first frame ---
 
     private val startFailed = mutableListOf<Pair<String, SportsLiveStartFirst>>()
+    private val abandoned = mutableListOf<String>()
 
     private fun TestScope.startFirstController(start: suspend (SportsLiveItem, Stream, () -> Boolean) -> SportsLiveStartFirst) =
         PlayerZapController(
@@ -711,7 +712,8 @@ class PlayerZapControllerTest {
             onNoStream = { item -> noStream += item.id },
             settleMs = 0L,
             startFirst = start,
-            onStartFailed = { item, outcome -> startFailed += item.id to outcome }
+            onStartFailed = { item, outcome -> startFailed += item.id to outcome },
+            onAbandon = { item -> abandoned += item.id }
         )
 
     @Test
@@ -767,6 +769,35 @@ class PlayerZapControllerTest {
         drews.getValue("c").complete(SportsLiveStartFirst.Go(STREAM))
         runCurrent()
         assertEquals(listOf("c" to STREAM), navigated)
+    }
+
+    @Test
+    fun `a game shown just as a newer zap came is let go, never left playing unseen (841)`() = runTest {
+        startOn("a")
+        lateinit var controller: PlayerZapController
+        controller = startFirstController { item, stream, _ ->
+            // A newer zap lands in the gap between the first frame and this zap's navigation.
+            if (item.id == "b") controller.zap("a", forward = true)
+            SportsLiveStartFirst.Go(stream)
+        }
+
+        controller.zap("a", forward = true)
+        pending.getOrPut("b") { CompletableDeferred() }.complete(STREAM)
+        runCurrent()
+        assertEquals(listOf("b"), abandoned)
+        assertTrue(navigated.none { it.first == "b" })
+    }
+
+    @Test
+    fun `a TV with no second decoder zaps as before 804, on the link found (840)`() = runTest {
+        startOn("a")
+        val controller = startFirstController { _, _, _ -> SportsLiveStartFirst.NoDecoder }
+
+        controller.zap("a", forward = true)
+        pending.getOrPut("b") { CompletableDeferred() }.complete(STREAM)
+        runCurrent()
+        assertEquals(listOf("b" to STREAM), navigated)
+        assertTrue(startFailed.isEmpty())
     }
 
     @Test

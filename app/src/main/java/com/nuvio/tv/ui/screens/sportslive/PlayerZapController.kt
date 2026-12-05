@@ -69,7 +69,9 @@ class PlayerZapController(
     private val startFirst: suspend (item: SportsLiveItem, stream: Stream, mayReveal: () -> Boolean) -> SportsLiveStartFirst =
         { _, stream, _ -> SportsLiveStartFirst.Go(stream) },
     /** #804: the game found could not start ([SportsLiveStartFirst.Failed] or [SportsLiveStartFirst.Unverifiable]); this game plays on. */
-    private val onStartFailed: (SportsLiveItem, SportsLiveStartFirst) -> Unit = { item, _ -> onNoStream(item) }
+    private val onStartFailed: (SportsLiveItem, SportsLiveStartFirst) -> Unit = { item, _ -> onNoStream(item) },
+    /** #841: [SportsLiveItem] was shown in the background but this zap went stale before navigating: let it go. */
+    private val onAbandon: (SportsLiveItem) -> Unit = {}
 ) {
     companion object {
         const val SETTLE_MS = 600L
@@ -226,10 +228,14 @@ class PlayerZapController(
                     if (stream != null) {
                         // #804: the game plays only once it can (Q3: a failed start stays on this game, no further skip).
                         val start = startFirst(item, stream) { lookups == lookup }
-                        if (lookups != lookup) break
-                        if (start is SportsLiveStartFirst.Go) {
+                        if (lookups != lookup) {
+                            if (start is SportsLiveStartFirst.Go) onAbandon(item)
+                            break
+                        }
+                        if (start is SportsLiveStartFirst.Go || start == SportsLiveStartFirst.NoDecoder) {
+                            // #840: with no second decoder on this TV the zap goes as before #804, on the link found.
                             SportsLiveSpeedClock.stage("navigate")
-                            onNavigate(item, start.stream)
+                            onNavigate(item, (start as? SportsLiveStartFirst.Go)?.stream ?: stream)
                         } else {
                             revertIfCurrent(lookup)
                             if (start != SportsLiveStartFirst.Cancelled) onStartFailed(item, start)

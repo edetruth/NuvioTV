@@ -117,11 +117,16 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
 - **True make before break** (#804, folds in #732 #738 #824; `SportsLiveSwitchFirst`, `SportsLiveBackgroundStart`,
   `SportsLiveBackgroundStartRule`): every switch while something plays (a row or card Watch while the mini player plays,
   an alert's Watch over the full player, a movie or the mini player, CH± and guide picks in the full player) starts the
-  game in a second, hidden player (the light player: silent, no audio focus, drawing into an all but invisible view
-  above the screens), tries its links one after another (8 s each, 12 s in all; links that need the Stream screen's
-  preparation are never tried), and only at its first rendered frame copies the picture, turns its sound on, stops the
-  mini player and opens the game's full player, which the hidden player covers until its own first frame (the #39 hold).
-  What plays never stops before that. No frame in time: what plays stays, "No working stream for <game> yet". Only
+  game in a second, hidden player (the light player: volume 0 and its audio track off, so passthrough sound is off too
+  (#838), no audio focus, drawing into an all but invisible view above the screens), tries its links one after another
+  (8 s each, 12 s in all; links that need the Stream screen's preparation are never tried), and only at its first
+  rendered frame copies the picture, holds the player (still silent) and opens the game's full player. That player
+  claims the hold (its sound comes on then; opening, it stops the mini player as any player does) and is covered by it
+  until its own first frame (the #39 hold). Another full player still on screen (CH±, over a movie) never lets the hold
+  go (#839). A switch that ends after the first frame but before the player opens (Back, a newer zap) lets it go unheard,
+  and an unclaimed hold goes after 5 s (#841). What plays never stops before that. No decoder for the hidden player
+  (a TV that cannot run two): the limit is noted (#106), no link is marked, and this switch goes the fallback B way
+  (a zap as before #804) (#840); the hidden player also yields its decoder to the full player's decoder recovery. No frame in time: what plays stays, "No working stream for <game> yet". Only
   preparation links (debrid, server, YouTube): stays, "Couldn't check <game> / Press Watch again to switch anyway"; Watch
   (or the same zap) on it again within 10 s switches as before. A failed zap stays on the game playing, no further skip
   (Q3). No dialog over the video while it looks up and starts (#738); a "Trying <game>... (still on <current>)" toast.

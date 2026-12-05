@@ -799,6 +799,7 @@ class SportsLivePlayViewModelTest {
     ) : SportsLiveSwitchFirstPort {
         val started = mutableListOf<Pair<SportsLiveItem, Stream?>>()
         val noted = mutableListOf<SportsLiveItem>()
+        val abandoned = mutableListOf<SportsLiveItem>()
         var tracked: Job? = null
         private val force = SportsLiveForceSwitch()
 
@@ -822,6 +823,10 @@ class SportsLivePlayViewModelTest {
 
         override fun track(job: Job?, onCancel: () -> Unit) {
             tracked = job
+        }
+
+        override fun abandon(item: SportsLiveItem) {
+            abandoned += item
         }
     }
 
@@ -956,6 +961,51 @@ class SportsLivePlayViewModelTest {
                 advanceUntilIdle()
                 assertEquals(listOf(event), events)
             }
+        }
+
+    @Test
+    fun `Back right after the game drew lets the shown game go, and nothing plays (841)`() = runTest(mainDispatcherRule.dispatcher) {
+        coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+        lateinit var viewModel: SportsLivePlayViewModel
+        val first = FakeSwitchFirst(SportsLiveSwitchMode.BACKGROUND) {
+            // The game drew and was shown; Back lands before its player opens.
+            viewModel.dismiss()
+            SportsLiveStartFirst.Go(it!!)
+        }
+        viewModel = newViewModel(first)
+        val events = eventsOf(viewModel)
+
+        viewModel.play(SINGLE)
+        advanceUntilIdle()
+        assertEquals(emptyList<SportsLivePlayEvent>(), events)
+        assertEquals(listOf(SINGLE), first.abandoned)
+    }
+
+    @Test
+    fun `a game opened as usual is never let go`() = runTest(mainDispatcherRule.dispatcher) {
+        coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+        val first = FakeSwitchFirst(SportsLiveSwitchMode.BACKGROUND)
+        val viewModel = newViewModel(first)
+        val events = eventsOf(viewModel)
+
+        viewModel.play(SINGLE)
+        advanceUntilIdle()
+        assertEquals(1, events.size)
+        assertTrue(first.abandoned.isEmpty())
+    }
+
+    @Test
+    fun `a TV with no second decoder falls back to the check, never to No working stream (840)`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+            coEvery { resolver.checkForSwitch(any()) } returns SwitchCheck.READY
+            val viewModel = newViewModel(FakeSwitchFirst(SportsLiveSwitchMode.BACKGROUND) { SportsLiveStartFirst.NoDecoder })
+            val events = eventsOf(viewModel)
+
+            viewModel.play(SINGLE)
+            advanceUntilIdle()
+            assertEquals(STREAM.url, (events.single() as SportsLivePlayEvent.Play).target.playback?.url)
+            coVerify(exactly = 1) { resolver.checkForSwitch(any()) }
         }
 
     @Test

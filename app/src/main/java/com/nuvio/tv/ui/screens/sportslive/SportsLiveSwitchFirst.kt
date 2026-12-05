@@ -38,6 +38,8 @@ import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniState
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniStop
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLivePip
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLiveDecoderLimit
+import com.nuvio.tv.ui.screens.sportslive.preview.SportsLiveSecondDecoders
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 
 /**
@@ -70,6 +72,9 @@ internal interface SportsLiveSwitchFirstPort {
      * [onCancel] (the screen's own dismiss, so no dialog or state is left behind).
      */
     fun track(job: Job?, onCancel: () -> Unit)
+
+    /** #841: the switch to [item] ended after its game was shown but before its player opened: that game is let go, unheard. */
+    fun abandon(item: SportsLiveItem)
 }
 
 /**
@@ -89,7 +94,11 @@ internal object SportsLiveSwitchFirst : SportsLiveSwitchFirstPort {
     private var onTrackedCancel: (() -> Unit)? = null
     private val exits = SportsLiveSwitchExits()
 
-    private val runner = SportsLiveBackgroundStart(newPlayer = { SportsLiveExoHiddenPlayer(checkNotNull(appContext)) })
+    private val runner = SportsLiveBackgroundStart(
+        newPlayer = { SportsLiveExoHiddenPlayer(checkNotNull(appContext)) },
+        // #840: the first decoder this TV cannot give a hidden player is remembered: later switches use the fallback B.
+        onDecoderLimit = SportsLiveDecoderLimit::note
+    )
 
     /** The hidden player under way, for its invisible video view. */
     val hidden = runner.player
@@ -132,13 +141,25 @@ internal object SportsLiveSwitchFirst : SportsLiveSwitchFirstPort {
         exits.begin()
         sayTrying(item)
         SportsLiveDebugTiming.log { "bgStart begin heapMb=${Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) shr 20 }}" }
-        val outcome = runner.attempt(item, first, playable, nextLink) { _, player ->
-            if (!mayReveal()) return@attempt false
-            reveal(item, player)
-            true
+        var shown = false
+        val outcome = try {
+            runner.attempt(item, first, playable, nextLink) { _, player ->
+                if (!mayReveal()) return@attempt false
+                reveal(item, player)
+                shown = true
+                true
+            }
+        } catch (e: CancellationException) {
+            // #841: the caller was cancelled as the game was shown: it is let go, never left playing unseen.
+            if (shown) abandon(item)
+            throw e
         }
         SportsLiveDebugTiming.log { "bgStart end ${outcome::class.simpleName}" }
         return outcome
+    }
+
+    override fun abandon(item: SportsLiveItem) {
+        SportsLiveFullScreenHold.releaseUnclaimed(item.id)
     }
 
     /** Ends what is under way (the quiet lookup and the attempt); nothing switches. */
@@ -163,18 +184,19 @@ internal object SportsLiveSwitchFirst : SportsLiveSwitchFirstPort {
     }
 
     /**
-     * The game drew its first frame: its picture is copied, its sound comes on, the mini player stops, and the player is
-     * held for the game's full player, which it covers until that one's own first frame (#39 hold, shared with #814).
+     * The game drew its first frame: its picture is copied and the player is held, still silent, for the game's full
+     * player (#39 hold, shared with #814). Only when that player opens and claims it does its sound come on; the opening
+     * player stops the mini player itself (#839, #841). Never claimed: let go unheard.
      */
     private fun reveal(item: SportsLiveItem, player: SportsLiveExoHiddenPlayer) {
         val context = appContext
         val exo = player.handOver()
         SportsLiveFullScreenHold.captureStill(exo, player.view)
-        exo.volume = 1f
-        if (context != null) com.nuvio.tv.core.debug.TestMute.applyTo(context, exo, "bgstart") // debug-only test mute
-        val mini = SportsLiveMiniPlayers.controller
-        if (mini.state.value is SportsLiveMiniState.Playing) mini.stop(SportsLiveMiniStop.OTHER_PLAYER)
-        SportsLiveFullScreenHold.holdPlayer(item.id, exo)
+        SportsLiveFullScreenHold.holdForSwitch(item.id, exo) {
+            exo.trackSelectionParameters = sportsLiveHiddenTracks(exo.trackSelectionParameters, silent = false)
+            exo.volume = 1f
+            if (context != null) com.nuvio.tv.core.debug.TestMute.applyTo(context, exo, "bgstart") // debug-only test mute
+        }
     }
 
     private fun sayTrying(item: SportsLiveItem) {
@@ -208,7 +230,10 @@ internal class SportsLiveExoHiddenPlayer(private val appContext: Context) : Spor
         // No setAudioAttributes(..., handleAudioFocus = true) (SportsLiveHiddenAudio.HANDLES_AUDIO_FOCUS): it never takes
         // the focus from what plays (#824).
         volume = SportsLiveHiddenAudio.VOLUME
+        // #838: passthrough audio ignores the volume, so the audio track is off until the game is shown.
+        trackSelectionParameters = sportsLiveHiddenTracks(trackSelectionParameters, silent = true)
     }
+    private var onNoDecoderNow: (() -> Unit)? = null
     private var listener: Player.Listener? = null
     private var handedOver = false
 
@@ -226,9 +251,12 @@ internal class SportsLiveExoHiddenPlayer(private val appContext: Context) : Spor
         runCatching { exo.clearVideoTextureView(textureView) }
     }
 
-    override fun play(stream: Stream, onFirstFrame: () -> Unit, onFailed: () -> Unit): Boolean {
+    override fun play(stream: Stream, onFirstFrame: () -> Unit, onFailed: () -> Unit, onNoDecoder: () -> Unit): Boolean {
         val url = stream.getStreamUrl() ?: return false
         listener?.let(exo::removeListener)
+        onNoDecoderNow = onNoDecoder
+        // #840: a second decoder beside what plays: the full player's decoder recovery may take it back (ends this start).
+        SportsLiveSecondDecoders.hold(this) { onNoDecoderNow?.invoke() }
         val next = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 if (listener === this) onFirstFrame()
@@ -236,6 +264,11 @@ internal class SportsLiveExoHiddenPlayer(private val appContext: Context) : Spor
 
             override fun onPlayerError(error: PlaybackException) {
                 if (listener !== this) return
+                // #840: no decoder for it is this TV's limit, never the link's fault: no link mark.
+                if (error.isDecoderInitFailure()) {
+                    onNoDecoder()
+                    return
+                }
                 // Why the link failed, for the stream lists' marks (#166); never a "no stream" mark for the game.
                 noteSportsLiveLinkError(stream, url, error)
                 onFailed()
@@ -250,12 +283,15 @@ internal class SportsLiveExoHiddenPlayer(private val appContext: Context) : Spor
     /** The player, now the full player's to hold (no longer released here). */
     fun handOver(): ExoPlayer {
         handedOver = true
+        // Held now: the full player's recovery lets the hold go itself.
+        SportsLiveSecondDecoders.drop(this)
         listener?.let(exo::removeListener)
         listener = null
         return exo
     }
 
     override fun release() {
+        SportsLiveSecondDecoders.drop(this)
         if (handedOver) return
         listener?.let(exo::removeListener)
         listener = null

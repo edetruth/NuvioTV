@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import androidx.media3.common.C
+import androidx.media3.common.TrackSelectionParameters
 import com.nuvio.tv.core.sportslive.SportsLiveStreamThresholds
 import com.nuvio.tv.core.sportslive.SportsLiveWorkingLinks
 import com.nuvio.tv.domain.model.SportsLiveItem
@@ -29,15 +31,22 @@ sealed interface SportsLiveStartFirst {
 
     /** A newer switch, Back, a screen change, the app leaving or a stale start ended it: nothing happens. */
     data object Cancelled : SportsLiveStartFirst
+
+    /**
+     * This TV could not run a second decoder beside what plays (#840): the limit is noted, no link is marked, and this
+     * switch goes the fallback B way (checked first, or as before #804).
+     */
+    data object NoDecoder : SportsLiveStartFirst
 }
 
 /**
- * The hidden player of a background start (#804): muted and without audio focus until it is shown ([SportsLiveHiddenAudio]).
- * [play] starts a link and reports its first rendered frame ([onFirstFrame]) or a failure ([onFailed]); false when the link
- * has no url. [release] frees it.
+ * The hidden player of a background start (#804): silent and without audio focus until it is shown ([SportsLiveHiddenAudio]).
+ * [play] starts a link and reports its first rendered frame ([onFirstFrame]), a failure of the link ([onFailed]) or no
+ * decoder for it on this TV ([onNoDecoder], the device's fault, never the link's, #840); false when the link has no url.
+ * [release] frees it.
  */
 internal interface SportsLiveHiddenPlayer {
-    fun play(stream: Stream, onFirstFrame: () -> Unit, onFailed: () -> Unit): Boolean
+    fun play(stream: Stream, onFirstFrame: () -> Unit, onFailed: () -> Unit, onNoDecoder: () -> Unit): Boolean
     fun release()
 }
 
@@ -46,6 +55,13 @@ internal object SportsLiveHiddenAudio {
     const val VOLUME = 0f
     const val HANDLES_AUDIO_FOCUS = false
 }
+
+/**
+ * #838: [params] with the audio track off while the hidden player is [silent] (passthrough AC3/E-AC3 ignores the volume),
+ * on again once it is shown.
+ */
+internal fun sportsLiveHiddenTracks(params: TrackSelectionParameters, silent: Boolean): TrackSelectionParameters =
+    params.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, silent).build()
 
 /**
  * #804 true make before break: [attempt] plays a game's links one after another in a hidden player ([newPlayer]) while what
@@ -58,6 +74,8 @@ internal class SportsLiveBackgroundStart<P : SportsLiveHiddenPlayer>(
     private val newPlayer: () -> P,
     private val capMs: Long = CAP_MS,
     private val linkMs: Long = LINK_MS,
+    /** This TV showed it cannot run a second decoder (#840, #106): noted once for every later switch. */
+    private val onDecoderLimit: () -> Unit = {},
     private val keyOf: (Stream) -> String? = { SportsLiveWorkingLinks.linkKey(it.getStreamUrl()) }
 ) {
     companion object {
@@ -127,6 +145,7 @@ internal class SportsLiveBackgroundStart<P : SportsLiveHiddenPlayer>(
         try {
             val tried = HashSet<String>()
             var anyTried = false
+            var noDecoder = false
             val drew = withTimeoutOrNull(capMs) {
                 var link: Stream? = first?.takeIf { lead -> orNull { playable(lead) } == true }
                 if (link == null) first?.let(keyOf)?.let(tried::add)
@@ -134,11 +153,22 @@ internal class SportsLiveBackgroundStart<P : SportsLiveHiddenPlayer>(
                 while (link != null) {
                     anyTried = true
                     keyOf(link)?.let(tried::add)
-                    if (tryLink(player, link)) return@withTimeoutOrNull link
-                    link = orNull { nextLink(tried) }
+                    when (tryLink(player, link)) {
+                        LinkStart.DREW -> return@withTimeoutOrNull link
+                        LinkStart.NO_DECODER -> {
+                            noDecoder = true
+                            return@withTimeoutOrNull null
+                        }
+                        LinkStart.FAILED -> link = orNull { nextLink(tried) }
+                    }
                 }
                 null
-            } ?: return if (anyTried) SportsLiveStartFirst.Failed else SportsLiveStartFirst.Unverifiable
+            }
+            if (noDecoder) {
+                onDecoderLimit()
+                return SportsLiveStartFirst.NoDecoder
+            }
+            if (drew == null) return if (anyTried) SportsLiveStartFirst.Failed else SportsLiveStartFirst.Unverifiable
             kept = orNull { reveal(drew, player) } == true
             return if (kept) SportsLiveStartFirst.Go(drew) else SportsLiveStartFirst.Cancelled
         } finally {
@@ -157,10 +187,18 @@ internal class SportsLiveBackgroundStart<P : SportsLiveHiddenPlayer>(
         null
     }
 
-    /** True when [link] drew its first frame within [linkMs]; false when it failed or took longer. */
-    private suspend fun tryLink(player: P, link: Stream): Boolean {
-        val drew = CompletableDeferred<Boolean>()
-        if (!player.play(link, onFirstFrame = { drew.complete(true) }, onFailed = { drew.complete(false) })) return false
-        return withTimeoutOrNull(linkMs) { drew.await() } ?: false
+    private enum class LinkStart { DREW, FAILED, NO_DECODER }
+
+    /** Whether [link] drew its first frame within [linkMs], failed (or took longer), or found no decoder on this TV. */
+    private suspend fun tryLink(player: P, link: Stream): LinkStart {
+        val result = CompletableDeferred<LinkStart>()
+        val started = player.play(
+            link,
+            onFirstFrame = { result.complete(LinkStart.DREW) },
+            onFailed = { result.complete(LinkStart.FAILED) },
+            onNoDecoder = { result.complete(LinkStart.NO_DECODER) }
+        )
+        if (!started) return LinkStart.FAILED
+        return withTimeoutOrNull(linkMs) { result.await() } ?: LinkStart.FAILED
     }
 }

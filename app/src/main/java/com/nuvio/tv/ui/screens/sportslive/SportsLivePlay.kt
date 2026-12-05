@@ -695,7 +695,31 @@ class SportsLivePlayViewModel @Inject constructor(
     ) {
         // #804 make before break: while something plays, the game switches only once it can play (null: it stays).
         // A replay (no zap session) keeps its pre-#804 path: its messages would name it, and its name may carry the score.
-        val stream = if (zapSession && !spoilerSafe) switchFirstStream(item, stream, token, prechecked) ?: return else stream
+        val go = if (zapSession && !spoilerSafe) switchFirstStream(item, stream, token, prechecked) ?: return else SwitchGo(stream)
+        val stream = go.stream
+        var sent = false
+        try {
+            sent = openPlayer(item, stream, autoPicked, announce, liveEdge, token, zapSession, spoilerSafe)
+        } finally {
+            // #841: the game shown in the background but its player never asked for (Back, a newer Watch): let go, unheard.
+            if (go.shown && !sent) switchFirst.abandon(item)
+        }
+    }
+
+    /** What a switch plays: [stream]; [shown]: it drew in the background and is held for its player (#804). */
+    private class SwitchGo(val stream: Stream, val shown: Boolean = false)
+
+    /** [item]'s player on [stream] is asked for; false when the start went stale first (#175). */
+    private suspend fun openPlayer(
+        item: SportsLiveItem,
+        stream: Stream,
+        autoPicked: Boolean,
+        announce: Boolean,
+        liveEdge: Boolean,
+        token: SportsLiveRequestToken,
+        zapSession: Boolean,
+        spoilerSafe: Boolean
+    ): Boolean {
         val target = sportsLiveZapTarget(
             item = item,
             // The player names a spoiler-safe replay's link with the score masked.
@@ -705,11 +729,8 @@ class SportsLivePlayViewModel @Inject constructor(
             directDebridResolver = directDebridResolver,
             autoPicked = autoPicked
         ).copy(liveEdge = liveEdge, replay = !zapSession)
-        // A start made stale meanwhile (#175) opens nothing, and a game already shown in the background is let go.
-        if (!gate.mayPlay(token)) {
-            if (SportsLiveFullScreenHold.covers(item.id)) SportsLiveFullScreenHold.release()
-            return
-        }
+        // A start made stale meanwhile (#175) opens nothing.
+        if (!gate.mayPlay(token)) return false
         if (zapSession) ensureZapSession(item)
         // The player (or the primary's Stream screen) gets the other addons' streams for fallback and Sources.
         SportsLiveExtraSources.register(item.id, item)
@@ -719,6 +740,7 @@ class SportsLivePlayViewModel @Inject constructor(
         // A stream that opens the Stream screen for preparation is not announced: it is not playing yet.
         val source = stream.addonName.takeIf { announce && target.playback != null && it.isNotBlank() }
         _events.send(SportsLivePlayEvent.Play(target, source))
+        return true
     }
 
     /**
@@ -756,26 +778,10 @@ class SportsLivePlayViewModel @Inject constructor(
      * first frame. Fallback B (no background start here): the game is checked first unless [prechecked], and links no probe
      * can test stay. A second Watch soon after "Couldn't check" switches as before (Q2).
      */
-    private suspend fun switchFirstStream(item: SportsLiveItem, stream: Stream, token: SportsLiveRequestToken, prechecked: Boolean): Stream? {
+    private suspend fun switchFirstStream(item: SportsLiveItem, stream: Stream, token: SportsLiveRequestToken, prechecked: Boolean): SwitchGo? {
         val mode = switchFirst.mode()
-        if (mode == SportsLiveSwitchMode.NONE || switchFirst.forced(item)) return stream
-        if (mode == SportsLiveSwitchMode.CHECK) {
-            if (prechecked) return stream
-            val check = try {
-                resolver.checkForSwitch(item)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                SwitchCheck.BUSY
-            }
-            if (!gate.mayPlay(token)) return null
-            return when (SportsLiveAlertSwitchGate.after(check)) {
-                SwitchStep.SWITCH, SwitchStep.SWITCH_ON_FIRST_FRAME -> stream
-                SwitchStep.STAY_DEAD -> null.also { noStream(item) }
-                SwitchStep.STAY_UNVERIFIABLE -> null.also { cannotCheck(item) }
-                SwitchStep.STAY_BUSY, SwitchStep.CHECK -> null.also { _events.send(SportsLivePlayEvent.SourcesBusy) }
-            }
-        }
+        if (mode == SportsLiveSwitchMode.NONE || switchFirst.forced(item)) return SwitchGo(stream)
+        if (mode == SportsLiveSwitchMode.CHECK) return checkFirst(item, stream, token, prechecked)
         val outcome = switchFirst.startFirst(
             item = item,
             first = stream,
@@ -784,12 +790,33 @@ class SportsLivePlayViewModel @Inject constructor(
             mayReveal = { gate.mayPlay(token) }
         )
         return when (outcome) {
-            is SportsLiveStartFirst.Go -> outcome.stream
+            is SportsLiveStartFirst.Go -> SwitchGo(outcome.stream, shown = true)
+            // #840: this TV has no second decoder: this switch goes the fallback B way.
+            SportsLiveStartFirst.NoDecoder -> checkFirst(item, stream, token, prechecked)
             SportsLiveStartFirst.Failed -> null.also {
                 if (gate.mayPlay(token)) _events.send(SportsLivePlayEvent.NoWorkingStream(item.displayName))
             }
             SportsLiveStartFirst.Unverifiable -> null.also { if (gate.mayPlay(token)) cannotCheck(item) }
             SportsLiveStartFirst.Cancelled -> null
+        }
+    }
+
+    /** Fallback B (#804): [item] is checked first unless [prechecked]; links no probe can test stay. Null: it stays. */
+    private suspend fun checkFirst(item: SportsLiveItem, stream: Stream, token: SportsLiveRequestToken, prechecked: Boolean): SwitchGo? {
+        if (prechecked) return SwitchGo(stream)
+        val check = try {
+            resolver.checkForSwitch(item)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            SwitchCheck.BUSY
+        }
+        if (!gate.mayPlay(token)) return null
+        return when (SportsLiveAlertSwitchGate.after(check)) {
+            SwitchStep.SWITCH, SwitchStep.SWITCH_ON_FIRST_FRAME -> SwitchGo(stream)
+            SwitchStep.STAY_DEAD -> null.also { noStream(item) }
+            SwitchStep.STAY_UNVERIFIABLE -> null.also { cannotCheck(item) }
+            SwitchStep.STAY_BUSY, SwitchStep.CHECK -> null.also { _events.send(SportsLivePlayEvent.SourcesBusy) }
         }
     }
 

@@ -110,4 +110,57 @@ class SportsLiveFullScreenHoldTest {
         assertEquals(SportsLiveHoldStep.FALL_BACK, hold.step("game-c", firstFrame = false, failed = false, nextLink = false, nowMs = 0L))
         assertEquals(listOf(paneA, b, c), released)
     }
+
+    // --- #804 review: a switch-first reveal waits for its own game's player (#839, #841) ---
+
+    @Test
+    fun `a reveal held for game B is never let go by game A's player still on screen, by its step or its exit (839)`() {
+        var claims = 0
+        hold.hold("game-b", paneA, nowMs = 0L, awaitsClaim = true) { claims++ }
+
+        assertEquals(SportsLiveHoldStep.HOLD, hold.step("game-a", firstFrame = true, failed = false, nextLink = false, nowMs = 100L))
+        hold.releaseFrom("game-a", paneA)
+        assertSame(paneA, hold.held.value!!.player)
+        assertEquals(emptyList<FakePlayer>(), released)
+        assertEquals("game A's player claims nothing", 0, claims)
+
+        // Game B's player claims it (its sound comes on once), and crosses over at its own first frame.
+        assertEquals(SportsLiveHoldStep.HOLD, hold.step("game-b", firstFrame = false, failed = false, nextLink = false, nowMs = 200L))
+        assertEquals(SportsLiveHoldStep.HOLD, hold.step("game-b", firstFrame = false, failed = false, nextLink = false, nowMs = 300L))
+        assertEquals(1, claims)
+        assertEquals(SportsLiveHoldStep.CROSS_OVER, hold.step("game-b", firstFrame = true, failed = false, nextLink = false, nowMs = 400L))
+        assertEquals(listOf(paneA), released)
+    }
+
+    @Test
+    fun `once claimed, the reveal is let go like any hold when its player leaves`() {
+        hold.hold("game-b", paneA, nowMs = 0L, awaitsClaim = true) {}
+        hold.step("game-b", firstFrame = false, failed = false, nextLink = false, nowMs = 10L)
+        hold.releaseFrom("game-b", paneA)
+        assertEquals(listOf(paneA), released)
+    }
+
+    @Test
+    fun `a reveal whose player never opens is let go unheard, and a claimed one is not (841)`() {
+        var claims = 0
+        hold.hold("game-b", paneA, nowMs = 0L, awaitsClaim = true) { claims++ }
+        hold.releaseUnclaimed("game-x")
+        assertEquals("another game's abandon", emptyList<FakePlayer>(), released)
+        hold.releaseUnclaimed("game-b")
+        assertEquals(listOf(paneA), released)
+        assertEquals("never heard", 0, claims)
+
+        val second = FakePlayer("b2")
+        hold.hold("game-b", second, nowMs = 0L, awaitsClaim = true) { claims++ }
+        hold.step("game-b", firstFrame = false, failed = false, nextLink = false, nowMs = 10L)
+        hold.releaseUnclaimed("game-b")
+        assertSame(second, hold.held.value!!.player)
+    }
+
+    @Test
+    fun `a dual or mini hand-over is still let go by another game's player, as before`() {
+        hold.hold("game-b", paneA, nowMs = 0L)
+        assertEquals(SportsLiveHoldStep.FALL_BACK, hold.step("game-a", firstFrame = false, failed = false, nextLink = false, nowMs = 10L))
+        assertEquals(listOf(paneA), released)
+    }
 }
