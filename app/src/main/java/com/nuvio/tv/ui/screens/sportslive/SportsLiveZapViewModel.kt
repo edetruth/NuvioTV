@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.sportslive
 import com.nuvio.tv.core.sportslive.SportsLiveChannelFavorites
 import com.nuvio.tv.core.sportslive.SportsLiveChannelPicks
 import com.nuvio.tv.core.sportslive.debug.ShownGamesLog
+import com.nuvio.tv.core.sportslive.SportsLiveSwitchMode
 import com.nuvio.tv.core.sportslive.SportsLiveToastKind
 import com.nuvio.tv.core.sportslive.SportsLiveToasts
 import com.nuvio.tv.core.sportslive.SportsLivePlayingGame
@@ -156,6 +157,12 @@ sealed interface SportsLiveZapEvent {
 
     /** A zap skipped game [name], which had no stream, and went on in the same direction (#138). */
     data class Skipped(val name: String) : SportsLiveZapEvent
+
+    /** #804: [name] found links but none drew a picture in the background in time; the game playing stays. */
+    data class NoWorkingStream(val name: String) : SportsLiveZapEvent
+
+    /** #804 Q2: [name]'s links cannot be checked in the background; the game playing stays, the same zap again switches. */
+    data class CannotCheck(val name: String) : SportsLiveZapEvent
 }
 
 /** Zap state of one Player back stack entry, whose route arguments it reads. */
@@ -349,8 +356,36 @@ class SportsLiveZapViewModel internal constructor(
         // #142: CH+/CH- walk the panel's own list.
         lineup = { lineup.value?.rows },
         // B2: a zap on a game being prefetched waits for that prefetch instead of skipping it.
-        prefetching = { item -> prefetchHooks?.isPrefetching?.invoke(item) == true }
+        prefetching = { item -> prefetchHooks?.isPrefetching?.invoke(item) == true },
+        // #804 make before break: the game starts in the background while this one plays, and shows at its first frame.
+        startFirst = { item, stream, mayReveal ->
+            val first = switchFirst
+            if (first.mode() != SportsLiveSwitchMode.BACKGROUND || first.forced(item)) {
+                SportsLiveStartFirst.Go(stream)
+            } else {
+                first.startFirst(
+                    item = item,
+                    first = stream,
+                    playable = { sportsLiveLightPlayable(it, directDebridResolver) },
+                    nextLink = { tried -> resolver.recoveryStream(item, tried) },
+                    mayReveal = mayReveal
+                )
+            }
+        },
+        onAbandon = { item -> switchFirst.abandon(item) },
+        onStartFailed = { item, start ->
+            if (start == SportsLiveStartFirst.Unverifiable) {
+                switchFirst.noteUnverifiable(item)
+                _events.trySend(SportsLiveZapEvent.CannotCheck(item.displayName))
+            } else {
+                tried.noteFailed(item)
+                _events.trySend(SportsLiveZapEvent.NoWorkingStream(item.displayName))
+            }
+        }
     )
+
+    /** #804: how a zap goes while this player plays ([SportsLiveSwitchFirst]), replaced in tests. */
+    internal var switchFirst: SportsLiveSwitchFirstPort = SportsLiveSwitchFirst
 
     /** True when this player was opened with a zap session for its content; only then is the overlay shown. */
     val hasSession: Boolean = SportsLiveZapSessions.activeFor(contentId) != null
@@ -1817,6 +1852,15 @@ fun rememberSportsLiveZapKeyHandler(
                     SportsLiveToastKind.PROBLEM,
                     context.getString(R.string.sports_live_zap_no_stream, event.name),
                     context.getString(R.string.sports_live_zap_skipped_line)
+                )
+                is SportsLiveZapEvent.NoWorkingStream -> SportsLiveToasts.show(
+                    SportsLiveToastKind.INFO,
+                    context.getString(R.string.sports_live_no_working_stream_yet, event.name)
+                )
+                is SportsLiveZapEvent.CannotCheck -> SportsLiveToasts.show(
+                    SportsLiveToastKind.INFO,
+                    context.getString(R.string.sports_live_cant_check, event.name),
+                    context.getString(R.string.sports_live_cant_check_line)
                 )
             }
         }

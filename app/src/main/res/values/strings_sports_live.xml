@@ -776,6 +776,14 @@
     <string name="sports_live_zap_no_stream">No stream for %1$s right now</string>
     <string name="sports_live_zap_position">%1$d of %2$d</string>
     <string name="sports_live_zap_switching">Switching to %1$s…</string>
+    <!-- #804: a game starting in the background while another plays; the second name is the one still playing. -->
+    <string name="sports_live_trying">Trying %1$s…</string>
+    <string name="sports_live_trying_still_on">Trying %1$s… (still on %2$s)</string>
+    <!-- #804: none of the game's links drew a picture in time; what plays stays. -->
+    <string name="sports_live_no_working_stream_yet">No working stream for %1$s yet</string>
+    <!-- #804 Q2: the game's links cannot be checked while something plays; a second Watch switches anyway. -->
+    <string name="sports_live_cant_check">Couldn\'t check %1$s</string>
+    <string name="sports_live_cant_check_line">Press Watch again to switch anyway</string>
     <!-- Zap banner (#76): the game the next ▼ / CH− zap goes to, and what ▼ does while the banner shows. -->
     <string name="sports_live_zap_next">Next: %1$s</string>
     <string name="sports_live_zap_previous_name">▲ %1$s</string>

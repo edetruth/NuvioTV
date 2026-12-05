@@ -21,7 +21,9 @@ internal class SportsLiveAlertSwitch(
     private val scope: CoroutineScope,
     private val freshCard: suspend (SportsLiveItem) -> SportsLiveItem,
     private val readiness: SportsLiveGameReadiness,
-    private val check: suspend (SportsLiveItem) -> SwitchCheck
+    private val check: suspend (SportsLiveItem) -> SwitchCheck,
+    /** Whether a switch may start the game in the background and show it at its first frame (#804), read at decision time. */
+    private val backgroundStart: () -> Boolean = { false }
 ) {
     /** What the switch does: [step] with [card], the copy of the game that is read, checked and played. */
     data class Decision(val card: SportsLiveItem, val step: SwitchStep)
@@ -70,13 +72,14 @@ internal class SportsLiveAlertSwitch(
             val before = SportsLiveAlertSwitchGate.before(
                 readiness.of(card),
                 readiness.heldWithin(card, SportsLiveAlertSwitchGate.READY_FRESH_MS),
-                protects
+                protects,
+                backgroundStart()
             )
             if (before != SwitchStep.CHECK) {
                 before
             } else {
                 // A check that broke proves nothing: stay, never switching blind.
-                SportsLiveAlertSwitchGate.after(orNull { check(card) } ?: SwitchCheck.BUSY)
+                SportsLiveAlertSwitchGate.after(orNull { check(card) } ?: SwitchCheck.BUSY, backgroundStart())
             }
         } ?: SwitchStep.STAY_BUSY
         return Decision(card, step)
@@ -98,7 +101,9 @@ internal class SportsLiveAlertSwitch(
 /**
  * The switch itself (#481), one place for Watch and Watch both on every screen: a game cleared to switch goes beside the
  * game playing ([watchBoth], Watch both) or plays here ([watch]); one that stays reaches no screen, and the viewer is told
- * why ([say]).
+ * why ([say]). A game cleared to switch at its first frame (#804) goes the same way: the screen it plays on starts it in
+ * the background. Watch both replaces nothing (the game playing goes on beside it), so a game whose links cannot be checked
+ * still opens beside it (#804 plan, T3).
  */
 internal fun sportsLiveAlertSwitchTo(
     decision: SportsLiveAlertSwitch.Decision,
@@ -109,7 +114,8 @@ internal fun sportsLiveAlertSwitchTo(
 ) {
     val card = decision.card
     when (decision.step) {
-        SwitchStep.SWITCH -> if (!(both && watchBoth(card))) watch(card)
+        SwitchStep.SWITCH, SwitchStep.SWITCH_ON_FIRST_FRAME -> if (!(both && watchBoth(card))) watch(card)
+        SwitchStep.STAY_UNVERIFIABLE -> if (!(both && watchBoth(card))) say(decision.step, card)
         SwitchStep.STAY_DEAD, SwitchStep.STAY_BUSY -> say(decision.step, card)
         SwitchStep.CHECK -> Unit
     }

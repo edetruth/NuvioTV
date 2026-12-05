@@ -47,11 +47,30 @@ class SportsLiveAlertSwitchGateTest {
     }
 
     @Test
-    fun `after the check, Ready switches, dead and busy stay, links that cannot be tested switch as today (Q1, Q2)`() {
+    fun `after the check with no background start, Ready switches, dead, busy and untestable links stay (804 stop-rule split)`() {
         assertEquals(SwitchStep.SWITCH, gate.after(SwitchCheck.READY))
         assertEquals(SwitchStep.STAY_DEAD, gate.after(SwitchCheck.DEAD))
         assertEquals(SwitchStep.STAY_BUSY, gate.after(SwitchCheck.BUSY))
-        assertEquals(SwitchStep.SWITCH, gate.after(SwitchCheck.UNVERIFIABLE))
+        assertEquals(SwitchStep.STAY_UNVERIFIABLE, gate.after(SwitchCheck.UNVERIFIABLE))
+    }
+
+    @Test
+    fun `with a background start allowed, Ready and untestable links switch at their first frame, dead and busy still stay (804)`() {
+        assertEquals(SwitchStep.SWITCH_ON_FIRST_FRAME, gate.after(SwitchCheck.READY, backgroundStart = true))
+        assertEquals(SwitchStep.SWITCH_ON_FIRST_FRAME, gate.after(SwitchCheck.UNVERIFIABLE, backgroundStart = true))
+        assertEquals(SwitchStep.STAY_DEAD, gate.after(SwitchCheck.DEAD, backgroundStart = true))
+        assertEquals(SwitchStep.STAY_BUSY, gate.after(SwitchCheck.BUSY, backgroundStart = true))
+    }
+
+    @Test
+    fun `a fresh Ready game goes at its first frame when a background start may run, never while nothing plays (804 Q1)`() {
+        assertEquals(
+            SwitchStep.SWITCH_ON_FIRST_FRAME,
+            gate.before(SportsLiveReadyMark.READY, readyFresh = true, protects = true, backgroundStart = true)
+        )
+        assertEquals(SwitchStep.SWITCH, gate.before(SportsLiveReadyMark.READY, readyFresh = true, protects = false, backgroundStart = true))
+        assertEquals(SwitchStep.STAY_DEAD, gate.before(SportsLiveReadyMark.NO_STREAM, readyFresh = false, protects = true, backgroundStart = true))
+        assertEquals(SwitchStep.CHECK, gate.before(null, readyFresh = false, protects = true, backgroundStart = true))
     }
 
     @Test

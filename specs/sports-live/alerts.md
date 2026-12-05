@@ -22,6 +22,10 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/SportsLiveAlertSwitchGate.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveAlertSwitch.kt
   - resource: issue:#481
+  - resource: issue:#804
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveSwitchFirst.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveBackgroundStart.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveBackgroundStartRule.kt
   - resource: issue:#564
   - resource: issue:#533
   - resource: issue:#498
@@ -108,7 +112,32 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   a probe that timed out or was refused, 403 or 429) stays with "A source is busy right now / Try again shortly". While Watch waits past the countdown the card
   says "Switching to <game>..." and Back still stays. With nothing playing (browsing, Home) the gate does not run: Watch, Watch both and the tip-off auto switch go exactly
   as before #481 (Q4). A hidden result's replay
-  keeps its own lookup.
+  keeps its own lookup. Since #804 a game cleared to switch goes at its first frame (below), and links that can't be
+  tested stay where no background start may run.
+- **True make before break** (#804, folds in #732 #738 #824; `SportsLiveSwitchFirst`, `SportsLiveBackgroundStart`,
+  `SportsLiveBackgroundStartRule`): every switch while something plays (a row or card Watch while the mini player plays,
+  an alert's Watch over the full player, a movie or the mini player, CH± and guide picks in the full player) starts the
+  game in a second, hidden player (the light player: volume 0 and its audio track off, so passthrough sound is off too
+  (#838), no audio focus, drawing into an all but invisible view above the screens), tries its links one after another
+  (8 s each, 12 s in all; links that need the Stream screen's preparation are never tried), and only at its first
+  rendered frame copies the picture, holds the player (still silent) and opens the game's full player. That player
+  claims the hold (its sound comes on then; opening, it stops the mini player as any player does) and is covered by it
+  until its own first frame (the #39 hold). Another full player still on screen (CH±, over a movie) never lets the hold
+  go (#839). A switch that ends after the first frame but before the player opens (Back, a newer zap) lets it go unheard,
+  and an unclaimed hold goes after 5 s (#841). What plays never stops before that. No decoder for the hidden player
+  (a TV that cannot run two): the limit is noted (#106), no link is marked, and this switch goes the fallback B way
+  (a zap as before #804) (#840); the hidden player also yields its decoder to the full player's decoder recovery. No frame in time: what plays stays, "No working stream for <game> yet". Only
+  preparation links (debrid, server, YouTube): stays, "Couldn't check <game> / Press Watch again to switch anyway"; Watch
+  (or the same zap) on it again within 10 s switches as before. A failed zap stays on the game playing, no further skip
+  (Q3). No dialog over the video while it looks up and starts (#738); a "Trying <game>... (still on <current>)" toast.
+  It ends with nothing switched on Back (consumed with its key-up), a screen change (Home, the mini player expanded,
+  dual screen), the app leaving, picture-in-picture, a profile switch, or a newer switch (latest wins). A Ready mark is
+  never set to "No stream" by it.
+- **Where no background start may run** (`SportsLiveBackgroundStartRule`: dual screen on, picture-in-picture, a decoder
+  limit seen on this TV (#106), low memory, or the debug property `debug.nuvio.bg_start=0`; the fallback B): the game is
+  checked first (`checkForSwitch`, an alert's Watch is not checked twice) and links no probe can test **stay** with
+  "Couldn't check <game>" (the stop-rule split); Ready switches as before #804; dead and busy stay as above. Watch both
+  replaces nothing, so it still opens dual screen for such a game. CH± in the full player keeps its pre-#804 path there.
 - "At tip-off" setting: Remind me (default) or Switch automatically (10 s countdown, never over a live game on screen,
   never for the no-stream note).
 - **Key precedence** (`SportsLiveActivitySeams.dispatchKeyEvent`): an alert card's keys (`SportsLiveAlertSurfaces`: a plain
@@ -157,6 +186,7 @@ ESPN game, or a game attached mid-way, are asked once):
 
 # Decisions
 - Alert Watch makes before it breaks: dead stays + "No stream for X right now"; unknown is checked first while something plays; links that can't be tested switch as before; busy stays + busy message; browsing gets no extra check; guide picks and the dual picker unchanged (2026-12-04, #481)
+- True make before break: every switch while something plays starts the game in a hidden player and shows it at its first frame (approach A); where no background start may run (dual, PiP, decoder limit, low memory, flag off) links that can't be tested stay (fallback B, stop-rule split); Ready links also go through the background start (Q1); preparation-only links stay with "Press Watch again to switch anyway" (Q2); a failed CH± stays, no skip chain (Q3); in-player Sources pick out of scope (#829, Q4); no "Back to <movie>" button (Q5); code constant + debug property, no user setting (Q6) (coordinator 2026-12-04, #804; reverses the "untestable links switch as before" part of #481)
 - ESPN-first: a Probably live game whose links can't be checked gets its kickoff card once, at once, no red, saying its streams can't be checked; no 20-min wait, no repeated searches, no "no stream yet" note (2026-11-25, #533)
 - Close finish only for profiles that follow a team or picked My sports; none under Hide (2026-11-25, #564 #566)
 - Shared budget of 6 score / close-finish cards an hour, 2 min apart; kickoff and full-time cards are exempt (2026-11-25, #564 #565)

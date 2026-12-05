@@ -101,6 +101,8 @@ Back and Hold OK have their own rules here (the generic Hold OK sheet is never o
   Those games (the ranked live games and every game played in dual screen) are the truth hub's `DUAL_PANES` demand while
   dual screen is on (polled; judged only while it is stopped; cleared when it closes), so a game that ends during dual
   screen is known over even when no other screen demands it (#581 review M1).
+- **No background start in dual screen** (#804/#824: it would be a third decoder): an alert's Watch into the quiet pane is
+  checked first, and links no probe can test stay ("Couldn't check <game>"); alerts.md, "Where no background start may run".
 
 # Related specs
 * [Alerts](/sports-live/alerts.md)

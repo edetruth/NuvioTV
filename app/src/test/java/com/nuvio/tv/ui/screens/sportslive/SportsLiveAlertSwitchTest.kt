@@ -33,6 +33,8 @@ class SportsLiveAlertSwitchTest {
     private val checked = mutableListOf<SportsLiveItem>()
     private var answer: suspend (SportsLiveItem) -> SwitchCheck = { SwitchCheck.READY }
 
+    private var background = false
+
     private fun TestScope.switcher(fresh: (SportsLiveItem) -> SportsLiveItem = { it }) = SportsLiveAlertSwitch(
         scope = backgroundScope,
         freshCard = { fresh(it) },
@@ -40,7 +42,8 @@ class SportsLiveAlertSwitchTest {
         check = { item ->
             checked += item
             answer(item)
-        }
+        },
+        backgroundStart = { background }
     )
 
     @Test
@@ -74,7 +77,7 @@ class SportsLiveAlertSwitchTest {
             SwitchCheck.READY to SwitchStep.SWITCH,
             SwitchCheck.DEAD to SwitchStep.STAY_DEAD,
             SwitchCheck.BUSY to SwitchStep.STAY_BUSY,
-            SwitchCheck.UNVERIFIABLE to SwitchStep.SWITCH
+            SwitchCheck.UNVERIFIABLE to SwitchStep.STAY_UNVERIFIABLE
         )
         expected.forEach { (check, step) ->
             answer = { check }
@@ -245,7 +248,74 @@ class SportsLiveAlertSwitchTest {
         assertEquals(listOf(fresh), checked)
     }
 
+    @Test
+    fun `with a background start allowed, Ready and untestable games go at their first frame, a fresh Ready one with no check (804)`() =
+        runTest {
+            background = true
+            answer = { SwitchCheck.UNVERIFIABLE }
+            assertEquals(SwitchStep.SWITCH_ON_FIRST_FRAME, switcher().await(1L, GAME, protects = true).step)
+            answer = { SwitchCheck.READY }
+            assertEquals(SwitchStep.SWITCH_ON_FIRST_FRAME, switcher().await(2L, GAME, protects = true).step)
+            assertEquals(2, checked.size)
+            readiness.ready(GAME.streamKey, LINK)
+            assertEquals(SwitchStep.SWITCH_ON_FIRST_FRAME, switcher().await(3L, GAME, protects = true).step)
+            assertEquals("a fresh Ready game is not checked again", 2, checked.size)
+        }
+
+    @Test
+    fun `background_start_refused_in_dual_falls_back_to_stay`() = runTest {
+        // Dual screen on: no background start (a third decoder), so links no probe can test stay (824).
+        background = false
+        answer = { SwitchCheck.UNVERIFIABLE }
+        assertEquals(SwitchStep.STAY_UNVERIFIABLE, switcher().await(1L, GAME, protects = true).step)
+    }
+
     // The switch itself: one place for Watch and Watch both on every screen.
+
+    @Test
+    fun `a game cleared to switch at its first frame goes to the screen's own switch, as a plain switch does (804)`() {
+        val watched = mutableListOf<SportsLiveItem>()
+        val paired = mutableListOf<SportsLiveItem>()
+        sportsLiveAlertSwitchTo(
+            SportsLiveAlertSwitch.Decision(GAME, SwitchStep.SWITCH_ON_FIRST_FRAME), both = false,
+            watchBoth = { error("not both") }, watch = { watched += it }
+        ) { _, _ -> error("nothing to say") }
+        assertEquals(listOf(GAME), watched)
+        sportsLiveAlertSwitchTo(
+            SportsLiveAlertSwitch.Decision(GAME, SwitchStep.SWITCH_ON_FIRST_FRAME), both = true,
+            watchBoth = { paired += it; true }, watch = { watched += it }
+        ) { _, _ -> error("nothing to say") }
+        assertEquals(listOf(GAME), paired)
+    }
+
+    @Test
+    fun `an untestable game never replaces what plays, but Watch both still opens it beside the game (804 T3)`() {
+        val said = mutableListOf<SwitchStep>()
+        var watched = false
+        val paired = mutableListOf<SportsLiveItem>()
+        sportsLiveAlertSwitchTo(
+            SportsLiveAlertSwitch.Decision(GAME, SwitchStep.STAY_UNVERIFIABLE), both = false,
+            watchBoth = { error("not both") }, watch = { watched = true }
+        ) { step, _ -> said += step }
+        assertFalse(watched)
+        assertEquals(listOf(SwitchStep.STAY_UNVERIFIABLE), said)
+
+        sportsLiveAlertSwitchTo(
+            SportsLiveAlertSwitch.Decision(GAME, SwitchStep.STAY_UNVERIFIABLE), both = true,
+            watchBoth = { paired += it; true }, watch = { watched = true }
+        ) { step, _ -> said += step }
+        assertEquals(listOf(GAME), paired)
+        assertFalse(watched)
+        assertEquals("nothing more said", 1, said.size)
+
+        // Dual screen cannot open: it stays, and says so.
+        sportsLiveAlertSwitchTo(
+            SportsLiveAlertSwitch.Decision(GAME, SwitchStep.STAY_UNVERIFIABLE), both = true,
+            watchBoth = { false }, watch = { watched = true }
+        ) { step, _ -> said += step }
+        assertFalse(watched)
+        assertEquals(2, said.size)
+    }
 
     @Test
     fun `Watch both puts the fresh card beside the game, and falls back to Watch when dual screen cannot open`() {
