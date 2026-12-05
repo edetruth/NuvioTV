@@ -167,6 +167,23 @@ class SportsLiveTruthKeptOverTest {
         assertEquals(TruthStatus.Confirmed.Live, live.of(startless).status)
     }
 
+    @Test
+    fun `a timed row keeps its final through an unpolled gap hours after the first serve`() {
+        val seen = pass(answered(served(ScoreState.POST, final = true)), busy)
+        val away = pass(unpolled(), busy + 7 * HOUR, seen.memory)
+        assertEquals(TruthStatus.Confirmed.Final, away.of(game).status)
+        assertEquals(busy, away.of(game).endedAtMs)
+    }
+
+    @Test
+    fun `a startless final served until now stays final for the unpolled gap, the age counts from the last serve`() {
+        val attach = SpineAttachment("e1", EspnLeagueMap.NBA, AttachKind.FEED)
+        var memory = TruthMemory()
+        for (h in 0..7) memory = pass(startlessInputs(served(ScoreState.POST, final = true), attach), busy + h * HOUR, memory).memory
+        val away = pass(startlessInputs(), busy + 7 * HOUR + MINUTE, memory)
+        assertEquals(TruthStatus.Confirmed.Final, away.of(startless).status)
+    }
+
     private companion object {
         const val SECOND = 1_000L
         const val MINUTE = 60 * SECOND

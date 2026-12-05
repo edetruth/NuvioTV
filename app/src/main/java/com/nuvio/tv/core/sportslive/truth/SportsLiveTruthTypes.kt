@@ -110,8 +110,11 @@ data class TruthGame(
     val endedAtMs: Long? = null
 )
 
-/** #793: an over answer served for a row ([status]), its attach ([attachment]) and when the pass first saw it ([atMs]). */
-data class KeptOver(val status: SpineStatus, val attachment: SpineAttachment?, val atMs: Long)
+/**
+ * #793: an over answer served for a row ([status]), its attach ([attachment]) and when the pass first saw it ([atMs]).
+ * #801: [lastServedMs] is the last pass ESPN served it fresh (the age bound of a start-less row counts from there).
+ */
+data class KeptOver(val status: SpineStatus, val attachment: SpineAttachment?, val atMs: Long, val lastServedMs: Long = atMs)
 
 /** At [atMs] the row's status becomes [status], by the clock alone. */
 data class TruthTurn(val atMs: Long, val status: TruthStatus)
