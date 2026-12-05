@@ -128,11 +128,8 @@ internal class SportsLiveBackgroundStart<P : SportsLiveHiddenPlayer>(
             val tried = HashSet<String>()
             var anyTried = false
             val drew = withTimeoutOrNull(capMs) {
-                var link: Stream? = first
-                if (link != null && orNull { playable(link) } != true) {
-                    keyOf(link)?.let(tried::add)
-                    link = null
-                }
+                var link: Stream? = first?.takeIf { lead -> orNull { playable(lead) } == true }
+                if (link == null) first?.let(keyOf)?.let(tried::add)
                 if (link == null) link = orNull { nextLink(tried) }
                 while (link != null) {
                     anyTried = true
