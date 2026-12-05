@@ -246,8 +246,12 @@ object SportsLiveTruth {
         val fresh = inputs.served[key]?.takeIf { it.state != ScoreState.UNKNOWN }
         // #793: nothing served for it now (the player in front polls no board): the last over answer served stands, never
         // Checking then Probably live. Not under Off, nor for a card listed for a game that starts after that answer.
+        // #801: nor past the longest linger since it was first served, nor across another ESPN event in the attach: a card
+        // with no start time of its own, listed on across two games, must not keep the last game's final for the next.
         val keptOver = if (fresh != null || off) null else memory.servedOver[key]?.takeIf { kept ->
-            SportsLiveEndedGames.timedStart(row)?.let { it <= kept.atMs } ?: true
+            nowMs - kept.atMs <= ENDED_KEEP_MS &&
+                inputs.attachments[key]?.let { it.eventId == kept.status.eventId } != false &&
+                (SportsLiveEndedGames.timedStart(row)?.let { it <= kept.atMs } ?: true)
         }
         val served = fresh ?: keptOver?.status
         val inPlay = served != null && served.inPlay()
