@@ -428,6 +428,10 @@ internal fun SportsLiveRootDestination(navController: NavHostController) {
 internal fun NavGraphBuilder.sportsLiveGraph(navController: NavHostController) {
     composable(Screen.SportsLiveGame.route) {
         SportsLiveGameScreen(
+            onReplaceGame = {
+                // #846: the preview's match landed: the full Game page takes this one's place.
+                navController.navigate(Screen.SportsLiveGame.route) { popUpTo(Screen.SportsLiveGame.route) { inclusive = true } }
+            },
             onBack = {
                 // Once only: a second Back during the exit transition must not also pop the screen below.
                 if (navController.currentDestination?.route == Screen.SportsLiveGame.route) navController.popBackStack()

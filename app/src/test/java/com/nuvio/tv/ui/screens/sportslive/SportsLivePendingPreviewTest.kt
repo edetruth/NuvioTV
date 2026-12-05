@@ -8,7 +8,6 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -66,7 +65,7 @@ class SportsLivePendingPreviewTest {
     @Test
     fun `a pending preview is handed over once and drops a stale game request`() {
         SportsLiveGameRequests.open(SportsLiveGameRequest(event))
-        val pending = SportsLivePendingPreview(pacers, MutableStateFlow(SportsLivePreviewMatch.Loading)) { SportsLiveGameRequest(it) }
+        val pending = SportsLivePendingPreview(pacers) { SportsLiveGameRequest(it) }
         SportsLiveGameRequests.openPending(pending)
         assertNull(SportsLiveGameRequests.take())
         assertSame(pending, SportsLiveGameRequests.takePending())
@@ -75,7 +74,7 @@ class SportsLivePendingPreviewTest {
 
     @Test
     fun `a game request drops a stale pending preview`() {
-        SportsLiveGameRequests.openPending(SportsLivePendingPreview(pacers, MutableStateFlow(SportsLivePreviewMatch.Loading)) { SportsLiveGameRequest(it) })
+        SportsLiveGameRequests.openPending(SportsLivePendingPreview(pacers) { SportsLiveGameRequest(it) })
         SportsLiveGameRequests.open(SportsLiveGameRequest(event))
         assertNull(SportsLiveGameRequests.takePending())
         SportsLiveGameRequests.take()
