@@ -132,6 +132,58 @@ class SportsLiveTruthKeptOverTest {
         assertNotEquals(TruthStatus.Confirmed.Final, pass(unpolled(listOf(reused)), busy + 2 * HOUR, seen.memory).of(reused).status)
     }
 
+    /** #801: a card with no start time of its own, listed on the same key across two games. */
+    private val startless = AlertFixtures.item(name = "Trail Blazers @ Jazz", startMs = null, isLive = true, sport = "Basketball")
+
+    private fun startlessInputs(served: SpineStatus? = null, attach: SpineAttachment? = null) = TruthInputs(
+        profileId = 1, rows = listOf(startless),
+        served = served?.let { mapOf(startless.streamKey to it) } ?: emptyMap(),
+        attachments = attach?.let { mapOf(startless.streamKey to it) } ?: emptyMap(),
+        feeds = leagues(startless).associateWith { if (served != null) SpineFeedCondition.ANSWERED else SpineFeedCondition.PAUSED },
+        unanswered = if (served != null) emptySet() else setOf(startless.streamKey)
+    )
+
+    @Test
+    fun `a startless row keeps the final while nobody polls, but not past the longest linger`() {
+        val seen = pass(startlessInputs(served(ScoreState.POST, final = true), SpineAttachment("e1", EspnLeagueMap.NBA, AttachKind.FEED)), busy)
+        assertEquals(TruthStatus.Confirmed.Final, seen.of(startless).status)
+        val soon = pass(startlessInputs(), busy + 5 * HOUR, seen.memory)
+        assertEquals(TruthStatus.Confirmed.Final, soon.of(startless).status)
+        // The same card still listed the next day for the next game: yesterday's final is not its answer.
+        val nextDay = pass(startlessInputs(), busy + 24 * HOUR, seen.memory)
+        assertNotEquals(TruthStatus.Confirmed.Final, nextDay.of(startless).status)
+    }
+
+    @Test
+    fun `a startless row never keeps a final across another ESPN event in the attach`() {
+        val seen = pass(startlessInputs(served(ScoreState.POST, final = true), SpineAttachment("e1", EspnLeagueMap.NBA, AttachKind.FEED)), busy)
+        val other = pass(startlessInputs(attach = SpineAttachment("e2", EspnLeagueMap.NBA, AttachKind.FEED)), busy + SECOND, seen.memory)
+        assertNotEquals(TruthStatus.Confirmed.Final, other.of(startless).status)
+        // Event B served in play: its status at once.
+        val live = pass(
+            startlessInputs(SpineStatus("e2", ScoreState.IN, false, busy + MINUTE, false, kept = false, isFinal = false), SpineAttachment("e2", EspnLeagueMap.NBA, AttachKind.FEED)),
+            busy + 2 * SECOND, other.memory
+        )
+        assertEquals(TruthStatus.Confirmed.Live, live.of(startless).status)
+    }
+
+    @Test
+    fun `a timed row keeps its final through an unpolled gap hours after the first serve`() {
+        val seen = pass(answered(served(ScoreState.POST, final = true)), busy)
+        val away = pass(unpolled(), busy + 7 * HOUR, seen.memory)
+        assertEquals(TruthStatus.Confirmed.Final, away.of(game).status)
+        assertEquals(busy, away.of(game).endedAtMs)
+    }
+
+    @Test
+    fun `a startless final served until now stays final for the unpolled gap, the age counts from the last serve`() {
+        val attach = SpineAttachment("e1", EspnLeagueMap.NBA, AttachKind.FEED)
+        var memory = TruthMemory()
+        for (h in 0..7) memory = pass(startlessInputs(served(ScoreState.POST, final = true), attach), busy + h * HOUR, memory).memory
+        val away = pass(startlessInputs(), busy + 7 * HOUR + MINUTE, memory)
+        assertEquals(TruthStatus.Confirmed.Final, away.of(startless).status)
+    }
+
     private companion object {
         const val SECOND = 1_000L
         const val MINUTE = 60 * SECOND
