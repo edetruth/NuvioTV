@@ -954,7 +954,8 @@ class SportsLiveViewModelTest {
         awayMs: Long = 11 * HOUR,
         zapTo: String? = null
     ): SportsLiveUiState {
-        nextLoad = load(evening.map { item(it, isLive = true, sport = "Soccer", name = it.uppercase()) })
+        // Golf: untimed cards whose cap (12 h) outlasts the absence; #808 moves untimed soccer cards seen 11 h ago to Other streams.
+        nextLoad = load(evening.map { item(it, isLive = true, sport = "Golf", name = it.uppercase()) })
         var clock = NOW
         val viewModel = SportsLiveViewModel(
             repo,
@@ -971,7 +972,7 @@ class SportsLiveViewModelTest {
         runCurrent()
         viewModel.selectItem(focus)
         runCurrent()
-        if (viaPlayer) viewModel.startZapSession(item(focus, isLive = true, sport = "Soccer", name = focus.uppercase()))
+        if (viaPlayer) viewModel.startZapSession(item(focus, isLive = true, sport = "Golf", name = focus.uppercase()))
         // The player zapped on (Up/Down): the session's current game is now the one playing.
         if (zapTo != null) SportsLiveZapSessions.current()!!.let { s ->
             SportsLiveZapSessions.update(s.copy(index = s.items.indexOfFirst { it.id == zapTo }))
@@ -979,7 +980,7 @@ class SportsLiveViewModelTest {
         viewModel.onScreenVisible(false)
         runCurrent()
         clock += awayMs
-        nextLoad = load(morning.map { item(it, isLive = true, sport = "Soccer", name = it.uppercase()) }).copy(loadedAtMs = clock)
+        nextLoad = load(morning.map { item(it, isLive = true, sport = "Golf", name = it.uppercase()) }).copy(loadedAtMs = clock)
         viewModel.show()
         viewModel.setBrowsing(true)
         runCurrent()
@@ -1061,7 +1062,8 @@ class SportsLiveViewModelTest {
 
     @Test
     fun `back after a long absence Live now waits behind its loading rows, and a failed refresh ends the fresh open (O)`() = runTest { hidingShownAtEnd {
-        val tonight = listOf("a", "b").map { item(it, isLive = true, sport = "Soccer", name = it.uppercase()) }
+        // Golf: untimed cards whose cap (12 h) outlasts the absence (#808).
+        val tonight = listOf("a", "b").map { item(it, isLive = true, sport = "Golf", name = it.uppercase()) }
         nextLoad = load(tonight)
         var clock = NOW
         val viewModel = SportsLiveViewModel(
@@ -1103,7 +1105,7 @@ class SportsLiveViewModelTest {
         // The fresh open is over: a later load is held as usual while browsed, never shown as built.
         loadGate = null
         loadFails = false
-        val later = tonight + item("c", isLive = true, sport = "Soccer", name = "C")
+        val later = tonight + item("c", isLive = true, sport = "Golf", name = "C")
         latestFlow.value = load(later).copy(loadedAtMs = clock + MINUTE)
         runCurrent()
         val held = viewModel.uiState.value
