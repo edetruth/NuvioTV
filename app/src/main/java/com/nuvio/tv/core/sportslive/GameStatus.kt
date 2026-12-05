@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sportslive
 
 import com.nuvio.tv.core.sportslive.scores.ScoreChip
 import com.nuvio.tv.core.sportslive.scores.ScoreChipStrings
+import com.nuvio.tv.core.sportslive.scores.GameSummary
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
@@ -108,6 +109,9 @@ sealed interface GameStatus {
          * not started yet (Upcoming, Starting soon) may draw; a live or final one there is stale (ESPN down, a reused key).
          */
         fun isPreGame(event: ScoreSnapshot): Boolean = event.state == ScoreState.PRE
+
+        /** #811: the same pre-game test on the Game page's own summary, so the page and the rows read one rule. */
+        fun isPreGame(summary: GameSummary): Boolean = summary.state == ScoreState.PRE
 
         /**
          * live.29: [game]'s status at [nowMs] from the truth pass (read it through `snapshot.at(nowMs)`). Red ([Live]) only

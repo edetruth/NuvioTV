@@ -470,7 +470,7 @@ class SportsLiveGameViewModel internal constructor(
                         values.push(load.summary, now(), wait)
                         // A retry that worked waits out the score delay on the skeleton, not on "Trying..." (review R5).
                         if (page.value.status == GameLoadStatus.FAILED) page.update { it.copy(status = GameLoadStatus.LOADING, retrying = false) }
-                        kickoffAt = load.summary.startMs.takeIf { load.summary.state == ScoreState.PRE }
+                        kickoffAt = load.summary.startMs.takeIf { GameStatus.isPreGame(load.summary) }
                         !load.final && (load.summary.isLive || preStartWatch(load.summary))
                     }
                     GameSummaryLoad.Failed -> {
@@ -494,14 +494,14 @@ class SportsLiveGameViewModel internal constructor(
 
     /** #811: ESPN says not started and the scheduled start is not past by [LATE_START_MS] (a late flip counts as started, #826). */
     private fun notStarted(summary: GameSummary): Boolean =
-        summary.state == ScoreState.PRE && (summary.startMs?.let { now() < it + LATE_START_MS } ?: true)
+        GameStatus.isPreGame(summary) && (summary.startMs?.let { now() < it + LATE_START_MS } ?: true)
 
     /**
      * #826: an upcoming page asks again at kick-off, then every [REFRESH_MS] for [PRE_WATCH_MS], so a game that starts
      * while the page is open is seen and its new summaries wait the usual hold.
      */
     private fun preStartWatch(summary: GameSummary): Boolean =
-        summary.state == ScoreState.PRE && summary.startMs?.let { now() < it + PRE_WATCH_MS } == true
+        GameStatus.isPreGame(summary) && summary.startMs?.let { now() < it + PRE_WATCH_MS } == true
 
     /** Try again on the failure card (#97): the load runs afresh; the button reads "Trying..." until it ends. */
     fun retry() {
