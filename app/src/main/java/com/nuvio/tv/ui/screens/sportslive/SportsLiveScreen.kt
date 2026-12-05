@@ -418,6 +418,38 @@ fun SportsLiveScreen(
         )
     }
 
+    fun gameRequestFor(item: SportsLiveItem, event: ScoreSnapshot): SportsLiveGameRequest {
+        // A finished game carries its strict replay match (Watch replay), as from Results.
+        val replay = event.takeIf(SportsLiveEndedGames::isFinalWithScore)?.let {
+            SportsLiveEndedGames.replayFor(it, uiState.tabs[SportsLiveTab.REPLAYS].orEmpty(), System.currentTimeMillis())
+        }
+        return SportsLiveGameRequest(
+            event,
+            replay = replay,
+            revealed = scoresMode == ScoresMode.SHOW || item.streamKey in revealed,
+            // The page names the teams in the card's order (N10).
+            homeFirst = sportsLiveGameHomeFirst(item, event),
+            card = item,
+            // A live game's page offers "Watch with another game" (#57), paired when pressed.
+            watchWith = if (event.state == ScoreState.IN && !item.isChannel && canWatchWith(item)) {
+                {
+                    val scoresNow = scoresViewModel.scores.value
+                    viewModel.uiState.value.watchWithSession(
+                        item, scoresNow, sportsLiveSavedForLater(scoresViewModel.protection.value, scoresNow), scoresMode
+                    )
+                }
+            } else {
+                null
+            }
+        )
+    }
+
+    // #846: a card with no ESPN game yet ([event] null) opens the page loading; it says No preview only once ESPN answered.
+    fun openGamePage(item: SportsLiveItem, event: ScoreSnapshot?) {
+        if (event != null) SportsLiveGameRequests.open(gameRequestFor(item, event))
+        else SportsLiveGameRequests.openPending(SportsLivePendingPreview(item) { matched -> gameRequestFor(item, matched) })
+    }
+
     val showNoAddons = !uiState.hasClaimedCatalogs && !uiState.isLoading && uiState.lastRefreshedMs != null
     when {
         showNoAddons -> {
@@ -444,31 +476,7 @@ fun SportsLiveScreen(
             scoreWithheldOf = scoreWithheldOf,
             gameOf = gameOf,
             onOpenGame = { item, event ->
-                // A finished game carries its strict replay match (Watch replay), as from Results.
-                val replay = event.takeIf(SportsLiveEndedGames::isFinalWithScore)?.let {
-                    SportsLiveEndedGames.replayFor(it, uiState.tabs[SportsLiveTab.REPLAYS].orEmpty(), System.currentTimeMillis())
-                }
-                SportsLiveGameRequests.open(
-                    SportsLiveGameRequest(
-                        event,
-                        replay = replay,
-                        revealed = scoresMode == ScoresMode.SHOW || item.streamKey in revealed,
-                        // The page names the teams in the card's order (N10).
-                        homeFirst = sportsLiveGameHomeFirst(item, event),
-                        card = item,
-                        // A live game's page offers "Watch with another game" (#57), paired when pressed.
-                        watchWith = if (event.state == ScoreState.IN && !item.isChannel && canWatchWith(item)) {
-                            {
-                                val scoresNow = scoresViewModel.scores.value
-                                viewModel.uiState.value.watchWithSession(
-                                    item, scoresNow, sportsLiveSavedForLater(scoresViewModel.protection.value, scoresNow), scoresMode
-                                )
-                            }
-                        } else {
-                            null
-                        }
-                    )
-                )
+                openGamePage(item, event)
                 onOpenGame()
             },
             onRejoin = { item, stream ->
@@ -670,7 +678,7 @@ private fun SportsLiveContent(
     scoreWithheldOf: (ScoreboardRow) -> Boolean,
     /** A card's strictly matched ESPN game (Live now / Upcoming only); null offers no "Game stats". */
     gameOf: (SportsLiveItem) -> ScoreSnapshot?,
-    onOpenGame: (SportsLiveItem, ScoreSnapshot) -> Unit,
+    onOpenGame: (SportsLiveItem, ScoreSnapshot?) -> Unit,
     /** OK on Live now's Resume chip (#148): the game's link again, at the live edge. */
     onRejoin: (SportsLiveItem, Stream) -> Unit,
     /** The focused card's key (null: none), for Hide until focused. */

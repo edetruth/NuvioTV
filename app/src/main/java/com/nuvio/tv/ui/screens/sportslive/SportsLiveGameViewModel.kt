@@ -97,11 +97,23 @@ internal object SportsLiveGameRequests {
     @Volatile
     private var request: SportsLiveGameRequest? = null
 
+    @Volatile
+    private var pending: SportsLivePendingPreview? = null
+
     fun open(request: SportsLiveGameRequest) {
         this.request = request
+        pending = null
     }
 
     fun take(): SportsLiveGameRequest? = request.also { request = null }
+
+    /** #846: a Game page for a card with no ESPN game yet. */
+    fun openPending(pending: SportsLivePendingPreview) {
+        this.pending = pending
+        request = null
+    }
+
+    fun takePending(): SportsLivePendingPreview? = pending.also { pending = null }
 }
 
 enum class GameLoadStatus {
@@ -262,7 +274,9 @@ class SportsLiveGameViewModel internal constructor(
     /** #643: the score delay now, as the live scores apply it ([LiveScoresRepository.currentDelayMs]: longer while video plays). */
     private val delayOf: suspend (ScoreSettings) -> Long = { it.effectiveDelayMs },
     /** #646: when the opened game's final is due by the held-final gate ([ResultsRepository.heldFinalDue]); null: not held. */
-    private val heldFinalDue: suspend (ScoreSnapshot) -> Long? = { null }
+    private val heldFinalDue: suspend (ScoreSnapshot) -> Long? = { null },
+    /** #846: opened before the card has an ESPN game: [request] is null and the page shows [pending]. */
+    internal val pending: SportsLivePendingPreview? = null
 ) : ViewModel() {
 
     @Inject
@@ -299,7 +313,8 @@ class SportsLiveGameViewModel internal constructor(
         truthAt = truthHub::at,
         heldFinals = results::heldFinals,
         delayOf = liveScores::currentDelayMs,
-        heldFinalDue = results::heldFinalDue
+        heldFinalDue = results::heldFinalDue,
+        pending = SportsLiveGameRequests.takePending()
     )
 
     private val ranks = MutableStateFlow<Map<String, Int>>(emptyMap())

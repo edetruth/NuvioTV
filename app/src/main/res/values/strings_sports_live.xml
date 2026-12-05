@@ -351,6 +351,7 @@
     <string name="sports_live_game_section_preview">Preview</string>
     <string name="sports_live_game_preview">Game preview</string>
     <string name="sports_live_no_preview">No preview for this game</string>
+    <string name="sports_live_game_preview_loading">Loading the game preview…</string>
     <string name="sports_live_preview_header">At a glance</string>
     <string name="sports_live_preview_place_in">%1$s in %2$s</string>
     <string name="sports_live_preview_form">Form</string>

@@ -106,13 +106,19 @@ fun SportsLiveGameScreen(
     /** Opens the Team page (#62) on the request just put in [SportsLiveTeamRequests]. */
     onOpenTeam: () -> Unit = {},
     /** Opens the Player card just put in [SportsLivePlayerCardRequests] (#63). */
-    onOpenPlayerCard: () -> Unit = {}
+    onOpenPlayerCard: () -> Unit = {},
+    /** #846: reopens the Game page on the request just put in [SportsLiveGameRequests], in place of this page. */
+    onReplaceGame: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val currentOnBack by rememberUpdatedState(onBack)
     val event = state.event
     if (event == null) {
+        viewModel.pending?.let { pending ->
+            SportsLivePendingPreviewPage(pending, onBack = currentOnBack, onMatched = onReplaceGame)
+            return
+        }
         // Nothing to show (the app was restored without the request): back to where it was opened.
         LaunchedEffect(Unit) { currentOnBack() }
         return
