@@ -30,6 +30,8 @@ import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -241,6 +243,60 @@ class SportsLiveGuideViewModelTest {
             viewModel.dismissPlayerMenu()
             assertEquals(1, saved)
             viewModel.shortOk = null
+        }
+
+    @Test
+    fun `player menu Choose stream opens the in-player Sources panel and keeps the game playing`() =
+        runPanelTest(mainDispatcherRule.dispatcher) {
+            val viewModel = guideViewModel(guide = true)
+            runCurrent()
+            var sourcesOpened = 0
+            viewModel.openSources = { sourcesOpened++ }
+            val events = mutableListOf<SportsLiveZapEvent>()
+            backgroundScope.launch { viewModel.events.toList(events) }
+            viewModel.onPlayerMenuChooseStream()
+            runCurrent()
+            assertEquals(1, sourcesOpened)
+            assertFalse(viewModel.playerMenu.value)
+            // No navigation away from the player, and the session still plays the same game.
+            assertTrue(events.isEmpty())
+            assertEquals(playing.streamKey, viewModel.nowPlaying?.streamKey)
+        }
+
+    @Test
+    fun `Choose stream on the playing game row of the panel opens the in-player Sources panel`() =
+        runPanelTest(mainDispatcherRule.dispatcher) {
+            val viewModel = guideViewModel(guide = true)
+            runCurrent()
+            var sourcesOpened = 0
+            viewModel.openSources = { sourcesOpened++ }
+            val events = mutableListOf<SportsLiveZapEvent>()
+            backgroundScope.launch { viewModel.events.toList(events) }
+            viewModel.openPanel()
+            runCurrent()
+            viewModel.onPanelChooseStream(playing)
+            runCurrent()
+            assertEquals(1, sourcesOpened)
+            assertFalse(viewModel.panelOpen.value)
+            assertTrue(events.isEmpty())
+        }
+
+    @Test
+    fun `Choose stream on another game row still opens that game's Stream screen`() =
+        runPanelTest(mainDispatcherRule.dispatcher) {
+            val viewModel = guideViewModel(guide = true)
+            runCurrent()
+            var sourcesOpened = 0
+            viewModel.openSources = { sourcesOpened++ }
+            val events = mutableListOf<SportsLiveZapEvent>()
+            backgroundScope.launch { viewModel.events.toList(events) }
+            viewModel.openPanel()
+            runCurrent()
+            viewModel.onPanelChooseStream(other)
+            runCurrent()
+            assertEquals(0, sourcesOpened)
+            assertEquals(1, events.size)
+            assertTrue(events.single() is SportsLiveZapEvent.Navigate)
         }
 
     private val playing = item("a", now - HOUR)

@@ -296,6 +296,9 @@ class SportsLiveZapViewModel internal constructor(
     @Volatile
     internal var shortOk: ((KeyEvent) -> Boolean)? = null
 
+    /** The player's own Sources panel (the cloud icon's), set by the player screen: Choose stream on the game playing opens it in place (#818). */
+    internal var openSources: (() -> Unit)? = null
+
     private val _playerMenu = MutableStateFlow(false)
 
     /** The player menu is up (#218: Hold OK while watching, nothing else open): Report a problem, Choose stream, Scores ahead. */
@@ -1572,10 +1575,18 @@ class SportsLiveZapViewModel internal constructor(
         return ScoreChips.matchedEvent(item, snapshot)?.takeIf { it.individual == null }
     }
 
-    /** Choose stream on [item] in the panel (#140): the panel closes and [item]'s Stream screen opens, to pick from. */
+    /**
+     * Choose stream on [item] in the panel (#140): the panel closes. On the game playing it opens the player's own Sources
+     * panel over the video (#818: Back closes it, the game plays on); on another game it opens that game's Stream screen.
+     */
     fun onPanelChooseStream(item: SportsLiveItem) {
         val items = panel.value?.allItems.orEmpty()
         closePanel()
+        val sources = openSources
+        if (sources != null && item.streamKey == nowPlaying?.streamKey) {
+            sources()
+            return
+        }
         val moved = controller.chooseStream(contentId, item, items) ?: return
         if (contentId != item.id) SportsLiveExtraSources.clear(contentId)
         SportsLiveExtraSources.register(item.id, item)
