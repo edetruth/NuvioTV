@@ -577,18 +577,27 @@ internal fun sportsLiveMoreEntries(
     sides: Int,
     remindable: Boolean,
     hide: Boolean = false,
-    hideFirst: Boolean = false
+    hideFirst: Boolean = false,
+    gamePreview: Boolean = false
 ): List<SportsLiveMoreEntry> = buildList {
     if (hide && hideFirst) add(SportsLiveMoreEntry.HIDE)
     if (watchWith) add(SportsLiveMoreEntry.WATCH_WITH)
     if (chooseStream) add(SportsLiveMoreEntry.CHOOSE_STREAM)
-    if (strictMatch) add(SportsLiveMoreEntry.GAME_STATS)
+    if (strictMatch || gamePreview) add(SportsLiveMoreEntry.GAME_STATS)
     repeat(sides) { add(SportsLiveMoreEntry.FOLLOW) }
     if (remindable) add(SportsLiveMoreEntry.REMIND)
     add(SportsLiveMoreEntry.DETAILS)
     if (hide && !hideFirst) add(SportsLiveMoreEntry.HIDE)
     add(SportsLiveMoreEntry.REPORT)
 }
+
+/**
+ * #812: an Upcoming game always lists **Game preview** in its slot, ESPN match or not ([sportsLiveMoreEntries] `gamePreview`),
+ * so the menu is the same for every upcoming game and the entry never appears late; with no match it says
+ * "No preview for this game".
+ */
+internal fun sportsLiveAlwaysOffersGamePreview(tab: SportsLiveTab, item: SportsLiveItem): Boolean =
+    tab == SportsLiveTab.UPCOMING && !item.isChannel
 
 /**
  * "Hide from Live Now" (#134) is offered on [item]: a Live now event (not a channel) that matches no ESPN game

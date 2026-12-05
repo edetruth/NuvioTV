@@ -89,6 +89,8 @@ internal fun SportsLiveCardMenuHost(
     // "Not sure what sport? Hide this" (live.20): a row no source gives a sport lists Hide first.
     val untagged = remember(item) { SportsLiveUnidentified.isUntagged(item) }
     val hideFirst = sportsLiveHidesFirst(uiState.selectedTab, item, untagged)
+    val alwaysPreview = sportsLiveAlwaysOffersGamePreview(uiState.selectedTab, item)
+    val noPreviewTitle = stringResource(R.string.sports_live_no_preview)
     val entries = sportsLiveMoreEntries(
         watchWith = canWatchWith(item),
         chooseStream = sportsLiveAutoPlayEligible(item),
@@ -96,7 +98,8 @@ internal fun SportsLiveCardMenuHost(
         sides = targets.size,
         remindable = remindable(item),
         hide = sportsLiveOffersHide(uiState.selectedTab, item, strictMatch = game != null, followable = targets.isNotEmpty(), untagged = untagged),
-        hideFirst = hideFirst
+        hideFirst = hideFirst,
+        gamePreview = alwaysPreview
     )
     val watchWith = SportsLiveMoreEntry.WATCH_WITH in entries
     // live.26 item 4: a followed team's live game from Your teams, one press into dual screen beside this one.
@@ -161,11 +164,21 @@ internal fun SportsLiveCardMenuHost(
         } else {
             null
         },
-        gamePreview = game?.state == ScoreState.PRE,
-        onGameStats = game?.takeIf { SportsLiveMoreEntry.GAME_STATS in entries }?.let { event ->
-            {
-                menuCardKey = null
-                if (replayGame != null) onOpenReplayGame(item, event) else onOpenGame(item, event)
+        gamePreview = alwaysPreview || game?.state == ScoreState.PRE,
+        onGameStats = when {
+            SportsLiveMoreEntry.GAME_STATS !in entries -> null
+            game != null -> {
+                {
+                    menuCardKey = null
+                    if (replayGame != null) onOpenReplayGame(item, game) else onOpenGame(item, game)
+                }
+            }
+            // #812: no ESPN game for this card (yet): say so rather than hide the entry.
+            else -> {
+                {
+                    menuCardKey = null
+                    SportsLiveToasts.show(SportsLiveToastKind.INFO, noPreviewTitle)
+                }
             }
         },
         onToggleFollow = { index ->
