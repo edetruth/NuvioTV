@@ -58,6 +58,21 @@ class SportsLivePendingPreviewTest {
     }
 
     @Test
+    fun `giving up after the bounded wait says no preview instead of loading forever`() {
+        assertEquals(SportsLivePreviewMatch.NoPreview, sportsLivePreviewMatch(pacers, null, unmatched = false, mode = ScoresMode.SHOW, gaveUp = true))
+    }
+
+    @Test
+    fun `a match that landed before the wait ran out still opens the game`() {
+        assertEquals(SportsLivePreviewMatch.Matched(event), sportsLivePreviewMatch(pacers, event, unmatched = false, mode = ScoresMode.SHOW, gaveUp = true))
+    }
+
+    @Test
+    fun `the bounded wait is one retry cycle of the score feeds`() {
+        assertEquals(30_000L, SPORTS_LIVE_PREVIEW_WAIT_MS)
+    }
+
+    @Test
     fun `Scores Off can never match so it says no preview`() {
         assertEquals(SportsLivePreviewMatch.NoPreview, sportsLivePreviewMatch(pacers, null, unmatched = false, mode = ScoresMode.OFF))
     }
