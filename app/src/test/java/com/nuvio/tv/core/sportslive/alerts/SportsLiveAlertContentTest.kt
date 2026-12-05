@@ -1,5 +1,7 @@
 package com.nuvio.tv.core.sportslive.alerts
 
+import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
+import org.junit.Before
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures.MINUTE
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures.START
 import com.nuvio.tv.core.sportslive.alerts.AlertFixtures.final
@@ -18,6 +20,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SportsLiveAlertContentTest {
+    @Before
+    fun clearUnconfirmedCards() = SportsLiveUnconfirmedCards.shared.clear()
+
 
     // "Pacers @ 76ers": the card names the away side (Pacers) first.
     private val card = item(followed = true)

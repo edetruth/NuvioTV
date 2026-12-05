@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive
 
+import org.junit.Before
 import com.nuvio.tv.core.sportslive.scores.MySport
 import com.nuvio.tv.core.sportslive.scores.MySports
 import com.nuvio.tv.domain.model.Addon
@@ -19,6 +20,9 @@ import org.junit.Test
 
 /** RC TV finding (live.23): Home's Live now row follows Live Now's rules, order and tags. */
 class SportsLiveHomeLiveNowTest {
+    @Before
+    fun clearUnconfirmedCards() = SportsLiveUnconfirmedCards.shared.clear()
+
     private val now = Instant.parse("2026-11-21T15:00:00Z").toEpochMilli()
     private val soccer = MySports(mapOf(MySport.SOCCER to emptySet()))
     private val sameItem: (SportsLiveItem) -> SportsLiveItem = { it }

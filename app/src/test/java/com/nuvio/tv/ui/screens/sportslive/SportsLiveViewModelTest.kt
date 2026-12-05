@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import org.junit.Before
+import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
 import com.nuvio.tv.MainDispatcherRule
 import com.nuvio.tv.core.sportslive.EndedInputs
 import com.nuvio.tv.core.sportslive.EndedSignal
@@ -77,6 +79,9 @@ class SportsLiveViewModelTest {
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Before
+    fun clearUnconfirmedCards() = SportsLiveUnconfirmedCards.shared.clear()
 
     // The ViewModel buckets on its compute dispatcher; the test dispatcher keeps that deterministic.
     private val compute get() = mainDispatcherRule.dispatcher
@@ -814,6 +819,24 @@ class SportsLiveViewModelTest {
         runCurrent()
         assertEquals(listOf("a", "b"), viewModel.uiState.value.visibleItems.map { it.id })
         assertTrue(viewModel.uiState.value.noStreams.isEmpty())
+    }
+
+    @Test
+    fun `an untimed card no source confirms leaves Live now and every count past its cap`() = runTest {
+        // #808: listed live with no time, first seen 5 h ago (soccer's cap is 3 h 45): an Other stream, never LIVE nor counted.
+        val game = item("g", isLive = true, sport = "Soccer", name = "Arsenal vs Chelsea")
+        val stale = item("s", isLive = true, sport = "Soccer", name = "Real Madrid vs Barcelona")
+        SportsLiveUnconfirmedCards.shared.capped(stale, NOW - 5 * HOUR)
+        nextLoad = load(listOf(stale, game))
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf("g"), state.visibleItems.map { it.id })
+        assertEquals(listOf("g"), state.zapItems.map { it.id })
+        assertEquals(1, state.filterCounts[null])
+        assertTrue(stale.streamKey in state.moreLiveOther)
+        assertTrue(state.justEnded.isEmpty())
     }
 
     @Test

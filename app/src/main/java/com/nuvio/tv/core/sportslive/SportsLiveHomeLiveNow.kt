@@ -32,9 +32,10 @@ object SportsLiveHomeLiveNow {
         mySports: MySports,
         hidden: Set<String>,
         inferSport: (SportsLiveItem) -> SportsLiveItem = infer,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        unconfirmed: SportsLiveUnconfirmedCards = SportsLiveUnconfirmedCards.shared
     ): List<SportsLiveItem> {
-        val listed = SportsLiveOtherStreams.split(SportsLiveHiddenTitles.filter(live, hidden), nowMs).first.map(inferSport)
+        val listed = SportsLiveOtherStreams.split(SportsLiveHiddenTitles.filter(live, hidden), nowMs, unconfirmed = unconfirmed).first.map(inferSport)
         val pinned = SportsLiveItemBucketer.pinFollowed(listed, followed)
         // As Live now: with nothing picked in My sports there is no More live, and they stay listed (their copies as one,
         // as More live's Other folds them); under My sports they are More live's.
