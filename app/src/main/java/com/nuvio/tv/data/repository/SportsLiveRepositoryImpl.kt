@@ -13,6 +13,8 @@ import com.nuvio.tv.core.sportslive.SportsLiveAddonBudget
 import com.nuvio.tv.core.sportslive.SportsLiveSourceBudget
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.SportsLiveHomeLiveNow
+import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
+import com.nuvio.tv.core.sportslive.scores.MySports
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.domain.model.CatalogOption
 import com.nuvio.tv.domain.model.CatalogRow
@@ -31,7 +33,9 @@ import com.nuvio.tv.domain.repository.SportsLiveRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -47,6 +51,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -392,7 +397,11 @@ class SportsLiveRepositoryImpl @Inject constructor(
             .map { }
             .onStart { emit(Unit) }
 
-    /** Only items of catalogs claimed right now, so a profile switch or an exclusion hides stale items at once. */
+    /**
+     * Only items of catalogs claimed right now, so a profile switch or an exclusion hides stale items at once. Built again
+     * when an untimed listing no source confirms reaches its cap (#808: then an Other stream, never on the row).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun liveNow(limit: Int, forHomeRow: Boolean): Flow<List<SportsLiveItem>> =
         combine(
             latest,
@@ -402,9 +411,31 @@ class SportsLiveRepositoryImpl @Inject constructor(
             // A team list landing merges copies of one game by their teams (live.18): the row is built again.
             combine(followedTeams, prefs.mySports, prefs.hiddenTitles, directoryChanges) { followed, mySports, hidden, _ -> Triple(followed, mySports, hidden) }
         ) { load, shown, claimed, ended, (followed, mySports, hidden) ->
+            { build(load, shown, claimed, ended, followed, mySports, hidden, limit) }
+        }.transformLatest { build ->
+            while (true) {
+                val (live, row) = build()
+                emit(row)
+                val now = nowMs()
+                val next = SportsLiveUnconfirmedCards.shared.nextChangeAt(live, now) ?: break
+                delay(next - now)
+            }
+        }.flowOn(computeDispatcher)
+
+    // Home's row of [load] and the Live now cards it was made from.
+    private fun build(
+        load: SportsLiveLoad?,
+        shown: Boolean,
+        claimed: List<ClaimedCatalog>,
+        ended: Set<String>,
+        followed: List<FollowedTeam>,
+        mySports: MySports,
+        hidden: Set<String>,
+        limit: Int
+    ): Pair<List<SportsLiveItem>, List<SportsLiveItem>> =
             // #256: never another install's list (a profile switch), before this profile's own load replaces it.
             if (load == null || !shown || !load.servesInstallsOf(claimed)) {
-                emptyList()
+                emptyList<SportsLiveItem>() to emptyList()
             } else {
                 val keys = claimed.mapTo(HashSet()) { it.key }
                 // The user's addon order picks a merged game's primary.
@@ -413,10 +444,9 @@ class SportsLiveRepositoryImpl @Inject constructor(
                 val live = sharedBuckets.tab(load, keys, addonOrder, SportsLiveTab.LIVE_NOW, nowMs())
                 // Live Now's own rules and order (RC TV finding): no listing that is no game, nothing More live holds,
                 // the section's league tags, followed teams first (SportsLiveHomeLiveNow).
-                SportsLiveHomeLiveNow.of(live, followed, mySports, hidden)
+                live to SportsLiveHomeLiveNow.of(live, followed, mySports, hidden, nowMs = nowMs())
                     .filterNot { it.hasEnded(ended) }
                     .take(limit)
                     .also { ShownGamesLog.noteItems(ShownGamesLog.HOME_ROW, it, null) }
             }
-        }.flowOn(computeDispatcher)
 }

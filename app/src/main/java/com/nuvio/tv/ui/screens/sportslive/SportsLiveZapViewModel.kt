@@ -11,6 +11,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
 import com.nuvio.tv.core.sportslive.SportsLiveJustWatched
 import com.nuvio.tv.core.sportslive.SportsLiveOtherEvents
 import com.nuvio.tv.core.sportslive.SportsLiveOtherStreams
+import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
 import com.nuvio.tv.core.sportslive.scores.FollowTarget
 import com.nuvio.tv.core.sportslive.scores.WatchingNow
 import com.nuvio.tv.core.sportslive.scores.FollowTargets
@@ -581,7 +582,9 @@ class SportsLiveZapViewModel internal constructor(
         }.flowOn(computeDispatcher)
         // The games under the chip are the ones listed and tracked: My sports' (#146), or every game under All sports.
         // Scoped again when the team directory changes (#159: a league's team list landing tells games apart).
-        val items = combine(all, panelChip, mySports, logos.revision) { (loaded, followed), chip, sports, _ ->
+        // #808: built again when an untimed listing no source confirms reaches its cap (then an Other stream), never polled.
+        val capWakes = all.flatMapLatest { (loaded, _) -> SportsLiveUnconfirmedCards.shared.wakes(loaded) }
+        val items = combine(all, panelChip, mySports, logos.revision, capWakes) { (loaded, followed), chip, sports, _, _ ->
             // #218: every report says what My sports holds.
             SportsLiveReportTrail.onMySports(mySportsReportLine(sports))
             // Audit G15: a session started on Channels lists its channels, in the order CH± walks them, never Live now's games.

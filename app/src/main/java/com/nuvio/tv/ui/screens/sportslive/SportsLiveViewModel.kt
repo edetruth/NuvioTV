@@ -2040,6 +2040,8 @@ class SportsLiveViewModel internal constructor(
                 truthRows = fromTruth
                 // live.27: "A vs B" listings that are no game in progress (team channels, replays, passes) leave the list,
                 // its counts and the strip for Other streams at its end, whatever My sports holds (SportsLiveOtherStreams).
+                // #808: so do untimed listings no source confirms, past their sport's cap (the 30 s clock tick rebuilds the
+                // list when one crosses it).
                 val (listedGames, streams) = SportsLiveOtherStreams.split(allItems, now)
                 otherStreams = SportsLiveHiddenTitles.filter(streams, hiddenNow)
                 // H (live.23): listings that are no game and no event of their own leave the list for More live's Other.

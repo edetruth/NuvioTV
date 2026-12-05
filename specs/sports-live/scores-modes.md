@@ -7,6 +7,7 @@ verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:52:55Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
+  - resource: issue:#808
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/ScoreSettings.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/SpoilerPolicy.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/SpoilerProtection.kt
@@ -217,6 +218,7 @@ event (Team page rows, Standings rows).
   `SportsLiveHeldFinalGuardTest`.
 
 # Decisions
+- Under the classic list too, an untimed listing no score source confirms ends: past its sport's cap from its first sighting it is an Other stream, never LIVE (rules in live-now.md; 2026-12-04, #808)
 - A card with no start takes ESPN's final of today when it is the pair's sole meeting that day on every loaded board, over the feed budget or not (one narrow exception to #719's "an inferred-sport card with no time of day takes no game") (2026-12-02, #751)
 - A card whose sport is not stated may take a game within ±3 h when it is the pair's only ESPN meeting that day in any sport on every loaded board; a slate not loaded keeps ±45 min (owner 2026-12-02, #749)
 - A squad marker in a title applies only to the side it is attached to; only a heading or tail no side keeps vetoes both sides (2026-12-02, #748)

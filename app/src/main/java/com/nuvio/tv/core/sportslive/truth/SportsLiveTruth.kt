@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive.truth
 
+import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveGameLength
 import com.nuvio.tv.core.sportslive.SportsLiveLiveDuration
@@ -98,6 +99,10 @@ object SportsLiveTruth {
     /** Kept first sightings of untimed rows, at most (persisted beside the list snapshot). */
     const val MAX_UNTIMED = 2_000
 
+    /** #808: an unconfirmed row with no start the pass calls over (never a final ESPN served). */
+    private fun endedUntimed(game: TruthGame): Boolean =
+        SportsLiveUnconfirmedCards.UNCONFIRMED_CARD_CAP && !game.startKnown && game.status is TruthStatus.Probably.Ended
+
     fun compute(inputs: TruthInputs, memory: TruthMemory, config: SportsLiveTruthConfig, nowMs: Long): Result {
         val games = LinkedHashMap<String, TruthGame>()
         val others = LinkedHashSet<String>()
@@ -118,7 +123,14 @@ object SportsLiveTruth {
             when (val verdict = judge(row, inputs, memory, config, nowMs, next, coverage)) {
                 is Verdict.Game -> {
                     games[key] = verdict.game
-                    if (coverage) channels += key
+                    if (coverage) {
+                        channels += key
+                    } else if (endedUntimed(verdict.game)) {
+                        // #808 (owner 2026-12-04): an untimed row the pass ends (its untimed max, a dead or no link) is an
+                        // Other stream, as classic's capped listings: never Probably ended, then dropped. Its game stays for
+                        // the clock turns.
+                        others += key
+                    }
                 }
                 Verdict.Other -> {
                     others += key

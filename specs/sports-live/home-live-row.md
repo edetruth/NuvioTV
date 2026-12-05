@@ -7,6 +7,7 @@ verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:33Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
+  - resource: issue:#808
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeRow.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeMeta.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeSeams.kt
@@ -124,6 +125,7 @@ classic pass runs).
   feed's importance order stays.
 
 # Decisions
+- An untimed add-on card no score source confirms leaves Home's row once past its sport's cap (it is Live now's Other stream), rebuilt at that moment with no polling; one rule with Live now (2026-12-04, #808)
 - Watch on a Live now card while the mini player plays follows the make-before-break rule of alerts.md (2026-12-04, #804)
 - Home re-sorts confirmed-first only while the Live now row is not focused and keeps the order while it is; design-lead call (the Live now rule: graduation in place, never a card moved under focus), easy to undo, for the user's TV check (2026-11-26, #580)
 

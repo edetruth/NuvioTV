@@ -5,6 +5,7 @@ import com.nuvio.tv.core.sportslive.Memo
 import com.nuvio.tv.core.sportslive.SportsLiveFullTimeAnnouncements
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
 import com.nuvio.tv.core.sportslive.scores.ScoreSide
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
@@ -203,7 +204,10 @@ sealed interface SportsLiveAlert {
  * - Nothing in a stream's first [STREAM_SETTLE_MS] (prompts wait; toasts are dropped), and only a game
  *   seen before changes is announced (a first look never alerts).
  */
-class SportsLiveAlertEngine {
+class SportsLiveAlertEngine(
+    /** #808: which untimed listings no source confirms are past their cap. */
+    private val unconfirmed: SportsLiveUnconfirmedCards = SportsLiveUnconfirmedCards.shared
+) {
     private class Prompt(
         var shown: Boolean = false,
         var laterAt: Long? = null,
@@ -407,7 +411,8 @@ class SportsLiveAlertEngine {
         null -> {
             val listed = SportsLiveItemBucketer.reclock(game.item, nowMs)
             val start = listed.startMs?.takeIf { listed.startHasTimeOfDay }
-            if (start != null) SportsLiveItemBucketer.liveByClockAt(start, nowMs) else listed.isLive
+            // #808: an untimed listing no source confirms is not live past its cap (Live now's Other streams).
+            if (start != null) SportsLiveItemBucketer.liveByClockAt(start, nowMs) else listed.isLive && !unconfirmed.capped(listed, nowMs)
         }
         else -> false
     }

@@ -7,6 +7,7 @@ verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:51:58Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
+  - resource: issue:#808
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/SportsLiveAlerts.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/SportsLiveAlertEngine.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/SportsLiveAlertCards.kt
@@ -185,6 +186,7 @@ ESPN game, or a game attached mid-way, are asked once):
 - Reminders ("Remind me") are unchanged: offered only before a timed start.
 
 # Decisions
+- An untimed add-on card no score source confirms is not live to the alerts once past its sport's cap: no deferred kickoff offer, no score tracking (2026-12-04, #808)
 - Alert Watch makes before it breaks: dead stays + "No stream for X right now"; unknown is checked first while something plays; links that can't be tested switch as before; busy stays + busy message; browsing gets no extra check; guide picks and the dual picker unchanged (2026-12-04, #481)
 - True make before break: every switch while something plays starts the game in a hidden player and shows it at its first frame (approach A); where no background start may run (dual, PiP, decoder limit, low memory, flag off) links that can't be tested stay (fallback B, stop-rule split); Ready links also go through the background start (Q1); preparation-only links stay with "Press Watch again to switch anyway" (Q2); a failed CH± stays, no skip chain (Q3); in-player Sources pick out of scope (#829, Q4); no "Back to <movie>" button (Q5); code constant + debug property, no user setting (Q6) (coordinator 2026-12-04, #804; reverses the "untestable links switch as before" part of #481)
 - ESPN-first: a Probably live game whose links can't be checked gets its kickoff card once, at once, no red, saying its streams can't be checked; no 20-min wait, no repeated searches, no "no stream yet" note (2026-11-25, #533)

@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive
 
+import org.junit.Before
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
 import com.nuvio.tv.core.sportslive.scores.ScoreCard
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
@@ -19,6 +20,9 @@ import org.junit.Test
 
 /** live.27, TV reports #29-#36 (2026-11-23): "A vs B" listings that are no game in progress leave Live now for Other streams. */
 class SportsLiveOtherStreamsTest {
+    @Before
+    fun clearUnconfirmedCards() = SportsLiveUnconfirmedCards.shared.clear()
+
     private val now = Instant.parse("2026-11-23T23:16:00Z").toEpochMilli()
 
     private fun live(name: String, addon: String = "a", channel: Boolean = false, kind: SportsLiveKind = SportsLiveKind.EVENTS) = SportsLiveItem(

@@ -7,6 +7,7 @@ verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:50Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
+  - resource: issue:#808
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/player/SportsLiveZapOverlay.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveZapPanel.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveGuideTable.kt
@@ -120,6 +121,7 @@ ended split, extra end rules and score wait. Classic is unchanged.
   ready keeper read the truth pass since #524.
 
 # Decisions
+- An untimed add-on card no score source confirms leaves the panel's lineup and CH± once past its sport's cap (it is Live now's Other stream), rebuilt at that moment (2026-12-04, #808)
 - A guide pick or CH± zap while the full player plays starts the game in the background and opens it only at its first
   frame; no frame in time: the game playing stays, "No working stream for <game> yet", no skip on (Q3). The in-player
   Sources pick is unchanged (#829). Rules in alerts.md, "True make before break" (2026-12-04, #804)
