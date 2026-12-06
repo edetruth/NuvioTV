@@ -59,8 +59,11 @@ class SportsLiveScoresViewModel @Inject constructor(
     /** Card keys revealed under Hide until focused; they stay revealed while the screen lives and the setting holds. */
     val revealed: StateFlow<Set<String>> = reveal.revealed
 
-    /** The focused card's key, or null when no card is focused. */
-    fun onCardFocus(key: String?) = reveal.onFocus(key)
+    /**
+     * The focused card's key, or null when no card is focused. #888 B1: only a card whose game has a score to reveal starts
+     * the dwell; a rest on an upcoming or delayed card reveals nothing, so its score stays hidden once the game starts.
+     */
+    fun onCardFocus(key: String?) = reveal.onFocus(key?.takeIf { scores.value[it]?.hasScoreToReveal == true })
 
     /** Spoiler protection (#151), as the scores are stamped with it. */
     val protection: StateFlow<SpoilerProtection> = repo.protection

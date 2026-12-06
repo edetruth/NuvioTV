@@ -873,7 +873,7 @@ class SportsLiveZapViewModel internal constructor(
     /** The focused panel row's stream key, or null when no row is focused (Hide until focused reveal). */
     fun onPanelRowFocus(key: String?) {
         focusedRowKey = key
-        if (panelKeyPressed) reveal.onFocus(key)
+        if (panelKeyPressed) reveal.onFocus(revealable(key))
         // B2: a row rested on is looked up, so OK on it starts at once; never the game playing.
         activePrefetcher?.onFocus(
             key?.takeIf { it != nowPlaying?.streamKey }
@@ -894,8 +894,11 @@ class SportsLiveZapViewModel internal constructor(
         if (keyCode == android.view.KeyEvent.KEYCODE_INFO) _panelKeysHint.value = true
         if (panelKeyPressed) return
         panelKeyPressed = true
-        reveal.onFocus(focusedRowKey)
+        reveal.onFocus(revealable(focusedRowKey))
     }
+
+    /** #888 B2: a row rested on reveals only a game with a score to reveal; an upcoming or delayed row reveals nothing. */
+    private fun revealable(key: String?): String? = key?.takeIf { liveScores.scores.value[it]?.hasScoreToReveal == true }
 
     private val shortPressKeys = SportsLiveShortPressKeys()
 

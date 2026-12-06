@@ -107,6 +107,12 @@ data class ScoreSnapshot(
     /** ESPN's `neutralSite` (a tournament or bowl): neither side is away, so a team's page says "vs", never "@" (#560). */
     val neutralSite: Boolean = false
 ) {
+    /**
+     * #888: under way or over, the only states with a score to reveal. An upcoming, delayed or unknown game shows none, so
+     * a rest on its card reveals nothing and a reveal carried from its opener never applies to it.
+     */
+    val hasScoreToReveal: Boolean get() = state == ScoreState.IN || state == ScoreState.POST
+
     val homeAbbr: String? get() = home.abbreviation
     val awayAbbr: String? get() = away.abbreviation
     val homeName: String? get() = home.displayName
