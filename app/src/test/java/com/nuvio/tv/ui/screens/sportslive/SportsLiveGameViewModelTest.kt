@@ -740,6 +740,40 @@ class SportsLiveGameViewModelTest {
         runCurrent()
     }
 
+    @Test
+    fun `a rested delayed or unknown card opens hidden under Hide (888 B3)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        nextLoad = { GameSummaryLoad.Loaded(liveNba(), final = false) }
+        for (state in listOf(ScoreState.OFF, ScoreState.UNKNOWN)) {
+            val vm = viewModel(SportsLiveGameRequest(liveEvent().copy(state = state, clockText = "Delayed"), revealed = true))
+            vm.setVisible(true)
+            runCurrent()
+            assertFalse(vm.uiState.value.showsScore)
+            vm.setVisible(false)
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `a spoiler-safe upcoming page shows no records or places, a plain hidden one keeps them (888 B4)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW)
+        nextLoad = { GameSummaryLoad.Loaded(previewNba.copy(startMs = 3_600_000L), final = false) }
+        val safe = viewModel(SportsLiveGameRequest(preEvent(), spoilerSafe = true))
+        safe.setVisible(true)
+        runCurrent()
+        assertFalse(PreviewBlock.HEADER in safe.uiState.value.shownSummary!!.preview!!.blocks)
+        safe.setVisible(false)
+        runCurrent()
+
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val hidden = viewModel(SportsLiveGameRequest(preEvent()))
+        hidden.setVisible(true)
+        runCurrent()
+        assertTrue(PreviewBlock.HEADER in hidden.uiState.value.shownSummary!!.preview!!.blocks)
+        hidden.setVisible(false)
+        runCurrent()
+    }
+
     private fun liveNba(): GameSummary = nbaSummary.copy(state = ScoreState.IN, isFinal = false, clockText = "Q3 8:42")
 
     private fun liveEvent(): ScoreSnapshot = palaceGame.copy(

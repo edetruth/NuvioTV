@@ -18,6 +18,9 @@ import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoreboardResult
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.TeamLogoBook
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.launch
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtectionStore
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.truth.GameKey
 import com.nuvio.tv.core.sportslive.truth.SpineEvent
@@ -507,6 +510,57 @@ class ZapPanelScoresTest {
 
         // An open panel ticks forever on the test scheduler; closed, the test can finish.
         viewModel.closePanel()
+    }
+
+    // #888 B1/B2: a rest on a game with no score to reveal (upcoming, delayed) reveals nothing, so its score stays hidden
+    // once it starts; a live game still reveals (the existing test above).
+    private fun TestScope.hiddenScores(event: () -> ScoreSnapshot) = LiveScoresRepository(
+        provider = object : ScoreProvider {
+            override suspend fun scoreboard(league: EspnLeague, date: LocalDate): ScoreboardResult =
+                ScoreboardResult(if (league == EspnLeagueMap.NBA) listOf(event()) else emptyList())
+        },
+        settings = MutableStateFlow(ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)), scope = backgroundScope,
+        now = { now + testScheduler.currentTime }, zone = { ZoneOffset.UTC }, jitter = { 0L },
+        espnStarts = SportsLiveEspnStarts()
+    )
+
+    @Test
+    fun `a panel row rested on before its game starts reveals nothing (888 B2)`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val scores = hiddenScores { pacersEvent.copy(state = ScoreState.PRE, isFinal = false, clockText = "7:00 PM") }
+        val (viewModel, playing) = panelViewModel(scores)
+        PanelTests.open(viewModel)
+        scores.scores.first { it[playing.streamKey] != null }
+        viewModel.onPanelKey()
+        viewModel.onPanelRowFocus(playing.streamKey)
+        advanceTimeBy(5_000L); runCurrent()
+        assertTrue(viewModel.revealedRows.isEmpty())
+        viewModel.closePanel()
+    }
+
+    @Test
+    fun `a section card rested on while upcoming or delayed reveals nothing, a live one does (888 B1)`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        var event = pacersEvent.copy(state = ScoreState.PRE, isFinal = false, clockText = "7:00 PM")
+        val scores = hiddenScores { event }
+        val card = item("Indiana Pacers at Philadelphia 76ers", pacersEvent.startMs)
+        val viewModel = SportsLiveScoresViewModel(scores, mockk<SpoilerProtectionStore>(relaxed = true))
+        backgroundScope.launch { viewModel.scores.collect {} }
+        backgroundScope.launch { viewModel.mode.collect {} }
+        scores.track("t", listOf(card))
+        scores.scores.first { it[card.streamKey]?.state == ScoreState.PRE }
+        viewModel.onCardFocus(card.streamKey)
+        advanceTimeBy(5_000L); runCurrent()
+        assertTrue(viewModel.revealed.value.isEmpty())
+        viewModel.onCardFocus(null)
+
+        // Delayed before the start (OFF): no score shows, none is revealed.
+        event = pacersEvent.copy(state = ScoreState.OFF, isFinal = false, clockText = "Delayed")
+        scores.untrack("t"); scores.track("t", listOf(card))
+        scores.scores.first { it[card.streamKey]?.state == ScoreState.OFF }
+        viewModel.onCardFocus(card.streamKey)
+        advanceTimeBy(5_000L); runCurrent()
+        assertTrue(viewModel.revealed.value.isEmpty())
+        viewModel.onCardFocus(null)
+        scores.untrack("t")
     }
 
     @Test
