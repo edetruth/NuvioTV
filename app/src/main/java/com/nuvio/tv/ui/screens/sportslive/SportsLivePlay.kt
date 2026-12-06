@@ -619,7 +619,8 @@ class SportsLivePlayViewModel @Inject constructor(
 
     /**
      * [stream], already found for [item] (the hover preview's), plays at once: no lookup and no
-     * Stream screen, with [item]'s other sources registered as on the auto play path.
+     * Stream screen, with [item]'s other sources registered as on the auto play path. [prechecked]: Dual Screen's pane already
+     * plays [stream], so leaving it for full screen is not probed again (#889).
      */
     fun playResolved(item: SportsLiveItem, stream: Stream, prechecked: Boolean = false) {
         if (backToMiniGame(item)) return
@@ -629,7 +630,7 @@ class SportsLivePlayViewModel @Inject constructor(
         val token = gate.begin(item.streamKey)
         SportsLiveSpeedClock.action("okResolved")
         job = viewModelScope.launch {
-            playStream(item, stream, autoPicked = item.alternates.isNotEmpty(), announce = sportsLiveAutoPlayEligible(item), token = token)
+            playStream(item, stream, autoPicked = item.alternates.isNotEmpty(), announce = sportsLiveAutoPlayEligible(item), token = token, prechecked = prechecked)
         }
         quiet(job)
     }
