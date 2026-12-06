@@ -346,10 +346,17 @@ class SportsLiveGameViewModel internal constructor(
         val revealedHere: Boolean = false
     )
 
-    private val page = MutableStateFlow(Page(revealed = request?.revealed == true, selected = request?.section))
+    /**
+     * #888: the opener's reveal (Scores Show, or a card rested on under Hide until I reveal) carries over only to a game
+     * under way or over. An upcoming game has no score to reveal yet, so its page opens hidden: the Preview without form or
+     * head-to-head, and a kick-off while the page is open asks for Reveal. Scores Show still shows all (its own setting).
+     */
+    private val openedRevealed = request?.revealed == true && request.event.state != ScoreState.PRE
+
+    private val page = MutableStateFlow(Page(revealed = openedRevealed, selected = request?.section))
     private val visible = MutableStateFlow(false)
     private val retryTick = MutableStateFlow(0)
-    private val revealRequested = MutableStateFlow(request?.revealed == true)
+    private val revealRequested = MutableStateFlow(openedRevealed)
 
     val uiState: StateFlow<SportsLiveGameUiState> = combine(page, followedTeams, failedHighlights, protection, truth) { page, followed, failed, protection, snapshot ->
         val event = request?.event
@@ -391,7 +398,7 @@ class SportsLiveGameViewModel internal constructor(
         SportsLiveGameUiState(
             event = request?.event,
             replay = request?.replay,
-            revealed = request?.revealed == true,
+            revealed = openedRevealed,
             homeFirst = request?.homeFirst == true,
             card = request?.card,
             spoilerSafe = request?.spoilerSafe == true,
