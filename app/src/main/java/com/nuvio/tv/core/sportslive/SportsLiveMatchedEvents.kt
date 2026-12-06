@@ -35,7 +35,11 @@ class SportsLiveMatchedEvents {
     @Synchronized
     fun record(sourceKeys: Collection<String>, event: ScoreSnapshot, nowMs: Long = System.currentTimeMillis()) {
         val today = espnDay(nowMs)
-        if (day != today) matches.clear()
+        // #863 B8: a new ESPN day drops yesterday's matches: the lists build again once (a lapsed match may now be capped).
+        if (day != today && matches.isNotEmpty()) {
+            matches.clear()
+            revisionFlow.value += 1
+        }
         day = today
         var changed = false
         // Soccer/all's games keep their own competition: the league a copy would name.

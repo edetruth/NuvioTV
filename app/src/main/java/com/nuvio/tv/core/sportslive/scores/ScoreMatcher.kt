@@ -416,6 +416,8 @@ class ScoreMatcher(
             .distinctBy { it.eventId }
             .singleOrNull() ?: return null
         if (only.state != ScoreState.IN && !(only.state == ScoreState.POST && only.isFinal)) return null
+        // B4: a TBD time (ESPN's midnight placeholder) is no kickoff.
+        if (!only.timeValid) return null
         return soleOn(card, home, away, only, yesterday, today, slate, held, loaded)?.startMs
     }
 

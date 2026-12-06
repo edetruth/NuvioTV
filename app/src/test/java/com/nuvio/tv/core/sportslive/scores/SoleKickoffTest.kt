@@ -106,6 +106,8 @@ class SoleKickoffTest {
     fun `a game not started, a postponed one, or tomorrow's gives none`() {
         assertNull(kickoff(among = listOf(game(state = ScoreState.PRE))))
         assertNull(kickoff(among = listOf(game().copy(isFinal = false))))
+        // B4: a game in play with ESPN's TBD time (a midnight placeholder) gives none.
+        assertNull(kickoff(among = listOf(game(at = "2026-12-04T05:00:00Z", state = ScoreState.IN).copy(timeValid = false))))
         assertNull(kickoff(among = listOf(game(at = "2026-12-05T19:00:00Z", state = ScoreState.PRE))))
         assertNull(kickoff(among = listOf(game(at = "2026-12-05T19:00:00Z", state = ScoreState.IN))))
     }

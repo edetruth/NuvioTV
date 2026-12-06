@@ -152,7 +152,7 @@ class SportsLiveUnconfirmedCardsClockTest {
         val rule = rule()
         val card = alaves()
         capped(rule, card, t0)
-        rule.noteStarted(listOf(card.streamKey), t0 - 5 * hour)
+        rule.noteStarted(listOf(SportsLiveUnconfirmedCards.keyOf(card)), t0 - 5 * hour, t0)
         assertTrue(capped(rule, card, t0))
     }
 
@@ -162,7 +162,7 @@ class SportsLiveUnconfirmedCardsClockTest {
         val card = alaves()
         assertEquals(3 * hour + 45 * minute, rule.capOf(card))
         capped(rule, card, t0)
-        rule.noteStarted(listOf(card.streamKey), t0 - hour)
+        rule.noteStarted(listOf(SportsLiveUnconfirmedCards.keyOf(card)), t0 - hour, t0)
         assertFalse(capped(rule, card, t0))
         assertFalse(capped(rule, card, t0 + 2 * hour + 45 * minute))
         assertTrue(capped(rule, card, t0 + 2 * hour + 45 * minute + 1))
@@ -174,7 +174,7 @@ class SportsLiveUnconfirmedCardsClockTest {
         val rule = rule()
         val card = alaves()
         capped(rule, card, t0)
-        rule.noteStarted(listOf(card.streamKey), t0 + 2 * hour)
+        rule.noteStarted(listOf(SportsLiveUnconfirmedCards.keyOf(card)), t0 + 2 * hour, t0)
         assertTrue(capped(rule, card, t0 + 3 * hour + 46 * minute))
     }
 
@@ -183,8 +183,37 @@ class SportsLiveUnconfirmedCardsClockTest {
         // A fresh process (the nightly run, a new install, a restart days later): the scores answer first.
         val rule = rule()
         val card = alaves()
-        rule.noteStarted(listOf(card.streamKey), t0 - 5 * hour)
+        rule.noteStarted(listOf(SportsLiveUnconfirmedCards.keyOf(card)), t0 - 5 * hour, t0)
         assertTrue(capped(rule, card, t0))
+    }
+
+    @Test
+    fun `B7 a kickoff heard before the first sighting is the wake's clock too`() {
+        val rule = rule()
+        val card = alaves()
+        rule.noteStarted(listOf(SportsLiveUnconfirmedCards.keyOf(card)), t0 - hour, t0)
+        assertEquals(t0 + 2 * hour + 45 * minute + 1, rule.nextChangeAt(listOf(card), t0, unsighted = false))
+    }
+
+    @Test
+    fun `B2 a restore arriving after the lists sighted a re-listed game never brings back the old clock`() {
+        val rule = rule()
+        val card = untimed()
+        val back = t0 + hour + gap
+        assertFalse(capped(rule, card, back))
+        val saved = mapOf(SportsLiveUnconfirmedCards.keyOf(card) to SportsLiveUnconfirmedCards.Sighting(t0, t0, rule.capOf(card), goneSinceMs = t0 + hour))
+        rule.install(saved, back) { }
+        assertFalse(capped(rule, card, back))
+    }
+
+    @Test
+    fun `B8 a new ESPN day that drops matches tells the lists once`() {
+        val matched = SportsLiveMatchedEvents()
+        val card = alaves()
+        matched.record(listOf(card.streamKey), AlertFixtures.live(1, 0), t0)
+        val before = matched.revision.value
+        matched.record(listOf("other"), AlertFixtures.live(1, 0).copy(eventId = "x"), t0 + 30 * hour)
+        assertEquals(before + 1, matched.revision.value)
     }
 
     @Test
@@ -195,7 +224,7 @@ class SportsLiveUnconfirmedCardsClockTest {
         val card = alaves()
         capped(rule, old, t0 - 10 * hour)
         capped(rule, card, t0)
-        rule.noteStarted(listOf(card.streamKey), t0 - 5 * hour)
+        rule.noteStarted(listOf(SportsLiveUnconfirmedCards.keyOf(card)), t0 - 5 * hour, t0)
         assertTrue(capped(rule, card, t0))
         assertEquals(t0 - 10 * hour + rule.capOf(old) + 1, rule.nextChangeAt(listOf(old), t0 - 10 * hour))
     }
@@ -206,9 +235,9 @@ class SportsLiveUnconfirmedCardsClockTest {
         val card = alaves()
         capped(rule, card, t0)
         val before = rule.changes.value
-        rule.noteStarted(listOf(card.streamKey), t0 - hour)
+        rule.noteStarted(listOf(SportsLiveUnconfirmedCards.keyOf(card)), t0 - hour, t0)
         assertEquals(before + 1, rule.changes.value)
-        rule.noteStarted(listOf(card.streamKey), t0 - hour)
+        rule.noteStarted(listOf(SportsLiveUnconfirmedCards.keyOf(card)), t0 - hour, t0)
         assertEquals(before + 1, rule.changes.value)
     }
 

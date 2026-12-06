@@ -55,7 +55,7 @@ class SportsLiveUnconfirmedCards(
     data class Sighting(val firstMs: Long, val lastMs: Long, val capMs: Long, val goneSinceMs: Long? = null)
 
     private val seen = LinkedHashMap<String, Sighting>()
-    // R4: ESPN kickoffs heard for a stream key before the lists sighted it (a fresh process: the scores answer first).
+    // R4: ESPN kickoffs heard for a source ([keyOf]) before the lists sighted it (a fresh process: the scores answer first).
     private val kickoffs = HashMap<String, Long>()
     private val revision = MutableStateFlow(0)
 
@@ -87,8 +87,9 @@ class SportsLiveUnconfirmedCards(
         if (!enabled) return null
         return cards.asSequence().filter { eligible(it) && !isMatched(it, matched) }.mapNotNull { card ->
             val kept = keptOf(card, nowMs)
-            if (kept == null && !unsighted) return@mapNotNull null
-            val first = kept?.first ?: nowMs
+            val heard = heardOf(card, nowMs)
+            if (kept == null && heard == null && !unsighted) return@mapNotNull null
+            val first = minOf(kept?.first ?: nowMs, heard ?: Long.MAX_VALUE)
             val cap = kept?.second ?: capOf(card)
             (first + cap + 1).takeIf { it > nowMs }
         }.minOrNull()
@@ -139,22 +140,21 @@ class SportsLiveUnconfirmedCards(
     }
 
     /**
-     * R4 (#867): ESPN's kickoff [startMs] of the sole meeting of the pair the card listed under [streamKeys] plays (in play or
-     * over, ESPN's yesterday or today). Each key's current listing (its latest sighting) counts from it when that is earlier;
-     * a key not sighted yet counts from it once sighted. Never later, never a score.
+     * R4 (#867): ESPN's kickoff [startMs] of the sole meeting of the pair the card's sources ([keys], each [keyOf]: stream key
+     * and sides) play (in play or over, ESPN's yesterday or today). A source's standing sighting counts from it when that is
+     * earlier; one not sighted (or no longer standing) counts from it once sighted. Never later, never a score.
      */
     @Synchronized
-    fun noteStarted(streamKeys: List<String>, startMs: Long) {
+    fun noteStarted(keys: List<String>, startMs: Long, nowMs: Long) {
         if (!enabled) return
         var moved = false
-        for (streamKey in streamKeys) {
-            val prefix = streamKey + "\t"
-            val current = seen.entries.filter { it.key.startsWith(prefix) }.maxByOrNull { it.value.lastMs }
+        for (key in keys) {
+            val current = seen[key]?.takeIf { it.holds(nowMs) }
             if (current == null) {
                 if (kickoffs.size >= MAX_KEPT) kickoffs.clear()
-                kickoffs[streamKey] = minOf(startMs, kickoffs[streamKey] ?: startMs)
-            } else if (startMs < current.value.firstMs) {
-                current.setValue(current.value.copy(firstMs = startMs))
+                kickoffs[key] = minOf(startMs, kickoffs[key] ?: startMs)
+            } else if (startMs < current.firstMs) {
+                seen[key] = current.copy(firstMs = startMs)
                 moved = true
             }
         }
@@ -175,11 +175,14 @@ class SportsLiveUnconfirmedCards(
         return kept.minOf { it.firstMs } to kept.maxOf { it.capMs }
     }
 
+    private fun heardOf(card: SportsLiveItem, nowMs: Long): Long? =
+        sourcesOf(card).mapNotNull { kickoffs[keyOf(it)] }.minOrNull()?.takeIf { it <= nowMs }
+
     @Synchronized
     private fun sighted(card: SportsLiveItem, nowMs: Long): Pair<Long, Long> {
         val kept = keptOf(card, nowMs)
         // R4: a kickoff heard before the first sighting starts the clock.
-        val heard = sourcesOf(card).mapNotNull { kickoffs[it.streamKey] }.minOrNull()?.takeIf { it <= nowMs }
+        val heard = heardOf(card, nowMs)
         val first = minOf(kept?.first ?: nowMs, heard ?: Long.MAX_VALUE)
         val cap = kept?.second ?: capOf(card)
         var added = false
@@ -189,7 +192,7 @@ class SportsLiveUnconfirmedCards(
             if (old == null) {
                 if (seen.size >= MAX_KEPT) prune(nowMs)
                 seen[key] = Sighting(first, nowMs, cap)
-                kickoffs.remove(source.streamKey)
+                kickoffs.remove(key)
                 added = true
             } else if (nowMs > old.lastMs || old.goneSinceMs != null) {
                 // R3: listed again within RELIST_GAP_MS: its absence ends, the clock stays.
@@ -213,7 +216,7 @@ class SportsLiveUnconfirmedCards(
     @Synchronized
     fun install(saved: Map<String, Sighting>, nowMs: Long, onChange: (Map<String, Sighting>) -> Unit) {
         for ((key, at) in saved) {
-            if (nowMs - at.lastMs > FORGET_AFTER_MS) continue
+            if (nowMs - at.lastMs > FORGET_AFTER_MS || at.goneSinceMs != null && nowMs - at.goneSinceMs >= RELIST_GAP_MS) continue
             val mine = seen[key]
             seen[key] = if (mine == null) at else Sighting(minOf(mine.firstMs, at.firstMs), maxOf(mine.lastMs, at.lastMs), maxOf(mine.capMs, at.capMs), mine.goneSinceMs)
         }
@@ -276,7 +279,7 @@ class SportsLiveUnconfirmedCards(
             sourcesOf(card).any { matched.leagueOf(it.streamKey) != null }
 
         // The add-on of a kept key ([keyOf]: its stream key "addonId|metaId", a tab, the game).
-        private fun addonOf(key: String): String = key.substringBefore('\t').substringBeforeLast('|')
+        private fun addonOf(key: String): String = key.substringBefore('|')
 
         /**
          * #857: a source's stream key and its two sides, folded and in either order ("Real Madrid vs Barcelona 45'" is the

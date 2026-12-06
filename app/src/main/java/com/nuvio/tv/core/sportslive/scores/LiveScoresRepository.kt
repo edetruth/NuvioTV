@@ -334,7 +334,9 @@ class LiveScoresRepository internal constructor(
          */
         val strictLeague: EspnLeague? = null,
         /** #683: the card's sources with a timed listing of their own: each match is a sample of their clocks ([sourceClock]). */
-        val listings: List<SportsLiveSourceClock.Listing> = emptyList()
+        val listings: List<SportsLiveSourceClock.Listing> = emptyList(),
+        /** #867: a live card's sources as the cap rule keys them ([SportsLiveUnconfirmedCards.keyOf]). */
+        val capKeys: List<String> = emptyList()
     )
 
     private class FeedState {
@@ -644,6 +646,7 @@ class LiveScoresRepository internal constructor(
             }
             val (source, leagues) = routed
             val liveKeys = if (item.isLive && !item.isChannel) sources.filter { !it.isChannel }.map { it.streamKey } else emptyList()
+            val capKeys = if (liveKeys.isEmpty()) emptyList() else sources.filter { !it.isChannel }.map(SportsLiveUnconfirmedCards::keyOf)
             val college = EspnLeagueMap.collegeFallbackFor(source)
             // A card that says only "American Football" (live.24, TV report #18: "Illinois vs Iowa" on a busy Saturday): the
             // NFL and college football are both its own feeds, budgeted as any live game's, college football's games matched
@@ -659,16 +662,16 @@ class LiveScoresRepository internal constructor(
                 (unvetoed == listOf(EspnLeagueMap.SOCCER_ALL) && college == EspnLeagueMap.COLLEGE_FOOTBALL &&
                     schoolsOnly(EspnLeagueMap.COLLEGE_FOOTBALL, null, card.teams))
             if (bothOwn && college != null) {
-                return@mapNotNull TrackedCard(card, (leagues + college).distinct(), item.followed, live, fallback = null, liveKeys = liveKeys, strictLeague = college, listings = listings)
+                return@mapNotNull TrackedCard(card, (leagues + college).distinct(), item.followed, live, fallback = null, liveKeys = liveKeys, strictLeague = college, listings = listings, capKeys = capKeys)
             }
             // #629: every routed league vetoed, the card is on its college or women's counterpart alone: held to both sides
             // STRONG there (and the women's league to its game near the card's start), as that fallback always is.
             if (leagues.none { it in unvetoed }) {
-                return@mapNotNull TrackedCard(card, leagues, item.followed, live, fallback = null, liveKeys = liveKeys, strictLeague = leagues.first(), listings = listings)
+                return@mapNotNull TrackedCard(card, leagues, item.followed, live, fallback = null, liveKeys = liveKeys, strictLeague = leagues.first(), listings = listings, capKeys = capKeys)
             }
             // A bare sport word's college feed (#66), else a men's soccer league's women's counterpart (live.23).
             val fallback = CoveredLeagues.fallbackFor(source, logos.directory, compute)?.takeIf { it !in leagues }
-            TrackedCard(card, leagues, item.followed, live, fallback, liveKeys = liveKeys, listings = listings)
+            TrackedCard(card, leagues, item.followed, live, fallback, liveKeys = liveKeys, listings = listings, capKeys = capKeys)
         }.distinctBy { it.card.key }
         return entries
     }
@@ -1318,9 +1321,9 @@ class LiveScoresRepository internal constructor(
         // #867: an unmatched live card with no start counts its cap from ESPN's kickoff of the pair's sole meeting in play or
         // over (yesterday or today, boards already loaded only), when earlier than its first sighting. Never a score.
         fun noteKickoff(entry: TrackedCard) {
-            if (entry.card.startMs != null || entry.liveKeys.isEmpty() || entry.tennis) return
+            if (entry.card.startMs != null || entry.capKeys.isEmpty() || entry.tennis) return
             val leagues = remembered[entry.card.key]?.let(::listOf) ?: entry.leagues
-            soleKickoff(entry.card, leagues)?.let { unconfirmed.noteStarted(entry.liveKeys, it) }
+            soleKickoff(entry.card, leagues)?.let { unconfirmed.noteStarted(entry.capKeys, it, nowMs) }
         }
 
         // A card's outcome: its feeds polled, and its match published, or it confirmed unmatched.
