@@ -621,7 +621,7 @@ class SportsLivePlayViewModel @Inject constructor(
      * [stream], already found for [item] (the hover preview's), plays at once: no lookup and no
      * Stream screen, with [item]'s other sources registered as on the auto play path.
      */
-    fun playResolved(item: SportsLiveItem, stream: Stream) {
+    fun playResolved(item: SportsLiveItem, stream: Stream, prechecked: Boolean = false) {
         if (backToMiniGame(item)) return
         job?.cancel()
         returnToHomeOnBack = false
