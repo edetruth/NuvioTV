@@ -635,14 +635,14 @@ class SportsLivePlayViewModel @Inject constructor(
         quiet(job)
     }
 
-    /** A stream picked in the picker plays. */
+    /** A stream picked in the picker plays: the user chose that link, so the game's own check (it probes another link) never refuses it (#889). */
     fun pick(stream: Stream) {
         val picking = _state.value as? SportsLivePlayState.Picking ?: return
         // The very link the mini player plays, picked in Choose stream: back full screen on it (L).
         if (backToMiniGame(picking.item, stream)) return
         _state.value = SportsLivePlayState.Idle
         val token = gate.begin(picking.item.streamKey)
-        job = viewModelScope.launch { playStream(picking.item, stream, token = token, spoilerSafe = picking.spoilerSafe) }
+        job = viewModelScope.launch { playStream(picking.item, stream, token = token, spoilerSafe = picking.spoilerSafe, prechecked = true) }
         quiet(job)
     }
 
