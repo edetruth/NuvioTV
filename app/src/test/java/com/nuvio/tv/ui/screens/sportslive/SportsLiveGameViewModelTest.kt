@@ -9,6 +9,7 @@ import com.nuvio.tv.core.sportslive.scores.GameSection
 import com.nuvio.tv.core.sportslive.scores.GameSummary
 import com.nuvio.tv.core.sportslive.scores.GameSummaryFixtures
 import com.nuvio.tv.core.sportslive.scores.GameSummaryLoad
+import com.nuvio.tv.core.sportslive.scores.PreviewBlock
 import com.nuvio.tv.core.sportslive.scores.ResultRow
 import com.nuvio.tv.core.sportslive.scores.ScoreSettings
 import com.nuvio.tv.core.sportslive.scores.ScoreSide
@@ -674,6 +675,68 @@ class SportsLiveGameViewModelTest {
         assertTrue(requests.isEmpty())
         assertNull(vm.uiState.value.summary)
         vm.setVisible(false)
+        runCurrent()
+    }
+
+    // #888: an upcoming NBA game with form and head-to-head in its Preview.
+    private val previewNba = GameSummaryFixtures.summary("espn_summary_nba_preview_401910019.json", EspnLeagueMap.NBA, "401910019")
+
+    @Test
+    fun `a rested upcoming card opens hidden under Hide - no form or head-to-head (888)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val pre = previewNba.copy(startMs = 3_600_000L)
+        assertTrue(pre.preview!!.blocks.containsAll(listOf(PreviewBlock.FORM, PreviewBlock.HEAD_TO_HEAD)))
+        nextLoad = { GameSummaryLoad.Loaded(pre, final = false) }
+        // The request the Upcoming card's Game preview builds after a 1 s rest: revealed by focus.
+        val vm = viewModel(SportsLiveGameRequest(preEvent(), revealed = true))
+        vm.setVisible(true)
+        runCurrent()
+        val state = vm.uiState.value
+        assertFalse(state.showsScore)
+        assertEquals(listOf(GameSection.PREVIEW), state.sections)
+        val blocks = state.shownSummary!!.preview!!.blocks
+        assertFalse(PreviewBlock.FORM in blocks)
+        assertFalse(PreviewBlock.HEAD_TO_HEAD in blocks)
+        vm.setVisible(false)
+        runCurrent()
+    }
+
+    @Test
+    fun `a rested upcoming page held across kick-off asks Reveal for the live score (888)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED, delaySeconds = 60)
+        val pre = preNba(startMs = 600_000L)
+        nextLoad = { GameSummaryLoad.Loaded(if (testScheduler.currentTime < 600_000L) pre else liveNba(), final = false) }
+        val vm = viewModel(SportsLiveGameRequest(preEvent(), revealed = true))
+        vm.setVisible(true)
+        runCurrent()
+        // Kick-off, then the hold: the live summary is on the page, its score and stats behind Reveal.
+        advanceTimeBy(660_000L); runCurrent()
+        val state = vm.uiState.value
+        assertEquals(ScoreState.IN, state.summary?.state)
+        assertFalse(state.showsScore)
+        assertTrue(state.sections.isEmpty())
+        vm.reveal()
+        runCurrent()
+        assertTrue(vm.uiState.value.showsScore)
+        vm.setVisible(false)
+        runCurrent()
+    }
+
+    @Test
+    fun `a rested live card and Scores Show still open revealed (888)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        nextLoad = { GameSummaryLoad.Loaded(liveNba(), final = false) }
+        val live = viewModel(SportsLiveGameRequest(liveEvent(), revealed = true))
+        runCurrent()
+        assertTrue(live.uiState.value.showsScore)
+
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW)
+        nextLoad = { GameSummaryLoad.Loaded(previewNba.copy(startMs = 3_600_000L), final = false) }
+        val shown = viewModel(SportsLiveGameRequest(preEvent(), revealed = true))
+        shown.setVisible(true)
+        runCurrent()
+        assertTrue(PreviewBlock.FORM in shown.uiState.value.shownSummary!!.preview!!.blocks)
+        shown.setVisible(false)
         runCurrent()
     }
 
