@@ -37,8 +37,9 @@ object SportsLiveOtherStreams {
     ): Boolean {
         val sources = (listOf(item) + item.alternates).filter { !it.isChannel }
         if (item.isChannel || item.kind == SportsLiveKind.REPLAY || sources.isEmpty()) return false
-        if (sources.any { matched.leagueOf(it.streamKey) != null }) return false
+        // #863 B1: judged first so a matched card is sighted too (R5); capped() is never true for a matched card.
         if (unconfirmed.capped(item, nowMs, matched)) return true
+        if (sources.any { matched.leagueOf(it.streamKey) != null }) return false
         return sources.all { source -> isNotGameTitle(source) || verdicts.holds(source, nowMs) }
     }
 

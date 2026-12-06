@@ -6,6 +6,9 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import java.util.Locale
 
@@ -29,6 +32,15 @@ import java.util.Locale
  * keeps its clock; a source retitled for another game starts again); a merged card counts from its earliest source. A
  * sighting is forgotten only after [FORGET_AFTER_MS] unseen, so a card listed for days is not live again each evening the
  * TV is switched on. Kept across restarts ([install]), the last-seen time saved at least every [SAVE_EVERY_MS]. Thread-safe.
+ *
+ * Which game a clock belongs to, and when it starts (#863, #867; owner 2026-12-05):
+ * - R3: a source the app saw gone from complete loads of its add-on ([noteLoaded]) for [RELIST_GAP_MS] and then lists again
+ *   is a new game: a new clock (an add-on reusing one id for the pair's next meeting). A shorter absence, or one in which the
+ *   app made no load (TV off, process dead), keeps the clock (fails closed: the flap band).
+ * - R4: the clock starts at the earlier of the first sighting and ESPN's kickoff of the pair's sole meeting in play or over
+ *   on ESPN's yesterday or today ([noteStarted]): read for the clock only, never a score. It only ever moves earlier.
+ * - R5: a card a score source matched is sighted too (never capped while matched), so it keeps its real clock once the match
+ *   lapses (ESPN's Eastern midnight, an inferred-sport card).
  */
 class SportsLiveUnconfirmedCards(
     private val enabled: Boolean = UNCONFIRMED_CARD_CAP,
@@ -36,32 +48,48 @@ class SportsLiveUnconfirmedCards(
     private val infer: (SportsLiveItem) -> SportsLiveItem = { SportsLiveHomeLiveNow.infer(it) }
 ) {
 
-    /** A source's first sighting, when it was last listed, and the cap its card was judged with then. */
-    data class Sighting(val firstMs: Long, val lastMs: Long, val capMs: Long)
+    /**
+     * A source's first sighting, when it was last listed, the cap its card was judged with then, and (R3) the first complete
+     * load of its add-on without it since it was last listed (null: listed in every complete load since).
+     */
+    data class Sighting(val firstMs: Long, val lastMs: Long, val capMs: Long, val goneSinceMs: Long? = null)
 
     private val seen = LinkedHashMap<String, Sighting>()
+    // R4: ESPN kickoffs heard for a source ([keyOf]) before the lists sighted it (a fresh process: the scores answer first).
+    private val kickoffs = HashMap<String, Long>()
+    private val revision = MutableStateFlow(0)
+
+    /** Moves each time a kickoff moves a clock earlier ([noteStarted]), so the lists build again at once. */
+    val changes: StateFlow<Int> = revision.asStateFlow()
     private var onChange: ((Map<String, Sighting>) -> Unit)? = null
     private var savedAtMs = Long.MIN_VALUE
 
     /** True when [card] (raw or inferred, the same verdict) is capped at [nowMs]; notes the sighting of each of its sources. */
     fun capped(card: SportsLiveItem, nowMs: Long, matched: SportsLiveMatchedEvents = SportsLiveMatchedEvents.shared): Boolean {
         if (!enabled || !eligible(card)) return false
-        if (sourcesOf(card).any { matched.leagueOf(it.streamKey) != null }) return false
+        // R5: sighted before the matched check, so a card confirmed all evening keeps its clock once the match lapses.
         val (first, cap) = sighted(card, nowMs)
+        if (isMatched(card, matched)) return false
         return nowMs - first > cap
     }
 
     /**
      * When the next of [cards] not capped yet will be ([capped]), or null when none will. For a wake, never a poll. A card
-     * not sighted yet counts as first seen at [nowMs] only when [unsighted] (a card a source matched is never sighted).
+     * not sighted yet counts as first seen at [nowMs] only when [unsighted]. A card a source matched is never waited for.
      */
     @Synchronized
-    fun nextChangeAt(cards: List<SportsLiveItem>, nowMs: Long, unsighted: Boolean = true): Long? {
+    fun nextChangeAt(
+        cards: List<SportsLiveItem>,
+        nowMs: Long,
+        unsighted: Boolean = true,
+        matched: SportsLiveMatchedEvents = SportsLiveMatchedEvents.shared
+    ): Long? {
         if (!enabled) return null
-        return cards.asSequence().filter(::eligible).mapNotNull { card ->
+        return cards.asSequence().filter { eligible(it) && !isMatched(it, matched) }.mapNotNull { card ->
             val kept = keptOf(card, nowMs)
-            if (kept == null && !unsighted) return@mapNotNull null
-            val first = kept?.first ?: nowMs
+            val heard = heardOf(card, nowMs)
+            if (kept == null && heard == null && !unsighted) return@mapNotNull null
+            val first = minOf(kept?.first ?: nowMs, heard ?: Long.MAX_VALUE)
             val cap = kept?.second ?: capOf(card)
             (first + cap + 1).takeIf { it > nowMs }
         }.minOrNull()
@@ -84,6 +112,58 @@ class SportsLiveUnconfirmedCards(
         }
     }
 
+    /**
+     * R3: [addonIds]' claimed game catalogs all answered in a full load at [nowMs] (never the early list, a failed or carried
+     * catalog), listing [listed]. Each kept source of those add-ons not listed is marked gone from this load on (kept if
+     * already); one listed again after [RELIST_GAP_MS] gone is forgotten (a new game), sooner its absence ends.
+     */
+    @Synchronized
+    fun noteLoaded(addonIds: Set<String>, listed: List<SportsLiveItem>, nowMs: Long) {
+        if (!enabled || addonIds.isEmpty()) return
+        val present = listed.asSequence().flatMap { sourcesOf(it).asSequence() }.filter { it.addonId in addonIds }.mapTo(HashSet(), ::keyOf)
+        var changed = false
+        val entries = seen.entries.iterator()
+        while (entries.hasNext()) {
+            val entry = entries.next()
+            if (addonOf(entry.key) !in addonIds) continue
+            val at = entry.value
+            val gone = at.goneSinceMs
+            when {
+                entry.key !in present -> if (gone == null) entry.setValue(at.copy(goneSinceMs = nowMs)) else continue
+                gone == null -> continue
+                nowMs - gone >= RELIST_GAP_MS -> entries.remove()
+                else -> entry.setValue(at.copy(goneSinceMs = null))
+            }
+            changed = true
+        }
+        if (changed) onChange?.invoke(HashMap(seen))
+    }
+
+    /**
+     * R4 (#867): ESPN's kickoff [startMs] of the sole meeting of the pair the card's sources ([keys], each [keyOf]: stream key
+     * and sides) play (in play or over, ESPN's yesterday or today). A source's standing sighting counts from it when that is
+     * earlier; one not sighted (or no longer standing) counts from it once sighted. Never later, never a score.
+     */
+    @Synchronized
+    fun noteStarted(keys: List<String>, startMs: Long, nowMs: Long) {
+        if (!enabled) return
+        var moved = false
+        for (key in keys) {
+            val current = seen[key]?.takeIf { it.holds(nowMs) }
+            if (current == null) {
+                if (kickoffs.size >= MAX_KEPT) kickoffs.clear()
+                kickoffs[key] = minOf(startMs, kickoffs[key] ?: startMs)
+            } else if (startMs < current.firstMs) {
+                seen[key] = current.copy(firstMs = startMs)
+                moved = true
+            }
+        }
+        if (moved) {
+            onChange?.invoke(HashMap(seen))
+            revision.value += 1
+        }
+    }
+
     /** [card]'s cap: the longest its sport, as the lists infer it, plausibly stays live (#454 table). */
     fun capOf(card: SportsLiveItem): Long =
         SportsLiveLiveDuration.cardMaxLiveMs(infer(card).copy(alternates = card.alternates.map(infer)))
@@ -95,10 +175,15 @@ class SportsLiveUnconfirmedCards(
         return kept.minOf { it.firstMs } to kept.maxOf { it.capMs }
     }
 
+    private fun heardOf(card: SportsLiveItem, nowMs: Long): Long? =
+        sourcesOf(card).mapNotNull { kickoffs[keyOf(it)] }.minOrNull()?.takeIf { it <= nowMs }
+
     @Synchronized
     private fun sighted(card: SportsLiveItem, nowMs: Long): Pair<Long, Long> {
         val kept = keptOf(card, nowMs)
-        val first = kept?.first ?: nowMs
+        // R4: a kickoff heard before the first sighting starts the clock.
+        val heard = heardOf(card, nowMs)
+        val first = minOf(kept?.first ?: nowMs, heard ?: Long.MAX_VALUE)
         val cap = kept?.second ?: capOf(card)
         var added = false
         for (source in sourcesOf(card)) {
@@ -107,9 +192,11 @@ class SportsLiveUnconfirmedCards(
             if (old == null) {
                 if (seen.size >= MAX_KEPT) prune(nowMs)
                 seen[key] = Sighting(first, nowMs, cap)
+                kickoffs.remove(key)
                 added = true
-            } else if (nowMs > old.lastMs) {
-                seen[key] = old.copy(lastMs = nowMs)
+            } else if (nowMs > old.lastMs || old.goneSinceMs != null) {
+                // R3: listed again within RELIST_GAP_MS: its absence ends, the clock stays.
+                seen[key] = old.copy(lastMs = maxOf(nowMs, old.lastMs), goneSinceMs = null)
             }
         }
         // #857: saved on a new sighting, and at least every SAVE_EVERY_MS so a restart finds the last-seen times.
@@ -120,16 +207,18 @@ class SportsLiveUnconfirmedCards(
         return first to cap
     }
 
-    // A sighting stands while its source was listed within FORGET_AFTER_MS, and not dated after [nowMs] (a clock set back).
-    private fun Sighting.holds(nowMs: Long): Boolean = firstMs <= nowMs && nowMs - lastMs <= FORGET_AFTER_MS
+    // A sighting stands while its source was listed within FORGET_AFTER_MS, not dated after [nowMs] (a clock set back), and not
+    // seen gone for RELIST_GAP_MS (R3: listed again, it is a new game).
+    private fun Sighting.holds(nowMs: Long): Boolean =
+        firstMs <= nowMs && nowMs - lastMs <= FORGET_AFTER_MS && (goneSinceMs == null || nowMs - goneSinceMs < RELIST_GAP_MS)
 
     /** Restores the sightings kept from an earlier run ([saved], [decode]) and hands every change to [onChange] from then on. */
     @Synchronized
     fun install(saved: Map<String, Sighting>, nowMs: Long, onChange: (Map<String, Sighting>) -> Unit) {
         for ((key, at) in saved) {
-            if (nowMs - at.lastMs > FORGET_AFTER_MS) continue
+            if (nowMs - at.lastMs > FORGET_AFTER_MS || at.goneSinceMs != null && nowMs - at.goneSinceMs >= RELIST_GAP_MS) continue
             val mine = seen[key]
-            seen[key] = if (mine == null) at else Sighting(minOf(mine.firstMs, at.firstMs), maxOf(mine.lastMs, at.lastMs), maxOf(mine.capMs, at.capMs))
+            seen[key] = if (mine == null) at else Sighting(minOf(mine.firstMs, at.firstMs), maxOf(mine.lastMs, at.lastMs), maxOf(mine.capMs, at.capMs), mine.goneSinceMs)
         }
         this.onChange = onChange
     }
@@ -138,6 +227,7 @@ class SportsLiveUnconfirmedCards(
     @Synchronized
     internal fun clear() {
         seen.clear()
+        kickoffs.clear()
         savedAtMs = Long.MIN_VALUE
     }
 
@@ -160,11 +250,18 @@ class SportsLiveUnconfirmedCards(
          */
         const val FORGET_AFTER_MS = 48 * 60 * 60_000L
 
+        /**
+         * R3 (#863, owner 2026-12-05 Q1): a source seen gone from complete loads of its add-on this long, then listed again, is
+         * a new game. Shorter absences are mostly the add-on dropping and re-listing one game (feed lab, 11-24..12-05).
+         */
+        const val RELIST_GAP_MS = 12 * 60 * 60_000L
+
         /** #857: the last-seen times are saved at least this often while cards are judged. */
         const val SAVE_EVERY_MS = 10 * 60_000L
 
         private const val MAX_KEPT = 2_000
         private const val NEWLINE = "\n"
+        private const val GONE = "g"
         private val NOT_LETTERS = Regex("[^\\p{L}]+")
 
         /** What every surface uses (Live now, Home, the player panel, alerts), so they agree. */
@@ -177,6 +274,12 @@ class SportsLiveUnconfirmedCards(
                 !SportsLiveTruth.isLiveCoverage(card, SportsLiveTruthConfig.DEFAULT_LIVE_COVERAGE_WORDS)
 
         private fun sourcesOf(card: SportsLiveItem): List<SportsLiveItem> = (listOf(card) + card.alternates).filter { !it.isChannel }
+
+        private fun isMatched(card: SportsLiveItem, matched: SportsLiveMatchedEvents): Boolean =
+            sourcesOf(card).any { matched.leagueOf(it.streamKey) != null }
+
+        // The add-on of a kept key ([keyOf]: its stream key "addonId|metaId", a tab, the game).
+        private fun addonOf(key: String): String = key.substringBefore('|')
 
         /**
          * #857: a source's stream key and its two sides, folded and in either order ("Real Madrid vs Barcelona 45'" is the
@@ -191,18 +294,25 @@ class SportsLiveUnconfirmedCards(
 
         private fun fold(text: String): String = NOT_LETTERS.replace(text.lowercase(Locale.ROOT), " ").trim()
 
-        /** One line per sighting: "firstMs,lastMs,capMs,key" (the key last: it may hold commas). */
+        /** One line per sighting: "firstMs,lastMs,capMs,g<goneSinceMs or ->,key" (the key last: it may hold commas). */
         fun encode(seen: Map<String, Sighting>): String =
-            seen.entries.joinToString(NEWLINE) { (key, at) -> "${at.firstMs},${at.lastMs},${at.capMs},$key" }
+            seen.entries.joinToString(NEWLINE) { (key, at) -> "${at.firstMs},${at.lastMs},${at.capMs},$GONE${at.goneSinceMs ?: "-"},$key" }
 
-        /** Reads [encode]'s text; a line it cannot read is skipped. */
+        /** Reads [encode]'s text, and a line saved before the gone mark ("firstMs,lastMs,capMs,key"); a line it cannot read is skipped. */
         fun decode(stored: String?): Map<String, Sighting> = stored.orEmpty().lineSequence().mapNotNull { line ->
             val parts = line.split(',', limit = 4)
             val first = parts.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
             val last = parts.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
             val cap = parts.getOrNull(2)?.toLongOrNull() ?: return@mapNotNull null
-            val key = parts.getOrNull(3)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            key to Sighting(first, last, cap)
+            var rest = parts.getOrNull(3) ?: return@mapNotNull null
+            var gone: Long? = null
+            val mark = rest.substringBefore(',', missingDelimiterValue = "")
+            if (mark == "$GONE-" || (mark.startsWith(GONE) && mark.drop(GONE.length).toLongOrNull() != null)) {
+                gone = mark.drop(GONE.length).toLongOrNull()
+                rest = rest.substringAfter(',')
+            }
+            val key = rest.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            key to Sighting(first, last, cap, gone)
         }.toMap()
     }
 }

@@ -8,6 +8,7 @@ import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.poster.CustomPosterScreen
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.sportslive.SportsLiveCatalogPolicy
+import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.domain.model.Addon
@@ -421,6 +422,37 @@ class SportsLiveRepositoryImplTest {
         gates.values.forEach { it.complete(Unit) }
         loading.await()
         assertEquals(6, catalogRepository.calls)
+    }
+
+    @Test
+    fun `863 a game listed again under its id after 12 h seen gone is live again on Home, a 6 h gap keeps its clock`() = runTest {
+        // An untimed add-on card ("LIVE", no time) under an id holding a pipe, as add-on composite ids do.
+        SportsLiveUnconfirmedCards.shared.clear()
+        val hour = 60 * 60_000L
+        val game = meta("slot|1", live = true, name = "Real Madrid vs Barcelona")
+        val flap = meta("slot|2", live = true, name = "Valencia vs Sevilla")
+        catalogRepository.results["sports" to "live"] = success("sports", "live", game, flap)
+        val repository = newRepository()
+        repository.load(force = true)
+        assertEquals(setOf("slot|1", "slot|2"), repository.liveNow().first().map { it.id }.toSet())
+        // Past any sport's cap the add-on still lists both: Other streams, off Home's row.
+        now += 6 * hour
+        repository.load(force = true)
+        assertEquals(emptyList<String>(), repository.liveNow().first().map { it.id })
+        // The add-on drops the first for 13 h and the second for 6 h; the app keeps loading.
+        catalogRepository.results["sports" to "live"] = success("sports", "live")
+        now += hour
+        repository.load(force = true)
+        now += 6 * hour
+        catalogRepository.results["sports" to "live"] = success("sports", "live", flap)
+        repository.load(force = true)
+        assertEquals(emptyList<String>(), repository.liveNow().first().map { it.id })
+        now += 7 * hour
+        catalogRepository.results["sports" to "live"] = success("sports", "live", game, flap)
+        repository.load(force = true)
+        // The same pair under the same id after 13 h seen gone is the next meeting: LIVE on Home again. The flap keeps its clock.
+        assertEquals(listOf("slot|1"), repository.liveNow().first().map { it.id })
+        SportsLiveUnconfirmedCards.shared.clear()
     }
 
     @Test
