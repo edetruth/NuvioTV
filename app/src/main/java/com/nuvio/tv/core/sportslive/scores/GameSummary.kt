@@ -132,7 +132,8 @@ data class GameSummary(
     val isLive: Boolean get() = state == ScoreState.IN
 
     /** This summary while the score is hidden: the Preview keeps no other games' results (live.28 H5). */
-    fun withPreviewResultsHidden(): GameSummary = copy(preview = preview?.withoutResults())
+    fun withPreviewResultsHidden(keepRecords: Boolean = true): GameSummary =
+        copy(preview = preview?.let { if (keepRecords) it.withoutResults() else it.withoutRecords() })
 
     /** Both sides have periods: the linescore table shows. */
     val hasLinescore: Boolean get() = away.linescores.isNotEmpty() && home.linescores.isNotEmpty()

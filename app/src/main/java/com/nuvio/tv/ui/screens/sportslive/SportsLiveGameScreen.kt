@@ -509,7 +509,7 @@ private fun GameHero(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.Top
     ) {
-        val upcoming = gameState == ScoreState.PRE
+        val upcoming = gameState == ScoreState.PRE && state.showsUpcomingRecords
         HeroTeam(
             first, logos?.first, logos?.shown == true, showsScore, upcoming,
             onClick = onFirstTeam, focus = teamFocus.takeIf { onFirstTeam != null }, downFocus = downFocus

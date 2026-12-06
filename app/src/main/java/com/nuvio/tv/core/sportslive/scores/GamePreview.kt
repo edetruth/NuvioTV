@@ -24,6 +24,8 @@ data class WinChance(val away: Double, val home: Double)
 /** A side of the preview's header: the record, a college rank, the place in its standings group. */
 data class PreviewHeaderSide(val record: String?, val rank: Int?, val place: Int?, val group: String?)
 
+private val NO_HEADER = PreviewHeaderSide(record = null, rank = null, place = null, group = null)
+
 /** The Preview's blocks, in the screen's order; one with no data is left out (#171). */
 enum class PreviewBlock { HEADER, FORM, HEAD_TO_HEAD, LEADERS, INJURIES, WIN_CHANCE }
 
@@ -56,6 +58,9 @@ data class GamePreview(
      * stands, so they hide under Hide until I reveal and spoiler protection until revealed (live.28 H5).
      */
     fun withoutResults(): GamePreview = copy(form = emptyList(), headToHead = null)
+
+    /** #888 B4: also without the header's records, ranks and places, which a spoiler-safe or protected page hides too. */
+    fun withoutRecords(): GamePreview = withoutResults().copy(away = NO_HEADER, home = NO_HEADER)
 
     /** True when the Preview tab has anything beyond the header (a header alone is the page's own hero). */
     val hasContent: Boolean get() = blocks.any { it != PreviewBlock.HEADER }

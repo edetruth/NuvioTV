@@ -206,7 +206,13 @@ data class SportsLiveGameUiState(
 
     /** The summary as the page may show it: while the score is hidden the Preview has no form or head-to-head results (H5). */
     val shownSummary: GameSummary?
-        get() = if (showsScore) summary else summary?.withPreviewResultsHidden()
+        get() = if (showsScore) summary else summary?.withPreviewResultsHidden(keepRecords = showsUpcomingRecords)
+
+    /**
+     * #888 B4: an upcoming game's records and places show with the score hidden (they tell nothing of this game), except on
+     * a spoiler-safe or protected page, where they could tell how the game being saved ended (as the Team page hides them).
+     */
+    val showsUpcomingRecords: Boolean get() = !spoilerSafe && !spoilerProtected
 
     /**
      * The sections with something to show. While the score is hidden only an upcoming game's Preview (#171), without
@@ -346,10 +352,17 @@ class SportsLiveGameViewModel internal constructor(
         val revealedHere: Boolean = false
     )
 
-    private val page = MutableStateFlow(Page(revealed = request?.revealed == true, selected = request?.section))
+    /**
+     * #888: the opener's reveal (Scores Show, or a card rested on under Hide until I reveal) carries over only to a game
+     * under way or over (B3: not a delayed or unknown one either). An upcoming game has no score to reveal yet, so its page opens hidden: the Preview without form or
+     * head-to-head, and a kick-off while the page is open asks for Reveal. Scores Show still shows all (its own setting).
+     */
+    private val openedRevealed = request?.revealed == true && request.event.hasScoreToReveal
+
+    private val page = MutableStateFlow(Page(revealed = openedRevealed, selected = request?.section))
     private val visible = MutableStateFlow(false)
     private val retryTick = MutableStateFlow(0)
-    private val revealRequested = MutableStateFlow(request?.revealed == true)
+    private val revealRequested = MutableStateFlow(openedRevealed)
 
     val uiState: StateFlow<SportsLiveGameUiState> = combine(page, followedTeams, failedHighlights, protection, truth) { page, followed, failed, protection, snapshot ->
         val event = request?.event
@@ -391,7 +404,7 @@ class SportsLiveGameViewModel internal constructor(
         SportsLiveGameUiState(
             event = request?.event,
             replay = request?.replay,
-            revealed = request?.revealed == true,
+            revealed = openedRevealed,
             homeFirst = request?.homeFirst == true,
             card = request?.card,
             spoilerSafe = request?.spoilerSafe == true,
