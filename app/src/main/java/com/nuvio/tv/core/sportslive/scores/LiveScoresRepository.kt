@@ -11,6 +11,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveNoEspnGames
 import com.nuvio.tv.core.sportslive.SportsLiveSportInference
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
 import com.nuvio.tv.core.sportslive.SportsLiveToastKind
 import com.nuvio.tv.core.sportslive.SportsLiveToasts
 import com.nuvio.tv.core.sportslive.SportsLiveMatchedEvents
@@ -141,7 +142,9 @@ class LiveScoresRepository internal constructor(
     /** Where live listings ESPN has no game for go (live.27, [SportsLiveOtherStreams]): team channels, replays, passes. */
     private val noEspnGames: SportsLiveNoEspnGames = SportsLiveNoEspnGames.shared,
     /** #683: where each match's listed start against ESPN's goes, to learn a source's clock offset. */
-    private val sourceClock: SportsLiveSourceClock = SportsLiveSourceClock.shared
+    private val sourceClock: SportsLiveSourceClock = SportsLiveSourceClock.shared,
+    /** #867: where an unmatched untimed card's ESPN kickoff goes, for its cap clock only ([SportsLiveUnconfirmedCards.noteStarted]). */
+    private val unconfirmed: SportsLiveUnconfirmedCards = SportsLiveUnconfirmedCards.shared
 ) : LiveScoreTracking {
     @Inject
     constructor(
@@ -1312,11 +1315,20 @@ class LiveScoresRepository internal constructor(
             matcher.laterMeeting(entry.card, events, nowMs)?.let { espnStarts.record(keys, it.startMs!!, nowMs) }
         }
 
+        // #867: an unmatched live card with no start counts its cap from ESPN's kickoff of the pair's sole meeting in play or
+        // over (yesterday or today, boards already loaded only), when earlier than its first sighting. Never a score.
+        fun noteKickoff(entry: TrackedCard) {
+            if (entry.card.startMs != null || entry.liveKeys.isEmpty() || entry.tennis) return
+            val leagues = remembered[entry.card.key]?.let(::listOf) ?: entry.leagues
+            soleKickoff(entry.card, leagues)?.let { unconfirmed.noteStarted(entry.liveKeys, it) }
+        }
+
         // A card's outcome: its feeds polled, and its match published, or it confirmed unmatched.
         fun settle(entry: TrackedCard, dates: List<LocalDate>, cardFeeds: List<ScoreFeed>, match: ScoreSnapshot?) {
             val card = entry.card
             noteStart(entry, cardFeeds, match)
             if (match == null) {
+                noteKickoff(entry)
                 needed += cardFeeds
                 // Unmatched only once every feed it routes to has answered afresh without it (live.23 review H1): a feed
                 // fetched before but stale (a re-track after minutes away) or paused (failing) says nothing about the game,
@@ -1435,6 +1447,7 @@ class LiveScoresRepository internal constructor(
                     // so the card never reads Probably live for hours while Results shows that final.
                     if (card.startMs == null) {
                         soleFinalToday(card, leagues)?.let { final -> settle(entry, dates, cardFeeds + holding(final), final) }
+                            ?: noteKickoff(entry)
                         continue
                     }
                 }
@@ -1818,6 +1831,22 @@ class LiveScoresRepository internal constructor(
         if (among.isEmpty()) return null
         val held = logos.directory.leaguesHolding(card.teams.home, card.teams.away)
         return strictMatcher.soleFinalToday(card, among, boards.values.flatMap { it.events }, held, today) { league, day -> ScoreFeed(league, day) in boards }
+    }
+
+    /**
+     * #867: [soleFinalToday]'s boards on ESPN's yesterday and today ([ScoreMatcher.soleKickoff]): the kickoff of a card with no
+     * start's sole meeting in play or over, for its cap clock only. Only boards already polled are read.
+     */
+    private fun soleKickoff(card: ScoreCard, leagues: List<EspnLeague>): Long? {
+        if (card.startMs != null) return null
+        val nowMs = now()
+        val today = today()
+        val boards = feeds.filterValues { it.fetched && !it.paused && it.isFresh(nowMs) }
+        val own = if (leagues.isNotEmpty() && leagues.all { it.sport == "soccer" }) leagues + EspnLeagueMap.SOCCER_ALL else leagues
+        val among = feedsOf(own.distinct(), listOf(today.minusDays(1), today)).flatMap { feed -> boards[feed]?.events.orEmpty() }
+        if (among.isEmpty()) return null
+        val held = logos.directory.leaguesHolding(card.teams.home, card.teams.away)
+        return strictMatcher.soleKickoff(card, among, boards.values.flatMap { it.events }, held, today) { league, day -> ScoreFeed(league, day) in boards }
     }
 
     /**

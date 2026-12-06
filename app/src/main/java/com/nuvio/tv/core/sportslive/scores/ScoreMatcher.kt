@@ -392,6 +392,34 @@ class ScoreMatcher(
     }
 
     /**
+     * #867: the kickoff of [card]'s pair's sole meeting in play or over (a FINAL, never a postponed one) on ESPN's (US Eastern)
+     * yesterday or [today], for a card with NO start: the pair's only game on those two days among [among] (the card's own
+     * boards) and its sole meeting on every board loaded for both days ([soleOn], as [soleFinalToday] reads it; fails closed
+     * while a board has not answered for either day). Read for the card's cap clock only, never a score or a state. Null otherwise.
+     */
+    fun soleKickoff(
+        card: ScoreCard,
+        among: List<ScoreSnapshot>,
+        slate: List<ScoreSnapshot>,
+        held: Collection<EspnLeague>,
+        today: LocalDate,
+        loaded: (EspnLeague, LocalDate) -> Boolean
+    ): Long? {
+        if (card.startMs != null) return null
+        val home = side(card.teams.home, card)
+        val away = side(card.teams.away, card)
+        val yesterday = today.minusDays(1)
+        val from = yesterday.atStartOfDay(EASTERN).toInstant().toEpochMilli()
+        val until = today.plusDays(1).atStartOfDay(EASTERN).toInstant().toEpochMilli()
+        val only = among
+            .filter { event -> event.startMs != null && event.startMs >= from && event.startMs < until && score(home, away, event) != null }
+            .distinctBy { it.eventId }
+            .singleOrNull() ?: return null
+        if (only.state != ScoreState.IN && !(only.state == ScoreState.POST && only.isFinal)) return null
+        return soleOn(card, home, away, only, yesterday, today, slate, held, loaded)?.startMs
+    }
+
+    /**
      * [only], [card]'s one game on its own boards, when the pair meets nowhere else on ESPN's days [first]..[last] ([soleMeetingNear],
      * [soleFinalToday]): both sides STRONG on it, not a women's-feed game for a plain card, every board that could hold a second
      * meeting loaded for each of those days, and no second meeting there (names read loosely, any squad). Null otherwise.

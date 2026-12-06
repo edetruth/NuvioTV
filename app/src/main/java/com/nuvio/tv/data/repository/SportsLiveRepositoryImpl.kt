@@ -329,6 +329,11 @@ class SportsLiveRepositoryImpl @Inject constructor(
                 _latest.value = cached
                 _catalogStats.value = statsBefore
             }
+        } else {
+            // #863 R3: the add-ons whose game catalogs all answered in this full load say which listings they no longer list.
+            SportsLiveUnconfirmedCards.shared.noteLoaded(claimed.groupBy { it.addon.id }.filterValues { catalogs ->
+                catalogs.any { it.kind == SportsLiveKind.EVENTS } && catalogs.all { it.kind != SportsLiveKind.EVENTS || fetched[it.key] is NetworkResult.Success }
+            }.keys, load.items, load.loadedAtMs)
         }
         load
     }
@@ -409,7 +414,10 @@ class SportsLiveRepositoryImpl @Inject constructor(
             claimedCatalogs,
             endedKeys,
             // A team list landing merges copies of one game by their teams (live.18): the row is built again.
-            combine(followedTeams, prefs.mySports, prefs.hiddenTitles, directoryChanges) { followed, mySports, hidden, _ -> Triple(followed, mySports, hidden) }
+            // #867: so is it when ESPN's kickoff moves an untimed card's cap clock earlier.
+            combine(followedTeams, prefs.mySports, prefs.hiddenTitles, directoryChanges, SportsLiveUnconfirmedCards.shared.changes) { followed, mySports, hidden, _, _ ->
+                Triple(followed, mySports, hidden)
+            }
         ) { load, shown, claimed, ended, (followed, mySports, hidden) ->
             { build(load, shown, claimed, ended, followed, mySports, hidden, limit) }
         }.transformLatest { build ->
