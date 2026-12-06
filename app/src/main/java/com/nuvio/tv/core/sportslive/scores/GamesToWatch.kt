@@ -33,7 +33,8 @@ object BigGameText {
         BigGameReasonKind.PLAYOFFS -> strings.playoffs
         // A record reads with en dashes, as the board writes records ("11–4 vs 12–3").
         BigGameReasonKind.RECORDS -> reason.text?.trim()?.takeIf { it.isNotEmpty() }?.replace('-', '–')
-        BigGameReasonKind.ROUND, BigGameReasonKind.NETWORK, BigGameReasonKind.EVENT -> reason.text?.trim()?.takeIf { it.isNotEmpty() }
+        BigGameReasonKind.ROUND, BigGameReasonKind.EVENT -> reason.text?.let(RoundLabel::of)
+        BigGameReasonKind.NETWORK -> reason.text?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     private fun pair(reason: BigGameReason, strings: BigGameStrings, label: (Int) -> String): String? {
@@ -53,6 +54,31 @@ object BigGameText {
         }
         return "$n$suffix"
     }
+}
+
+/**
+ * #905: a round or event name as a row shows it ("Semifinal", "Players Era 8"). One that is a game status word on its own
+ * never shows bare, so a game yet to start never reads as over or live: "Final" reads "Tournament final", any other
+ * status word is dropped (null). Blank is null.
+ */
+object RoundLabel {
+    const val TOURNAMENT_FINAL = "Tournament final"
+
+    fun of(name: String): String? {
+        val text = name.trim().takeIf { it.isNotEmpty() } ?: return null
+        val folded = text.lowercase().replace('-', ' ').replace(WHITESPACE, " ")
+        return when (folded) {
+            "final", "finals" -> TOURNAMENT_FINAL
+            in STATUS_WORDS -> null
+            else -> text
+        }
+    }
+
+    private val WHITESPACE = Regex("""\s+""")
+    private val STATUS_WORDS = setOf(
+        "live", "ended", "over", "postponed", "canceled", "cancelled", "delayed", "suspended", "abandoned",
+        "full time", "ft", "half time", "halftime", "ht", "in progress", "scheduled"
+    )
 }
 
 /**

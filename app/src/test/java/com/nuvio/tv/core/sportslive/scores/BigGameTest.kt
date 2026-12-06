@@ -196,6 +196,15 @@ class BigGameTest {
         assertEquals("ESPN", BigGameText.piece(BigGameReason(BigGameReasonKind.NETWORK, "ESPN"), strings))
     }
 
+    @Test
+    fun `the stage's tennis round reads the same way`() {
+        assertEquals("Tournament final", RoundLabel.of("Final"))
+        assertEquals("Tournament final", RoundLabel.of(" FINALS "))
+        assertEquals("Quarterfinal", RoundLabel.of("Quarterfinal"))
+        assertNull(RoundLabel.of("Full-time"))
+        assertNull(RoundLabel.of("  "))
+    }
+
     // ---- Rank display ----
 
     @Test

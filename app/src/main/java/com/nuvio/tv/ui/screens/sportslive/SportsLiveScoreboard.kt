@@ -22,6 +22,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.BigGameRating
 import com.nuvio.tv.core.sportslive.scores.ChipScore
 import com.nuvio.tv.core.sportslive.scores.CrunchTime
+import com.nuvio.tv.core.sportslive.scores.RoundLabel
 import com.nuvio.tv.core.sportslive.scores.TennisColumns
 import com.nuvio.tv.core.sportslive.scores.TennisMatch
 import com.nuvio.tv.core.sportslive.scores.TennisSets
@@ -193,7 +194,7 @@ internal fun scoreboardRowOf(
         } else {
             null
         },
-        tennisRound = tennisMatch?.title?.takeIf { it.isNotBlank() },
+        tennisRound = tennisMatch?.title?.let(RoundLabel::of),
         leagueTag = tennisMatch?.let { event!!.league.league.uppercase() },
         // Never for a spoiler-protected game (#151): "close game" tells how it is going.
         closeGame = group == ScoreboardGroup.LIVE && !estimate && event != null && !event.spoilerProtected && CrunchTime.isCrunch(event)
