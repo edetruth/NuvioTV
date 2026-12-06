@@ -175,6 +175,27 @@ class BigGameTest {
         assertEquals(0, BigGame.roundPoints("Group Stage"))
     }
 
+    // #905: a scheduled tournament final read "Final" under its row and on the panel, as if it were over. A round or note
+    // that is a game status word on its own never shows bare: a future game must never read as over.
+    @Test
+    fun `a scheduled tennis final never reads Final, it reads Tournament final`() {
+        val atp = EspnLeagueMap.ATP
+        val final = BigGame.rate(game(atp, team("x"), team("y"), individual = tennis(2, 1, "Final")))
+        assertEquals("#1 vs #2 · Tournament final", line(final))
+        assertEquals(3, BigGame.roundPoints("Final"))
+    }
+
+    @Test
+    fun `an event note that is only a status word never reads as one`() {
+        assertEquals("Tournament final", BigGameText.piece(BigGameReason(BigGameReasonKind.EVENT, "Finals"), strings))
+        assertNull(BigGameText.piece(BigGameReason(BigGameReasonKind.EVENT, "Postponed"), strings))
+        assertNull(BigGameText.piece(BigGameReason(BigGameReasonKind.ROUND, " live "), strings))
+        // A name that merely contains the word stays as it is.
+        assertEquals("FA Cup Final", BigGameText.piece(BigGameReason(BigGameReasonKind.EVENT, "FA Cup Final"), strings))
+        assertEquals("Semifinal", BigGameText.piece(BigGameReason(BigGameReasonKind.ROUND, "Semifinal"), strings))
+        assertEquals("ESPN", BigGameText.piece(BigGameReason(BigGameReasonKind.NETWORK, "ESPN"), strings))
+    }
+
     // ---- Rank display ----
 
     @Test
