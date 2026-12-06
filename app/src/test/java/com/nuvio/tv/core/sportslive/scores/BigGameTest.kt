@@ -205,6 +205,20 @@ class BigGameTest {
         assertNull(RoundLabel.of("  "))
     }
 
+    // #905 review B5: Kotlin's lowercase() is locale-free (Locale.ROOT), so a Turkish TV still folds "FINAL" and "LIVE".
+    @Test
+    fun `status words fold the same on a Turkish TV`() {
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale("tr", "TR"))
+            assertEquals("Tournament final", RoundLabel.of("FINAL"))
+            assertNull(RoundLabel.of("LIVE"))
+            assertNull(RoundLabel.of("IN PROGRESS"))
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
+
     // ---- Rank display ----
 
     @Test
