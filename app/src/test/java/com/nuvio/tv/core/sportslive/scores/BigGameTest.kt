@@ -175,6 +175,50 @@ class BigGameTest {
         assertEquals(0, BigGame.roundPoints("Group Stage"))
     }
 
+    // #905: a scheduled tournament final read "Final" under its row and on the panel, as if it were over. A round or note
+    // that is a game status word on its own never shows bare: a future game must never read as over.
+    @Test
+    fun `a scheduled tennis final never reads Final, it reads Tournament final`() {
+        val atp = EspnLeagueMap.ATP
+        val final = BigGame.rate(game(atp, team("x"), team("y"), individual = tennis(2, 1, "Final")))
+        assertEquals("#1 vs #2 · Tournament final", line(final))
+        assertEquals(3, BigGame.roundPoints("Final"))
+    }
+
+    @Test
+    fun `an event note that is only a status word never reads as one`() {
+        assertEquals("Tournament final", BigGameText.piece(BigGameReason(BigGameReasonKind.EVENT, "Finals"), strings))
+        assertNull(BigGameText.piece(BigGameReason(BigGameReasonKind.EVENT, "Postponed"), strings))
+        assertNull(BigGameText.piece(BigGameReason(BigGameReasonKind.ROUND, " live "), strings))
+        // A name that merely contains the word stays as it is.
+        assertEquals("FA Cup Final", BigGameText.piece(BigGameReason(BigGameReasonKind.EVENT, "FA Cup Final"), strings))
+        assertEquals("Semifinal", BigGameText.piece(BigGameReason(BigGameReasonKind.ROUND, "Semifinal"), strings))
+        assertEquals("ESPN", BigGameText.piece(BigGameReason(BigGameReasonKind.NETWORK, "ESPN"), strings))
+    }
+
+    @Test
+    fun `the stage's tennis round reads the same way`() {
+        assertEquals("Tournament final", RoundLabel.of("Final"))
+        assertEquals("Tournament final", RoundLabel.of(" FINALS "))
+        assertEquals("Quarterfinal", RoundLabel.of("Quarterfinal"))
+        assertNull(RoundLabel.of("Full-time"))
+        assertNull(RoundLabel.of("  "))
+    }
+
+    // #905 review B5: Kotlin's lowercase() is locale-free (Locale.ROOT), so a Turkish TV still folds "FINAL" and "LIVE".
+    @Test
+    fun `status words fold the same on a Turkish TV`() {
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale("tr", "TR"))
+            assertEquals("Tournament final", RoundLabel.of("FINAL"))
+            assertNull(RoundLabel.of("LIVE"))
+            assertNull(RoundLabel.of("IN PROGRESS"))
+        } finally {
+            java.util.Locale.setDefault(before)
+        }
+    }
+
     // ---- Rank display ----
 
     @Test

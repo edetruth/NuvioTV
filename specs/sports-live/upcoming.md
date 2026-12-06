@@ -83,6 +83,8 @@ always second.
 
 * 2026-12-04 (#812): **Game preview** is always in the card menu of an Upcoming game (not a channel), in the same slot after Remind me, matched to an ESPN game yet or not (`sportsLiveAlwaysOffersGamePreview`). Matched: it opens the Game page. Not matched yet: it opens the Game page on a pending preview (`SportsLivePendingPreview`, #846): the card's name and "Loading the game preview..." (`sports_live_game_preview_loading`) while ESPN has not answered for the card (#850: never "No preview" while loading); the page tracks the card's scores itself and, once matched, the full Game page replaces it. "No preview for this game" (`sports_live_no_preview`) shows only once ESPN confirmed it has no game for the card, the match is an individual sport, or Scores is Off (`sportsLivePreviewMatch`), or ESPN is unreachable for the card, or it has not answered within 30 s (`SPORTS_LIVE_PREVIEW_WAIT_MS`, one score-feed retry cycle, #852): the page then stops asking. Back always works. Other tabs keep the match gate.
 
+* 2026-12-06 (#905): A big game's reason line and the stage's tennis round never show a round or event name that is a game status word by itself (`RoundLabel`). "Final"/"Finals" reads "Tournament final", so a scheduled tennis final never reads as over. Any other status word ("Live", "Postponed", "Full time"...) is dropped.
+
 # Related specs
 * [Live Now](/sports-live/live-now.md)
 * [Alerts](/sports-live/alerts.md)
