@@ -1021,6 +1021,36 @@ class SportsLivePlayViewModelTest {
             coVerify(exactly = 0) { resolver.checkForSwitch(any()) }
         }
 
+    @Test
+    fun `leaving Dual Screen on the pane's own stream goes full screen without a second probe (889)`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            coEvery { resolver.checkForSwitch(any()) } returns SwitchCheck.BUSY
+            val viewModel = newViewModel(FakeSwitchFirst(SportsLiveSwitchMode.CHECK))
+            val events = eventsOf(viewModel)
+
+            viewModel.playResolved(SINGLE, STREAM, prechecked = true)
+            advanceUntilIdle()
+            assertEquals(STREAM.url, (events.single() as SportsLivePlayEvent.Play).target.playback?.url)
+            coVerify(exactly = 0) { resolver.checkForSwitch(any()) }
+        }
+
+    @Test
+    fun `a stream the user picks in Choose stream plays even when the game's own check fails (889 B1)`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            coEvery { resolver.resolveAll(any()) } returns listOf(STREAM)
+            coEvery { resolver.checkForSwitch(any()) } returns SwitchCheck.DEAD
+            val viewModel = newViewModel(FakeSwitchFirst(SportsLiveSwitchMode.CHECK))
+            val events = eventsOf(viewModel)
+
+            viewModel.chooseStream(MERGED)
+            advanceUntilIdle()
+            viewModel.pick(STREAM)
+            advanceUntilIdle()
+
+            assertEquals(STREAM.url, (events.single() as SportsLivePlayEvent.Play).target.playback?.url)
+            coVerify(exactly = 0) { resolver.checkForSwitch(any()) }
+        }
+
     private companion object {
         fun item(id: String, addon: String) = SportsLiveItem(
             meta = MetaPreview(
