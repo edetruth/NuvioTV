@@ -99,7 +99,7 @@ class SoleKickoffTest {
     fun `away-at-home order reads the same`() {
         val nba = EspnLeague("basketball", "nba")
         val hawks = game(id = "atl", home = "Atlanta Hawks", away = "Philadelphia 76ers", slug = "nba", league = nba)
-        assertEquals(ms("2026-12-04T19:00:00Z"), kickoff(item = card(title = "76ers at Hawks", sport = "Basketball"), among = listOf(hawks), held = listOf(nba)))
+        assertEquals(ms("2026-12-04T19:00:00Z"), kickoff(item = card(title = "Philadelphia 76ers at Atlanta Hawks", sport = "Basketball"), among = listOf(hawks), held = listOf(nba)))
     }
 
     @Test
