@@ -1,3 +1,5 @@
+<!-- Nuvio Live fork: open this PR against feature/sports-live-section, not live. See CONTRIBUTING.md. -->
+
 ## Summary
 
 <!-- What changed in this PR? -->

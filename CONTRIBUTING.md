@@ -1,5 +1,20 @@
 # Contributing
 
+## Contributing to Nuvio Live (this fork)
+
+Outside contributions are welcome here, and we check every one before it is accepted.
+
+- Open your PR against `feature/sports-live-section`. Never `live`: that branch only receives releases.
+- Link an issue (the bug you fix or the request that was approved).
+- Keep the PR small and focused: one problem per PR.
+- Add or update tests for any code change.
+- No add-on names, URLs, hosts or tokens anywhere (code, tests, descriptions, screenshots). Use `example.invalid` in tests.
+- What happens next: a maintainer verifies it (targeted tests, the full test suite, and an independent review) and then merges it. This can take a few days. We will thank you and tell you if anything needs to change.
+
+The rest of this file is upstream NuvioTV's contributing guide and still applies where it fits.
+
+---
+
 Thanks for helping improve NuvioTV.
 
 ## Strict rules - read before opening anything
