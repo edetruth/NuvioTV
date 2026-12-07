@@ -75,7 +75,8 @@ class SportsLiveUnconfirmedCards(
 
     /**
      * When the next of [cards] not capped yet will be ([capped]), or null when none will. For a wake, never a poll. A card
-     * not sighted yet counts as first seen at [nowMs] only when [unsighted]. A card a source matched is never waited for.
+     * not sighted yet counts as first seen at [nowMs] only when [unsighted]. A card a score source matched is waited for until
+     * its match has run out too (#886).
      */
     @Synchronized
     fun nextChangeAt(
@@ -85,13 +86,14 @@ class SportsLiveUnconfirmedCards(
         matched: SportsLiveMatchedEvents = SportsLiveMatchedEvents.shared
     ): Long? {
         if (!enabled) return null
-        return cards.asSequence().filter { eligible(it) && !isMatched(it, nowMs, matched) }.mapNotNull { card ->
+        return cards.asSequence().filter { eligible(it) }.mapNotNull { card ->
             val kept = keptOf(card, nowMs)
             val heard = heardOf(card, nowMs)
             if (kept == null && heard == null && !unsighted) return@mapNotNull null
             val first = minOf(kept?.first ?: nowMs, heard ?: Long.MAX_VALUE)
             val cap = kept?.second ?: capOf(card)
-            (first + cap + 1).takeIf { it > nowMs }
+            val matchEnd = sourcesOf(card).mapNotNull { matched.untilOf(it.streamKey, nowMs) }.maxOrNull()
+            maxOf(first + cap + 1, matchEnd ?: Long.MIN_VALUE).takeIf { it > nowMs }
         }.minOrNull()
     }
 
