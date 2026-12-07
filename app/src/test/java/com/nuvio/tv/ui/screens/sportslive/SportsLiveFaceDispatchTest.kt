@@ -16,7 +16,7 @@ class SportsLiveFaceDispatchTest {
     @Test
     fun `only one place draws the section`() {
         val calls = sources.flatMap { file ->
-            Regex("""(?<!fun )SportsLiveScreen\(""").findAll(file.readText()).map { file.name }.toList()
+            Regex("""(?<!fun )\bSportsLiveScreen\(""").findAll(file.readText()).map { file.name }.toList()
         }
         assertEquals(listOf("SportsLiveNavGraph.kt"), calls)
     }
@@ -27,14 +27,14 @@ class SportsLiveFaceDispatchTest {
         assertEquals(listOf("SportsLiveNavGraph.kt"), filesWith(Regex("""SportsLiveFace\.(CLASSIC|MATCHDAY) ->""")))
         assertEquals(
             listOf("SportsLiveMatchdayFace.kt", "SportsLiveNavGraph.kt"),
-            filesWith(Regex("""(?<!fun )SportsLiveClassicFace\("""))
+            filesWith(Regex("""(?<!fun )\bSportsLiveClassicFace\("""))
         )
     }
 
     @Test
     fun `the preview cannot be available while Matchday still draws Classic`() {
         val matchday = java.io.File(root, "ui/screens/sportslive/SportsLiveMatchdayFace.kt").readText()
-        val stillClassic = Regex("""(?<!fun )SportsLiveClassicFace\(""").containsMatchIn(matchday)
+        val stillClassic = Regex("""(?<!fun )\bSportsLiveClassicFace\(""").containsMatchIn(matchday)
         if (SportsLiveFace.MATCHDAY_PREVIEW) assertFalse("M3 must replace the Classic call before the preview is on", stillClassic)
         else assertTrue(stillClassic)
     }
