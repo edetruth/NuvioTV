@@ -10,6 +10,8 @@
     <string name="sports_live_setting_data_saver">Data saver</string>
     <string name="sports_live_setting_real_time_scores">Real-time scores</string>
     <string name="sports_live_setting_guide_table">In-player guide</string>
+    <string name="sports_live_setting_matchday">Try Matchday (preview)</string>
+    <string name="sports_live_setting_matchday_help">A new look for Live Now. Turn off to go back to the Classic screen. This profile, on this TV only</string>
     <string name="sports_live_setting_classic_list">Live Now: classic list</string>
     <string name="sports_live_setting_classic_list_help">On: Live Now shows every stream listed as live, without checking live scores. Off tries the new check against live scores (test). This profile, on this TV only</string>
     <string name="sports_live_setting_guide_table_help">Table: OK during a live game opens a table of the games while the video shrinks to a corner, smoothly or in one step. Side panel keeps the older list on the left. This TV only</string>

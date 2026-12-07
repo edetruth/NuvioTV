@@ -32,6 +32,7 @@ import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.MY_TEAMS_SPOILERS
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.MY_TEAMS_RESULTS
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.REAL_TIME_SCORES
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.CLASSIC_LIVE_NOW
+import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.MATCHDAY
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.REPORT_PROBLEM
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.OPEN_GAME
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.HIDE_UNPLAYABLE
@@ -119,6 +120,20 @@ class SportsLiveSettingsHelpTest {
         val hiddenSection = SportsLiveSettingsUiState(showSection = false)
         assertTrue(CLASSIC_LIVE_NOW in sportsLiveSwitchedOffBy(SHOW_SECTION, hiddenSection))
         assertFalse(CLASSIC_LIVE_NOW in sportsLiveSwitchedOffBy(SHOW_SECTION, hiddenSection, classicListAvailable = false))
+    }
+
+    @Test
+    fun `Matchday is not listed while unavailable`() {
+        val hidden = sportsLiveSettingsItems(moreExpanded = true, setupAvailable = false, pipSystemAvailable = false, catalogCount = 0)
+        assertFalse(row(MATCHDAY) in hidden)
+        val shown = sportsLiveSettingsItems(
+            moreExpanded = true, setupAvailable = false, pipSystemAvailable = false, catalogCount = 0, matchdayAvailable = true
+        )
+        assertEquals(row(CLASSIC_LIVE_NOW), shown[shown.indexOf(row(MATCHDAY)) + 1])
+        assertTrue(MATCHDAY.isSwitch)
+        val hiddenSection = SportsLiveSettingsUiState(showSection = false)
+        assertFalse(MATCHDAY in sportsLiveSwitchedOffBy(SHOW_SECTION, hiddenSection))
+        assertTrue(MATCHDAY in sportsLiveSwitchedOffBy(SHOW_SECTION, hiddenSection, matchdayAvailable = true))
     }
 
     @Test
