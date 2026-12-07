@@ -110,7 +110,9 @@ data class ScoreboardRow(
     /** Waiting for its ESPN feed's first answer (live.28, [withAwaitingScore]): its start time, no LIVE and no red dot. */
     val awaitingScore: Boolean = false,
     /** live.29 step 6: why the truth pass reads it so (the ESPN-first list): the stage's why line; null under classic. */
-    val why: WhyCode? = null
+    val why: WhyCode? = null,
+    /** A rest on this row reveals its score ([ZapPanelRow.revealable]). */
+    val revealable: Boolean = false
 ) {
     /** A followed team plays in it: the gold left bar. */
     val followed: Boolean get() = firstFollowed || secondFollowed || item.followed

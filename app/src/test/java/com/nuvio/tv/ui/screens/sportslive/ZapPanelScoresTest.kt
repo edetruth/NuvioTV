@@ -544,22 +544,23 @@ class ZapPanelScoresTest {
         val card = item("Indiana Pacers at Philadelphia 76ers", pacersEvent.startMs)
         val viewModel = SportsLiveScoresViewModel(scores, mockk<SpoilerProtectionStore>(relaxed = true))
         backgroundScope.launch { viewModel.scores.collect {} }
+        fun row() = scoreboardRows(listOf(card), SportsLiveTab.LIVE_NOW, scores.scores.value, ScoresMode.HIDE_UNTIL_FOCUSED, emptySet(), now).single()
         backgroundScope.launch { viewModel.mode.collect {} }
         scores.track("t", listOf(card))
         scores.scores.first { it[card.streamKey]?.state == ScoreState.PRE }
-        viewModel.onCardFocus(card.streamKey)
+        viewModel.onCardFocus(row(), SportsLiveTab.LIVE_NOW)
         advanceTimeBy(5_000L); runCurrent()
         assertTrue(viewModel.revealed.value.isEmpty())
-        viewModel.onCardFocus(null)
+        viewModel.onCardFocus(null, SportsLiveTab.LIVE_NOW)
 
         // Delayed before the start (OFF): no score shows, none is revealed.
         event = pacersEvent.copy(state = ScoreState.OFF, isFinal = false, clockText = "Delayed")
         scores.untrack("t"); scores.track("t", listOf(card))
         scores.scores.first { it[card.streamKey]?.state == ScoreState.OFF }
-        viewModel.onCardFocus(card.streamKey)
+        viewModel.onCardFocus(row(), SportsLiveTab.LIVE_NOW)
         advanceTimeBy(5_000L); runCurrent()
         assertTrue(viewModel.revealed.value.isEmpty())
-        viewModel.onCardFocus(null)
+        viewModel.onCardFocus(null, SportsLiveTab.LIVE_NOW)
         scores.untrack("t")
     }
 

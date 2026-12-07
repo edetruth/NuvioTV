@@ -171,7 +171,7 @@ internal fun SportsLiveSectionColumn(
     cardLongClick: (SportsLiveItem) -> Unit,
     cardFocused: (SportsLiveItem) -> Unit,
     focusMoreLiveView: (Boolean, Boolean) -> Unit,
-    onCardFocus: (String?) -> Unit,
+    onCardFocus: (ScoreboardRow?) -> Unit,
     onSelectTab: (SportsLiveTab) -> Unit,
     onSelectFilter: (String?) -> Unit,
     onUserMoved: () -> Boolean,

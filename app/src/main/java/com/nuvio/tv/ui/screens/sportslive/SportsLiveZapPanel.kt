@@ -200,7 +200,9 @@ data class ZapPanelRow(
     /** Gone from the list since the panel opened (#164): kept in place, dimmed, until the panel closes. */
     val gone: Boolean = false,
     /** Its status and teams were read from a strictly matched ESPN event (live.21: the guide keeps ESPN's reading). */
-    val matched: Boolean = false
+    val matched: Boolean = false,
+    /** A rest on this row reveals its score (#915, #916): it reads "Score hidden" and its game [ScoreSnapshot.revealsOnRest]. */
+    val revealable: Boolean = false
 ) {
     /** CH+/CH− stop on it (F11): every row but a final, a just ended game or one gone, which the panel still lists. */
     val zappable: Boolean get() = !section.over && !gone

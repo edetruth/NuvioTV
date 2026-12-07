@@ -78,6 +78,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import com.nuvio.tv.core.sportslive.scores.ScoreChipStrings
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.GameInfoKeyAction
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveGameInfoKeys
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveGameInfoOverlay
@@ -250,7 +251,7 @@ fun SportsLiveDualScreen(
     TrackLiveScores(SCREEN_DUAL, paneItems, enabled = scoresMode != null && scoresMode != ScoresMode.OFF, tracking = scoresViewModel.tracking)
     val highlightedKey = dual.pane(dual.highlighted).item.streamKey
     // The picker's focused row counts as focused while it is open; the highlighted pane again once it closes.
-    LaunchedEffect(highlightedKey, pairPicker == null) { if (pairPicker == null) scoresViewModel.onCardFocus(highlightedKey) }
+    LaunchedEffect(highlightedKey, pairPicker == null) { if (pairPicker == null) scoresViewModel.onPaneFocus(highlightedKey) }
 
     // The game info overlay (#139) is about the game with sound, and follows it while open.
     val info by gameInfo.info.collectAsStateWithLifecycle()
@@ -655,7 +656,7 @@ fun SportsLiveDualScreen(
             boards = rememberDualPickerBoards(candidates, scores, scoresMode, revealed, nowMs, channelPicks),
             onPick = viewModel::pickPair,
             onDismiss = viewModel::closePairPicker,
-            onFocus = scoresViewModel::onCardFocus,
+            onFocus = { row -> scoresViewModel.onCardFocus(row, SportsLiveTab.LIVE_NOW) },
             anchor = remember(candidates) { viewModel.pairPickerAnchor() },
             scores = scores,
             channelPicks = channelPicks
