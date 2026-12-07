@@ -497,8 +497,9 @@ class SportsLiveResultsTodayTest {
         advanceTimeBy(5_000); runCurrent()
 
         // Unfollow from the row's own Hold OK menu: the score still waits for a rest on the row as it reads now.
+        // The day lists the row as not followed once Today refreshes (2 min).
         vm.toggleFollow(row(), com.nuvio.tv.core.sportslive.scores.ScoreSide.HOME)
-        advanceTimeBy(5_000); runCurrent()
+        advanceTimeBy(ResultsRepository.TODAY_TTL_MS + 5_000); runCurrent()
         assertFalse(row().followed)
         assertFalse(vm.uiState.value.showsScore(row()))
         vm.onRowFocus(null)
