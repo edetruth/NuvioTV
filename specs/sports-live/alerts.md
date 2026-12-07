@@ -126,7 +126,7 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   until its own first frame (the #39 hold). Another full player still on screen (CH±, over a movie) never lets the hold
   go (#839), also after the claim while it fades out (#868). A switch that ends after the first frame but before the player opens (Back, a newer zap) lets it go unheard,
   and an unclaimed hold goes after 5 s (#841). What plays never stops before that. No decoder for the hidden player
-  (a TV that cannot run two): the limit is noted (#106), no link is marked, and this switch goes the fallback B way
+  (a TV that cannot run two): no link is marked, background starts stop for the rest of the app session only (nothing saved, the dual offers stay; #848), and this switch and later ones go the fallback B way
   (a zap as before #804) (#840); the hidden player also yields its decoder to the full player's decoder recovery. No frame in time: what plays stays, "No working stream for <game> yet". Only
   preparation links (debrid, server, YouTube): stays, "Couldn't check <game> / Press Watch again to switch anyway"; Watch
   (or the same zap) on it again within 10 s switches as before. A failed zap stays on the game playing, no further skip
@@ -135,7 +135,7 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   dual screen), the app leaving, picture-in-picture, a profile switch, or a newer switch (latest wins). A Ready mark is
   never set to "No stream" by it.
 - **Where no background start may run** (`SportsLiveBackgroundStartRule`: dual screen on, picture-in-picture, a decoder
-  limit seen on this TV (#106), low memory, or the debug property `debug.nuvio.bg_start=0`; the fallback B): the game is
+  limit seen on this TV by a preview or dual screen (#106), a hidden-player decoder failure earlier in this session (#848), low memory, or the debug property `debug.nuvio.bg_start=0`; the fallback B): the game is
   checked first (`checkForSwitch`, an alert's Watch is not checked twice) and links no probe can test **stay** with
   "Couldn't check <game>" (the stop-rule split); Ready switches as before #804; dead and busy stay as above. Watch both
   replaces nothing, so it still opens dual screen for such a game. CH± in the full player keeps its pre-#804 path there.

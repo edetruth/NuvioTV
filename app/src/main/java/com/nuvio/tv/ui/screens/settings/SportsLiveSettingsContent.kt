@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.sportslive.SportsLiveFace
 import com.nuvio.tv.core.sportslive.truth.LiveNowLogic
 import com.nuvio.tv.core.sportslive.SportsLiveGameEndAction
 import com.nuvio.tv.core.sportslive.SportsLiveOkOnLive
@@ -116,6 +117,7 @@ internal fun SportsLiveSettingsContent(
     val okOnLive by viewModel.okOnLive.collectAsStateWithLifecycle()
     val guideStyle by viewModel.guideStyle.collectAsStateWithLifecycle()
     val classicLiveNow by viewModel.classicLiveNow.collectAsStateWithLifecycle()
+    val matchdayPreview by viewModel.matchdayPreview.collectAsStateWithLifecycle()
     // Scores status (#70): worked out on a 30 s clock, so a feed no longer in use drops out.
     val feedHealth by viewModel.feedHealth.collectAsStateWithLifecycle()
     val clockMs by rememberSportsLiveClockMs()
@@ -160,7 +162,8 @@ internal fun SportsLiveSettingsContent(
             setupAvailable = onRunSetup != null,
             pipSystemAvailable = pipSupported && pipSystemSetting != null,
             catalogCount = state.catalogs.size,
-            classicListAvailable = LiveNowLogic.PREFERENCE_VISIBLE
+            classicListAvailable = LiveNowLogic.PREFERENCE_VISIBLE,
+            matchdayAvailable = SportsLiveFace.MATCHDAY_PREVIEW
         )
         SportsLiveSettingsPage.MyTeams -> myTeamsItems(state.followedTeams)
         SportsLiveSettingsPage.Hidden -> hiddenItems(hiddenTitles)
@@ -250,6 +253,7 @@ internal fun SportsLiveSettingsContent(
                 SportsLiveSetting.MY_TEAMS_RESULTS -> state.hideMyTeamsResults
                 SportsLiveSetting.REAL_TIME_SCORES -> state.scores.realTime
                 SportsLiveSetting.HOVER_PREVIEW -> state.hoverPreview
+                SportsLiveSetting.MATCHDAY -> matchdayPreview
                 SportsLiveSetting.CLASSIC_LIVE_NOW -> classicLiveNow
                 else -> state.dataSaver
             }
@@ -443,7 +447,7 @@ internal fun SportsLiveSettingsContent(
     }
 
     val focusedItem = items.firstOrNull { it.key == focusedKey }
-    val help = focusedItem?.let { sportsLiveHelpFor(it, state, pipSupported, LiveNowLogic.PREFERENCE_VISIBLE) }
+    val help = focusedItem?.let { sportsLiveHelpFor(it, state, pipSupported, LiveNowLogic.PREFERENCE_VISIBLE, SportsLiveFace.MATCHDAY_PREVIEW) }
     val helpPrefix = (focusedItem as? Item.Catalog)?.let { item ->
         state.catalogs.firstOrNull { it.key == item.catalogKey }?.let { catalog ->
             listOfNotNull(catalogStatus(catalog, withReason = true), catalog.stats?.let { catalogStats(it, catalog.filterValue) })

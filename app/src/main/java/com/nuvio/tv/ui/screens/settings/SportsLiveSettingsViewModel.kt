@@ -170,6 +170,7 @@ class SportsLiveSettingsViewModel @Inject constructor(
             SportsLiveSetting.MY_TEAMS_SPOILERS -> viewModelScope.launch { prefs.updateScoresChoice { it.withMyTeamsOnly(on) } }
             SportsLiveSetting.REAL_TIME_SCORES -> viewModelScope.launch { prefs.setRealTimeScores(on) }
             SportsLiveSetting.MY_TEAMS_RESULTS -> viewModelScope.launch { prefs.setHideMyTeamsResults(on) }
+            SportsLiveSetting.MATCHDAY -> viewModelScope.launch { prefs.setMatchdayPreview(on) }
             SportsLiveSetting.CLASSIC_LIVE_NOW -> viewModelScope.launch {
                 prefs.setLiveNowLogic(if (on) LiveNowLogic.CLASSIC else LiveNowLogic.ESPN_FIRST)
             }
@@ -243,6 +244,10 @@ class SportsLiveSettingsViewModel @Inject constructor(
     val classicLiveNow: StateFlow<Boolean> = prefs.liveNowLogic
         .map { it == LiveNowLogic.CLASSIC }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LiveNowLogic.DEFAULT == LiveNowLogic.CLASSIC)
+
+    /** "Try Matchday (preview)" (#321): the stored choice for the active profile, this TV only. */
+    val matchdayPreview: StateFlow<Boolean> = prefs.matchdayPreview
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** "In-player guide (beta)" (live.21 B2). */
     val guideStyle: StateFlow<com.nuvio.tv.core.sportslive.SportsLiveGuideStyle> = prefs.guideStyle

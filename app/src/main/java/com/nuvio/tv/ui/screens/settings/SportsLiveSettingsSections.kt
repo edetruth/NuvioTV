@@ -80,6 +80,11 @@ internal enum class SportsLiveSetting(
      * ESPN-first truth pass. A switch, per profile on this TV. Listed only where [sportsLiveSettingsItems] is told it is
      * available (debug builds until Live Now reads the truth pass, step 6).
      */
+    /**
+     * "Try Matchday (preview)" (#321): a switch, per profile on this TV, never synced. Listed only where
+     * [sportsLiveSettingsItems] is told it is available (SportsLiveFace.MATCHDAY_PREVIEW; off in every build until M3).
+     */
+    MATCHDAY(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_matchday, R.string.sports_live_setting_matchday_help),
     CLASSIC_LIVE_NOW(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_classic_list, R.string.sports_live_setting_classic_list_help),
     RESET_STREAM_MEMORY(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_reset_stream_memory, R.string.sports_live_setting_reset_stream_memory_subtitle),
     /** Titles hidden from Live Now (#134): a summary row opening its page, where OK shows one again. */
@@ -106,7 +111,7 @@ internal enum class SportsLiveSetting(
             // The device's own picture-in-picture support is checked by the screen on top of this.
             MY_SPORTS, SCORES, OPEN_GAME, GAME_END, HIDE_UNPLAYABLE, PICTURE_IN_PICTURE, HOME_ROW, REMIND_MY_TEAMS, REMINDED_TEAMS,
             TIP_OFF, OK_ON_LIVE,
-            SCORES_STATUS, DATA_SAVER, REAL_TIME_SCORES, CATALOGS, GUIDE_TABLE, CLASSIC_LIVE_NOW -> section
+            SCORES_STATUS, DATA_SAVER, REAL_TIME_SCORES, CATALOGS, GUIDE_TABLE, MATCHDAY, CLASSIC_LIVE_NOW -> section
         }
     }
 
@@ -117,7 +122,7 @@ internal enum class SportsLiveSetting(
     private companion object {
         val SWITCHES = setOf(
             REMIND_MY_TEAMS, FULL_TIME_ALERTS, CLOSE_GAME_ALERTS, HIDE_UNPLAYABLE, PICTURE_IN_PICTURE, SHOW_SECTION, HOME_ROW,
-            CATCH_UP_ROW, HOVER_PREVIEW, DATA_SAVER, MY_TEAMS_SPOILERS, MY_TEAMS_RESULTS, REAL_TIME_SCORES, CLASSIC_LIVE_NOW
+            CATCH_UP_ROW, HOVER_PREVIEW, DATA_SAVER, MY_TEAMS_SPOILERS, MY_TEAMS_RESULTS, REAL_TIME_SCORES, MATCHDAY, CLASSIC_LIVE_NOW
         )
     }
 }
@@ -160,10 +165,12 @@ internal fun SportsLiveSetting.offReason(state: SportsLiveSettingsUiState, pipSu
 internal fun sportsLiveSwitchedOffBy(
     cause: SportsLiveSetting,
     state: SportsLiveSettingsUiState,
-    classicListAvailable: Boolean = true
+    classicListAvailable: Boolean = true,
+    matchdayAvailable: Boolean = false
 ): List<SportsLiveSetting> =
     SportsLiveSetting.entries.filter {
-        it != cause && it.offReason(state)?.cause == cause && (classicListAvailable || it != SportsLiveSetting.CLASSIC_LIVE_NOW)
+        it != cause && it.offReason(state)?.cause == cause && (classicListAvailable || it != SportsLiveSetting.CLASSIC_LIVE_NOW) &&
+            (matchdayAvailable || it != SportsLiveSetting.MATCHDAY)
     }
 
 /** One row (or plain header) of a Sports & Live settings page; [key] keeps it stable in a lazy list. */
@@ -250,14 +257,16 @@ internal sealed interface SportsLiveSettingsItem {
  * The main page's rows, top to bottom (#134 V2): sections by use, Scores first. Setup shows only with
  * [setupAvailable] (first-run, phase 7); the PiP system row only with [pipSystemAvailable]; More's rows
  * only while [moreExpanded]; Catalogs only when there are [catalogCount] > 0; "Live Now: classic list" only with
- * [classicListAvailable] (live.29: every build since step 6 put Live Now on the truth pass, #528).
+ * [classicListAvailable] (live.29: every build since step 6 put Live Now on the truth pass, #528); "Try Matchday" only with
+ * [matchdayAvailable] (#321).
  */
 internal fun sportsLiveSettingsItems(
     moreExpanded: Boolean,
     setupAvailable: Boolean,
     pipSystemAvailable: Boolean,
     catalogCount: Int,
-    classicListAvailable: Boolean = true
+    classicListAvailable: Boolean = true,
+    matchdayAvailable: Boolean = false
 ): List<SportsLiveSettingsItem> = buildList {
     for ((section, settings) in sportsLiveSettingsLayout()) {
         val shown = settings.filter { setting ->
@@ -265,6 +274,7 @@ internal fun sportsLiveSettingsItems(
                 SportsLiveSetting.RUN_SETUP -> setupAvailable
                 SportsLiveSetting.CATALOGS -> catalogCount > 0
                 SportsLiveSetting.CLASSIC_LIVE_NOW -> classicListAvailable
+                SportsLiveSetting.MATCHDAY -> matchdayAvailable
                 else -> true
             }
         }
@@ -328,7 +338,9 @@ internal fun sportsLiveHelpFor(
     state: SportsLiveSettingsUiState,
     pipSupported: Boolean = true,
     /** "Live Now: classic list" is listed (#532 review F15): a row not listed is never named in a help line. */
-    classicListAvailable: Boolean = true
+    classicListAvailable: Boolean = true,
+    /** "Try Matchday" is listed (#321): a row not listed is never named in a help line. */
+    matchdayAvailable: Boolean = false
 ): SportsLiveHelp? = when (item) {
     is SportsLiveSettingsItem.Header, SportsLiveSettingsItem.NoTeams -> null
     SportsLiveSettingsItem.NoHidden -> SportsLiveHelp(R.string.sports_live_setting_hidden_empty)
@@ -339,7 +351,7 @@ internal fun sportsLiveHelpFor(
         SportsLiveHelp(
             text = item.setting.help,
             offReason = reason,
-            switchesOff = if (reason == null) sportsLiveSwitchedOffBy(item.setting, state, classicListAvailable) else emptyList(),
+            switchesOff = if (reason == null) sportsLiveSwitchedOffBy(item.setting, state, classicListAvailable, matchdayAvailable) else emptyList(),
             // #686 D4 (owner, #705): one fixed, count-free line, so a replay missing from Home or Search is explained.
             extra = if (item.setting == SportsLiveSetting.SCORES) R.string.sports_live_replays_only_here else null
         )
