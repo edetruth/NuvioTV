@@ -96,8 +96,9 @@ internal object SportsLiveSwitchFirst : SportsLiveSwitchFirstPort {
 
     private val runner = SportsLiveBackgroundStart(
         newPlayer = { SportsLiveExoHiddenPlayer(checkNotNull(appContext)) },
-        // #840: the first decoder this TV cannot give a hidden player is remembered: later switches use the fallback B.
-        onDecoderLimit = SportsLiveDecoderLimit::note
+        // #840/#848: the first decoder this TV cannot give a hidden player ends background starts for this session only
+        // (later switches use the fallback B); it is not saved, the hidden player's report is no proof of the TV's limit.
+        onDecoderLimit = SportsLiveBackgroundSession::noteDecoderFailure
     )
 
     /** The hidden player under way, for its invisible video view. */
@@ -115,7 +116,8 @@ internal object SportsLiveSwitchFirst : SportsLiveSwitchFirstPort {
             dual = watching.dual,
             inPip = SportsLivePip.inPip.value,
             decoderLimitSeen = SportsLiveDecoderLimit.seen,
-            lowMemory = lowMemory(context)
+            lowMemory = lowMemory(context),
+            sessionDecoderFailed = SportsLiveBackgroundSession.decoderFailed
         )
     }
 

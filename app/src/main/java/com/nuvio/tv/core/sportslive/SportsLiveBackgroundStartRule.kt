@@ -21,14 +21,40 @@ object SportsLiveBackgroundStartRule {
     /** The background start is on (approach A); off, every switch uses the fallback B. */
     const val ENABLED = true
 
-    fun allowed(enabled: Boolean, dual: Boolean, inPip: Boolean, decoderLimitSeen: Boolean, lowMemory: Boolean): Boolean =
-        enabled && !dual && !inPip && !decoderLimitSeen && !lowMemory
+    fun allowed(
+        enabled: Boolean,
+        dual: Boolean,
+        inPip: Boolean,
+        decoderLimitSeen: Boolean,
+        lowMemory: Boolean,
+        sessionDecoderFailed: Boolean = false
+    ): Boolean = enabled && !dual && !inPip && !decoderLimitSeen && !lowMemory && !sessionDecoderFailed
 
     /** The mode of a switch now: [protects] (something plays that it would replace) and whether a background start is [allowed]. */
     fun mode(protects: Boolean, allowed: Boolean): SportsLiveSwitchMode = when {
         !protects -> SportsLiveSwitchMode.NONE
         allowed -> SportsLiveSwitchMode.BACKGROUND
         else -> SportsLiveSwitchMode.CHECK
+    }
+}
+
+/**
+ * #848: the hidden player of a background start found no decoder: no more background starts in this app session (later
+ * switches use the ordinary path). Session only, never saved: the hidden player's decoder failure is not proof of the
+ * TV's limit (the saved limit, [com.nuvio.tv.ui.screens.sportslive.preview.SportsLiveDecoderLimit], is for preview and
+ * dual failures, #106).
+ */
+object SportsLiveBackgroundSession {
+    @Volatile
+    var decoderFailed: Boolean = false
+        private set
+
+    fun noteDecoderFailure() {
+        decoderFailed = true
+    }
+
+    internal fun reset() {
+        decoderFailed = false
     }
 }
 
