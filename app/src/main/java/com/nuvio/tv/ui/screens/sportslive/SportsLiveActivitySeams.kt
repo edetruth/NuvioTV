@@ -176,7 +176,9 @@ object SportsLiveActivityHooks {
 class SportsLiveActivityServices @Inject constructor(
     private val repository: SportsLiveRepository,
     private val alerts: SportsLiveAlerts,
-    private val debugProbe: SportsLiveDebugProbe
+    private val debugProbe: SportsLiveDebugProbe,
+    /** Injected only so the section's look is read at app start (#321); the root destination reads it by view model. */
+    @Suppress("unused") private val faceStore: SportsLiveFaceStore
 ) {
     /**
      * Null until the first emission, so a restore onto Sports & Live is not redirected before the

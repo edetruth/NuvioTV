@@ -13,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.tv.core.sportslive.SportsLiveFace
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -36,6 +38,8 @@ import com.nuvio.tv.ui.screens.sportslive.SportsLiveHighlights
 import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayHost
 import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayViewModel
 import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayerCardScreen
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveFaceViewModel
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveMatchdayFace
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveScreen
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveSetupExitTarget
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveSetupGate
@@ -397,7 +401,19 @@ internal fun SportsLiveRootDestination(navController: NavHostController) {
     // #697: read once per composition, so a return from a pushed page (same epoch) restores the saved focus and scroll,
     // and a fresh open (epoch bumped) starts at the top.
     val openEpoch = remember { SportsLiveFreshOpen.epoch }
-    key(openEpoch) {
+    // #321: the one place that picks the look (the preview is off in every build until M3); null = not read yet.
+    val face = hiltViewModel<SportsLiveFaceViewModel>().face.collectAsStateWithLifecycle().value ?: return
+    key(openEpoch, face) {
+        when (face) {
+            SportsLiveFace.CLASSIC -> SportsLiveClassicFace(navController)
+            SportsLiveFace.MATCHDAY -> SportsLiveMatchdayFace(navController)
+        }
+    }
+}
+
+/** Today's Sports & Live screen, unchanged: drawn for the Classic look (#321). */
+@Composable
+internal fun SportsLiveClassicFace(navController: NavHostController) {
     SportsLiveScreen(
         onPlay = { item, manual ->
             navController.navigate(streamRouteFor(item, returnToHomeOnBack = false, manualSelection = manual))
@@ -421,7 +437,6 @@ internal fun SportsLiveRootDestination(navController: NavHostController) {
         onOpenGame = { navController.navigate(Screen.SportsLiveGame.route) },
         onOpenTeam = { navController.navigate(Screen.SportsLiveTeam.route) }
     )
-    }
 }
 
 /** The section's pushed pages: Game, Team, player card, My sports, team search, first-run setup, dual screen. */
