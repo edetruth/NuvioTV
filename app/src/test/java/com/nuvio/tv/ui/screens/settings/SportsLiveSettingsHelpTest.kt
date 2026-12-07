@@ -268,7 +268,8 @@ class SportsLiveSettingsHelpTest {
         assertEquals(listOf(CATCH_UP_ROW), sportsLiveSwitchedOffBy(HOME_ROW, SportsLiveSettingsUiState(showHomeRow = false)))
         assertEquals(listOf(HOVER_PREVIEW), sportsLiveSwitchedOffBy(DATA_SAVER, SportsLiveSettingsUiState(dataSaver = true)))
         assertEquals(
-            SportsLiveSetting.entries - setOf(SHOW_SECTION, RESET_STREAM_MEMORY, MY_TEAMS, RUN_SETUP, HIDDEN, REPORT_PROBLEM),
+            // Matchday is not listed (not available), so never named.
+            SportsLiveSetting.entries - setOf(SHOW_SECTION, RESET_STREAM_MEMORY, MY_TEAMS, RUN_SETUP, HIDDEN, REPORT_PROBLEM, MATCHDAY),
             sportsLiveSwitchedOffBy(SHOW_SECTION, SportsLiveSettingsUiState(showSection = false))
         )
     }
