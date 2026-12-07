@@ -72,6 +72,14 @@ speed: a game reads LIVE only when we have reason to believe it.
 Sports & Live section (side rail entry, or See all on Home's Live now row), first of the tabs
 Live now / Upcoming / Channels / Replays / Results. Reached from Home, the section, or Back from the player.
 
+# One dispatch point (Matchday M1, #321)
+The section is drawn from one place: `SportsLiveRootDestination` (SportsLiveNavGraph.kt) reads the look from
+`SportsLiveFaceStore` and draws `SportsLiveClassicFace` (today's screen, unchanged) or `SportsLiveMatchdayFace`. There is one
+route (`sports_live`) and one back stack entry, so every way in and back (sidebar, Home See all, setup, Back from a page or the
+player) lands on the same look and both share the same view models. Until M3 the preview constant is off: Classic always, and
+the Matchday face still draws Classic. Switching the look disposes the old face (its saved focus and scroll are not restored into
+the other). Source-checked by `SportsLiveFaceDispatchTest`.
+
 # What it shows
 - **Header filter**: "My sports" dropdown while My sports scopes the list, with "★ My teams" when a followed team plays.
   Games My sports leaves out sit behind the list's last row "More live: <sport counts> >" (its own view; Back returns).
