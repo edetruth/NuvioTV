@@ -1,11 +1,16 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import com.nuvio.tv.core.sportslive.SportsLiveBackgroundSession
+import com.nuvio.tv.core.sportslive.SportsLiveBackgroundStartRule
+import com.nuvio.tv.core.sportslive.SportsLiveSwitchMode
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.ui.screens.sportslive.dual.sportsLiveDualAvailable
+import com.nuvio.tv.ui.screens.sportslive.preview.SportsLiveDecoderLimit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -280,6 +285,45 @@ class SportsLiveBackgroundStartTest {
         exits.begin()
         assertFalse("same screen", exits.onScreen("section"))
         assertTrue("the player opened (mini expand), dual, Home or Back to another screen", exits.onScreen("player"))
+    }
+
+    @Test
+    fun `a hidden player with no decoder ends background starts for the session and saves no limit`() = runTest {
+        SportsLiveBackgroundSession.reset()
+        SportsLiveDecoderLimit.reset()
+        try {
+            val start = SportsLiveBackgroundStart(
+                newPlayer = { FakePlayer(backgroundScope, mapOf(A.url!! to Behaviour.NoDecoder(10))).also { players += it } },
+                onDecoderLimit = SportsLiveBackgroundSession::noteDecoderFailure
+            )
+            assertTrue(SportsLiveBackgroundStartRule.allowed(true, false, false, false, false, SportsLiveBackgroundSession.decoderFailed))
+            val outcome = async { start.go(A) }
+            advanceUntilIdle()
+            assertEquals(SportsLiveStartFirst.NoDecoder, outcome.await())
+            // Dual screen and the saved limit are not touched by the hidden player's failure (#848).
+            assertFalse(SportsLiveDecoderLimit.seen)
+            assertTrue(sportsLiveDualAvailable())
+            // The second background start in the same session is skipped: the switch takes the ordinary path.
+            assertTrue(SportsLiveBackgroundSession.decoderFailed)
+            val allowed = SportsLiveBackgroundStartRule.allowed(true, false, false, false, false, SportsLiveBackgroundSession.decoderFailed)
+            assertFalse(allowed)
+            assertEquals(SportsLiveSwitchMode.CHECK, SportsLiveBackgroundStartRule.mode(protects = true, allowed = allowed))
+        } finally {
+            SportsLiveBackgroundSession.reset()
+        }
+    }
+
+    @Test
+    fun `a preview decoder failure still saves the limit and turns the dual offers off`() {
+        SportsLiveDecoderLimit.reset()
+        try {
+            SportsLiveDecoderLimit.note()
+            assertTrue(SportsLiveDecoderLimit.seen)
+            assertFalse(sportsLiveDualAvailable())
+            assertFalse(SportsLiveBackgroundSession.decoderFailed)
+        } finally {
+            SportsLiveDecoderLimit.reset()
+        }
     }
 
     private companion object {
