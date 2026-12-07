@@ -60,9 +60,14 @@ class SportsLiveUnconfirmedCards(
     private val seen = LinkedHashMap<String, Sighting>()
     // R4: ESPN kickoffs heard for a source ([keyOf]) before the lists sighted it (a fresh process: the scores answer first).
     private val kickoffs = HashMap<String, Kickoff>()
+    // #886: the sources ([keyOf]) capped since a score source last matched them ([noteMatched]).
+    private val cappedKeys = HashSet<String>()
     private val revision = MutableStateFlow(0)
 
-    /** Moves each time a kickoff moves a clock earlier ([noteStarted]), so the lists build again at once. */
+    /**
+     * Moves each time a kickoff moves a clock earlier ([noteStarted]) or a score source matches a capped card ([noteMatched]),
+     * so the lists build again at once.
+     */
     val changes: StateFlow<Int> = revision.asStateFlow()
     private var onChange: ((Map<String, Sighting>) -> Unit)? = null
     private var savedAtMs = Long.MIN_VALUE
@@ -73,7 +78,21 @@ class SportsLiveUnconfirmedCards(
         // R5: sighted before the matched check, so a card confirmed all evening keeps its clock once the match lapses.
         val (first, cap) = sighted(card, nowMs)
         if (isMatched(card, nowMs, matched)) return false
-        return nowMs - first > cap
+        if (nowMs - first <= cap) return false
+        noteCapped(card)
+        return true
+    }
+
+    @Synchronized
+    private fun noteCapped(card: SportsLiveItem) {
+        if (cappedKeys.size >= MAX_KEPT) cappedKeys.clear()
+        sourcesOf(card).mapTo(cappedKeys, ::keyOf)
+    }
+
+    /** #886: a score source matched the card's sources [keys] (each [keyOf]): a capped one is live again, told once. */
+    @Synchronized
+    fun noteMatched(keys: List<String>) {
+        if (cappedKeys.removeAll(keys.toSet())) revision.value += 1
     }
 
     /**
@@ -242,6 +261,7 @@ class SportsLiveUnconfirmedCards(
     internal fun clear() {
         seen.clear()
         kickoffs.clear()
+        cappedKeys.clear()
         savedAtMs = Long.MIN_VALUE
     }
 
