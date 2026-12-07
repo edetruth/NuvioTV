@@ -57,7 +57,7 @@ class SportsLiveMatchedEvents {
             }
             matches.remove(key)
             if (matches.size >= MAX_KEPT) matches.remove(matches.keys.first())
-            matches[key] = Match(event.eventId, league)
+            matches[key] = Match(event.eventId, league, untilMs)
             changed = true
         }
         if (changed && matches.values.count { it.eventId == event.eventId } > 1) revisionFlow.value += 1
