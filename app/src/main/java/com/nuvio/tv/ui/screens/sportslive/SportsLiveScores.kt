@@ -60,14 +60,15 @@ class SportsLiveScoresViewModel @Inject constructor(
     val revealed: StateFlow<Set<String>> = reveal.revealed
 
     /**
-     * The focused card's key, or null when no card is focused. #888 B1: only a card whose game has a score to reveal starts
-     * the dwell; a rest on an upcoming or delayed card reveals nothing, so its score stays hidden once the game starts.
+     * The focused card's row as [tab] draws it, or null when no card is focused. #915, #916: the row decides. Only a Live now
+     * row a rest can reveal ([ScoreboardRow.revealable]) starts the dwell: never an Upcoming one, a protected game, one the
+     * truth pass has not confirmed, or (#888 B1) one not started, so its score stays hidden once that changes.
      */
     fun onCardFocus(row: ScoreboardRow?, tab: SportsLiveTab) =
-        reveal.onFocus(row?.item?.streamKey?.takeIf { scores.value[it]?.hasScoreToReveal == true })
+        reveal.onFocus(row?.takeIf { tab == SportsLiveTab.LIVE_NOW && it.revealable }?.item?.streamKey)
 
-    /** Dual screen's highlighted pane, by its game's card key. */
-    fun onPaneFocus(key: String?) = reveal.onFocus(key?.takeIf { scores.value[it]?.hasScoreToReveal == true })
+    /** Dual screen's highlighted pane, by its game's card key: a pane has no row, so its served score decides (#916). */
+    fun onPaneFocus(key: String?) = reveal.onFocus(key?.takeIf { scores.value[it]?.revealsOnRest == true })
 
     /** Spoiler protection (#151), as the scores are stamped with it. */
     val protection: StateFlow<SpoilerProtection> = repo.protection

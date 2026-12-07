@@ -273,6 +273,7 @@ internal fun groupPanelRows(
         // stale snapshot of a row the pass calls probably live (#487 decision C: no score without a feed's answer).
         val chipEvent = if (truthStatus == null) event else event?.takeIf { it.eventId == truthEventId(truthStatus) }
         val chip = ScoreChips.of(item, chipEvent, mode, item.streamKey in revealed)
+        val revealable = chip is ScoreChip.Hidden && chipEvent?.revealsOnRest == true
         val teams = PanelArt.of(item, event, known)
         val art = teams.takeIf { group == ZapPanelGroup.STARTING_SOON }
         // A live score shows only for a game in play that strictly matches its event (any score provider).
@@ -280,7 +281,7 @@ internal fun groupPanelRows(
         // No big-game or crunch-time lift (live.25, Fable sorting audit): excitement is a badge in place, never a sort key.
         val rank = lineupRankOf(item, liveScored)
         // #515: a postponed or cancelled game under Not playing, below Just ended, as on Live Now.
-        Entry(ZapPanelRow(item, group, chip, art, teams, status, scoreboardGroupOf(status, item), matched = event != null), start, index, rank)
+        Entry(ZapPanelRow(item, group, chip, art, teams, status, scoreboardGroupOf(status, item), matched = event != null, revealable = revealable), start, index, rank)
     }
     val order = if (keepOrder) {
         compareBy<Entry> { it.row.group.ordinal }.thenBy { it.index }

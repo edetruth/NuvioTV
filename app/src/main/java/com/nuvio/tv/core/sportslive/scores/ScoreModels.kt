@@ -113,6 +113,12 @@ data class ScoreSnapshot(
      */
     val hasScoreToReveal: Boolean get() = state == ScoreState.IN || state == ScoreState.POST
 
+    /**
+     * #916: a rest on its card may reveal it: a score to reveal, and no protection. Not whether a score is there: a game
+     * being watched ([watched]) is served with none, and a rest still turns "Score hidden" into "Score on the video".
+     */
+    val revealsOnRest: Boolean get() = hasScoreToReveal && !spoilerProtected
+
     val homeAbbr: String? get() = home.abbreviation
     val awayAbbr: String? get() = away.abbreviation
     val homeName: String? get() = home.displayName

@@ -178,6 +178,7 @@ internal fun scoreboardRowOf(
         item = item,
         group = group,
         chip = if (estimate) null else row.chip,
+        revealable = !estimate && row.revealable,
         art = art,
         firstFollowed = sides != null && followsSide(item, sides.first),
         secondFollowed = sides != null && followsSide(item, sides.second),
