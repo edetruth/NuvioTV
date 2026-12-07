@@ -54,9 +54,12 @@ class SportsLiveUnconfirmedCards(
      */
     data class Sighting(val firstMs: Long, val lastMs: Long, val capMs: Long, val goneSinceMs: Long? = null)
 
+    /** ESPN's kickoff [startMs] and when it was last heard (#885: it counts for [RELIST_GAP_MS], then it is another game's). */
+    private class Kickoff(val startMs: Long, val heardMs: Long)
+
     private val seen = LinkedHashMap<String, Sighting>()
     // R4: ESPN kickoffs heard for a source ([keyOf]) before the lists sighted it (a fresh process: the scores answer first).
-    private val kickoffs = HashMap<String, Long>()
+    private val kickoffs = HashMap<String, Kickoff>()
     private val revision = MutableStateFlow(0)
 
     /** Moves each time a kickoff moves a clock earlier ([noteStarted]), so the lists build again at once. */
@@ -154,7 +157,8 @@ class SportsLiveUnconfirmedCards(
             val current = seen[key]?.takeIf { it.holds(nowMs) }
             if (current == null) {
                 if (kickoffs.size >= MAX_KEPT) kickoffs.clear()
-                kickoffs[key] = minOf(startMs, kickoffs[key] ?: startMs)
+                val old = kickoffs[key]?.takeIf { it.counts(nowMs) }
+                if (old == null || startMs <= old.startMs) kickoffs[key] = Kickoff(startMs, nowMs)
             } else if (startMs < current.firstMs) {
                 seen[key] = current.copy(firstMs = startMs)
                 moved = true
@@ -178,7 +182,9 @@ class SportsLiveUnconfirmedCards(
     }
 
     private fun heardOf(card: SportsLiveItem, nowMs: Long): Long? =
-        sourcesOf(card).mapNotNull { kickoffs[keyOf(it)] }.minOrNull()?.takeIf { it <= nowMs }
+        sourcesOf(card).mapNotNull { kickoffs[keyOf(it)]?.takeIf { k -> k.counts(nowMs) }?.startMs }.minOrNull()?.takeIf { it <= nowMs }
+
+    private fun Kickoff.counts(nowMs: Long): Boolean = nowMs - heardMs < RELIST_GAP_MS
 
     @Synchronized
     private fun sighted(card: SportsLiveItem, nowMs: Long): Pair<Long, Long> {
@@ -190,11 +196,17 @@ class SportsLiveUnconfirmedCards(
         var added = false
         for (source in sourcesOf(card)) {
             val key = keyOf(source)
-            val old = seen[key]?.takeIf { it.holds(nowMs) }
+            // #885: heard before the sightings were restored, a kickoff is the standing sighting's, never the next meeting's.
+            val kickoff = kickoffs.remove(key)?.takeIf { it.counts(nowMs) && it.startMs <= nowMs }?.startMs
+            var old = seen[key]?.takeIf { it.holds(nowMs) }
+            if (old != null && kickoff != null && kickoff < old.firstMs) {
+                old = old.copy(firstMs = kickoff)
+                seen[key] = old
+                added = true
+            }
             if (old == null) {
                 if (seen.size >= MAX_KEPT) prune(nowMs)
                 seen[key] = Sighting(first, nowMs, cap)
-                kickoffs.remove(key)
                 added = true
             } else if (nowMs > old.lastMs || old.goneSinceMs != null) {
                 // R3: listed again within RELIST_GAP_MS: its absence ends, the clock stays.
