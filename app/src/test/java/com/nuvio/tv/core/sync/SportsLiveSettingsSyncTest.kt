@@ -240,6 +240,20 @@ class SportsLiveSettingsSyncTest {
     }
 
     @Test
+    fun `the Matchday preview stays on this TV`() = runTest {
+        val a = Tv(start)
+        a.prefs.setMatchdayPreview(true)
+        val b = Tv(start + 5)
+        b.pull(a)
+        assertFalse(b.prefs.matchdayPreview.first())
+        assertFalse("sports_live_matchday_preview" in a.export().toString())
+        b.prefs.setMatchdayPreview(true)
+        b.clock = start + 10
+        b.pull(a)
+        assertTrue(b.prefs.matchdayPreview.first())
+    }
+
+    @Test
     fun `reminders merge by game and keep this TV's own source keys`() = runTest {
         val a = Tv(start)
         val b = Tv(start)

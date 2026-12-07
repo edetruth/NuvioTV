@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -59,6 +60,9 @@ class SportsLivePreferencesDataStore @Inject constructor(
 ) {
     /** Whether the "Live Now: classic list" preference is offered (#530: debug builds only); tests set it for both cases. */
     internal var liveNowPreferenceVisible: Boolean = LiveNowLogic.PREFERENCE_VISIBLE
+
+    /** Whether the Matchday preview is offered (#321: [SportsLiveFace.MATCHDAY_PREVIEW]); tests set it for both cases. */
+    internal var matchdayPreviewAvailable: Boolean = com.nuvio.tv.core.sportslive.SportsLiveFace.MATCHDAY_PREVIEW
 
     companion object {
         const val FEATURE = "sports_live_settings"
@@ -94,6 +98,8 @@ class SportsLivePreferencesDataStore @Inject constructor(
     private val guideStyleKey = stringPreferencesKey("sports_live_guide_style")
     // live.29 step 5 (#532): "Live Now: classic list" ([LiveNowLogic] name); per profile, this TV only, not synced.
     private val liveNowLogicKey = stringPreferencesKey("sports_live_live_now_logic")
+    // #321: "Try Matchday (preview)"; per profile, this TV only, not synced. Absent = off.
+    private val matchdayPreviewKey = booleanPreferencesKey("sports_live_matchday_preview")
     private val pipEnabledKey = booleanPreferencesKey("sports_live_pip_enabled")
     private val hideUnplayableKey = booleanPreferencesKey("sports_live_hide_unplayable_links")
     private val overridesKey = stringPreferencesKey("sports_live_overrides")
@@ -206,6 +212,21 @@ class SportsLivePreferencesDataStore @Inject constructor(
 
     suspend fun setLiveNowLogic(value: LiveNowLogic) {
         store().edit { it[liveNowLogicKey] = value.name }
+    }
+
+    /** The stored "Try Matchday (preview)" choice, whatever [matchdayPreviewAvailable] says. */
+    val matchdayPreview: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { pid ->
+        factory.get(pid, FEATURE).data.map { it[matchdayPreviewKey] ?: false }
+    }
+
+    suspend fun setMatchdayPreview(on: Boolean) {
+        store().edit { it[matchdayPreviewKey] = on }
+    }
+
+    /** The look to draw: unknown (null) until the stored choice is read, and always Classic while unavailable. */
+    val sportsLiveFace: Flow<com.nuvio.tv.core.sportslive.SportsLiveFace?> = profileManager.activeProfileId.flatMapLatest { pid ->
+        factory.get(pid, FEATURE).data.map { com.nuvio.tv.core.sportslive.SportsLiveFace.of(it[matchdayPreviewKey] ?: false, matchdayPreviewAvailable) }
+            .onStart { emit(com.nuvio.tv.core.sportslive.SportsLiveFace.of(null, matchdayPreviewAvailable)) }
     }
 
     /**
