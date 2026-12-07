@@ -326,7 +326,7 @@ class SoleMeetingNearTest {
         runCurrent()
         assertEquals("late", repo.scores.value[card.streamKey]?.eventId)
         // B6: no merge record (nor a remembered league, start or source clock) outlives the slate check.
-        assertNull(SportsLiveMatchedEvents.shared.leagueOf(card.streamKey))
+        assertNull(SportsLiveMatchedEvents.shared.leagueOf(card.streamKey, 0L))
         // B4: the other Eastern day's board stays polled, so the match does not drop when that board would be retired.
         val asked = provider.calls.count { it == ScoreFeed(soccerAll, day) }
         advanceTimeBy(30 * 60_000L)

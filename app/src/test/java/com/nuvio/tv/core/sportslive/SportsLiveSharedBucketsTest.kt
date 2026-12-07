@@ -81,14 +81,14 @@ class SportsLiveSharedBucketsTest {
         // The early list of the next load, without that game: its match stays.
         val early = load.copy(items = load.items.drop(1), partial = true)
         shared.tab(early, keys, order, SportsLiveTab.LIVE_NOW, loadedAt, stamp = 0L)
-        assertEquals(com.nuvio.tv.core.sportslive.scores.EspnLeagueMap.NBA, matches.leagueOf(liveKey))
+        assertEquals(com.nuvio.tv.core.sportslive.scores.EspnLeagueMap.NBA, matches.leagueOf(liveKey, loadedAt))
         // A full load whose catalog failed: its games keep their matches too.
         val failed = load.copy(items = emptyList(), failures = listOf(com.nuvio.tv.domain.repository.SportsLiveFailure(catalog, "timeout")))
         shared.tab(failed, keys, order, SportsLiveTab.LIVE_NOW, loadedAt, stamp = 0L)
-        assertEquals(com.nuvio.tv.core.sportslive.scores.EspnLeagueMap.NBA, matches.leagueOf(liveKey))
+        assertEquals(com.nuvio.tv.core.sportslive.scores.EspnLeagueMap.NBA, matches.leagueOf(liveKey, loadedAt))
         // A full load that no longer lists it: it goes.
         shared.tab(load.copy(items = load.items.drop(1)), keys, order, SportsLiveTab.LIVE_NOW, loadedAt, stamp = 0L)
-        assertEquals(null, matches.leagueOf(liveKey))
+        assertEquals(null, matches.leagueOf(liveKey, loadedAt))
     }
 
     private fun team(name: String) = com.nuvio.tv.core.sportslive.scores.ScoreTeam(

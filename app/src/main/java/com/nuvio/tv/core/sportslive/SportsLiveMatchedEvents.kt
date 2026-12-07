@@ -58,7 +58,7 @@ class SportsLiveMatchedEvents {
 
     /** True when the sources [a] and [b] were matched to the same ESPN event. */
     @Synchronized
-    fun sameEvent(a: String, b: String): Boolean {
+    fun sameEvent(a: String, b: String, nowMs: Long): Boolean {
         val x = matches[a] ?: return false
         val y = matches[b] ?: return false
         return x.eventId == y.eventId
@@ -66,7 +66,11 @@ class SportsLiveMatchedEvents {
 
     /** The league of the ESPN event source [key] was matched to; null when none. */
     @Synchronized
-    fun leagueOf(key: String): EspnLeague? = matches[key]?.league
+    fun leagueOf(key: String, nowMs: Long): EspnLeague? = matches[key]?.league
+
+    /** Until when the match of source [key] holds; null when none holds at [nowMs]. */
+    @Synchronized
+    fun untilOf(key: String, nowMs: Long): Long? = null
 
     /** Forgets the matches of sources no longer listed: [listed] are the source keys of the newest load. */
     @Synchronized

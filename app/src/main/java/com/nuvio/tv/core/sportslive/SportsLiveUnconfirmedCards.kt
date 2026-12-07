@@ -69,7 +69,7 @@ class SportsLiveUnconfirmedCards(
         if (!enabled || !eligible(card)) return false
         // R5: sighted before the matched check, so a card confirmed all evening keeps its clock once the match lapses.
         val (first, cap) = sighted(card, nowMs)
-        if (isMatched(card, matched)) return false
+        if (isMatched(card, nowMs, matched)) return false
         return nowMs - first > cap
     }
 
@@ -85,7 +85,7 @@ class SportsLiveUnconfirmedCards(
         matched: SportsLiveMatchedEvents = SportsLiveMatchedEvents.shared
     ): Long? {
         if (!enabled) return null
-        return cards.asSequence().filter { eligible(it) && !isMatched(it, matched) }.mapNotNull { card ->
+        return cards.asSequence().filter { eligible(it) && !isMatched(it, nowMs, matched) }.mapNotNull { card ->
             val kept = keptOf(card, nowMs)
             val heard = heardOf(card, nowMs)
             if (kept == null && heard == null && !unsighted) return@mapNotNull null
@@ -275,8 +275,8 @@ class SportsLiveUnconfirmedCards(
 
         private fun sourcesOf(card: SportsLiveItem): List<SportsLiveItem> = (listOf(card) + card.alternates).filter { !it.isChannel }
 
-        private fun isMatched(card: SportsLiveItem, matched: SportsLiveMatchedEvents): Boolean =
-            sourcesOf(card).any { matched.leagueOf(it.streamKey) != null }
+        private fun isMatched(card: SportsLiveItem, nowMs: Long, matched: SportsLiveMatchedEvents): Boolean =
+            sourcesOf(card).any { matched.leagueOf(it.streamKey, nowMs) != null }
 
         // The add-on of a kept key ([keyOf]: its stream key "addonId|metaId", a tab, the game).
         private fun addonOf(key: String): String = key.substringBefore('|')

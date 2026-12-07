@@ -251,17 +251,62 @@ class SportsLiveUnconfirmedCardsClockTest {
         matched.record(listOf(card.streamKey), AlertFixtures.live(1, 0), t0)
         assertFalse(capped(rule, card, t0, matched))
         assertFalse(capped(rule, card, t0 + 2 * hour, matched))
-        // Eastern midnight: the match store starts a new day; the card is no longer matched.
-        assertTrue(capped(rule, card, t0 + 5 * hour, SportsLiveMatchedEvents()))
+        // Eastern midnight (t0 is 03:00 Eastern): the same store's match has lapsed.
+        assertFalse(capped(rule, card, t0 + 21 * hour - 1, matched))
+        assertTrue(capped(rule, card, t0 + 21 * hour, matched))
     }
 
     @Test
-    fun `a matched card is never waited for`() {
+    fun `a matched card is waited for at its match's end`() {
         val rule = rule()
         val card = alaves()
         val matched = SportsLiveMatchedEvents()
         matched.record(listOf(card.streamKey), AlertFixtures.live(1, 0), t0)
         capped(rule, card, t0, matched)
-        assertNull(rule.nextChangeAt(listOf(card), t0, matched = matched))
+        assertEquals(t0 + 21 * hour, rule.nextChangeAt(listOf(card), t0, matched = matched))
+        // Lapsed and past its cap: nothing more to wait for.
+        assertNull(rule.nextChangeAt(listOf(card), t0 + 21 * hour, matched = matched))
+        // First seen 2 h before midnight: its match ends then, its cap later.
+        val late = rule()
+        val evening = t0 + 19 * hour
+        matched.record(listOf(card.streamKey), AlertFixtures.live(1, 0), evening)
+        capped(late, card, evening, matched)
+        assertEquals(evening + late.capOf(card) + 1, late.nextChangeAt(listOf(card), evening, matched = matched))
+    }
+
+    // --- #885: a kickoff heard is for the game heard of only ----------------------------------------------------------------
+
+    @Test
+    fun `885 a kickoff heard before the restore never caps the next meeting`() {
+        val rule = rule()
+        val card = alaves()
+        val key = SportsLiveUnconfirmedCards.keyOf(card)
+        // The scores answer before the sightings are restored.
+        rule.noteStarted(listOf(key), t0 - 3 * hour, t0)
+        var saved = emptyMap<String, SportsLiveUnconfirmedCards.Sighting>()
+        rule.install(mapOf(key to SportsLiveUnconfirmedCards.Sighting(t0 - 2 * hour, t0 - minute, rule.capOf(card))), t0) { saved = it }
+        assertFalse(capped(rule, card, t0))
+        // The restored sighting took the kickoff, and it is saved.
+        assertEquals(t0 - 3 * hour, saved[key]?.firstMs)
+        assertTrue(capped(rule, card, t0 + hour))
+        // Gone 12 h, then the pair's next meeting.
+        rule.noteLoaded(setOf("a"), emptyList(), t0 + hour)
+        assertFalse(capped(rule, card, t0 + hour + gap))
+    }
+
+    @Test
+    fun `885 a kickoff heard 12 h ago and never sighted is ignored`() {
+        val key = SportsLiveUnconfirmedCards.keyOf(alaves())
+        val recent = rule()
+        recent.noteStarted(listOf(key), t0 - hour, t0)
+        assertTrue(capped(recent, alaves(), t0 + gap - 1))
+        val old = rule()
+        old.noteStarted(listOf(key), t0 - hour, t0)
+        assertFalse(capped(old, alaves(), t0 + gap))
+        // The next meeting's kickoff replaces it.
+        val next = rule()
+        next.noteStarted(listOf(key), t0 - hour, t0)
+        next.noteStarted(listOf(key), t0 + gap - hour, t0 + gap)
+        assertEquals(t0 + gap - hour + next.capOf(alaves()) + 1, next.nextChangeAt(listOf(alaves()), t0 + gap))
     }
 }
