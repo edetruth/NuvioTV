@@ -208,16 +208,7 @@ fun SportsLiveTeamScreen(
         revealGuard.onLeave()
         viewModel.onRecentFocus(null)
         opening(teamGameKey(event.eventId))
-        SportsLiveGameRequests.open(
-            SportsLiveGameRequest(
-                event = event,
-                replay = state.replays[event.eventId],
-                revealed = revealed,
-                homeFirst = false,
-                spoilerSafe = state.spoilerSafe,
-                card = card
-            )
-        )
+        SportsLiveGameRequests.open(teamGameRequest(event, state, card, revealed))
         onOpenGame()
     }
 
@@ -358,6 +349,19 @@ fun SportsLiveTeamScreen(
         }
     }
 }
+
+/**
+ * The Game page a Team page row opens (#914). Old behaviour: the page's own spoiler-safe flag only.
+ */
+internal fun teamGameRequest(event: ScoreSnapshot, state: SportsLiveTeamUiState, card: SportsLiveItem?, revealed: Boolean): SportsLiveGameRequest =
+    SportsLiveGameRequest(
+        event = event,
+        replay = state.replays[event.eventId],
+        revealed = revealed,
+        homeFirst = false,
+        spoilerSafe = state.spoilerSafe,
+        card = card
+    )
 
 /**
  * The Player card a Team page leader opens. The page's results already show (Show, or revealed) and none is

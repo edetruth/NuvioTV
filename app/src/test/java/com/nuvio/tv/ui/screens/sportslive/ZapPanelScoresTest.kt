@@ -512,6 +512,38 @@ class ZapPanelScoresTest {
         viewModel.closePanel()
     }
 
+    @Test
+    fun `a score revealed on Live now still reads hidden in the panel until rested on there (921)`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        // One repository, two view models: the section and the player each keep their own reveal set (decision on #921).
+        val scores = hiddenScores { live(pacersEvent, "Q3 4:12", 88, 80) }
+        val (viewModel, playing) = panelViewModel(scores)
+        val section = SportsLiveScoresViewModel(scores, mockk<SpoilerProtectionStore>(relaxed = true))
+        backgroundScope.launch { section.scores.collect {} }
+        backgroundScope.launch { section.mode.collect {} }
+        PanelTests.open(viewModel)
+        try {
+            scores.scores.first { it[playing.streamKey]?.state == ScoreState.IN }
+            val row = scoreboardRows(listOf(playing), SportsLiveTab.LIVE_NOW, scores.scores.value, ScoresMode.HIDE_UNTIL_FOCUSED, emptySet(), now).single()
+            section.onCardFocus(row, SportsLiveTab.LIVE_NOW)
+            advanceTimeBy(5_000L); runCurrent()
+            assertEquals(setOf(playing.streamKey), section.revealed.value)
+
+            // Revealed on Live now, still hidden in the panel: opening it never reveals.
+            val opened = viewModel.panel.first { panel -> panel?.rows?.any { it.chip != null } == true }!!
+            assertEquals(ScoreChip.Hidden, opened.rows.first { it.item == playing }.chip)
+            assertTrue(viewModel.revealedRows.isEmpty())
+
+            // One key press and a one second rest in the panel shows it.
+            viewModel.onPanelKey()
+            viewModel.onPanelRowFocus(playing.streamKey)
+            advanceTimeBy(1_100L); runCurrent()
+            val shown = viewModel.panel.first { panel -> panel?.rows?.first { it.item == playing }?.chip is ScoreChip.Live }!!
+            assertTrue(shown.rows.first { it.item == playing }.chip is ScoreChip.Live)
+        } finally {
+            viewModel.closePanel()
+        }
+    }
+
     // #888 B1/B2: a rest on a game with no score to reveal (upcoming, delayed) reveals nothing, so its score stays hidden
     // once it starts; a live game still reveals (the existing test above).
     private fun TestScope.hiddenScores(event: () -> ScoreSnapshot) = LiveScoresRepository(

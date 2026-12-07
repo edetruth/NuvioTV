@@ -382,6 +382,26 @@ class SportsLiveTeamViewModelTest {
     }
 
     @Test
+    fun `the next game opened from a Team page with a protected result hides both records (914)`() {
+        val next = page.upcoming.first()
+        val request = teamGameRequest(next, pageWithLatestSaved(ScoresMode.SHOW), card = null, revealed = false)
+        assertTrue(request.spoilerSafe)
+        assertFalse(SportsLiveGameUiState(event = next, spoilerSafe = request.spoilerSafe).showsUpcomingRecords)
+    }
+
+    @Test
+    fun `with nothing protected the next game is not spoiler-safe, a finished game never becomes so (914)`() {
+        val open = SportsLiveTeamUiState(team = sixers, data = page, status = GameLoadStatus.READY, mode = ScoresMode.SHOW)
+        val next = page.upcoming.first()
+        assertFalse(teamGameRequest(next, open, card = null, revealed = false).spoilerSafe)
+        assertTrue(SportsLiveGameUiState(event = next, spoilerSafe = false).showsUpcomingRecords)
+        // A finished game keeps the page's own flag, protected result or not.
+        val finished = page.recent.last()
+        assertFalse(teamGameRequest(finished, open, card = null, revealed = true).spoilerSafe)
+        assertFalse(teamGameRequest(finished, pageWithLatestSaved(ScoresMode.SHOW), card = null, revealed = false).spoilerSafe)
+    }
+
+    @Test
     fun `a Team page from a Replays card menu is spoiler-safe, from Live now as before`() {
         assertEquals(SportsLiveTeamRequest(sixers, spoilerSafe = true), sportsLiveCardTeamRequest(sixers, SportsLiveTab.REPLAYS))
         assertEquals(SportsLiveTeamRequest(sixers, spoilerSafe = false), sportsLiveCardTeamRequest(sixers, SportsLiveTab.LIVE_NOW))
