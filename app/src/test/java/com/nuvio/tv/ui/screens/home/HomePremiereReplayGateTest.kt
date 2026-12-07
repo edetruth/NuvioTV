@@ -39,9 +39,9 @@ class HomePremiereReplayGateTest {
     fun `non-shuffle Home premiere overlay respects hidden-replay gate`() {
         val premieres = libraryPremiereCards(
             series = listOf(
-                series("replay", "2026-11-20"), // aired: main row
+                series("replay", "2026-11-28"), // aired: main row (upstream window is now 7 days)
                 series("replay-next", "2026-12-06"), // upcoming: Up next
-                series("tt-show", "2026-11-25")
+                series("tt-show", "2026-11-29")
             ),
             nowMs = now,
             dismissedNextUpKeys = emptySet(),
