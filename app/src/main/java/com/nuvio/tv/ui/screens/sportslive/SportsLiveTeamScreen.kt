@@ -351,7 +351,9 @@ fun SportsLiveTeamScreen(
 }
 
 /**
- * The Game page a Team page row opens (#914). Old behaviour: the page's own spoiler-safe flag only.
+ * The Game page a Team page row opens. A game with no score to reveal yet (not started) opened from a page that hides
+ * a protected result is spoiler-safe too, so its records and places stay hidden as on the page it came from (#914,
+ * as [teamPlayerCardRequest]); a game under way or over keeps the page's own flag.
  */
 internal fun teamGameRequest(event: ScoreSnapshot, state: SportsLiveTeamUiState, card: SportsLiveItem?, revealed: Boolean): SportsLiveGameRequest =
     SportsLiveGameRequest(
@@ -359,7 +361,7 @@ internal fun teamGameRequest(event: ScoreSnapshot, state: SportsLiveTeamUiState,
         replay = state.replays[event.eventId],
         revealed = revealed,
         homeFirst = false,
-        spoilerSafe = state.spoilerSafe,
+        spoilerSafe = state.spoilerSafe || (state.hasProtectedResult && !event.hasScoreToReveal),
         card = card
     )
 
