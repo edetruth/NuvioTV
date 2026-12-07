@@ -62,7 +62,8 @@ object SportsLiveSettingsSync {
         "sports_live_my_sports" to Kind.STRING_SET
         // Not synced, as this TV's own: picture-in-picture, data saver, hover preview, the section and Home row
         // switches, "Hide links this TV can't play" (sports_live_hide_unplayable_links: what plays is this TV's
-        // player), the dual screen layout (sports_live_dual_layout) and first-run setup done (sports_live_setup_done).
+        // player), the dual screen layout (sports_live_dual_layout), first-run setup done (sports_live_setup_done)
+        // and "Try Matchday (preview)" (sports_live_matchday_preview: per profile, this TV only).
     )
 
     /** A list setting merged per entry: how its entries are read, named and cleaned for upload. */

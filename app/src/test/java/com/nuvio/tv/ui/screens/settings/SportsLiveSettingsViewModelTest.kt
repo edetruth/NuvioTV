@@ -457,7 +457,8 @@ class SportsLiveSettingsViewModelTest {
             SportsLiveSetting.CLOSE_GAME_ALERTS to "sports_live_close_game_alerts",
             SportsLiveSetting.MY_TEAMS_SPOILERS to "sports_live_my_teams_spoilers",
             SportsLiveSetting.MY_TEAMS_RESULTS to "sports_live_my_teams_results_hidden",
-            SportsLiveSetting.REAL_TIME_SCORES to "sports_live_real_time_scores"
+            SportsLiveSetting.REAL_TIME_SCORES to "sports_live_real_time_scores",
+            SportsLiveSetting.MATCHDAY to "sports_live_matchday_preview"
         )
         keys.forEach { (setting, key) ->
             for (on in listOf(false, true)) {
@@ -472,6 +473,21 @@ class SportsLiveSettingsViewModelTest {
         (SportsLiveSetting.entries - keys.keys - SportsLiveSetting.CLASSIC_LIVE_NOW).forEach { viewModel.setSwitch(it, false) }
         advanceUntilIdle()
         assertEquals(before, prefsStore.value)
+    }
+
+    @Test
+    fun `the Matchday switch writes its own key and no other`() = runTest {
+        val viewModel = newViewModel()
+        backgroundScope.launch { viewModel.matchdayPreview.collect {} }
+        advanceUntilIdle()
+        assertFalse(viewModel.matchdayPreview.value)
+        val before = prefsStore.value.asMap().mapKeys { it.key.name }
+        viewModel.setSwitch(SportsLiveSetting.MATCHDAY, true)
+        advanceUntilIdle()
+        val after = prefsStore.value.asMap().mapKeys { it.key.name }
+        assertEquals(mapOf("sports_live_matchday_preview" to true), after - before.keys)
+        assertEquals(before, after - "sports_live_matchday_preview")
+        assertTrue(viewModel.matchdayPreview.value)
     }
 
     @Test

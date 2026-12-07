@@ -8,6 +8,7 @@ import com.nuvio.tv.TestPreferencesStore
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.sportslive.SportsLiveChannelPicks
 import com.nuvio.tv.core.sportslive.SportsLiveChannelRef
+import com.nuvio.tv.core.sportslive.SportsLiveFace
 import com.nuvio.tv.core.sportslive.SportsLiveOpenGame
 import com.nuvio.tv.core.sportslive.alerts.GameReminder
 import com.nuvio.tv.core.sportslive.alerts.RemindersState
@@ -54,6 +55,43 @@ class SportsLivePreferencesDataStoreTest {
         assertTrue(store.showHomeRow.first())
         assertTrue(store.hoverPreview.first())
         assertEquals(emptyMap<String, SportsLiveOverride>(), store.overrides.first())
+    }
+
+    @Test
+    fun `Matchday preview is off by default and kept per profile`() = runTest {
+        val store = SportsLivePreferencesDataStore(factory, profiles)
+        assertFalse(store.matchdayPreview.first())
+        store.setMatchdayPreview(true)
+        assertTrue(store.matchdayPreview.first())
+        assertEquals(true, profile1Store.data.first()[booleanPreferencesKey("sports_live_matchday_preview")])
+        activeProfile.value = 2
+        assertFalse(store.matchdayPreview.first())
+        activeProfile.value = 1
+        assertTrue(store.matchdayPreview.first())
+    }
+
+    @Test
+    fun `the face is Classic while the preview is unavailable, even if stored on`() = runTest {
+        val store = SportsLivePreferencesDataStore(factory, profiles)
+        store.matchdayPreviewAvailable = false
+        store.setMatchdayPreview(true)
+        assertEquals(SportsLiveFace.CLASSIC, store.sportsLiveFace.first())
+        store.matchdayPreviewAvailable = true
+        assertEquals(SportsLiveFace.MATCHDAY, store.sportsLiveFace.first { it != null })
+        store.setMatchdayPreview(false)
+        assertEquals(SportsLiveFace.CLASSIC, store.sportsLiveFace.first { it != null })
+    }
+
+    @Test
+    fun `toggling Matchday leaves every other stored setting untouched`() = runTest {
+        val store = SportsLivePreferencesDataStore(factory, profiles)
+        store.setHideUnplayable(false)
+        store.setDualLayout("SIDE_BY_SIDE")
+        val before = profile1Store.data.first().asMap().mapKeys { it.key.name }
+        store.setMatchdayPreview(true)
+        store.setMatchdayPreview(false)
+        val after = profile1Store.data.first().asMap().mapKeys { it.key.name }
+        assertEquals(before, after - "sports_live_matchday_preview")
     }
 
     @Test
