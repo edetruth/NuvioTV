@@ -34,6 +34,14 @@ class SportsLiveDualStateTest {
     }
 
     @Test
+    fun `a pane with no stream on the way out has something to protect only while a pane plays (902)`() {
+        val resolved = initial.reduce(DualAction.Resolved(a, dualStream("a")))
+        assertEquals(false, initial.anyPlaying)
+        assertEquals(false, resolved.anyPlaying)
+        assertEquals(true, resolved.reduce(DualAction.FirstFrame(a)).anyPlaying)
+    }
+
+    @Test
     fun `starts highlighted on the left with both panes loading`() {
         assertEquals(Side.LEFT, initial.highlighted)
         assertEquals(PaneStatus.Loading, initial.left.status)

@@ -399,7 +399,7 @@ fun SportsLiveAlertsHost(
                 alerts.close(shown, AlertAnswer.WATCH)
                 // The screen under the card changed meanwhile: the decision was about the one before.
                 if (navController.currentBackStackEntry?.id != entryId || currentSurface !== on) return@launch
-                sportsLiveAlertSwitchTo(decision, both, watchBoth = { on?.watchBoth(it) == true }, watch = { playHere(it, on, prechecked = true) }) { step, card ->
+                sportsLiveAlertSwitchTo(decision, both, watchBoth = { on?.watchBoth(it) == true }, watch = { item, proven -> playHere(item, on, prechecked = proven) }) { step, card ->
                     if (step == SwitchStep.STAY_DEAD) {
                         SportsLiveToasts.show(SportsLiveToastKind.INFO, context.getString(R.string.sports_live_zap_no_stream, card.displayName))
                     } else if (step == SwitchStep.STAY_UNVERIFIABLE) {

@@ -68,6 +68,9 @@ data class DualState(
 ) {
     fun pane(side: Side): DualPane = if (side == Side.LEFT) left else right
 
+    /** A pane plays: leaving dual screen for a game with no stream yet replaces something (#902), else nothing to protect. */
+    val anyPlaying: Boolean get() = left.status == PaneStatus.Playing || right.status == PaneStatus.Playing
+
     /** The side whose pane shows [item] ([SportsLiveItem.streamKey]); null when neither does. */
     fun sideOf(item: SportsLiveItem): Side? = when (item.streamKey) {
         left.item.streamKey -> Side.LEFT
