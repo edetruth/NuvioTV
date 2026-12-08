@@ -264,6 +264,10 @@ class EspnScoreProvider internal constructor(
         teamText("$baseUrl${league.path}/teams?limit=$LIMIT${groupsFor(league)}", "${league.path} teams")
             ?.let { body -> withContext(Dispatchers.Default) { TeamDirectory.parse(body, moshi) } }
 
+    override suspend fun teamNames(league: EspnLeague): List<String>? =
+        teamText("$baseUrl${league.path}/teams?limit=$LIMIT", "${league.path} team names")
+            ?.let { body -> withContext(Dispatchers.Default) { TeamDirectory.parseNames(body, moshi) } }
+
     /**
      * A Team page body (#62), as ESPN sent it; null on any failure. Kept out of the HTTP cache (an NBA
      * schedule is ~900 KB): the page has its own memory cache and a trimmed disk copy of the finals.

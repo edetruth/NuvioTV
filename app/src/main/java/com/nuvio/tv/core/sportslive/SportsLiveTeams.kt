@@ -419,8 +419,17 @@ object SportsLiveTeams {
     private const val SOCCER = "soccer"
 
     /** [followsSide] for a merged card: true when [team] is [side] in the card or any of its alternates ([alternatesMayFollow]). */
-    fun followsSideOfAnySource(team: FollowedTeam, side: String, item: SportsLiveItem): Boolean =
-        followsSide(team, side, item) || (alternatesMayFollow(team, item) && item.alternates.any { followsSide(team, side, it) })
+    fun followsSideOfAnySource(team: FollowedTeam, side: String, item: SportsLiveItem): Boolean {
+        val card = withoutCatchAll(item)
+        return followsSide(team, side, card) || (alternatesMayFollow(team, card) && card.alternates.any { followsSide(team, side, withoutCatchAll(it)) })
+    }
+
+    /** [item] with no sport when its sport is a decorated catch-all ("Other Sports" behind a symbol, #769): an unknown one. */
+    private fun withoutCatchAll(item: SportsLiveItem): SportsLiveItem {
+        val sport = item.sport ?: return item
+        if (sport.all { it.isLetterOrDigit() || it.isWhitespace() }) return item
+        return if (SportsLiveDisplayText.label(sport)?.let(::isGenericSport) == true) item.copy(sport = null) else item
+    }
 
     /**
      * True when [team] is a women's team (live.23): its name carries a women's marker ("Liverpool Women", "Arsenal W"),
@@ -437,8 +446,11 @@ object SportsLiveTeams {
     private fun isWomenLeague(league: EspnLeague): Boolean = league in EspnLeagueMap.WOMEN_FEEDS || EspnLeagueIndex.isWomen(league)
 
     /** [follows] for a merged card: [item] or any of its alternates ([alternatesMayFollow]). */
-    fun followsAnySource(team: FollowedTeam, item: SportsLiveItem): Boolean =
-        follows(team, item) || (alternatesMayFollow(team, item) && item.alternates.any { follows(team, it) })
+    fun followsAnySource(team: FollowedTeam, item: SportsLiveItem, asListed: Boolean = false): Boolean {
+        fun read(copy: SportsLiveItem) = if (asListed) copy else withoutCatchAll(copy)
+        val card = read(item)
+        return follows(team, card) || (alternatesMayFollow(team, card) && card.alternates.any { follows(team, read(it)) })
+    }
 
     /**
      * Whether a merged card's alternates may make [team] follow it: always for a name-only follow (the copies' sport

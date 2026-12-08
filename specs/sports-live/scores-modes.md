@@ -211,7 +211,9 @@ event (Team page rows, Standings rows).
   do not all fit the feed budget) takes ESPN's FINAL of (Eastern) today when it is the pair's only game on its own boards
   that day and its sole meeting that day on every board loaded, by the same rule (both names exact, fails closed while a
   board that could hold a second meeting has not answered for today); never a game scheduled or in play, never
-  yesterday's board, so last night's final of a back-to-back pair never lands on it.
+  yesterday's board, so last night's final of a back-to-back pair never lands on it. #769: a pair whose two names also play
+  another sport (two EuroLeague clubs, two bare US or Canadian cities; see Live now) takes no soccer game by these wider
+  rules: ±45 min only, no final of today, no later start, and no kickoff for its cap clock.
 - Held-final gate fails closed (#654): when the gate (`ResultsRepository.heldFinals`, used by Results, the Team page, the
   Player card and the Game page) cannot read the score settings, it holds a just-ended final by the longest Score delay
   (90 s, longer while video plays), never by none. A failed read in Settings > Scores status > Retry now skips that retry

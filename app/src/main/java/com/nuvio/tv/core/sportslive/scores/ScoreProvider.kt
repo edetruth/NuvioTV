@@ -21,6 +21,9 @@ interface ScoreProvider {
     /** [league]'s teams for the logo directory (#82); null on any failure. */
     suspend fun teamList(league: EspnLeague): List<DirectoryTeam>? = null
 
+    /** The names of ESPN's teams of [league], with or without a logo (#769); null on any failure. */
+    suspend fun teamNames(league: EspnLeague): List<String>? = null
+
     companion object {
         /** How old a warm-start copy may be. */
         const val RECENT_MS = 2 * 60_000L

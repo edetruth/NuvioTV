@@ -554,6 +554,19 @@ class SportsLiveSlimPanelTest {
     }
 
     @Test
+    fun `a decorated listing title makes a short code from the club name, not from the decoration (920)`() {
+        // Recorded listing: "Upcoming (1ª RFEF Huesca vs Real Murcia J15" split at vs.
+        // The lead-in before an unclosed bracket, ordinal marks and round numbers are not part of a name.
+        // The competition tag ("RFEF") is still read as a name word: no list of competitions, so no better than RFE.
+        assertEquals("RFE", panelShortCode("Upcoming (1ª RFEF Huesca"))
+        assertEquals("REA", panelShortCode("Real Murcia J15"))
+        assertEquals("REA", panelShortCode("Real Murcia (J15)"))
+        assertEquals("BAY", panelShortCode("Bayern 1ª"))
+        // Names that carry digits as part of the name keep working through the other rules.
+        assertEquals("NYK", panelShortCode("New York Knicks"))
+    }
+
+    @Test
     fun `a team with no ESPN code gets a sensible three-letter code, never an ellipsis (BUG-C)`() {
         assertEquals("AND", panelShortCode("Andorra"))
         assertEquals("AND", panelShortCode("FC Andorra"))

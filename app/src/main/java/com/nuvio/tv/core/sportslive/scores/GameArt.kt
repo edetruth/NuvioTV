@@ -63,7 +63,7 @@ data class GameArt(
             val firstTeam = event?.let { if (firstIsHome == true) it.home else it.away }
             val secondTeam = event?.let { if (firstIsHome == true) it.away else it.home }
             // Else the badges the teams' lookup found (#168, item 3: a game no ESPN list names).
-            val remembered = if (event == null) known.forCard(item, first, second) ?: identityLogos(first, second) else null
+            val remembered = if (event == null) known.forCard(item, first, second) ?: identityLogos(item, first, second, known) else null
             // ESPN's own time beats an addon's, unless ESPN has none yet (TBD).
             val eventStart = event?.takeIf { it.timeValid }?.startMs
             // A game saved for later (#151) shows no records: they move with the result.
@@ -80,8 +80,8 @@ data class GameArt(
             )
         }
 
-        private fun identityLogos(first: String, second: String): Pair<KnownTeam, KnownTeam>? =
-            SportsLiveTeamIdentity.logosOf(first, second)?.let { (a, b) -> KnownTeam(a, null) to KnownTeam(b, null) }
+        private fun identityLogos(item: SportsLiveItem, first: String, second: String, known: TeamLogoBook): Pair<KnownTeam, KnownTeam>? =
+            SportsLiveTeamIdentity.logosOf(item, first, second, directory = known.directory)?.let { (a, b) -> KnownTeam(a, null) to KnownTeam(b, null) }
 
         /**
          * A replay's drawn card (#90, P4): the two sides its spoiler-free [title] names (never the addon's poster,

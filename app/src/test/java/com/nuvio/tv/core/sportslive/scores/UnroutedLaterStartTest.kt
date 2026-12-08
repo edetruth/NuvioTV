@@ -458,4 +458,14 @@ class UnroutedLaterStartTest {
         const val NIGHTLY_20261129 = "espn_soccer_all_nightly_20261129.json"
         const val SIMBA = "401932161"
     }
+
+    @Test
+    fun `769 a pair that also plays another sport is never given a later game's start`() = runTest {
+        val logos = TeamLogoBook().apply { directory.putOtherSportClubs(listOf("Simba", "Orlando Pirates"), base) }
+        val (repo, _) = repository(soccerBoard(), logos = logos)
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(valencia, simba, maniema))
+        runCurrent()
+        assertNull(repo.scores.value[simba.streamKey])
+        assertEquals(ScoreState.PRE, repo.scores.value[maniema.streamKey]?.state)
+    }
 }

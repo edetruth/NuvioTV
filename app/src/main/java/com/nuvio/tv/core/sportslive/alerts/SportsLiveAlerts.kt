@@ -922,7 +922,8 @@ class SportsLiveAlerts @Inject constructor(
             val order = claimed.map { it.addon.id }.distinct()
             val games = SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.LIVE_NOW, load.loadedAtMs, order) +
                 SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.UPCOMING, load.loadedAtMs, order)
-            return SportsLiveItemBucketer.markFollowed(games.filterNot { it.isChannel }, followed).distinctBy { it.streamKey }
+            // #769: as listed, so a decorated catch-all sport raises no alerts it did not raise before.
+            return SportsLiveItemBucketer.markFollowed(games.filterNot { it.isChannel }, followed, asListed = true).distinctBy { it.streamKey }
         }
     }
 }

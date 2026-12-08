@@ -1743,7 +1743,7 @@ internal const val NEIGHBOUR_PREFETCH_DELAY_MS = 5_000L
  * the panel and My sports place it, so an untagged game still gets its score while the panel is closed. Same stream key.
  */
 internal fun playerTrackedCard(item: SportsLiveItem, directory: TeamDirectory = TeamDirectory.shared): SportsLiveItem =
-    SportsLiveTeamIdentity.identified(SportsLiveSportInference.infer(item, directory))
+    SportsLiveTeamIdentity.identified(SportsLiveSportInference.infer(item, directory), directory = directory)
 
 /** How long the end card stays over a stream still playing with no countdown (#60, #161); then the postgame plays on. */
 internal const val FULL_TIME_TOAST_MS = 10_000L

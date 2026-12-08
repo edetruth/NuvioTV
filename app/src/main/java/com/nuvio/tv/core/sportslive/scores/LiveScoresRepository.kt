@@ -434,7 +434,7 @@ class LiveScoresRepository internal constructor(
      */
     private val matchedStates = MutableStateFlow<Map<String, ScoreState>>(emptyMap())
     private val outage = ScoresOutageNotice(health)
-    private val directorySync = TeamDirectorySync(logos.directory, provider::teamList, directoryStore, now)
+    private val directorySync = TeamDirectorySync(logos.directory, provider::teamList, directoryStore, now, provider::teamNames)
     /** The running pollers' scope while someone collects [scores] and Scores is not Off. */
     @Volatile
     private var activePollerScope: CoroutineScope? = null
@@ -1801,12 +1801,19 @@ class LiveScoresRepository internal constructor(
     }
 
     /**
+     * #769: no source states [card]'s sport and its two names also play another one than soccer ([TeamDirectory.alsoPlays]):
+     * a soccer game away from its own time may not be its game, whatever boards are loaded (none shows the other sport).
+     */
+    private fun alsoPlaysAnotherSport(card: ScoreCard): Boolean =
+        !card.sportStated && logos.directory.alsoPlays(card.teams.home, card.teams.away, "soccer")
+
+    /**
      * #749: a card whose sport is not stated, with no game within ±45 min: the pair's game within ±3 h on [cardFeeds] when it
      * is the pair's only meeting that ESPN day on every board loaded now, of every sport ([ScoreMatcher.soleMeetingNear];
      * a board counts once fetched, fresh and not paused). Null for a card that states its sport.
      */
     private fun soleMeetingNear(card: ScoreCard, cardFeeds: List<ScoreFeed>): ScoreSnapshot? {
-        if (card.sportStated) return null
+        if (card.sportStated || cardFeeds.any { it.league.sport == "soccer" } && alsoPlaysAnotherSport(card)) return null
         val nowMs = now()
         val boards = feeds.filterValues { it.fetched && !it.paused && it.isFresh(nowMs) }
         val among = cardFeeds.flatMap { feed -> boards[feed]?.events.orEmpty() }
@@ -1826,7 +1833,7 @@ class LiveScoresRepository internal constructor(
      * polled for). Its own [leagues]' today boards (and soccer/all's, for a soccer card), as Results reads today's finals.
      */
     private fun soleFinalToday(card: ScoreCard, leagues: List<EspnLeague>): ScoreSnapshot? {
-        if (card.startMs != null) return null
+        if (card.startMs != null || leagues.any { it.sport == "soccer" } && alsoPlaysAnotherSport(card)) return null
         val nowMs = now()
         val today = today()
         val boards = feeds.filterValues { it.fetched && !it.paused && it.isFresh(nowMs) }
@@ -1842,7 +1849,7 @@ class LiveScoresRepository internal constructor(
      * start's sole meeting in play or over, for its cap clock only. Only boards already polled are read.
      */
     private fun soleKickoff(card: ScoreCard, leagues: List<EspnLeague>): Long? {
-        if (card.startMs != null) return null
+        if (card.startMs != null || leagues.any { it.sport == "soccer" } && alsoPlaysAnotherSport(card)) return null
         val nowMs = now()
         val today = today()
         val boards = feeds.filterValues { it.fetched && !it.paused && it.isFresh(nowMs) }
@@ -1862,7 +1869,7 @@ class LiveScoresRepository internal constructor(
      * on every refresh and never kept ([espnStarts] untouched), so the card stays listed as it is (Live now, tracked) and
      * its alerts and keys are its listing's. Only when the game can be told to be the card's; otherwise none (classic LIVE,
      * ESPN-first Probably live):
-     * - the loaded team lists do not hold the pair in two sports (a multi-sport club);
+     * - the loaded team lists do not hold the pair in two sports (a multi-sport club), nor is it one by [alsoPlaysAnotherSport];
      * - among every board at hand ([boards]: the card's own soccer/all days, [slipFeeds], and the feeds polled for other
      *   cards, answered afresh), of every sport and day, the pair meets once, both sides STRONG, more than
      *   [ScoreMatcher.TIE_BREAK_MS] (#719; was 3 h) and at most 14 h after the listed start
@@ -1875,7 +1882,7 @@ class LiveScoresRepository internal constructor(
         val card = entry.card
         val ownFeeds = slipFeeds(entry) ?: return null
         if (boards.isEmpty()) return null
-        if (logos.directory.leaguesHolding(card.teams.home, card.teams.away).distinctBy { it.sport }.size > 1) return null
+        if (logos.directory.leaguesHolding(card.teams.home, card.teams.away).distinctBy { it.sport }.size > 1 || alsoPlaysAnotherSport(card)) return null
         val meeting = matcher.slippedMeeting(card, boards.flatMap { it.events }, ScoreMatcher.TIE_BREAK_MS) ?: return null
         // Only from the card's own boards ([slipFeeds], every one answered), whatever other cards poll: the answer never
         // hangs on them (other boards at hand can only veto, as a second meeting).

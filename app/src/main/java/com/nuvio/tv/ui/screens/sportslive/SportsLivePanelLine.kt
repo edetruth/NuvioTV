@@ -298,7 +298,7 @@ internal fun panelIsCode(name: String): Boolean {
  * NYK). Empty for a name with no letters.
  */
 internal fun panelShortCode(name: String): String {
-    val words = name.trim().split(WHITESPACE).map { word -> word.filter(Char::isLetter) }.filter { it.isNotEmpty() }
+    val words = codeWords(name)
     val significant = words.filterNot { it.uppercase(Locale.ROOT) in CLUB_AFFIXES }.ifEmpty { words }
     val code = when (significant.size) {
         0 -> ""
@@ -307,6 +307,21 @@ internal fun panelShortCode(name: String): String {
     }
     return code.uppercase(Locale.ROOT)
 }
+
+/**
+ * The words of a name that a short code is made from (#920): listing decoration is cleaned first, a lead-in up to an
+ * unclosed bracket ("Upcoming (1ª RFEF Huesca"), bracketed groups ("(J15)") and words with a digit ("J15", "1ª"), none of
+ * which is part of a club's name, so they never give a code letter ("UªR"). A name that is only such words keeps them.
+ */
+private fun codeWords(name: String): List<String> {
+    val text = name.trim().replace(UNCLOSED_LEAD_IN, "").replace(BRACKETED, " ")
+    val all = text.split(WHITESPACE)
+    val named = all.filterNot { word -> word.any(Char::isDigit) }.ifEmpty { all }
+    return named.map { word -> word.filter(Char::isLetter) }.filter { it.isNotEmpty() }
+}
+
+private val UNCLOSED_LEAD_IN = Regex("""^[^(\[]*[(\[](?![^)\]]*[)\]])""")
+private val BRACKETED = Regex("""[(\[][^)\]]*[)\]]""")
 
 /** Club affixes and articles a short code leaves out ("FC", "AFC", "SV", "Le"…): they tell no club apart. */
 private val CLUB_AFFIXES = setOf(
