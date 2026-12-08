@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.sportslive.matchday
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.GameStatusStrings
 import com.nuvio.tv.core.sportslive.GameStatusText
+import com.nuvio.tv.core.sportslive.scores.ScoreChip
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
 import com.nuvio.tv.ui.screens.sportslive.agendaTimeText
@@ -20,15 +21,23 @@ internal data class MatchdayStatus(
 /**
  * [game]'s status by its tier (M3, #322): only [MatchdayTier.LIVE] reads LIVE or has a score, unlike [scoreboardStatusLines],
  * which reads LIVE for a game only its addon lists live. [ended] is the word of a game that ended on screen, [kickoff] words
- * a start still ahead (null: none known).
+ * a start still ahead (null: none known). [watching]: the word for a game a player of ours is playing now, whose score and clock
+ * are withheld on purpose (the picture runs behind, live.20 Q18); null when it is not.
  */
-internal fun matchdayStatusOf(game: MatchdayGame, strings: GameStatusStrings, ended: String, kickoff: String?, nowMs: Long): MatchdayStatus {
+internal fun matchdayStatusOf(
+    game: MatchdayGame,
+    strings: GameStatusStrings,
+    ended: String,
+    kickoff: String?,
+    nowMs: Long,
+    watching: String? = null
+): MatchdayStatus {
     val row = game.row
     val status = row.status
     // #468: a delay reads ESPN's word in every mode, never Probably live.
     val delay = (status as? GameStatus.Postponed)?.let { strings.chip.offWord(it.text, strings.postponed) }
     return when (game.tier) {
-        MatchdayTier.LIVE -> liveStatus(row, strings, nowMs)
+        MatchdayTier.LIVE -> liveStatus(row, strings, nowMs, watching)
         MatchdayTier.PROBABLY_LIVE -> when {
             delay != null -> MatchdayStatus(delay)
             status is GameStatus.Checking || row.awaitingScore -> MatchdayStatus(startText(row, strings, nowMs) ?: strings.checkingScore)
@@ -44,10 +53,16 @@ internal fun matchdayStatusOf(game: MatchdayGame, strings: GameStatusStrings, en
     }
 }
 
-/** A confirmed game: LIVE, with its clock and score only when its chip shows them (hidden or protected: "Score hidden"). */
-private fun liveStatus(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Long): MatchdayStatus {
+/**
+ * A confirmed game: LIVE, with its clock and score only when its chip shows them (hidden or protected: "Score hidden"). A game
+ * with neither says why (#1027): [watching] while a player of ours plays it, else "No score yet"; never a bare LIVE.
+ */
+private fun liveStatus(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Long, watching: String?): MatchdayStatus {
     val scores = scoreboardScoresOf(row.chip)
     if (scores is ScoreboardScores.Hidden) return MatchdayStatus(strings.live, strings.chip.hidden, live = true)
+    if (scores is ScoreboardScores.None && (row.chip as? ScoreChip.Live)?.clock == null) {
+        return MatchdayStatus(strings.live, watching ?: strings.listedLive, live = true)
+    }
     // Classic's clock and period; with no chip its lines may word a start instead.
     val lines = if (row.chip == null) null else scoreboardStatusLines(row, strings, kickoff = null, nowMs = nowMs).takeIf { it.live }
     val clock = lines?.primary?.takeIf { it != strings.live }

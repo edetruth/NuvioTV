@@ -159,14 +159,29 @@ class MatchdayLayoutTest {
     }
 
     @Test
-    fun `new games join the end, a new shelf joins below`() {
-        val shown = layout("A" to live, "S" to soon)
-        val held = layout("N" to live, "A" to live, "P" to probably, "S2" to soon, "S" to soon, on = shown)
+    fun `held, new games wait for N new and are counted, never added silently (1028)`() {
+        val shown = layout("A" to live, "S" to soon, "P1" to probably)
+        val held = layout("N" to live, "A" to live, "P" to probably, "P1" to probably, "S2" to soon, "S" to soon, on = shown)
         assertEquals("A", held.stageName)
+        assertEquals(listOf(MatchdayTier.SOON to listOf("S"), MatchdayTier.PROBABLY_LIVE to listOf("P1")), held.names)
+        assertEquals(3, held.pending)
+        // A game that was not a card (no tier yet) and turns into one is a new game too.
+        assertEquals(1, layout("A" to live, "S" to soon, "P1" to probably, "Z" to probably, on = shown).pending)
+        assertEquals(0, layout("A" to live, "S" to soon, "P1" to probably, on = shown).pending)
+    }
+
+    @Test
+    fun `applying N new lays out afresh with every game, a new shelf below`() {
+        val shown = layout("A" to live, "S" to soon)
+        val applied = matchdayLayoutOf(shown, games("N" to live, "A" to live, "P" to probably, "S" to soon), 0, stamp(ScoresMode.SHOW), applied = 1)
+        assertEquals("A", applied.stageName)
+        assertEquals(0, applied.pending)
         assertEquals(
-            listOf(MatchdayTier.SOON to listOf("S", "S2"), MatchdayTier.LIVE to listOf("N"), MatchdayTier.PROBABLY_LIVE to listOf("P")),
-            held.names
+            listOf(MatchdayTier.LIVE to listOf("N"), MatchdayTier.PROBABLY_LIVE to listOf("P"), MatchdayTier.SOON to listOf("S")),
+            applied.names
         )
+        // Held again on the applied layout.
+        assertEquals(1, matchdayLayoutOf(applied, games("A" to live, "N" to live, "P" to probably, "S" to soon, "Q" to soon), 0, stamp(ScoresMode.SHOW), applied = 1).pending)
     }
 
     @Test
