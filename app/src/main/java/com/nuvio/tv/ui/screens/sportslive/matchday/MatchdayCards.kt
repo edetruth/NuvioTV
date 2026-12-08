@@ -1,0 +1,210 @@
+package com.nuvio.tv.ui.screens.sportslive.matchday
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
+import com.nuvio.tv.ui.screens.sportslive.TeamLogoSlot
+import com.nuvio.tv.ui.screens.sportslive.rememberTeamLogoPair
+import com.nuvio.tv.ui.screens.sportslive.singleLineTitle
+import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveFocus
+import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
+import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens.Colors
+
+internal val MatchdayCardWidth = 196.dp
+internal val MatchdayCardHeight = 104.dp
+internal val MatchdayStageHeight = 150.dp
+
+/** A card's two teams in its own order: names, logos (null until both load) and the score. */
+private class Sides(val names: Pair<String, String>?, val title: String)
+
+private fun sidesOf(game: MatchdayGame): Sides {
+    val art = game.row.art
+    return Sides(art?.let { it.first.shortName to it.second.shortName }, singleLineTitle(game.row.item))
+}
+
+/**
+ * One game card (M3-B, #262): the status first (drawn from the game's own tier, [status]), then its two teams with their
+ * logos and, only when [status] carries one, the score. No score is read from anywhere else.
+ */
+@Composable
+internal fun MatchdayCard(
+    game: MatchdayGame,
+    status: MatchdayStatus,
+    onClick: () -> Unit,
+    onFocus: (focused: Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val sides = sidesOf(game)
+    val logos = rememberTeamLogoPair(game.row.art)?.takeUnless { it.failed }
+    val shape = SportsLiveTokens.Radius.RowShape
+    MatchdaySurface(onClick, onFocus, shape, if (status.live) Colors.LiveRow else Colors.Row, modifier.width(MatchdayCardWidth).height(MatchdayCardHeight)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            MatchdayStatusLine(status)
+            val names = sides.names
+            if (names == null) {
+                Text(
+                    text = sides.title,
+                    style = SportsLiveTokens.style(SportsLiveTokens.Type.RowName),
+                    color = Colors.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TeamLine(names.first, logos?.first, logos?.shown == true, status.score?.first, status.score?.leader == 0, 20.dp, SportsLiveTokens.Type.RowName)
+                    TeamLine(names.second, logos?.second, logos?.shown == true, status.score?.second, status.score?.leader == 1, 20.dp, SportsLiveTokens.Type.RowName)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The stage (M3-B): the one confirmed game as a poster, a focusable card like the others. Nothing plays by itself: OK plays,
+ * as on a card. A protected or hidden game shows no score or clock, as [status] says.
+ */
+@Composable
+internal fun MatchdayStage(
+    game: MatchdayGame,
+    status: MatchdayStatus,
+    onClick: () -> Unit,
+    onFocus: (focused: Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val sides = sidesOf(game)
+    val logos = rememberTeamLogoPair(game.row.art)?.takeUnless { it.failed }
+    val shape = SportsLiveTokens.Radius.RowShape
+    MatchdaySurface(onClick, onFocus, shape, Colors.Surface, modifier.fillMaxWidth().height(MatchdayStageHeight)) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            if (logos != null) Box(Modifier.size(STAGE_LOGO), contentAlignment = Alignment.Center) { TeamLogoSlot(logos.first, logos.shown, STAGE_LOGO) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = sides.names?.let { "${it.first}  vs  ${it.second}" } ?: sides.title,
+                    style = SportsLiveTokens.style(SportsLiveTokens.Type.PageTitle),
+                    color = Colors.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    game.row.art?.league?.let {
+                        Text(it.uppercase(), style = SportsLiveTokens.style(SportsLiveTokens.Type.LeagueTag), color = Colors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    MatchdayStatusLine(status)
+                }
+            }
+            status.score?.let { score ->
+                Text(
+                    text = "${score.first} - ${score.second}",
+                    style = SportsLiveTokens.style(SportsLiveTokens.Type.HeroScore),
+                    color = Colors.TextPrimary,
+                    maxLines = 1
+                )
+            }
+            if (logos != null) Box(Modifier.size(STAGE_LOGO), contentAlignment = Alignment.Center) { TeamLogoSlot(logos.second, logos.shown, STAGE_LOGO) }
+        }
+    }
+}
+
+private val STAGE_LOGO = 72.dp
+
+/** The status: the red dot and word for LIVE, the muted word for the rest, and its muted detail (clock and period, start). */
+@Composable
+internal fun MatchdayStatusLine(status: MatchdayStatus, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (status.live) Box(Modifier.size(8.dp).background(Colors.LiveRed, CircleShape))
+        Text(
+            text = status.word,
+            style = SportsLiveTokens.style(SportsLiveTokens.Type.Pill),
+            color = if (status.live) Colors.LiveText else Colors.TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        status.detail?.let {
+            Text(
+                text = it,
+                style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
+                color = Colors.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun TeamLine(name: String, logo: Painter?, logoShown: Boolean, score: Int?, leads: Boolean, logoSize: Dp, style: TextStyle) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (logo != null) TeamLogoSlot(logo, logoShown, logoSize)
+        Text(
+            text = name,
+            style = SportsLiveTokens.style(style),
+            color = if (leads) Colors.TextPrimary else Colors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (score != null) {
+            Text(
+                text = score.toString(),
+                style = SportsLiveTokens.style(SportsLiveTokens.Type.RowScore),
+                color = if (leads) Colors.TextPrimary else Colors.TextSecondary,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/** The one focusable surface of a card or the stage: the Sports & Live ring and lift, the fill 8 % lighter. */
+@Composable
+private fun MatchdaySurface(
+    onClick: () -> Unit,
+    onFocus: (Boolean) -> Unit,
+    shape: androidx.compose.ui.graphics.Shape,
+    fill: Color,
+    modifier: Modifier,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.onFocusChanged { onFocus(it.isFocused) },
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = SportsLiveTokens.Focus.LIFT),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = fill,
+            contentColor = Colors.TextPrimary,
+            focusedContainerColor = SportsLiveFocus.focusedFill(fill),
+            focusedContentColor = Colors.TextPrimary,
+            pressedContainerColor = SportsLiveFocus.focusedFill(fill),
+            pressedContentColor = Colors.TextPrimary
+        ),
+        border = ClickableSurfaceDefaults.border(focusedBorder = SportsLiveFocus.ring(shape), pressedBorder = SportsLiveFocus.ring(shape)),
+        content = content
+    )
+}

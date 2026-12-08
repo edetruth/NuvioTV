@@ -52,4 +52,18 @@ class MatchdaySeamTest {
         }
         assertEquals(listOf("SportsLiveScores.kt"), calls)
     }
+
+    @Test
+    fun `the Matchday screen keeps the section's contract`() {
+        // #262 M3-B: the contract items a Compose test cannot reach on the JVM (KDoc of SportsLiveMatchdayFace).
+        val screen = sources.single { it.name == "MatchdayScreen.kt" }.readText()
+        val needed = listOf(
+            "SportsLiveMiniPlacement.enterSection", "SportsLiveMiniPlacement.leaveSection", "setAwaitingStage(false)",
+            "onScreenVisible(true)", "onScreenVisible(false)", "SportsLivePlayHost(", "startZapSession(",
+            "rememberSportsLiveScoreFeed(", "PublishSportsLiveBoardScores(viewModel, feed)", "matchdayEntrySteps(",
+            "onScreenEntered(", "onLiveNowDrawn(", "onLiveNowFullyDrawn(", "setBrowsing(", "matchdayHubOf(", "holder.update("
+        )
+        assertEquals(emptyList<String>(), needed.filter { it !in screen })
+        assertTrue("plain hiltViewModel only", Regex("""hiltViewModel\(\)""").findAll(screen).count() == 3)
+    }
 }
