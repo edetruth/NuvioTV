@@ -131,7 +131,7 @@ fun SportsLiveScreen(
     val followedTeams by viewModel.followedTeams.collectAsStateWithLifecycle()
     val preview by viewModel.preview.collectAsStateWithLifecycle()
     val playState by playViewModel.state.collectAsStateWithLifecycle()
-    val resultsState by resultsViewModel.uiState.collectAsStateWithLifecycle()
+    val keptResults by resultsViewModel.uiState.collectAsStateWithLifecycle()
     val reminders by remindersViewModel.state.collectAsStateWithLifecycle()
     // The Catch up strip (#58) at the top of Live Now: worked out when the screen resumes, never on a timer.
     val catchUpItems by catchUpViewModel.items.collectAsStateWithLifecycle()
@@ -147,6 +147,8 @@ fun SportsLiveScreen(
     }
     // M2 (#266): the score feed, shared with the Matchday look (SportsLiveScores.kt); the same code, moved.
     val scoreFeed = rememberSportsLiveScoreFeed(scoresViewModel, uiState, sectionTrackedCards(uiState, laterTodayTracked))
+    // #954: Results or a board kept from before more was hidden in Settings is never drawn, not for a frame.
+    val resultsState = keptResults.drawableUnder(scoreFeed.spoilerStamp)
     val scores = scoreFeed.scores
     val protection = scoreFeed.protection
     val scoresMode = scoreFeed.mode
@@ -185,7 +187,8 @@ fun SportsLiveScreen(
     }
     // The list's model (#71): the Scoreboard's rows and the drawn cards, built by the view model off the main thread
     // from the scores shown here; the list draws the board once it is ready.
-    val board by viewModel.board.collectAsStateWithLifecycle()
+    val keptBoard by viewModel.board.collectAsStateWithLifecycle()
+    val board = keptBoard?.takeIf { it.spoilerStamp.mayDrawUnder(scoreFeed.spoilerStamp) }
     // #615 (debug timing): Back to Live now as the user sees it, from this screen's composition to the first frame drawn
     // with Live now's board (often the one kept from before the player; `sportsBack stage=drawn`).
     val enteredAt = remember { System.nanoTime() }

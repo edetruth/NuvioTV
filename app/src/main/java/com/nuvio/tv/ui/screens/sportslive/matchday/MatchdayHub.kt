@@ -2,11 +2,13 @@ package com.nuvio.tv.ui.screens.sportslive.matchday
 
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.confirmedLive
-import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
+import com.nuvio.tv.ui.screens.sportslive.SpoilerStamp
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoard
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveUiState
+import com.nuvio.tv.ui.screens.sportslive.mayDrawUnder
+import com.nuvio.tv.ui.screens.sportslive.spoilerStamp
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveBoardPending
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveListsBoard
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveStaleBoard
@@ -48,17 +50,18 @@ internal fun matchdayTierOf(row: ScoreboardRow): MatchdayTier {
 }
 
 /**
- * The hub for [state] and [board] at [nowMs] under the Scores [mode] now. Loading for any board Classic would not draw
- * (stale, another tab, filter or More live view) and for one built under another Scores mode, or none.
+ * The hub for [state] and [board] at [nowMs] under the score settings now ([spoilers]). Loading for any board Classic would not draw
+ * (stale, another tab, filter or More live view) and for one built under another Scores mode, or none,
+ * or before a my-teams switch went on (#954).
  */
-internal fun matchdayHubOf(state: SportsLiveUiState, board: SportsLiveBoard?, mode: ScoresMode?, nowMs: Long): MatchdayHub {
+internal fun matchdayHubOf(state: SportsLiveUiState, board: SportsLiveBoard?, spoilers: SpoilerStamp, nowMs: Long): MatchdayHub {
     if (!state.hasClaimedCatalogs && !state.isLoading && state.lastRefreshedMs != null) return MatchdayHub.NoAddons
     if (!sportsLiveListsBoard(state) || sportsLiveStaleLiveNow(state, nowMs)) return MatchdayHub.Loading
     if (board == null || sportsLiveStaleBoard(board, nowMs)) return MatchdayHub.Loading
     if (state.selectedTab != SportsLiveTab.LIVE_NOW || state.selectedFilter != null || state.moreLiveOpen) return MatchdayHub.Loading
     if (!board.shows(SportsLiveTab.LIVE_NOW, null) || board.moreLive) return MatchdayHub.Loading
     if (sportsLiveBoardPending(state.selectedTab, board.items, state.visibleItems)) return MatchdayHub.Loading
-    if (board.mode == null || board.mode != mode) return MatchdayHub.Loading
+    if (board.mode == null || board.mode != spoilers.mode || !board.spoilerStamp.mayDrawUnder(spoilers)) return MatchdayHub.Loading
     val rows = board.rows ?: return MatchdayHub.Loading
     if (rows.isEmpty() && state.firstLoadPending) return MatchdayHub.Loading
     return MatchdayHub.Ready(rows.map { MatchdayGame(it, matchdayTierOf(it)) }.filter { it.tier != MatchdayTier.OUT })
