@@ -440,6 +440,165 @@ class SportsLiveGameViewModelTest {
         advanceTimeBy(60_001L); runCurrent()
     }
 
+    /**
+     * #764: the held-final gate as the real one answers for a game being watched ([ResultsRepository.heldFinals] with
+     * Live now's hold): only a final is held, and only for 15 s more each time it is asked while [watching] says so.
+     */
+    private fun TestScope.watchedGamePage(watching: () -> Boolean) = SportsLiveGameViewModel(
+        request = SportsLiveGameRequest(liveEvent()),
+        loadSummary = { _: EspnLeague, _: String -> nextLoad() },
+        settings = settings,
+        followedTeams = followed,
+        follow = {},
+        unfollow = {},
+        now = { testScheduler.currentTime },
+        heldFinals = { events ->
+            events.filter { it.state == ScoreState.POST && it.isFinal && watching() }
+                .associate { it.eventId to testScheduler.currentTime + 15_000L }
+        },
+        heldFinalDue = { if (watching()) testScheduler.currentTime + 15_000L else null }
+    ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
+
+    @Test
+    fun `opened while live, a watched game's final stays held while the player plays, then shows when it stops (764)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW, delaySeconds = 60)
+        var watching = true
+        nextLoad = { GameSummaryLoad.Loaded(liveNba(), final = false) }
+        val vm = watchedGamePage { watching }
+        // A failed assert never leaves the gate's re-ask loop running (it would spin virtual time forever).
+        try {
+            vm.setVisible(true)
+            runCurrent()
+            // Full time while the page is open: the next refresh brings the final.
+            nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
+            advanceTimeBy(SportsLiveGameViewModel.REFRESH_MS + 1L); runCurrent()
+            // Past the score delay, and minutes on, the player still playing: the final arrives but its result stays held.
+            advanceTimeBy(5 * 60_000L); runCurrent()
+            assertSame(nbaSummary, vm.uiState.value.summary)
+            assertTrue(vm.uiState.value.heldBack)
+            assertFalse(vm.uiState.value.showsScore)
+            // The player stops: within one re-ask the final shows.
+            watching = false
+            advanceTimeBy(15_001L); runCurrent()
+            assertFalse(vm.uiState.value.heldBack)
+            assertTrue(vm.uiState.value.showsScore)
+        } finally {
+            watching = false
+            vm.setVisible(false)
+        }
+        runCurrent()
+    }
+
+    @Test
+    fun `the final's hold starts when it shows, never a delay early, as on Live now (764 review B1)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW, delaySeconds = 60)
+        for (watched in listOf(true, false)) {
+            var watching = watched
+            nextLoad = { GameSummaryLoad.Loaded(liveNba(), final = false) }
+            val vm = watchedGamePage { watching }
+            try {
+                vm.setVisible(true)
+                runCurrent()
+                // The final is fetched 30 s in; it is due 60 s later (the score delay), as Live now serves it.
+                nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
+                advanceTimeBy(SportsLiveGameViewModel.REFRESH_MS + 1L); runCurrent()
+                // In between, the delayed live score shows, as on Live now: nothing of it is hidden yet.
+                advanceTimeBy(45_000L); runCurrent()
+                assertEquals("watched $watched", ScoreState.IN, vm.uiState.value.summary?.state)
+                assertFalse("watched $watched", vm.uiState.value.heldBack)
+                assertTrue("watched $watched", vm.uiState.value.showsScore)
+                // Due: the final shows, held only while the game is watched.
+                advanceTimeBy(15_001L); runCurrent()
+                assertSame("watched $watched", nbaSummary, vm.uiState.value.summary)
+                assertEquals("watched $watched", watched, vm.uiState.value.heldBack)
+            } finally {
+                watching = false
+                vm.setVisible(false)
+            }
+            advanceTimeBy(15_001L); runCurrent()
+        }
+    }
+
+    @Test
+    fun `opened after the final on a watched game's held row, the final stays held until the page's Reveal (764)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW, delaySeconds = 60)
+        var watching = true
+        nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
+        val vm = watchedGamePage { watching }
+        try {
+            vm.setVisible(true)
+            runCurrent()
+            // Nothing of the final until Live now's hold answers (15 s while watched).
+            assertNull(vm.uiState.value.summary)
+            // Long past the one 15 s answer, the player still playing: held.
+            advanceTimeBy(3 * 60_000L); runCurrent()
+            assertSame(nbaSummary, vm.uiState.value.summary)
+            assertTrue(vm.uiState.value.heldBack)
+            assertFalse(vm.uiState.value.showsScore)
+            // Reveal on this page shows it.
+            vm.reveal()
+            runCurrent()
+            assertTrue(vm.uiState.value.showsScore)
+            watching = false
+            advanceTimeBy(15_001L); runCurrent()
+            assertFalse(vm.uiState.value.heldBack)
+        } finally {
+            watching = false
+            vm.setVisible(false)
+        }
+        runCurrent()
+    }
+
+    @Test
+    fun `a final fetched, the page left and shown again before it is due, stays held while the game is watched (764 review B2)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW, delaySeconds = 60)
+        var watching = true
+        nextLoad = { GameSummaryLoad.Loaded(liveNba(), final = false) }
+        val vm = watchedGamePage { watching }
+        try {
+            vm.setVisible(true)
+            runCurrent()
+            // The final is fetched 30 s in (due 60 s later); each fetch is a new object, as from the feed.
+            nextLoad = { GameSummaryLoad.Loaded(nbaSummary.copy(), final = true) }
+            advanceTimeBy(SportsLiveGameViewModel.REFRESH_MS + 1L); runCurrent()
+            // The viewer opens the player and comes back before it is due: the page loads afresh.
+            vm.setVisible(false); runCurrent()
+            advanceTimeBy(10_000L); runCurrent()
+            vm.setVisible(true); runCurrent()
+            // Past both due times, the player still playing: the final shows held.
+            advanceTimeBy(5 * 60_000L); runCurrent()
+            assertEquals(ScoreState.POST, vm.uiState.value.summary?.state)
+            assertTrue(vm.uiState.value.heldBack)
+            assertFalse(vm.uiState.value.showsScore)
+            // The player stops: within one re-ask the final shows.
+            watching = false
+            advanceTimeBy(15_001L); runCurrent()
+            assertFalse(vm.uiState.value.heldBack)
+            assertTrue(vm.uiState.value.showsScore)
+        } finally {
+            watching = false
+            vm.setVisible(false)
+        }
+        advanceTimeBy(15_001L); runCurrent()
+    }
+
+    @Test
+    fun `under Real-time scores a final that arrives while the page is open shows at once (764)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW, realTime = true)
+        nextLoad = { GameSummaryLoad.Loaded(liveNba(), final = false) }
+        // The gate holds nothing under Real-time (owner 2026-12-03, #650/#651).
+        val vm = viewModel(SportsLiveGameRequest(liveEvent()))
+        vm.setVisible(true)
+        runCurrent()
+        nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = true) }
+        advanceTimeBy(SportsLiveGameViewModel.REFRESH_MS + 1L); runCurrent()
+        assertSame(nbaSummary, vm.uiState.value.summary)
+        assertFalse(vm.uiState.value.heldBack)
+        assertTrue(vm.uiState.value.showsScore)
+        vm.setVisible(false)
+        runCurrent()
+    }
+
     @Test
     fun `while video plays a live summary waits the live scores' longer delay, never only the setting (643)`() = runTest(mainDispatcherRule.dispatcher) {
         settings.value = ScoreSettings(delaySeconds = 30)
