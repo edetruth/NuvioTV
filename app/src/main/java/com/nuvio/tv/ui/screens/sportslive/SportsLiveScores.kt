@@ -2,14 +2,17 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
 import com.nuvio.tv.core.sportslive.scores.LiveScoreTracking
@@ -149,6 +152,68 @@ internal fun TrackLiveScores(screenId: String, cards: List<SportsLiveItem>, enab
             lifecycleOwner.lifecycle.removeObserver(observer)
             tracker.onStop()
         }
+    }
+}
+
+/** What the section's score feed gives its screen: Classic's, and the Matchday look's (M2, #266). */
+internal data class SportsLiveScoreFeed(
+    val scores: Map<String, ScoreSnapshot>,
+    val mode: ScoresMode?,
+    val revealed: Set<String>,
+    val protection: SpoilerProtection
+)
+
+/**
+ * The section's score feed (M2, #266; moved from the Classic screen, same code): collects the scores, merges the state
+ * build's own, and tracks [cards] for SCREEN_SECTION. Both looks call it: without it no game is ever confirmed live.
+ */
+@Composable
+internal fun rememberSportsLiveScoreFeed(
+    scoresViewModel: SportsLiveScoresViewModel,
+    uiState: SportsLiveUiState,
+    cards: List<SportsLiveItem>
+): SportsLiveScoreFeed {
+    // Live scores for the Live now and Upcoming cards on screen, polled only while the screen is
+    // started and Scores is not Off. Followed teams' games come first in these lists.
+    val allScores by scoresViewModel.scores.collectAsStateWithLifecycle()
+    // live.29 step 6 (#528): under the ESPN-first list a Live now row the truth pass does not confirm shows no score of a
+    // stale snapshot anywhere (row, stage, chips): no score without a feed's answer.
+    // Spoiler protection (#151): the scores come stamped with it; a kept Just ended final is stamped here.
+    val protection by scoresViewModel.protection.collectAsStateWithLifecycle()
+    // #562: the state build's own scores (statuses and scores from one answer), so the stage matches its row; protected
+    // by the protection now (review M1).
+    val scores = remember(allScores, uiState.truthScores, uiState.truthStatuses, protection) {
+        sportsLiveTruthScores(uiState.truthScores?.let { sportsLiveProtectedNow(it, protection) } ?: allScores, uiState.truthStatuses)
+    }
+    val scoresMode by scoresViewModel.mode.collectAsStateWithLifecycle()
+    val revealed by scoresViewModel.revealed.collectAsStateWithLifecycle()
+    TrackLiveScores(
+        screenId = LiveScoresRepository.SCREEN_SECTION,
+        // Live now tracks the whole tab (every filter), so each game's feed answers before it may be
+        // estimated as ended (#60) and the tab count does not change with the filter. J4: and the strip's later-today
+        // games, so their cards get ESPN's logos and names (Mavericks vs Clippers drew "Da… Lo…" untracked).
+        cards = cards,
+        // Under Off too: only the start of games listed live is read then, never a score (live.20, a wrong LIVE).
+        enabled = scoresMode != null,
+        tracking = scoresViewModel.tracking
+    )
+    return SportsLiveScoreFeed(scores, scoresMode, revealed, protection)
+}
+
+/** The board's score inputs (#71), pushed to the view model; both looks call it (M2, #266; moved from the Classic screen). */
+@Composable
+internal fun PublishSportsLiveBoardScores(
+    viewModel: SportsLiveViewModel,
+    scores: Map<String, ScoreSnapshot>,
+    scoresMode: ScoresMode?,
+    revealed: Set<String>,
+    protection: SpoilerProtection,
+    replayMatches: Map<String, ScoreSnapshot>,
+    replaysTabItems: List<SportsLiveItem>
+) {
+    LaunchedEffect(scores, scoresMode, revealed, protection, replayMatches, replaysTabItems) {
+        val saved = sportsLiveSavedReplayKeys(replaysTabItems, replayMatches, protection)
+        viewModel.setBoardScores(SportsLiveBoardScores(scores, scoresMode, revealed, protection, saved, replayMatches))
     }
 }
 

@@ -1,0 +1,229 @@
+package com.nuvio.tv.ui.screens.sportslive.matchday
+
+import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.scores.EspnFixtures
+import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.ProtectedGame
+import com.nuvio.tv.core.sportslive.scores.ScoreChip
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
+import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.domain.model.SportsLiveItem
+import com.nuvio.tv.domain.model.SportsLiveKind
+import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoard
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardInputs
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardScores
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveUiState
+import com.nuvio.tv.ui.screens.sportslive.settledOn
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * M2 (#266): Live now's board rows as Matchday tiers. Rows are built through [SportsLiveBoard.build], so they carry
+ * Classic's real status code.
+ */
+class MatchdayHubTest {
+
+    private val nba = EspnFixtures.events(EspnFixtures.NBA_20261115, EspnLeagueMap.NBA)
+    private val pacersEvent = nba.first { it.eventId == "401909985" }
+    private val lakersEvent = nba.first { it.eventId == "401909986" }
+
+    private fun item(name: String, startMs: Long? = NOW - HOUR, isLive: Boolean = true, isChannel: Boolean = false) = SportsLiveItem(
+        meta = MetaPreview(
+            id = name, type = ContentType.UNKNOWN, rawType = "sport", name = name, poster = null,
+            posterShape = PosterShape.LANDSCAPE, background = null, logo = null, description = null,
+            releaseInfo = null, imdbRating = null, genres = emptyList()
+        ),
+        addonId = "a", addonName = "a", addonBaseUrl = "https://example.invalid", catalogKey = "k", catalogName = "Live",
+        kind = if (isChannel) SportsLiveKind.CHANNELS else SportsLiveKind.EVENTS, isLive = isLive, isChannel = isChannel,
+        startMs = startMs, sport = if (isChannel) null else "Basketball", startHasTimeOfDay = startMs != null,
+        teams = SportsLiveTeams.parse(name)
+    )
+
+    private fun inPlay(event: ScoreSnapshot) = event.copy(
+        state = ScoreState.IN, isFinal = false, clockText = "Q3 4:12",
+        home = event.home.copy(score = 80), away = event.away.copy(score = 88)
+    )
+
+    private val pacers = item("Pacers @ 76ers")
+    private val unlisted = item("Virginia vs North Carolina")
+
+    private fun inputs(
+        items: List<SportsLiveItem>,
+        scores: Map<String, ScoreSnapshot>,
+        mode: ScoresMode? = ScoresMode.SHOW,
+        protection: SpoilerProtection = SpoilerProtection(),
+        tab: SportsLiveTab = SportsLiveTab.LIVE_NOW,
+        filter: String? = null
+    ) = SportsLiveBoardInputs(
+        tab = tab, filter = filter, items = items,
+        scores = SportsLiveBoardScores(scores = scores.mapValues { protection.stamp(it.value) }, mode = mode, protection = protection),
+        ended = emptyMap(), excitement = emptyMap(), followed = emptyList(), clockMs = NOW, logoRevision = 0
+    )
+
+    private fun board(
+        items: List<SportsLiveItem>,
+        scores: Map<String, ScoreSnapshot>,
+        mode: ScoresMode? = ScoresMode.SHOW,
+        protection: SpoilerProtection = SpoilerProtection(),
+        builtAtMs: Long = NOW
+    ) = SportsLiveBoard.build(inputs(items, scores, mode, protection)).copy(builtAtMs = builtAtMs)
+
+    private fun state(items: List<SportsLiveItem>, nowMs: Long = NOW) = SportsLiveUiState(
+        isLoading = false, hasClaimedCatalogs = true, lastRefreshedMs = nowMs, nowMs = nowMs,
+        selectedTab = SportsLiveTab.LIVE_NOW, visibleItems = items
+    )
+
+    private fun tiers(hub: MatchdayHub) = (hub as MatchdayHub.Ready).games.associate { it.row.item.streamKey to it.tier }
+
+    private fun hubOf(
+        items: List<SportsLiveItem>,
+        scores: Map<String, ScoreSnapshot>,
+        mode: ScoresMode? = ScoresMode.SHOW,
+        protection: SpoilerProtection = SpoilerProtection()
+    ) = matchdayHubOf(state(items), board(items, scores, mode, protection), mode, NOW)
+
+    @Test
+    fun `ESPN in play is live`() {
+        val hub = hubOf(listOf(pacers), mapOf(pacers.streamKey to inPlay(pacersEvent)))
+        assertEquals(MatchdayTier.LIVE, tiers(hub)[pacers.streamKey])
+    }
+
+    @Test
+    fun `listed live with no match is probably live`() {
+        val hub = hubOf(listOf(unlisted), emptyMap())
+        assertEquals(MatchdayTier.PROBABLY_LIVE, tiers(hub)[unlisted.streamKey])
+    }
+
+    @Test
+    fun `ESPN scheduled is soon, final is out`() {
+        val soon = item("Lakers @ Suns", NOW + HOUR, isLive = false)
+        val over = item("Pacers @ 76ers", NOW - 3 * HOUR)
+        val scheduled = lakersEvent.copy(state = ScoreState.PRE, isFinal = false, startMs = NOW + HOUR)
+        val hub = hubOf(listOf(soon, over), mapOf(soon.streamKey to scheduled, over.streamKey to pacersEvent))
+        val tiers = tiers(hub)
+        assertEquals(MatchdayTier.SOON, tiers[soon.streamKey])
+        assertTrue(over.streamKey !in tiers)
+    }
+
+    @Test
+    fun `a delayed game is never live`() {
+        val delayed = inPlay(pacersEvent).copy(state = ScoreState.OFF, mayResume = true, clockText = "Delayed")
+        val hub = hubOf(listOf(pacers), mapOf(pacers.streamKey to delayed))
+        assertEquals(MatchdayTier.PROBABLY_LIVE, tiers(hub)[pacers.streamKey])
+        assertTrue((hub as MatchdayHub.Ready).live.isEmpty())
+    }
+
+    @Test
+    fun `a channel showing a game in play is out`() {
+        val channel = item("Pacers @ 76ers", startMs = null, isChannel = true)
+        val hub = hubOf(listOf(channel), mapOf(channel.streamKey to inPlay(pacersEvent)))
+        assertTrue((hub as MatchdayHub.Ready).games.isEmpty())
+    }
+
+    @Test
+    fun `a protected game stays live with no score`() {
+        val protection = SpoilerProtection(games = listOf(ProtectedGame(pacersEvent.eventId, null, null, null, savedAtMs = NOW - 1)), nowMs = NOW)
+        val hub = hubOf(listOf(pacers), mapOf(pacers.streamKey to inPlay(pacersEvent)), protection = protection)
+        val game = (hub as MatchdayHub.Ready).games.single()
+        assertEquals(MatchdayTier.LIVE, game.tier)
+        assertTrue((game.row.chip as? ScoreChip.Live)?.score == null)
+    }
+
+    @Test
+    fun `Hide until focused keeps a live game live with the score hidden`() {
+        val hub = hubOf(listOf(pacers), mapOf(pacers.streamKey to inPlay(pacersEvent)), mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val game = (hub as MatchdayHub.Ready).games.single()
+        assertEquals(MatchdayTier.LIVE, game.tier)
+        assertEquals(ScoreChip.Hidden, game.row.chip)
+    }
+
+    @Test
+    fun `Scores off confirms nothing`() {
+        // Under Off the panel feed carries no snapshot at all, so the listed game reads probably live.
+        val hub = hubOf(listOf(pacers), emptyMap(), mode = ScoresMode.OFF)
+        assertEquals(MatchdayTier.PROBABLY_LIVE, tiers(hub)[pacers.streamKey])
+        assertTrue((hub as MatchdayHub.Ready).live.isEmpty())
+    }
+
+    @Test
+    fun `a final kept in its place is out`() {
+        val first = board(listOf(pacers), mapOf(pacers.streamKey to inPlay(pacersEvent)))
+        val final = SportsLiveBoard.build(inputs(listOf(pacers), mapOf(pacers.streamKey to pacersEvent)))
+            .settledOn(first, setOf(pacers.streamKey), null).copy(builtAtMs = NOW, mode = ScoresMode.SHOW)
+        val row = final.rows!!.single()
+        // It still sits in its old group, yet its status says final: the tier reads the status.
+        assertEquals(first.rows!!.single().group, row.group)
+        assertTrue(row.status is GameStatus.Final)
+        assertTrue((matchdayHubOf(state(listOf(pacers)), final, ScoresMode.SHOW, NOW) as MatchdayHub.Ready).games.isEmpty())
+    }
+
+    @Test
+    fun `LIVE N counts confirmed games only`() {
+        val items = listOf(pacers, unlisted)
+        val hub = hubOf(items, mapOf(pacers.streamKey to inPlay(pacersEvent))) as MatchdayHub.Ready
+        assertEquals(2, hub.games.size)
+        assertEquals(listOf(pacers.streamKey), hub.live.map { it.row.item.streamKey })
+    }
+
+    @Test
+    fun `loading for a board 91 seconds old`() {
+        val items = listOf(pacers)
+        val old = board(items, emptyMap(), builtAtMs = NOW - 91_000L)
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), old, ScoresMode.SHOW, NOW))
+    }
+
+    @Test
+    fun `loading for another tab, a filter, More live or no board`() {
+        val items = listOf(pacers)
+        val live = board(items, emptyMap())
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items).copy(selectedTab = SportsLiveTab.UPCOMING), live, ScoresMode.SHOW, NOW))
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items).copy(selectedFilter = "Basketball"), live, ScoresMode.SHOW, NOW))
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items).copy(moreLiveOpen = true), live, ScoresMode.SHOW, NOW))
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), null, ScoresMode.SHOW, NOW))
+        val filtered = SportsLiveBoard.build(inputs(items, emptyMap(), filter = "Basketball")).copy(builtAtMs = NOW)
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), filtered, ScoresMode.SHOW, NOW))
+        val upcoming = SportsLiveBoard.build(inputs(items, emptyMap(), tab = SportsLiveTab.UPCOMING)).copy(builtAtMs = NOW)
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), upcoming, ScoresMode.SHOW, NOW))
+    }
+
+    @Test
+    fun `loading while the Scores mode is unread or the board was built under another one`() {
+        val items = listOf(pacers)
+        val shown = board(items, mapOf(pacers.streamKey to inPlay(pacersEvent)), mode = ScoresMode.SHOW)
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), shown, null, NOW))
+        // The board was built under Show while the mode is now Hide: its scores could still be on it.
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), shown, ScoresMode.HIDE_UNTIL_FOCUSED, NOW))
+        val unread = board(items, emptyMap(), mode = null)
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), unread, null, NOW))
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), unread, ScoresMode.SHOW, NOW))
+    }
+
+    @Test
+    fun `no add-ons`() {
+        val none = SportsLiveUiState(isLoading = false, hasClaimedCatalogs = false, lastRefreshedMs = NOW, nowMs = NOW)
+        assertEquals(MatchdayHub.NoAddons, matchdayHubOf(none, null, ScoresMode.SHOW, NOW))
+        // Still resolving the add-ons: loading, not the empty card.
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(none.copy(lastRefreshedMs = null), null, ScoresMode.SHOW, NOW))
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(none.copy(isLoading = true), null, ScoresMode.SHOW, NOW))
+    }
+
+    @Test
+    fun `an empty loaded list is ready, not loading`() {
+        val hub = matchdayHubOf(state(emptyList()), board(emptyList(), emptyMap()), ScoresMode.SHOW, NOW)
+        assertEquals(MatchdayHub.Ready(emptyList()), hub)
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(emptyList()).copy(firstLoadPending = true), board(emptyList(), emptyMap()), ScoresMode.SHOW, NOW))
+    }
+
+    private companion object {
+        const val NOW = 1_800_000_000_000L
+        const val HOUR = 3_600_000L
+    }
+}
