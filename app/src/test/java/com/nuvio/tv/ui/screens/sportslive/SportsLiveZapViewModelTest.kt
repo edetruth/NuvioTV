@@ -253,6 +253,41 @@ class SportsLiveZapViewModelTest {
     }
 
     @Test
+    fun `739 B3 while paused a covered game with no snapshot past its length stays live for Up next, as on Live now`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        // Hiding the score while behind live must not change any STATUS: Scores is Show, an NBA game no feed has answered for
+        // yet started 6 h ago. Live now keeps it live (a covered game waits for its feed), so Up next must offer it paused too.
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val hawks = game("Atlanta Hawks at San Antonio Spurs").copy(startMs = System.currentTimeMillis() - 6 * 60 * 60_000L, startHasTimeOfDay = true)
+        val watch = SportsLiveGameWatch()
+        val viewModel = fullTimeViewModel(MutableStateFlow(emptyMap()), ScoresMode.SHOW, pacers, listOf(hawks), watch = watch)
+        try {
+            runCurrent()
+            viewModel.onPaused(true)
+            runCurrent()
+            assertTrue(viewModel.scoresHidden.value)
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            assertEquals(hawks, viewModel.endCard.value!!.next)
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
+    fun `1048 paused under Never show the footer does not claim the scores are hidden`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val viewModel = fullTimeViewModel(MutableStateFlow(mapOf(pacers.streamKey to inPlay)), ScoresMode.OFF, pacers, emptyList())
+        try {
+            runCurrent()
+            viewModel.onPaused(true)
+            runCurrent()
+            assertFalse(viewModel.scoresHidden.value)
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
     fun `the toast claims its game only when shown, and goes if the alerts announced it meanwhile`() = runPanelTest(mainDispatcherRule.dispatcher) {
         val pacers = game("Indiana Pacers at Philadelphia 76ers")
         val scores = MutableStateFlow(mapOf(pacers.streamKey to inPlay))
