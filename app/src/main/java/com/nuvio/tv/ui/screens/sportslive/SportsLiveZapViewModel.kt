@@ -719,8 +719,8 @@ class SportsLiveZapViewModel internal constructor(
             }
             val truthStatuses = fromTruth?.statuses.orEmpty()
             val grouped = groupPanelRows(
-                ordered + panelSplit.justEnded, boardScores, shownScoresMode, revealed, nowMs, ended, logos, keepOrder = true, unconfirmed = unconfirmed,
-                truth = truthStatuses
+                ordered + panelSplit.justEnded, boardScores, scoresMode, revealed, nowMs, ended, logos, keepOrder = true, unconfirmed = unconfirmed,
+                truth = truthStatuses, shown = shownScoresMode
             )
             // #164: while the panel is open its order stays as it opened (rows update in place, new ones go to the end of
             // their group, gone ones stay dimmed); a new chip or two idle minutes take the fresh order. Closed: fresh.
@@ -802,7 +802,7 @@ class SportsLiveZapViewModel internal constructor(
             val nowRow = listed?.takeIf { watchedScore == null }
                 ?: groupPanelRows(
                     listOf(listed?.item ?: current.list.all.firstOrNull { it.streamKey == playingKey } ?: session.current),
-                    boardScores, current.shownMode, current.revealed, current.nowMs, current.ended, logos, truth = nowTruth
+                    boardScores, current.mode, current.revealed, current.nowMs, current.ended, logos, truth = nowTruth, shown = current.shownMode
                 ).firstOrNull()?.let { built -> listed?.let { built.copy(placed = it.placed, isNew = it.isNew, gone = it.gone) } ?: built }
             // J7: the game played before this one, while it is still live and in the panel's filter, under Now playing.
             val backItem = SportsLiveJustWatched.shared.justWatched(
@@ -811,7 +811,7 @@ class SportsLiveZapViewModel internal constructor(
             )
             val backRow = backItem?.let { item ->
                 current.rows.firstOrNull { it.item.streamKey == item.streamKey }
-                    ?: groupPanelRows(listOf(item), boardScores, current.shownMode, current.revealed, current.nowMs, current.ended, logos, truth = current.truth).firstOrNull()
+                    ?: groupPanelRows(listOf(item), boardScores, current.mode, current.revealed, current.nowMs, current.ended, logos, truth = current.truth, shown = current.shownMode).firstOrNull()
             }
             val drawn = (if (nowRow == null || nowRow in current.rows) current.rows else current.rows + nowRow)
                 .let { rows -> if (backRow == null || backRow in rows) rows else rows + backRow }
@@ -831,7 +831,7 @@ class SportsLiveZapViewModel internal constructor(
                     if (current.truth.isEmpty()) counts else counts.filterValues { it > 0 }
                 },
                 // #83: each row drawn as the Scoreboard draws it.
-                boards = panelBoards(drawn, boardScores, current.shownMode, current.revealed, current.nowMs, current.ended, current.list.followed, liveScores.unmatched.value, current.favorites)
+                boards = panelBoards(drawn, boardScores, current.mode, current.revealed, current.nowMs, current.ended, current.list.followed, liveScores.unmatched.value, current.favorites, shown = current.shownMode)
                     .let { boards -> withPanelAwaiting(boards, current.awaiting) }
                     .associateBy { it.board.item.streamKey },
                 boxScores = current.rows

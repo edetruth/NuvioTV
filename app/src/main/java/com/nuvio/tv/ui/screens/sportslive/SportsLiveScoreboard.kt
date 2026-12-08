@@ -165,7 +165,9 @@ internal fun scoreboardRowOf(
     nowMs: Long,
     followsSide: (SportsLiveItem, String) -> Boolean,
     art: GameArt?,
-    tab: SportsLiveTab = SportsLiveTab.LIVE_NOW
+    tab: SportsLiveTab = SportsLiveTab.LIVE_NOW,
+    /** #1063: false while the player hides scores (behind live): a live row's progress bar reads its start, not ESPN's clock. */
+    clockShown: Boolean = true
 ): ScoreboardRow {
     val item = row.item
     // One status source (#102): the row's group is its game's status, as in the panel and the cards.
@@ -190,7 +192,7 @@ internal fun scoreboardRowOf(
         startsIn = (status as? GameStatus.StartingSoon)?.let { GameStatus.startsIn(it.startMs, nowMs) },
         status = status,
         progress = if (group == ScoreboardGroup.LIVE && status is GameStatus.Live) {
-            SportsLiveProgress.share(item, status.event, nowMs)
+            SportsLiveProgress.share(item, status.event?.takeIf { clockShown }, nowMs)
         } else {
             null
         },

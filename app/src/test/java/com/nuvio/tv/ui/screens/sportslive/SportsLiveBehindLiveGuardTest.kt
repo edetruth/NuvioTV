@@ -24,6 +24,29 @@ class SportsLiveBehindLiveGuardTest {
     }
 
     @Test
+    fun `1063 the panel's status builders take the real Scores mode, the drawn mode only as shown`() {
+        val text = src("ui/screens/sportslive/SportsLiveZapViewModel.kt")
+        val drawn = Regex("""\b(shownScoresMode|current\.shownMode)\b""")
+        var calls = 0
+        Regex("""\b(groupPanelRows|panelBoards)\(""").findAll(text).forEach { call ->
+            // The call's arguments, up to its closing parenthesis.
+            var depth = 1
+            var at = call.range.last + 1
+            while (depth > 0) {
+                when (text[at]) { '(' -> depth++; ')' -> depth-- }
+                at++
+            }
+            val args = text.substring(call.range.last + 1, at - 1)
+            calls++
+            drawn.findAll(args).forEach { use ->
+                assertTrue("${call.value} takes the drawn mode outside shown = : $args", args.substring(0, use.range.first).trimEnd().endsWith("shown ="))
+            }
+            assertTrue("${call.value} draws without the player's mode: $args", Regex("""shown = (shownScoresMode|current\.shownMode)""").containsMatchIn(args))
+        }
+        assertTrue(calls >= 4)
+    }
+
+    @Test
     fun `all three players report a pause and the alerts drop score toasts behind live`() {
         assertTrue(src("ui/screens/player/SportsLiveZapOverlay.kt").contains("onPaused = viewModel::onPaused"))
         assertTrue(src("ui/screens/sportslive/dual/DualPlayers.kt").contains("onPaused(item, !player.playWhenReady)"))

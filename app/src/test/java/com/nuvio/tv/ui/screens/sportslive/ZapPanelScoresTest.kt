@@ -457,6 +457,76 @@ class ZapPanelScoresTest {
     }
 
     @Test
+    fun `1063 pausing never turns a not started or postponed game LIVE in the panel (classic list)`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        // Listed live by its source, but ESPN has it not started (PRE) or postponed (OFF): Scores Show, the classic list.
+        val pre = lakersEvent.copy(state = ScoreState.PRE, isFinal = false, clockText = "8:00 PM")
+        val off = hornetsEvent.copy(state = ScoreState.OFF, isFinal = false, clockText = "Postponed")
+        val provider = object : ScoreProvider {
+            override suspend fun scoreboard(league: EspnLeague, date: LocalDate) =
+                ScoreboardResult(if (league == EspnLeagueMap.NBA) listOf(pre, off) else emptyList())
+        }
+        val scores = LiveScoresRepository(
+            provider = provider, settings = MutableStateFlow(ScoreSettings()), scope = backgroundScope,
+            now = { now + testScheduler.currentTime }, zone = { ZoneOffset.UTC }, jitter = { 0L },
+            espnStarts = SportsLiveEspnStarts()
+        )
+        val postponed = item("Charlotte Hornets at LA Clippers", hornetsEvent.startMs)
+        val (viewModel, _) = panelViewModel(scores, extra = listOf(postponed), recentLinks = true)
+        val lakers = "Los Angeles Lakers at Phoenix Suns"
+        PanelTests.open(viewModel)
+        try {
+            runCurrent()
+            advanceTimeBy(5_000); runCurrent()
+            viewModel.onPlayerStarted(true)
+            runCurrent()
+            fun read() = viewModel.panel.value!!.let { panel ->
+                listOf(lakers, postponed.meta.name).map { name ->
+                    val row = panel.rows.first { it.item.meta.name == name }
+                    val board = panel.boards.getValue(row.item.streamKey).board
+                    listOf(row.status::class, row.group, row.section, board.status::class, board.group)
+                }
+            }
+            val playing = read()
+            assertEquals(GameStatus.StartingSoon::class, playing[0][0])
+            assertEquals(GameStatus.Postponed::class, playing[1][0])
+            viewModel.onPaused(true)
+            runCurrent()
+            advanceTimeBy(5_000); runCurrent()
+            assertTrue(viewModel.scoresHidden.value)
+            assertEquals(playing, read())
+        } finally {
+            viewModel.closePanel()
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
+    fun `1063 behind live a row keeps its real status but draws no score, clock or clock-read progress`() {
+        val card = item("Indiana Pacers at Philadelphia 76ers", now - HOUR)
+        val scores = mapOf(card.streamKey to live(pacersEvent, "Q3 4:12", 88, 80))
+        for (real in listOf(ScoresMode.SHOW, ScoresMode.HIDE_UNTIL_FOCUSED)) {
+            val row = groupPanelRows(listOf(card), scores, real, setOf(card.streamKey), now, shown = ScoresMode.OFF).single()
+            assertTrue((row.status as GameStatus.Live).event != null)
+            assertNull(row.chip)
+            val board = panelBoards(listOf(row), scores, real, setOf(card.streamKey), now, shown = ScoresMode.OFF).single()
+            assertNull(board.situation)
+            assertNull(board.event)
+            assertNull(board.board.tennis)
+            assertEquals(com.nuvio.tv.core.sportslive.SportsLiveProgress.share(card, null, now), board.board.progress)
+        }
+        // An ESPN final with no Just ended verdict (in its grace) reads as the final behind live too, never LIVE.
+        val finished = item("Charlotte Hornets at LA Clippers", now - 3 * HOUR)
+        val finalRow = groupPanelRows(listOf(finished), mapOf(finished.streamKey to hornetsEvent), ScoresMode.SHOW, emptySet(), now, shown = ScoresMode.OFF).single()
+        assertTrue(finalRow.status is GameStatus.Final)
+        assertNull(finalRow.chip)
+        // Drawn as set: the clock reads through, as before.
+        val shownRow = groupPanelRows(listOf(card), scores, ScoresMode.SHOW, emptySet(), now).single()
+        val shownBoard = panelBoards(listOf(shownRow), scores, ScoresMode.SHOW, emptySet(), now).single()
+        assertTrue(shownRow.chip is ScoreChip.Live)
+        assertEquals(com.nuvio.tv.core.sportslive.SportsLiveProgress.share(card, scores.getValue(card.streamKey), now), shownBoard.board.progress)
+    }
+
+    @Test
     fun `logos learned while the panel is open appear on its rows`() = runPanelTest(mainDispatcherRule.dispatcher) {
         val provider = object : ScoreProvider {
             override suspend fun scoreboard(league: EspnLeague, date: LocalDate) = ScoreboardResult(emptyList())
