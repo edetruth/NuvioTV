@@ -1124,6 +1124,8 @@
     <string name="sports_live_matchday_shelf_live">Live</string>
     <string name="sports_live_matchday_shelf_soon">Starting soon</string>
     <string name="sports_live_matchday_ended">Ended</string>
+    <string name="sports_live_matchday_shelf_count">%1$s · %2$d</string>
+    <string name="sports_live_matchday_live_games_need_espn">Games are confirmed live, with scores, only when Live Now: classic list is off.</string>
     <string name="sports_live_matchday_loading">Loading games</string>
     <string name="sports_live_matchday_still_loading">Still loading</string>
     <string name="sports_live_matchday_nothing_live">Nothing live right now</string>

@@ -65,3 +65,16 @@ private fun startText(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Lon
     } ?: return null
     return String.format(if (start > nowMs) strings.startsAt else strings.startedAt, agendaTimeText(start))
 }
+
+/** A live tennis match's set columns in the card's team order: [first] and [second] games per set, [servingFirst] the server. */
+internal data class MatchdaySets(val first: List<Int>, val second: List<Int>, val servingFirst: Boolean?)
+
+/**
+ * The set columns to draw on [game]'s card (#989): only for a confirmed live match whose chip shows the score. The row has none
+ * under Hide before the reveal or for a protected game, and a hidden chip is refused again here, so none is ever drawn then.
+ */
+internal fun matchdayTennisOf(game: MatchdayGame): MatchdaySets? {
+    val columns = game.row.tennis ?: return null
+    if (game.tier != MatchdayTier.LIVE || scoreboardScoresOf(game.row.chip) is ScoreboardScores.Hidden) return null
+    return MatchdaySets(columns.first, columns.second, columns.servingFirst)
+}

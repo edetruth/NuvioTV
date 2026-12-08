@@ -254,6 +254,48 @@ class MatchdayFocusTest {
         assertEquals(listOf(false), seen)
     }
 
+    // ---- #998 F2, F7 and #1002: focus after "N new", another profile
+
+    @Test
+    fun `after N new focus goes to the stage else the first card even after a key press`() {
+        val withStage = layout("A" to live, "B" to probably, "S" to soon)
+        val memory = MatchdayFocusMemory().also { it.restedOn(k("S"), withStage) }
+        assertEquals(
+            MatchdayFocus.Card(k("A")),
+            matchdayFocusOf(MatchdayScreenState.GAMES, withStage, memory, keyPressed = true, settled = true, backFromGuide = false, refocus = true)
+        )
+        val noStage = layout("B" to probably, "S" to soon)
+        assertEquals(
+            MatchdayFocus.Card(k("B")),
+            matchdayFocusOf(MatchdayScreenState.GAMES, noStage, memory, keyPressed = true, settled = true, backFromGuide = false, refocus = true)
+        )
+    }
+
+    @Test
+    fun `a redo of focus waits while loading and without games`() {
+        for (state in listOf(MatchdayScreenState.LOADING, MatchdayScreenState.LOADING_SLOW)) {
+            assertEquals(MatchdayFocus.None, matchdayFocusOf(state, null, MatchdayFocusMemory(), true, true, false, refocus = true))
+        }
+        assertEquals(
+            MatchdayFocus.None,
+            matchdayFocusOf(MatchdayScreenState.UNREACHABLE, null, MatchdayFocusMemory(), true, true, false, refocus = true)
+        )
+    }
+
+    @Test
+    fun `another profile forgets the card left and an unknown one changes nothing`() {
+        val shown = layout("A" to live, "B" to probably)
+        val memory = MatchdayFocusMemory().also { it.forProfile(1); it.restedOn(k("B"), shown) }
+        memory.forProfile(null)
+        memory.forProfile(1)
+        assertEquals(k("B"), memory.key)
+        memory.forProfile(2)
+        assertNull(memory.key)
+        assertEquals(emptyList<String>(), memory.order)
+        assertEquals(MatchdayFocus.Card(k("A")), focus(MatchdayScreenState.GAMES, shown, memory))
+    }
+
+
     private companion object {
         const val NOW = 1_700_000_000_000L
         const val HOUR = 3_600_000L

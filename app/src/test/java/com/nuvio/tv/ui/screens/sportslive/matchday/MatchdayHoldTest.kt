@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.input.key.Key
 import org.junit.Test
 
 /** M3-B (#262 #986): the layout holder (afresh until the first key), LIVE N from the layout, and the play guard. */
@@ -158,6 +159,30 @@ class MatchdayHoldTest {
         )
         assertEquals(listOf(MatchdayEntryStep.CLOSE_MORE_LIVE), matchdayEntrySteps(SportsLiveTab.LIVE_NOW, null, true))
     }
+
+    @Test
+    fun `only keys that move pick or leave count as the first key press`() {
+        for (key in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.Enter, Key.Back)) {
+            assertTrue("$key", matchdayCountsAsKeyPress(key))
+        }
+        for (key in listOf(Key.VolumeUp, Key.VolumeDown, Key.VolumeMute, Key.MediaPlayPause, Key.A)) {
+            assertFalse("$key", matchdayCountsAsKeyPress(key))
+        }
+    }
+
+    @Test
+    fun `a shelf says its count only when it runs off the screen`() {
+        assertNull(matchdayShelfCount(0))
+        assertNull(matchdayShelfCount(MATCHDAY_SHELF_VISIBLE))
+        assertEquals(MATCHDAY_SHELF_VISIBLE + 1, matchdayShelfCount(MATCHDAY_SHELF_VISIBLE + 1))
+        assertEquals(7, matchdayShelfCount(7))
+    }
+
+    @Test
+    fun `the cold open window is a few seconds`() {
+        assertTrue(MATCHDAY_COLD_OPEN_MS in 3_000L..15_000L)
+    }
+
 
     private companion object {
         const val NOW = 1_700_000_000_000L
