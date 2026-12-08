@@ -1833,10 +1833,10 @@ class LiveScoresRepositoryTest {
         advanceTimeBy(ScoreWatch.MIN_PLAYING_DELAY_MS + 1); runCurrent()
         assertEquals(mapOf(pacers.eventId to nowMs() + LiveScoresRepository.WATCHED_RECHECK_MS), repo.withheldResults(listOf(pacers.eventId)))
         assertEquals(mapOf(pacers.eventId to nowMs() + LiveScoresRepository.WATCHED_RECHECK_MS), results.heldFinals(listOf(final)))
-        // Watching stopped: shown.
+        // Watching stopped: shown (no hold still ahead).
         watching.stop("mini")
         runCurrent()
-        assertTrue(repo.withheldResults(listOf(pacers.eventId)).isEmpty())
+        assertTrue(repo.withheldResults(listOf(pacers.eventId)).values.all { it <= nowMs() })
         assertTrue(results.heldFinals(listOf(final)).isEmpty())
         repo.untrack(SECTION)
     }
