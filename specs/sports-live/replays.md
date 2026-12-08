@@ -102,7 +102,7 @@ replays with their own lifetime rule (below).
   (Replays and Catch up cards) and moves to the game's id on the next start.
 - A replay's player has no zap session, so Hold OK there opens the app-wide Hold OK sheet (Report a problem and Cancel only, `SportsLiveHoldOkHost`).
 - **Replay gate** (`SportsLiveReplayGate`, #117, #686): every replay the Replays tab lists (and its other sources' copies),
-  whether or not the section was opened (Home's background load teaches it too), is remembered on the device for 14 days
+  whether or not the section was opened (Home's background load teaches it too), is remembered on the device for 70 days (at least the Calendar look-back, #776; [Replay gate](/sports-live/replay-gate.md))
   after it was last listed (newest 3,000), with its first listing, start, sides and strict ESPN game, the same after a
   restart. Opened from anywhere else (Search, the
   Library, Continue Watching, Home rows, a back stack restored after the app was closed) it is masked whenever the

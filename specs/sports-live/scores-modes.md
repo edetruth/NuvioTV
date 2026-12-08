@@ -222,7 +222,11 @@ event (Team page rows, Standings rows).
   reads the live scores' own hold (`LiveScoresRepository.withheldResults`: a final the score delay still serves withheld
   or not final yet, and a game being watched, asked again every 15 s so it stays held until the viewer stops watching,
   also while no screen collects the live scores (a page over the mini player: the playing card's matched game is kept, #1020);
-  never under Real-time scores, which hold no final anywhere but the watched card's own mask); its own rule (#646) covers finals the live scores never
+  never under Real-time scores, which hold no final anywhere but the watched card's own mask). The game being watched is one
+  answer for every surface (#1031): what plays is read from the players at the moment of asking, the playing card's game is
+  its last match (a kept score drawn counts; it stays after the card leaves the list), so Live now also masks another card of
+  that game; the gate passes the settings it just read (Real-time scores changed while no screen collects counts at once);
+  its own rule (#646) covers finals the live scores never
   served. Results, Catch up, the Team page, the Player card and the Game page read it; Live now, Your teams, the Home row,
   alerts, the in-player guide and Replays read the delayed scores themselves. On a page, a held final shows only after a
   Reveal pressed on that page (`HeldFinal`), never by the Reveal or Scores Show state it was opened with. Source guard:

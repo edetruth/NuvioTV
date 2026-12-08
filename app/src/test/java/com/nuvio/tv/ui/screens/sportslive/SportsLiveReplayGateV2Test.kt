@@ -567,7 +567,7 @@ class SportsLiveReplayGateV2Test {
     @Test
     fun `a clock set back after a boot clock ahead judges every replay again at once (BLOCK-6)`() {
         val store = MemoryStore(KnownReplayCodec.encode(listOf(KnownReplay.of(game(), t0))))
-        now = t0 + 30 * day
+        now = t0 + SportsLiveReplayGate.KEEP_MS + day
         restart(store)
         SportsLiveReplayGate.onRule(rule(ScoresMode.OFF))
         assertFalse(SportsLiveReplayGate.hides("g1"))

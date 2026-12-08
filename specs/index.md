@@ -11,6 +11,7 @@ description: "Source of truth for what the Nuvio Live app (Sports & Live section
 * [Home Live now row](/sports-live/home-live-row.md) - the synthetic Live now row on Home, its hero line and card menu
 * [Scores modes](/sports-live/scores-modes.md) - Show, Hide until I reveal, Off (Never show): what each shows, loads and times
 * [Score-derived tags](/sports-live/hidden-score-tags.md) - a tag or close-finish alert from the score shows only where the score shows; programme titles are no game
+* [Replay gate](/sports-live/replay-gate.md) - Search, Library, Continue Watching, Calendar and launcher rows hide a replay whose result the profile hides; kept 70 days
 * [Player panel](/sports-live/player-panel.md) - the live games guide opened inside the full player
 * [Upcoming](/sports-live/upcoming.md) - the Agenda by day and start time, day bar, Remind me and Watch
 * [Results](/sports-live/results.md) - finished games by day, Jump to, hidden scores and reveals, Watch replay

@@ -116,6 +116,8 @@ internal fun SportsLiveGuideTable(
     memory: GuideRowMemory = remember { GuideRowMemory() },
     /** The scores' hold for the stream playing, m:ss ([scoreHoldText], TV report #14); null: no hold line. */
     scoreHold: String? = null,
+    /** #739: the viewer is behind live; every score is hidden and the footer says why, in place of the hold. */
+    scoresHidden: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val guide = state?.guide
@@ -321,6 +323,7 @@ internal fun SportsLiveGuideTable(
             legend = keysHint,
             position = guidePosition(gameLines, start),
             scoreHold = scoreHold,
+            scoresHidden = scoresHidden,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
@@ -711,7 +714,7 @@ private fun GuideScoreTime(row: GuideRow, style: TextStyle, modifier: Modifier =
  * the table's [position] ("6–10 of 56", live.26), the position last so it always sits at the line's end.
  */
 @Composable
-private fun GuideFooter(legend: Boolean, position: GuidePosition?, scoreHold: String? = null, modifier: Modifier = Modifier) {
+private fun GuideFooter(legend: Boolean, position: GuidePosition?, scoreHold: String? = null, scoresHidden: Boolean = false, modifier: Modifier = Modifier) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = stringResource(R.string.sports_live_guide_footer),
@@ -735,9 +738,9 @@ private fun GuideFooter(legend: Boolean, position: GuidePosition?, scoreHold: St
         }
         Spacer(modifier = Modifier.weight(1f))
         // TV report #14: why the scores trail ESPN, on the right, after the keys (which keep their room).
-        scoreHold?.let { hold ->
+        (if (scoresHidden) stringResource(R.string.sports_live_scores_hidden_behind) else scoreHold?.let { stringResource(R.string.sports_live_scores_held, it) })?.let { line ->
             Text(
-                text = stringResource(R.string.sports_live_scores_held, hold),
+                text = line,
                 style = SportsLiveTokens.style(GuideType.Footer),
                 color = Colors.TextMuted,
                 maxLines = 1,
@@ -746,7 +749,7 @@ private fun GuideFooter(legend: Boolean, position: GuidePosition?, scoreHold: St
             )
         }
         if (position != null) {
-            if (scoreHold != null) Spacer(modifier = Modifier.width(24.dp))
+            if (scoreHold != null || scoresHidden) Spacer(modifier = Modifier.width(24.dp))
             Text(
                 text = stringResource(R.string.sports_live_guide_position, position.first, position.last, position.total),
                 style = SportsLiveTokens.style(GuideType.Footer),

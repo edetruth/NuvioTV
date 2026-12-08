@@ -58,6 +58,10 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   countdown under it) and neither is cut off (#1002; the stage, which is wide, keeps them on one line). A confirmed live tennis match
   shows its set columns in place of the score (games per set, the set in play bold, a dot before the server), on the card and
   on the stage; none when Scores are hidden or the game is protected, and never for a game that is not confirmed live (#989).
+- **League tag** (#1002): a small muted tag on the status word's line, right aligned (max 72 dp, one line, ellipsis), Classic's own word 
+  (`rowTagOf`: ESPN's league, the card's sport, else the sport its text tells; a live tennis match its tour). It names a competition only,
+  never a round, stage or result, so it is the same under Hide and for a protected game. The stage already shows the league. Names are never
+  shortened to fit it: the word and the tag give way first.
 - **Long shelf**: a shelf with more than 4 cards says its count after its name ("Probably live · 7"), so the user knows how far it
   runs (#1002; the spec was silent, the choice is on the issue).
 
@@ -77,7 +81,7 @@ The look draws Classic until the stored choice is read and says Matchday (also a
 
 # Focus entry and return
 - First focus: the stage, else the first card, else the state's button. Never moves after a key press (a card never takes focus from the user).
-- OK on a card plays it (a mini player's own game goes back full screen). Back from the player: focus returns to the card left, else
+- OK on a card plays it (a mini player's own game goes back full screen); on a card that reads Ended it plays nothing and shows the toast "Ended" (#998 F5; Probably ended and called-off cards still play as in Classic). Back from the player: focus returns to the card left, else
   the nearest one still listed (`sportsLiveKeyAfterRemoval`), else the stage. After 90 s the board is refused first (Loading), and focus waits for the games.
 - Until the first key press every board lays out afresh (a cold open whose ESPN answer comes late still gets its stage, #986), but
   only for 8 s after the first games are drawn; a viewer who presses nothing then gets the same hold, so nothing moves under
@@ -131,5 +135,4 @@ from the row's own chip, never a raw event. One score feed and the section's own
 
 # Known gaps
 Nothing here has been seen on a TV yet (draft): focus map, sizes, the mini player against a focused card, open and Back timings (#715).
-Names show as the addon wrote them (capitals for some, no crest) and a card has no sport or league tag; whether to normalise them
-is a design question (#1002 item 2). OK on an Ended card still tries to play, as in Classic (#998 F5). A key pressed before ESPN answers leaves no stage that visit (#986). "Next up" is not built (#333).
+Names show as the addon wrote them (capitals for some, no crest): never rewritten or re-cased (owner, #1002 item 2). OK on an Ended card does not play (see Cards). A key pressed before ESPN answers leaves no stage that visit (#986). "Next up" is not built (#333).

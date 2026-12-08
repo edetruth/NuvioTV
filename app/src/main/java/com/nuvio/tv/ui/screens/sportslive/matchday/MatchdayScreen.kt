@@ -52,6 +52,8 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
 import com.nuvio.tv.core.sportslive.SportsLivePlayingGame
+import com.nuvio.tv.core.sportslive.SportsLiveToastKind
+import com.nuvio.tv.core.sportslive.SportsLiveToasts
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
@@ -522,6 +524,10 @@ private fun MatchdayBody(
             ?.let { agendaTimeText(it) }
         matchdayStatusOf(game, strings, endedWord, kickoff, nowMs, watchingWord.takeIf { isWatching(game, miniPlaying) })
     }
+    // #1002 (#998 F5): OK on a game that ended says so (the app's toast), it does not try to play.
+    val openGame: (MatchdayGame) -> Unit = { game ->
+        if (matchdayOkOf(game) == MatchdayOk.PLAY) play(game.row.item) else SportsLiveToasts.show(SportsLiveToastKind.INFO, endedWord)
+    }
     val focusOf: (MatchdayGame, Boolean) -> Unit = { game, focused ->
         if (focused) {
             memory.restedOn(game.row.item.streamKey, layout)
@@ -539,7 +545,7 @@ private fun MatchdayBody(
                 MatchdayStage(
                     game = stage,
                     status = statusOf(stage),
-                    onClick = { play(stage.row.item) },
+                    onClick = { openGame(stage) },
                     onFocus = { focused -> focusOf(stage, focused) },
                     modifier = Modifier.focusRequester(cardRequesters.getOrPut(stage.row.item.streamKey) { FocusRequester() })
                 )
@@ -566,7 +572,7 @@ private fun MatchdayBody(
                             MatchdayCard(
                                 game = game,
                                 status = statusOf(game),
-                                onClick = { play(game.row.item) },
+                                onClick = { openGame(game) },
                                 onFocus = { focused -> focusOf(game, focused) },
                                 modifier = Modifier.focusRequester(cardRequesters.getOrPut(game.row.item.streamKey) { FocusRequester() })
                             )
