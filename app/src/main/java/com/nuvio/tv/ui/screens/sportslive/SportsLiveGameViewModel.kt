@@ -505,8 +505,9 @@ class SportsLiveGameViewModel internal constructor(
                         if (page.value.summary == null && values.nextDueAt(now()) == null) {
                             page.update { it.copy(status = GameLoadStatus.FAILED, retrying = false) }
                         }
-                        // A live game tries again at the next refresh; anything else stays as it is.
-                        event.state == ScoreState.IN || page.value.summary?.isLive == true
+                        // #890: one failed fetch never freezes the page (a stuck screen): it asks again at the next refresh
+                        // unless the page already shows a final (nothing left to change).
+                        page.value.summary?.isFinal != true
                     }
                 }
                 nextFetchAt = if (live) kickoffAt?.takeIf { it > now() } ?: (now() + REFRESH_MS) else Long.MAX_VALUE
