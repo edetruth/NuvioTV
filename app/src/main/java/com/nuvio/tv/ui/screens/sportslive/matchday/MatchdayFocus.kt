@@ -33,7 +33,7 @@ internal fun matchdayScreenStateOf(hub: MatchdayHub, layout: MatchdayLayout?, un
     hub is MatchdayHub.NoAddons -> MatchdayScreenState.NO_ADDONS
     layout == null -> if (slowLoading) MatchdayScreenState.LOADING_SLOW else MatchdayScreenState.LOADING
     layout.isEmpty -> if (unreachable) MatchdayScreenState.UNREACHABLE else MatchdayScreenState.NOTHING_AT_ALL
-    layout.stage == null && layout.shelves.none { it.tier == MatchdayTier.LIVE || it.tier == MatchdayTier.PROBABLY_LIVE } ->
+    layout.stage == null && layout.games.none { it.tier == MatchdayTier.LIVE || it.tier == MatchdayTier.PROBABLY_LIVE } ->
         MatchdayScreenState.NOTHING_LIVE
     else -> MatchdayScreenState.GAMES
 }
