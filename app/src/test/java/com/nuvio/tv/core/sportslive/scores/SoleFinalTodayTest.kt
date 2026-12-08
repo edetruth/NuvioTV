@@ -159,7 +159,7 @@ class SoleFinalTodayTest {
     /** 18:00 Eastern on the day of the game, two and a half hours after kick-off. */
     private val base = ms("2026-12-02T23:00:00Z")
 
-    private fun TestScope.repository(provider: Provider) = LiveScoresRepository(
+    private fun TestScope.repository(provider: Provider, clubs: List<String> = emptyList()) = LiveScoresRepository(
         provider = provider,
         settings = MutableStateFlow(ScoreSettings()),
         mySports = MutableStateFlow(MySports.DEFAULT),
@@ -177,6 +177,7 @@ class SoleFinalTodayTest {
             directory.put(EspnLeague("soccer", "esp.1"), listOf("Barcelona", "Atlético Madrid").mapIndexed { i, name ->
                 DirectoryTeam("$i", name, name, null, name, name, "https://example.invalid/i/$i.png")
             }, base)
+            directory.putOtherSportClubs(clubs, base)
         },
         followedLeagues = flowOf(emptyList()),
         watching = WatchingNow(),
@@ -241,5 +242,14 @@ class SoleFinalTodayTest {
         runCurrent()
         assertNull(repo.scores.value[barca.streamKey])
         assertTrue(barca.streamKey in repo.unmatched.value)
+    }
+
+    @Test
+    fun `769 a pair that also plays another sport takes no final`() = runTest {
+        val repo = repository(Provider(mapOf(ScoreFeed(soccerAll, today) to listOf(game()))), listOf("Barcelona", "Atletico Madrid"))
+        val barca = card()
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(barca))
+        runCurrent()
+        assertNull(repo.scores.value[barca.streamKey])
     }
 }

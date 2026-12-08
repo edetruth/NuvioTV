@@ -7,6 +7,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ScoreCard
+import com.nuvio.tv.core.sportslive.scores.TeamDirectory
 import com.nuvio.tv.domain.model.SportsLiveItem
 
 /**
@@ -23,7 +24,11 @@ object SportsLiveTeamIdentity {
      * [item] with its teams' identity from [book] when its sport is unknown: the sport as a word the sport
      * rules read ("Basketball", "Ice Hockey") and the league added to its genres. Otherwise [item] itself.
      */
-    fun identified(item: SportsLiveItem, book: TeamIdentityBook = TeamIdentityBook.shared): SportsLiveItem {
+    fun identified(
+        item: SportsLiveItem,
+        book: TeamIdentityBook = TeamIdentityBook.shared,
+        directory: TeamDirectory = TeamDirectory.shared
+    ): SportsLiveItem {
         if (book.isEmpty || item.isChannel || item.teams == null) return item
         val (first, second) = sides(item.meta.name) ?: return item
         val identity = book.identityOf(first, second) ?: return item
@@ -37,6 +42,8 @@ object SportsLiveTeamIdentity {
         // ESPN's live cricket list confirms a card no text names a sport for (two nations, or sides its teams suggested
         // cricket for): it takes the word (live.23 review A2: the only way two plain nations become cricket).
         if (!sportUnknown(item) && !(identity.sport == CRICKET && sportUnknownByText(item))) return item
+        // #769: two names that also play another sport: a search answers with whichever club it finds.
+        if (directory.alsoPlays(first, second, identity.sport)) return item
         // #719: a sport from a team search, not from the source: marked inferred for the matcher, unless the copy's own
         // fields already stated one (review B1).
         val inferred = item.sportInferred || !ScoreCard.statesOwnSport(item)
@@ -66,9 +73,17 @@ object SportsLiveTeamIdentity {
     private const val SOCCER = "soccer"
     private const val CRICKET = "cricket"
 
-    /** The logos the teams' lookup found for [first] and [second] (item 3), in that order; null unless both. */
-    fun logosOf(first: String, second: String, book: TeamIdentityBook = TeamIdentityBook.shared): Pair<String, String>? {
-        val (a, b) = book.identityOf(first, second)?.badges ?: return null
+    /** The logos the teams' lookup found for [item]'s sides [first] and [second] (item 3), in that order; null unless both. */
+    fun logosOf(
+        item: SportsLiveItem,
+        first: String,
+        second: String,
+        book: TeamIdentityBook = TeamIdentityBook.shared,
+        directory: TeamDirectory = TeamDirectory.shared
+    ): Pair<String, String>? {
+        val identity = book.identityOf(first, second) ?: return null
+        if (directory.alsoPlays(first, second, identity.sport) && sportUnknown(item)) return null
+        val (a, b) = identity.badges
         return if (a.isNullOrBlank() || b.isNullOrBlank()) null else a to b
     }
 

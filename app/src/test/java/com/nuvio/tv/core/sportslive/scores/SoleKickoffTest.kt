@@ -137,7 +137,7 @@ class SoleKickoffTest {
         override suspend fun teamList(league: EspnLeague): List<DirectoryTeam>? = null
     }
 
-    private fun TestScope.repository(provider: Provider, base: Long, unconfirmed: SportsLiveUnconfirmedCards) = LiveScoresRepository(
+    private fun TestScope.repository(provider: Provider, base: Long, unconfirmed: SportsLiveUnconfirmedCards, clubs: List<String> = emptyList()) = LiveScoresRepository(
         provider = provider,
         settings = MutableStateFlow(ScoreSettings()),
         mySports = MutableStateFlow(MySports.DEFAULT),
@@ -154,6 +154,7 @@ class SoleKickoffTest {
             directory.put(EspnLeague("soccer", "esp.1"), listOf("Alavés", "Espanyol").mapIndexed { i, name ->
                 DirectoryTeam("$i", name, name, null, name, name, "https://example.invalid/i/$i.png")
             }, base)
+            directory.putOtherSportClubs(clubs, base)
         },
         followedLeagues = flowOf(emptyList()),
         watching = WatchingNow(),
@@ -182,6 +183,18 @@ class SoleKickoffTest {
         val rule = SportsLiveUnconfirmedCards(enabled = true)
         val alaves = card()
         val repo = repository(Provider(emptyMap()), base, rule)
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(alaves))
+        runCurrent()
+        assertFalse(rule.capped(alaves, base, SportsLiveMatchedEvents()))
+    }
+
+    @Test
+    fun `769 a pair that also plays another sport keeps its first sighting`() = runTest {
+        val base = ms("2026-12-05T06:30:00Z")
+        val rule = SportsLiveUnconfirmedCards(enabled = true)
+        val alaves = card()
+        val boards = mapOf(ScoreFeed(soccerAll, LocalDate.of(2026, 12, 4)) to listOf(game()))
+        val repo = repository(Provider(boards), base, rule, listOf("Alaves", "Espanyol"))
         repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(alaves))
         runCurrent()
         assertFalse(rule.capped(alaves, base, SportsLiveMatchedEvents()))

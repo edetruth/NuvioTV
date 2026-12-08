@@ -804,7 +804,7 @@ object SportsLiveItemBucketer {
 
     // A copy as the lists show it: its league inferred from its teams, its sport from #168's team lookup.
     private fun idView(item: SportsLiveItem, directory: TeamDirectory): SportsLiveItem =
-        SportsLiveTeamIdentity.identified(SportsLiveSportInference.infer(item, directory))
+        SportsLiveTeamIdentity.identified(SportsLiveSportInference.infer(item, directory), directory = directory)
 
     /**
      * True when [a] and [b] may be one game by sport and gender (live.23 review A3, the game playing): their sports agree
@@ -1088,12 +1088,13 @@ object SportsLiveItemBucketer {
 
     /**
      * Marks the items a followed team plays in, keeping the order (Channels). A game ESPN showed is a women's game
-     * ([SportsLiveWomenGames], live.23) is followed only through a women's team.
+     * ([SportsLiveWomenGames], live.23) is followed only through a women's team. [asListed]: [SportsLiveTeams.followsAnySource].
      */
     fun markFollowed(
         items: List<SportsLiveItem>,
         followed: List<FollowedTeam>,
-        womenGames: SportsLiveWomenGames = SportsLiveWomenGames.shared
+        womenGames: SportsLiveWomenGames = SportsLiveWomenGames.shared,
+        asListed: Boolean = false
     ): List<SportsLiveItem> =
         if (followed.isEmpty()) {
             items
@@ -1106,7 +1107,7 @@ object SportsLiveItemBucketer {
                         (EspnLeagueMap.saysWomen(copy) || saysWomenCompetition(copy)))
                 }
                 val isFollowed = followed.any { team ->
-                    SportsLiveTeams.followsAnySource(team, item) && (!women || SportsLiveTeams.followsWomen(team))
+                    SportsLiveTeams.followsAnySource(team, item, asListed) && (!women || SportsLiveTeams.followsWomen(team))
                 }
                 if (isFollowed) item.copy(followed = true) else item
             }

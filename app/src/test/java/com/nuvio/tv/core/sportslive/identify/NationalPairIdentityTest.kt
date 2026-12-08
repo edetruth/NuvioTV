@@ -90,7 +90,7 @@ class NationalPairIdentityTest {
         assertEquals("Cricket", identified.sport)
         assertEquals(SportsLiveSportKind.CRICKET, SportsLiveMySportsScope.kindOf(identified))
         // No flags from a cricket list: the soccer team's badges are not the cricket side's.
-        assertNull(SportsLiveTeamIdentity.logosOf("New Zealand", "India", book))
+        assertNull(SportsLiveTeamIdentity.logosOf(game("New Zealand vs India"), "New Zealand", "India", book))
     }
 
     @Test

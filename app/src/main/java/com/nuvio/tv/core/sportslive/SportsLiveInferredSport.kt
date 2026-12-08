@@ -30,8 +30,9 @@ class SportsLiveInferredSport(
             book: TeamIdentityBook = TeamIdentityBook.shared
         ): SportsLiveInferredSport {
             val identity = SportsLiveTeamIdentity.identityOf(item, book)
-            val (inferred, read) = directory.reading { SportsLiveSportInference.infer(item, directory) }
-            val identified = SportsLiveTeamIdentity.identified(inferred, book)
+            val (identified, read) = directory.reading {
+                SportsLiveTeamIdentity.identified(SportsLiveSportInference.infer(item, directory), book, directory)
+            }
             return SportsLiveInferredSport(identified) {
                 directory.unchangedSince(read) && SportsLiveTeamIdentity.identityOf(item, book) == identity
             }
