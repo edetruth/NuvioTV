@@ -9,7 +9,7 @@ probably live share by league: basketball/nba 2/4, hockey/nhl 2/5, none 9/9
 no two teams (#376): 1 rows (5 row-steps) shown live in game lists, 0 row-steps in Other streams
 covered no-match: 2 rows (5 row-steps): A, E
 closed-world drops (Other streams): 0 rows
-attaches (#505 A5, A6): teamless 0 rows, cross-sport 0 rows, of 2 rows attached; the replay attaches two-team cards on their own routed feeds only, so a teamless attach by event name is not replayed
+attaches (#505 A5, A6): teamless 0 rows, cross-sport 0 rows, of 2 rows attached; misfiled sport tag (#988, right game, an addon's wrong sport word; not a failure) 0 rows; the replay attaches two-team cards on their own routed feeds only, so a teamless attach by event name is not replayed
 flaps: 1 rows, 2 re-ups (after hold expiry 1, after ESPN down 1, other 0); red to grey while ESPN up: 1 (at this resolution)
 graduation: 1 rows went from probably live to confirmed live (never confirmed before), avg 15 min, max 15 min
 hindsight (probably live really upcoming or over): 4 rows shown probably live, judged 2 (an ESPN game known): upcoming 0, over 0, postponed 0, right 2; wrong 0 of 2 (0%); not judgeable 2

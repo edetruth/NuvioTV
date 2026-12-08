@@ -62,6 +62,8 @@ internal object NightlySeries {
         val teamlessAttached: Set<String> = emptySet(),
         /** #505 A6: rows attached to a game of another sport than the one the row states. */
         val crossSportAttached: Set<String> = emptySet(),
+        /** #988: rows stating a sport other than their attached game's, a copy of the card routed to that game's feed (a misfiled tag, not a wrong attach). */
+        val misfiledTagAttached: Set<String> = emptySet(),
         /** Rows attached to an ESPN game at some step (the A5/A6 denominator). */
         val attachedRows: Int = 0
     )
@@ -77,6 +79,7 @@ internal object NightlySeries {
             val info = LinkedHashMap<String, RowInfo>()
             val teamless = HashSet<String>()
             val crossSport = HashSet<String>()
+            val misfiled = HashSet<String>()
             val attachedIds = HashSet<String>()
             var memory = TruthMemory()
             var shown: Map<String, SpineStatus> = emptyMap()
@@ -97,7 +100,11 @@ internal object NightlySeries {
                     if (event != null) {
                         attachedIds += card.meta.id
                         if (card.teams == null) teamless += card.meta.id
-                        if (isCrossSport(card, event)) crossSport += card.meta.id
+                        when (sportCheck(card, event)) {
+                            SportCheck.CROSS_SPORT -> crossSport += card.meta.id
+                            SportCheck.MISFILED_TAG -> misfiled += card.meta.id
+                            SportCheck.OK -> Unit
+                        }
                         served[key] = SpineStatus(
                             eventId = event.id, state = event.state, held = false, startMs = event.startMs,
                             mayResume = event.mayResume, kept = false, isFinal = event.isFinal
@@ -135,18 +142,26 @@ internal object NightlySeries {
                 }
                 out
             }
-            return Run(labels, info, teamless, crossSport, attachedIds.size)
+            return Run(labels, info, teamless, crossSport, misfiled, attachedIds.size)
         }
     }
 
+    /** How a card's stated sport stands against the game it attached to ([sportCheck]). */
+    enum class SportCheck { OK, MISFILED_TAG, CROSS_SPORT }
+
     /**
-     * #505 A6: [event] is a game of another sport than the one [card] states (its own sport word, routed the app's way); a
-     * card stating no sport is not judged. Youth, women's and senior squads of one sport are not told apart here.
+     * #505 A6, judged as the app routes the attach (#988): the card's own sport word (a card stating no sport is not judged)
+     * against [event]'s sport. A disagreement is [SportCheck.MISFILED_TAG] when a copy of the card is routed to the game's feed
+     * (an addon filed the game under two sports: the attach is the right game, only a tag is wrong) and
+     * [SportCheck.CROSS_SPORT] when no copy of the card routes there (another sport's game, #493). Youth, women's and senior
+     * squads of one sport are not told apart here.
      */
-    private fun isCrossSport(card: SportsLiveItem, event: NightlySeriesFormat.Event): Boolean {
-        val stated = SportsLiveTeams.knownSport(card) ?: return false
+    internal fun sportCheck(card: SportsLiveItem, event: NightlySeriesFormat.Event): SportCheck {
+        val stated = SportsLiveTeams.knownSport(card) ?: return SportCheck.OK
         val sports = EspnLeagueMap.leaguesFor(sport = stated, hints = emptyList()).mapTo(HashSet()) { it.sport }
-        return sports.isNotEmpty() && event.league.sport !in sports
+        if (sports.isEmpty() || event.league.sport in sports) return SportCheck.OK
+        val routed = (listOf(card) + card.alternates).flatMap { EspnLeagueMap.leaguesFor(it) }
+        return if (routed.any { it.path == event.league.path }) SportCheck.MISFILED_TAG else SportCheck.CROSS_SPORT
     }
 
     /**
@@ -456,6 +471,7 @@ internal object NightlySeries {
         out.append("closed-world drops (Other streams): ${dropped.size} rows${names(dropped.keys)}\n")
         out.append("attaches (#505 A5, A6): teamless ${run.teamlessAttached.size} rows${names(run.teamlessAttached)}, ")
         out.append("cross-sport ${run.crossSportAttached.size} rows${names(run.crossSportAttached)}, of ${run.attachedRows} rows attached; ")
+        out.append("misfiled sport tag (#988, right game, an addon's wrong sport word; not a failure) ${run.misfiledTagAttached.size} rows${names(run.misfiledTagAttached)}; ")
         out.append("the replay attaches two-team cards on their own routed feeds only, so a teamless attach by event name is not replayed\n")
 
         var flapRows = 0
