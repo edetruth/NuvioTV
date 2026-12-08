@@ -152,6 +152,19 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `a live game with no score and no clock says why, never a bare LIVE (1027)`() {
+        val bare = row(snapshot = inPlay).copy(chip = ScoreChip.Live(clock = null, score = null))
+        val game = MatchdayGame(bare, MatchdayTier.LIVE)
+        val noScore = MatchdayStatus("LIVE", strings.listedLive, live = true)
+        assertEquals(noScore, matchdayStatusOf(game, strings, "Ended", "8:30 PM", NOW))
+        assertEquals(MatchdayStatus("LIVE", "Watching", live = true), matchdayStatusOf(game, strings, "Ended", "8:30 PM", NOW, watching = "Watching"))
+        assertEquals(noScore, matchdayStatusOf(game.copy(row = bare.copy(chip = null)), strings, "Ended", "8:30 PM", NOW))
+        // A clock alone is still a reason: it shows.
+        val clockOnly = game.copy(row = bare.copy(chip = ScoreChip.Live(clock = "67'", score = null)))
+        assertNull(matchdayStatusOf(clockOnly, strings, "Ended", null, NOW, watching = "Watching").score)
+    }
+
+    @Test
     fun `a delay reads its own word and a game to come its start`() {
         val delayed = GameStatus.Postponed("Rain Delay", mayResume = true)
         assertEquals(MatchdayStatus("Delayed"), status(row().copy(status = delayed)))

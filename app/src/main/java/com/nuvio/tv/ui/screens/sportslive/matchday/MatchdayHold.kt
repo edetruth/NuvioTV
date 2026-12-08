@@ -20,13 +20,13 @@ internal class MatchdayLayoutHolder {
      * The layout for [hub], or null when it has no games to lay out (Loading, No add-ons). Another [profile] than the one the
      * layout was made for drops it first (#990): the first board of a new profile lays out afresh, held or not.
      */
-    fun update(hub: MatchdayHub, epoch: Int, spoilers: SpoilerStamp, held: Boolean, profile: Int? = this.profile): MatchdayLayout? {
+    fun update(hub: MatchdayHub, epoch: Int, spoilers: SpoilerStamp, held: Boolean, profile: Int? = this.profile, applied: Int = 0): MatchdayLayout? {
         if (profile != this.profile) {
             this.profile = profile
             current = null
         }
         val ready = hub as? MatchdayHub.Ready ?: return null
-        return matchdayLayoutOf(current.takeIf { held }, ready.games, epoch, spoilers).also { current = it }
+        return matchdayLayoutOf(current.takeIf { held }, ready.games, epoch, spoilers, applied).also { current = it }
     }
 
     /** Another profile or a new visit: nothing to hold on. */
