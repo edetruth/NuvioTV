@@ -42,6 +42,23 @@ class SportsLivePlayerMaskGuardTest {
     }
 
     @Test
+    fun `a stream list for another episode is masked by that episode, not the outgoing video (#1024)`() {
+        val text = File("$PLAYER/PlayerRuntimeControllerStreams.kt").readText()
+        fun body(sig: String): String {
+            val start = text.lastIndexOf(sig)
+            assertTrue("$sig exists", start >= 0)
+            val next = Regex("""
+(internal |private )?fun """).find(text, start + sig.length)?.range?.first ?: text.length
+            return text.substring(start, next)
+        }
+        listOf("fun PlayerRuntimeController.loadStreamsForEpisode(" to "video.id", "fun PlayerRuntimeController.playNextEpisode(" to "nextVideo.id").forEach { (sig, target) ->
+            val calls = Regex("""sportsLiveSpoilerMaskId\(([^)]*)\)""").findAll(body(sig)).toList()
+            assertTrue("$sig masks its streams", calls.isNotEmpty())
+            calls.forEach { assertTrue("$sig masks by $target, got ${it.value}", it.groupValues[1].contains(target)) }
+        }
+    }
+
+    @Test
     fun `the guard catches a direct gate read and a helper asked without the player flag`() {
         val text = "val a = SportsLiveExtraSources.spoilerSafeStream(sportsLiveSpoilerMaskId(id, v, inPlayer = true), s)\n"
         val open = text.indexOf("spoilerSafeStream(") + "spoilerSafeStream".length
