@@ -457,6 +457,50 @@ class ZapPanelScoresTest {
     }
 
     @Test
+    fun `1063 pausing never turns a not started or postponed game LIVE in the panel (classic list)`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        // Listed live by its source, but ESPN has it not started (PRE) or postponed (OFF): Scores Show, the classic list.
+        val pre = lakersEvent.copy(state = ScoreState.PRE, isFinal = false, clockText = "8:00 PM")
+        val off = hornetsEvent.copy(state = ScoreState.OFF, isFinal = false, clockText = "Postponed")
+        val provider = object : ScoreProvider {
+            override suspend fun scoreboard(league: EspnLeague, date: LocalDate) =
+                ScoreboardResult(if (league == EspnLeagueMap.NBA) listOf(pre, off) else emptyList())
+        }
+        val scores = LiveScoresRepository(
+            provider = provider, settings = MutableStateFlow(ScoreSettings()), scope = backgroundScope,
+            now = { now + testScheduler.currentTime }, zone = { ZoneOffset.UTC }, jitter = { 0L },
+            espnStarts = SportsLiveEspnStarts()
+        )
+        val postponed = item("Charlotte Hornets at LA Clippers", hornetsEvent.startMs)
+        val (viewModel, _) = panelViewModel(scores, extra = listOf(postponed), recentLinks = true)
+        val lakers = "Los Angeles Lakers at Phoenix Suns"
+        PanelTests.open(viewModel)
+        try {
+            runCurrent()
+            advanceTimeBy(5_000); runCurrent()
+            viewModel.onPlayerStarted(true)
+            runCurrent()
+            fun read() = viewModel.panel.value!!.let { panel ->
+                listOf(lakers, postponed.meta.name).map { name ->
+                    val row = panel.rows.first { it.item.meta.name == name }
+                    val board = panel.boards.getValue(row.item.streamKey).board
+                    listOf(row.status::class, row.group, row.section, board.status::class, board.group)
+                }
+            }
+            val playing = read()
+            assertEquals(GameStatus.StartingSoon::class, playing[0][0])
+            assertEquals(GameStatus.Postponed::class, playing[1][0])
+            viewModel.onPaused(true)
+            runCurrent()
+            advanceTimeBy(5_000); runCurrent()
+            assertTrue(viewModel.scoresHidden.value)
+            assertEquals(playing, read())
+        } finally {
+            viewModel.closePanel()
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
     fun `logos learned while the panel is open appear on its rows`() = runPanelTest(mainDispatcherRule.dispatcher) {
         val provider = object : ScoreProvider {
             override suspend fun scoreboard(league: EspnLeague, date: LocalDate) = ScoreboardResult(emptyList())
