@@ -1141,6 +1141,9 @@ class SportsLiveViewModel internal constructor(
     @Volatile
     private var shownTab: SportsLiveTab? = null
 
+    /** The active profile's id, for a look that keeps state per profile (Matchday's held layout, #990). */
+    val activeProfileId: Flow<Int?> = activeProfile
+
     /**
      * What the list draws (#71): the selected tab's items in the order shown, with the Scoreboard's rows
      * and the cards' drawn art, built on the compute dispatcher and published ready.

@@ -1,14 +1,24 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
+import com.nuvio.tv.ui.navigation.Screen
 import com.nuvio.tv.ui.navigation.SportsLiveClassicFace
+import com.nuvio.tv.ui.navigation.openSportsLivePlay
+import com.nuvio.tv.ui.navigation.openSportsLiveTarget
+import com.nuvio.tv.ui.screens.sportslive.matchday.MatchdayScreen
 
 /**
- * The Matchday look of the section (#321). M1: draws the Classic screen, so a preview forced on in a test or a debug build
- * never shows an empty screen; M3 replaces the body.
+ * The Matchday look of the section (#321): the Live Now poster stage and shelves ([MatchdayScreen], M3, #262), and today's
+ * screen behind its Full guide button, so Upcoming, Results and Channels lose nothing. Back from the guide returns here.
  *
- * Contract for the M3 screen. It must:
+ * Contract the Matchday screen keeps (a test pins the parts the JVM can see):
  * 1. call SportsLiveMiniPlacement.enterSection / leaveSection, otherwise the mini player on this route stays hidden but audible;
  * 2. call viewModel.onScreenVisible on resume, pause and dispose;
  * 3. host SportsLivePlayHost and call startZapSession before playing, otherwise Back starts no mini player;
@@ -24,5 +34,23 @@ import com.nuvio.tv.ui.navigation.SportsLiveClassicFace
  */
 @Composable
 internal fun SportsLiveMatchdayFace(navController: NavHostController) {
-    SportsLiveClassicFace(navController)
+    // Kept across the player: Back from a game started in the guide lands in the guide again.
+    var fullGuide by rememberSaveable { mutableStateOf(false) }
+    var backFromGuide by remember { mutableStateOf(false) }
+    if (fullGuide) {
+        // Registered first, so the guide's own Back steps (its day bar) still go before this one.
+        BackHandler {
+            backFromGuide = true
+            fullGuide = false
+        }
+        SportsLiveClassicFace(navController)
+    } else {
+        MatchdayScreen(
+            onPlay = navController::openSportsLivePlay,
+            onPlayTarget = navController::openSportsLiveTarget,
+            onOpenAddons = { navController.navigate(Screen.AddonManager.route) },
+            onFullGuide = { fullGuide = true },
+            startOnFullGuide = backFromGuide
+        )
+    }
 }

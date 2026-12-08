@@ -26,6 +26,7 @@ import androidx.navigation.navArgument
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveToastKind
 import com.nuvio.tv.core.sportslive.SportsLiveToasts
+import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.ui.screens.home.SportsLiveHomeNav
 import com.nuvio.tv.ui.screens.player.PlayerViewModel
 import com.nuvio.tv.ui.screens.settings.SportsLiveMySportsScreen
@@ -401,8 +402,8 @@ internal fun SportsLiveRootDestination(navController: NavHostController) {
     // #697: read once per composition, so a return from a pushed page (same epoch) restores the saved focus and scroll,
     // and a fresh open (epoch bumped) starts at the top.
     val openEpoch = remember { SportsLiveFreshOpen.epoch }
-    // #321: the one place that picks the look (the preview is off in every build until M3); null = not read yet.
-    val face = hiltViewModel<SportsLiveFaceViewModel>().face.collectAsStateWithLifecycle().value ?: return
+    // #321: the one place that picks the look (the preview is off in every build until M3); an unread choice draws Classic (#994).
+    val face = SportsLiveFace.drawnFor(hiltViewModel<SportsLiveFaceViewModel>().face.collectAsStateWithLifecycle().value)
     key(openEpoch, face) {
         when (face) {
             SportsLiveFace.CLASSIC -> SportsLiveClassicFace(navController)
@@ -411,17 +412,22 @@ internal fun SportsLiveRootDestination(navController: NavHostController) {
     }
 }
 
-/** Today's Sports & Live screen, unchanged: drawn for the Classic look (#321). */
+/** Starts [item] in the full player (the card's stream route); both looks play the same way. */
+internal fun NavHostController.openSportsLivePlay(item: SportsLiveItem, manual: Boolean) {
+    navigate(streamRouteFor(item, returnToHomeOnBack = false, manualSelection = manual))
+}
+
+/** A merged game's stream, picked across its sources, plays straight from the section. */
+internal fun NavHostController.openSportsLiveTarget(target: SportsLiveZapTarget) {
+    navigate(sportsLivePlayerRoute(target) ?: streamRouteFor(target.item, returnToHomeOnBack = false))
+}
+
+/** Today's Sports & Live screen, unchanged: drawn for the Classic look (#321) and behind Matchday's Full guide. */
 @Composable
 internal fun SportsLiveClassicFace(navController: NavHostController) {
     SportsLiveScreen(
-        onPlay = { item, manual ->
-            navController.navigate(streamRouteFor(item, returnToHomeOnBack = false, manualSelection = manual))
-        },
-        // A merged game's stream, picked across its sources, plays straight from the section.
-        onPlayTarget = { target ->
-            navController.navigate(sportsLivePlayerRoute(target) ?: streamRouteFor(target.item, returnToHomeOnBack = false))
-        },
+        onPlay = navController::openSportsLivePlay,
+        onPlayTarget = navController::openSportsLiveTarget,
         onOpenDetail = { item ->
             navController.navigate(
                 Screen.Detail.createRoute(

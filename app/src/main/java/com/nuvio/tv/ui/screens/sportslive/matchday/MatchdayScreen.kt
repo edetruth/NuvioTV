@@ -1,0 +1,500 @@
+package com.nuvio.tv.ui.screens.sportslive.matchday
+
+import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.withFrameNanos
+import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.delay
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.Text
+import com.nuvio.tv.R
+import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
+import com.nuvio.tv.core.sportslive.SportsLivePlayingGame
+import com.nuvio.tv.core.sportslive.displayName
+import com.nuvio.tv.domain.model.SportsLiveItem
+import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.ui.screens.sportslive.PublishSportsLiveBoardScores
+import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
+import com.nuvio.tv.ui.screens.sportslive.spoilerStamp
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveEmptyKind
+import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayHost
+import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayViewModel
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveScoresViewModel
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveStateAction
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveStateCard
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveViewModel
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveZapTarget
+import com.nuvio.tv.ui.screens.sportslive.mayDrawUnder
+import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniPlacement
+import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniPlayers
+import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniState
+import com.nuvio.tv.ui.screens.sportslive.rememberGameStatusStrings
+import com.nuvio.tv.ui.screens.sportslive.rememberSportsLiveScoreFeed
+import com.nuvio.tv.ui.screens.sportslive.sectionTrackedCards
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveEmptyState
+import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveButton
+import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveButtonRole
+import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
+import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens.Colors
+import com.nuvio.tv.ui.screens.sportslive.agendaTimeText
+
+/**
+ * The Matchday look of Live Now (M3, #262): a header, a poster stage for the top confirmed game and shelves of game cards, every
+ * state ([MatchdayScreenState]), focus that returns to the card left for the player, and Full guide (today's screen). Built on
+ * the shared view models, so it has the section's own engine ([SportsLiveMatchdayFace]'s contract items 1-9).
+ *
+ * Until the first key press every board lays out afresh (#986: a cold open with slow scores still gets its stage); from then
+ * on the layout is held, so no card leaves a shelf under focus and a status changes in place. Focus is placed by
+ * [matchdayFocusOf], never after a key press.
+ */
+@Composable
+internal fun MatchdayScreen(
+    onPlay: (SportsLiveItem, Boolean) -> Unit,
+    onPlayTarget: (SportsLiveZapTarget) -> Unit,
+    onOpenAddons: () -> Unit,
+    /** Opens today's screen; null draws no Full guide button. */
+    onFullGuide: (() -> Unit)? = null,
+    /** Back from the full guide: focus rests on its button. */
+    startOnFullGuide: Boolean = false,
+    viewModel: SportsLiveViewModel = hiltViewModel(),
+    playViewModel: SportsLivePlayViewModel = hiltViewModel(),
+    scoresViewModel: SportsLiveScoresViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.screenState.collectAsStateWithLifecycle()
+    val profileId by viewModel.activeProfileId.collectAsStateWithLifecycle(initialValue = null)
+
+    // Contract 1 and trap 7: no docking slot here, so the mini player takes the corner.
+    val miniSection = remember { Any() }
+    DisposableEffect(miniSection) {
+        SportsLiveMiniPlacement.enterSection(miniSection)
+        onDispose { SportsLiveMiniPlacement.leaveSection(miniSection) }
+    }
+    SideEffect { SportsLiveMiniPlacement.setAwaitingStage(false) }
+
+    // Contract 6: the one score feed (and its board inputs); without them no game is ever confirmed live.
+    val feed = rememberSportsLiveScoreFeed(scoresViewModel, uiState, sectionTrackedCards(uiState, emptyList()))
+    PublishSportsLiveBoardScores(viewModel, feed)
+    val keptBoard by viewModel.board.collectAsStateWithLifecycle()
+    val board = keptBoard?.takeIf { it.spoilerStamp.mayDrawUnder(feed.spoilerStamp) }
+
+    // Set before the full guide opens on a tab: the guide's tab must not be taken back by the entry steps below.
+    var leaving by remember { mutableStateOf(false) }
+
+    // Contract 7: Live now's own board must build (only the steps that differ, so Back from the player changes nothing).
+    LaunchedEffect(uiState.selectedTab, uiState.selectedFilter, uiState.moreLiveOpen, leaving) {
+        if (leaving) return@LaunchedEffect
+        matchdayEntrySteps(uiState.selectedTab, uiState.selectedFilter, uiState.moreLiveOpen).forEach { step ->
+            when (step) {
+                MatchdayEntryStep.SELECT_LIVE_NOW -> viewModel.selectTab(SportsLiveTab.LIVE_NOW)
+                MatchdayEntryStep.CLEAR_FILTER -> viewModel.selectFilter(null)
+                MatchdayEntryStep.CLOSE_MORE_LIVE -> viewModel.closeMoreLive()
+            }
+        }
+    }
+
+    // The same three timing hooks as Classic (#615 #628): open to a drawn list, and Back from the player.
+    val enteredAt = remember { System.nanoTime() }
+    val enteredBoard = remember { board }
+    DisposableEffect(Unit) {
+        viewModel.onScreenEntered(enteredAt)
+        onDispose { }
+    }
+    val liveNowBoard = board?.takeIf { it.tab == SportsLiveTab.LIVE_NOW && it.rows != null }
+    LaunchedEffect(liveNowBoard != null) {
+        val drawn = liveNowBoard ?: return@LaunchedEffect
+        withFrameNanos { }
+        viewModel.onLiveNowDrawn(kept = drawn === enteredBoard, rows = drawn.rows?.size ?: 0)
+    }
+    val liveNowRows = liveNowBoard?.rows?.size ?: 0
+    LaunchedEffect(liveNowRows > 0) {
+        if (liveNowRows == 0) return@LaunchedEffect
+        withFrameNanos { }
+        viewModel.onLiveNowFullyDrawn(liveNowRows)
+    }
+
+    // Contract 2: visible only while resumed.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.onScreenVisible(true)
+                Lifecycle.Event.ON_PAUSE -> viewModel.onScreenVisible(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onScreenVisible(false)
+        }
+    }
+
+    // Contract 3: the play host, and the zap session before the player opens, so Back starts the mini player.
+    SportsLivePlayHost(
+        playViewModel = playViewModel,
+        onOpenStreamScreen = { item, manual ->
+            viewModel.startZapSession(item)
+            onPlay(item, manual)
+        },
+        onPlayTarget = { target ->
+            viewModel.startZapSession(target)
+            onPlayTarget(target)
+        }
+    )
+
+    val guard = remember { MatchdayPlayGuard() }
+    val play: (SportsLiveItem) -> Unit = { item ->
+        if (guard.allow(SystemClock.elapsedRealtime())) {
+            // J5: the mini player's game (or another addon's copy of it) goes back full screen, never a new stream.
+            val mini = SportsLiveMiniPlayers.controller.state.value as? SportsLiveMiniState.Playing
+            val backToGame = mini != null && SportsLivePlayingGame.isSameGame(item, mini.item) && SportsLiveMiniPlayers.controller.requestExpand()
+            if (!backToGame) {
+                viewModel.onChannelPlayed(item)
+                playViewModel.playCard(item) { null }
+            }
+        }
+    }
+
+    // #986: afresh until the first key press, then held.
+    var keyPressed by remember { mutableStateOf(false) }
+    LaunchedEffect(keyPressed) { viewModel.setBrowsing(keyPressed) }
+    DisposableEffect(Unit) { onDispose { viewModel.setBrowsing(false) } }
+
+    val nowMs = uiState.nowMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+    val hub = matchdayHubOf(uiState, board, feed.spoilerStamp, nowMs)
+    val holder = remember { MatchdayLayoutHolder() }
+    val epoch = board?.settleEpoch ?: 0
+    // #990: another profile drops the held layout.
+    val layout = remember(hub, epoch, feed.spoilerStamp, keyPressed, profileId) {
+        holder.update(hub, epoch, feed.spoilerStamp, keyPressed, profileId)
+    }
+
+    var slowLoading by remember { mutableStateOf(false) }
+    val loading = hub is MatchdayHub.Loading
+    LaunchedEffect(loading) { matchdayWatchSlowLoading(loading) { slowLoading = it } }
+
+    val empty = if (layout?.isEmpty == true) sportsLiveEmptyState(uiState, nowMs) else null
+    val state = matchdayScreenStateOf(hub, layout, empty?.kind == SportsLiveEmptyKind.UNREACHABLE, slowLoading)
+
+    // Focus: where it was left for the player (kept across the visit), else the first useful place, once.
+    val memory = rememberSaveable(saver = MatchdayFocusMemorySaver) { MatchdayFocusMemory() }
+    var settled by remember { mutableStateOf(false) }
+    val target = matchdayFocusOf(state, layout, memory, keyPressed, settled, startOnFullGuide)
+    val fullGuideRequester = remember { FocusRequester() }
+    val stateRequester = remember { FocusRequester() }
+    val cardRequesters = remember { HashMap<String, FocusRequester>() }
+    val columnState = remember { LazyListState() }
+    val rowStates = remember { HashMap<MatchdayTier, LazyListState>() }
+    LaunchedEffect(target) {
+        when (target) {
+            MatchdayFocus.None -> Unit
+            MatchdayFocus.FullGuide ->
+                if (focusWhenDrawn(fullGuideRequester) && (startOnFullGuide || !loading)) settled = true
+            MatchdayFocus.StateButton -> if (focusWhenDrawn(stateRequester)) settled = true
+            is MatchdayFocus.Card -> {
+                layout?.let { revealCard(it, target.key, state == MatchdayScreenState.NOTHING_LIVE, columnState, rowStates) }
+                if (focusWhenDrawn(cardRequesters.getOrPut(target.key) { FocusRequester() })) settled = true
+            }
+        }
+    }
+
+    // The guide opens on a tab (Upcoming from the empty card) or on More live: set first, then leave.
+    val openGuide: (SportsLiveTab?, Boolean) -> Unit = { tab, moreLive ->
+        leaving = true
+        if (moreLive) viewModel.openMoreLive() else tab?.let(viewModel::selectTab)
+        onFullGuide?.invoke()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Colors.Background)
+            .onPreviewKeyEvent { event ->
+                if (!keyPressed && event.type == KeyEventType.KeyDown) keyPressed = true
+                false
+            }
+            .padding(start = SportsLiveTokens.Size.SafeStart, end = SportsLiveTokens.Size.SafeEnd, top = SportsLiveTokens.Size.HeaderTop)
+    ) {
+        MatchdayHeader(
+            liveCount = layout?.liveCount ?: 0,
+            newRows = uiState.newLiveRows,
+            onShowNew = viewModel::showNewRows,
+            onFullGuide = onFullGuide?.let { { openGuide(null, false) } },
+            fullGuideModifier = Modifier.focusRequester(fullGuideRequester)
+        )
+        val stateModifier = Modifier.focusRequester(stateRequester)
+        when (state) {
+            MatchdayScreenState.NO_ADDONS -> SportsLiveStateCard(
+                title = stringResource(R.string.sports_live_no_addons_title),
+                line = stringResource(R.string.sports_live_no_addons_subtitle),
+                primary = SportsLiveStateAction(stringResource(R.string.sports_live_open_addons), onOpenAddons),
+                primaryModifier = stateModifier
+            )
+            MatchdayScreenState.LOADING, MatchdayScreenState.LOADING_SLOW ->
+                MatchdayLoading(slow = state == MatchdayScreenState.LOADING_SLOW, onRetry = viewModel::refresh)
+            MatchdayScreenState.UNREACHABLE -> SportsLiveStateCard(
+                title = stringResource(R.string.sports_live_state_unreachable),
+                line = stringResource(R.string.sports_live_state_unreachable_line),
+                primary = SportsLiveStateAction(stringResource(R.string.sports_live_state_try_again), viewModel::refresh),
+                secondary = SportsLiveStateAction(stringResource(R.string.sports_live_state_sources), onOpenAddons),
+                problem = true,
+                primaryModifier = stateModifier
+            )
+            MatchdayScreenState.NOTHING_AT_ALL -> {
+                // Classic's empty card; its next steps live in the full guide.
+                val moreLive = empty?.moreLive.orEmpty().takeIf { it.isNotEmpty() }
+                val next = empty?.next
+                val seeUpcoming = SportsLiveStateAction(stringResource(R.string.sports_live_state_see_upcoming), { openGuide(SportsLiveTab.UPCOMING, false) })
+                SportsLiveStateCard(
+                    title = stringResource(R.string.sports_live_state_nothing_live),
+                    line = next?.let { stringResource(R.string.sports_live_state_next, it.displayName, agendaTimeText(it.startMs ?: nowMs)) }
+                        ?: stringResource(R.string.sports_live_state_nothing_live_line),
+                    primary = if (moreLive != null) {
+                        val label = if (moreLive.singleOrNull()?.first == SportsLiveMoreLive.OTHER_STREAMS) R.string.sports_live_more_live_other_streams
+                        else R.string.sports_live_more_live_title
+                        SportsLiveStateAction(stringResource(label), { openGuide(null, true) })
+                    } else {
+                        seeUpcoming
+                    },
+                    secondary = seeUpcoming.takeIf { moreLive != null },
+                    primaryModifier = stateModifier
+                )
+            }
+            MatchdayScreenState.NOTHING_LIVE, MatchdayScreenState.GAMES -> MatchdayBody(
+                layout = layout!!,
+                nothingLive = state == MatchdayScreenState.NOTHING_LIVE,
+                play = play,
+                memory = memory,
+                cardRequesters = cardRequesters,
+                columnState = columnState,
+                rowStates = rowStates,
+                onCardFocus = { row -> scoresViewModel.onCardFocus(row, SportsLiveTab.LIVE_NOW) }
+            )
+        }
+    }
+}
+
+/** Remembers [MatchdayFocusMemory] across the player (the saved state of the destination). */
+private val MatchdayFocusMemorySaver = listSaver<MatchdayFocusMemory, String>(
+    save = { memory -> memory.key?.let { listOf(it) + memory.order }.orEmpty() },
+    restore = { saved -> MatchdayFocusMemory().also { memory -> memory.key = saved.firstOrNull(); memory.order = saved.drop(1) } }
+)
+
+/** Takes focus once [requester] is on screen (a lazy item needs a frame or two after it was scrolled to). */
+private suspend fun focusWhenDrawn(requester: FocusRequester): Boolean {
+    repeat(4) {
+        withFrameNanos { }
+        if (runCatching { requester.requestFocus() }.getOrDefault(false)) return true
+    }
+    return false
+}
+
+/** Scrolls the shelf and the card of [key] into view, so its item exists to take focus. */
+private suspend fun revealCard(
+    layout: MatchdayLayout,
+    key: String,
+    nothingLive: Boolean,
+    columnState: LazyListState,
+    rowStates: MutableMap<MatchdayTier, LazyListState>
+) {
+    when (val place = layout.placeOf(key)) {
+        null -> Unit
+        MatchdayPlace.Stage -> if (columnState.layoutInfo.visibleItemsInfo.none { it.index == 0 }) columnState.scrollToItem(0)
+        is MatchdayPlace.InShelf -> {
+            val item = layout.shelfItemIndex(place.shelf, nothingLive)
+            if (columnState.layoutInfo.visibleItemsInfo.none { it.index == item }) {
+                columnState.scrollToItem(item)
+                withFrameNanos { }
+            }
+            val row = rowStates.getOrPut(layout.shelves[place.shelf].tier) { LazyListState() }
+            if (row.layoutInfo.visibleItemsInfo.none { it.index == place.index }) row.scrollToItem(place.index)
+        }
+    }
+}
+
+@Composable
+private fun MatchdayNote(text: String) {
+    Text(
+        text = text,
+        style = SportsLiveTokens.style(SportsLiveTokens.Type.PanelTitle),
+        color = Colors.TextSecondary,
+        modifier = Modifier.padding(top = 24.dp)
+    )
+}
+
+/** Loading: empty slots where the stage and the first shelf will be, so nothing moves when the games arrive. */
+@Composable
+private fun MatchdayLoading(slow: Boolean, onRetry: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.fillMaxWidth().height(MatchdayStageHeight).background(Colors.Surface, SportsLiveTokens.Radius.RowShape))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(4) {
+                Box(Modifier.width(MatchdayCardWidth).height(MatchdayCardHeight).background(Colors.Surface, SportsLiveTokens.Radius.RowShape))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.ButtonGap), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(if (slow) R.string.sports_live_matchday_still_loading else R.string.sports_live_matchday_loading),
+                style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
+                color = Colors.TextMuted
+            )
+            if (slow) {
+                SportsLiveButton(onClick = onRetry) {
+                    Text(stringResource(R.string.sports_live_state_try_again), style = SportsLiveTokens.style(SportsLiveTokens.Type.Button))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchdayHeader(
+    liveCount: Int,
+    newRows: Int,
+    onShowNew: () -> Unit,
+    onFullGuide: (() -> Unit)?,
+    fullGuideModifier: Modifier
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = SportsLiveTokens.Size.HeaderBottomGap),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.ButtonGap)
+    ) {
+        Text(
+            text = stringResource(R.string.sports_live_tab_live_now),
+            style = SportsLiveTokens.style(SportsLiveTokens.Type.PageTitle),
+            color = Colors.TextPrimary,
+            maxLines = 1
+        )
+        if (liveCount > 0) {
+            Box(Modifier.background(Colors.LiveRed.copy(alpha = 0.18f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                Text(
+                    text = stringResource(R.string.sports_live_matchday_live_count, liveCount),
+                    style = SportsLiveTokens.style(SportsLiveTokens.Type.Pill),
+                    color = Colors.LiveText,
+                    maxLines = 1
+                )
+            }
+        }
+        Box(Modifier.weight(1f))
+        if (newRows > 0) {
+            SportsLiveButton(onClick = onShowNew, role = SportsLiveButtonRole.PRIMARY) {
+                Text(stringResource(R.string.sports_live_matchday_new, newRows), style = SportsLiveTokens.style(SportsLiveTokens.Type.Button))
+            }
+        }
+        if (onFullGuide != null) {
+            SportsLiveButton(onClick = onFullGuide, modifier = fullGuideModifier) {
+                Text(stringResource(R.string.sports_live_matchday_full_guide), style = SportsLiveTokens.style(SportsLiveTokens.Type.Button))
+            }
+        }
+    }
+}
+
+/** The stage and the shelves; every card has its own requester (by key) so focus can return to it. */
+@Composable
+private fun MatchdayBody(
+    layout: MatchdayLayout,
+    nothingLive: Boolean,
+    play: (SportsLiveItem) -> Unit,
+    memory: MatchdayFocusMemory,
+    cardRequesters: MutableMap<String, FocusRequester>,
+    columnState: LazyListState,
+    rowStates: MutableMap<MatchdayTier, LazyListState>,
+    onCardFocus: (ScoreboardRow?) -> Unit
+) {
+    val strings = rememberGameStatusStrings()
+    val endedWord = stringResource(R.string.sports_live_matchday_ended)
+    val nowMs = System.currentTimeMillis()
+    val statusOf: (MatchdayGame) -> MatchdayStatus = { game ->
+        val row = game.row
+        val kickoff = (row.art?.let { art -> art.startMs?.takeIf { art.hasTimeOfDay } } ?: row.item.startMs?.takeIf { row.item.startHasTimeOfDay })
+            ?.let { agendaTimeText(it) }
+        matchdayStatusOf(game, strings, endedWord, kickoff, nowMs)
+    }
+    val focusOf: (MatchdayGame, Boolean) -> Unit = { game, focused ->
+        if (focused) memory.restedOn(game.row.item.streamKey, layout)
+        onCardFocus(game.row.takeIf { focused })
+    }
+    LazyColumn(
+        state = columnState,
+        contentPadding = PaddingValues(bottom = SportsLiveTokens.Size.SafeBottom),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        layout.stage?.let { stage ->
+            item(key = "stage") {
+                MatchdayStage(
+                    game = stage,
+                    status = statusOf(stage),
+                    onClick = { play(stage.row.item) },
+                    onFocus = { focused -> focusOf(stage, focused) },
+                    modifier = Modifier.focusRequester(cardRequesters.getOrPut(stage.row.item.streamKey) { FocusRequester() })
+                )
+            }
+        }
+        if (nothingLive) item(key = "nothing-live") { MatchdayNote(stringResource(R.string.sports_live_matchday_nothing_live)) }
+        layout.shelves.forEach { shelf ->
+            item(key = "shelf:${shelf.tier}") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = when (shelf.tier) {
+                            MatchdayTier.LIVE -> stringResource(R.string.sports_live_matchday_shelf_live)
+                            MatchdayTier.PROBABLY_LIVE -> stringResource(R.string.sports_live_probably_live)
+                            else -> stringResource(R.string.sports_live_matchday_shelf_soon)
+                        },
+                        style = SportsLiveTokens.style(SportsLiveTokens.Type.SectionHeader),
+                        color = Colors.TextMuted
+                    )
+                    LazyRow(state = rowStates.getOrPut(shelf.tier) { LazyListState() }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(shelf.games, key = { it.row.item.streamKey }) { game ->
+                            MatchdayCard(
+                                game = game,
+                                status = statusOf(game),
+                                onClick = { play(game.row.item) },
+                                onFocus = { focused -> focusOf(game, focused) },
+                                modifier = Modifier.focusRequester(cardRequesters.getOrPut(game.row.item.streamKey) { FocusRequester() })
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

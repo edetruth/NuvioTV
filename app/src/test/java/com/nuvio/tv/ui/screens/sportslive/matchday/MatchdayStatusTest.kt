@@ -1,0 +1,197 @@
+package com.nuvio.tv.ui.screens.sportslive.matchday
+
+import com.nuvio.tv.core.sportslive.EndedGame
+import com.nuvio.tv.core.sportslive.EndedSignal
+import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.GameStatusStrings
+import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.scores.EspnFixtures
+import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.ProtectedGame
+import com.nuvio.tv.core.sportslive.scores.ScoreChip
+import com.nuvio.tv.core.sportslive.scores.ScoreChipStrings
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreState
+import com.nuvio.tv.core.sportslive.scores.ScoreTeam
+import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
+import com.nuvio.tv.core.sportslive.scores.TennisEnding
+import com.nuvio.tv.core.sportslive.scores.TennisMatch
+import com.nuvio.tv.core.sportslive.scores.TennisPlayer
+import com.nuvio.tv.core.sportslive.scores.TennisSet
+import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.PosterShape
+import com.nuvio.tv.domain.model.SportsLiveItem
+import com.nuvio.tv.domain.model.SportsLiveKind
+import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
+import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoard
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardInputs
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardScores
+import com.nuvio.tv.ui.screens.sportslive.agendaTimeText
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** M3 (#322): a Matchday card's words come from its tier, so only a confirmed game ever reads LIVE. Rows as Classic builds them. */
+class MatchdayStatusTest {
+
+    private val event = EspnFixtures.events(EspnFixtures.NBA_20261115, EspnLeagueMap.NBA).first { it.eventId == "401909985" }
+    private val inPlay = event.copy(
+        state = ScoreState.IN, isFinal = false, clockText = "Q3 4:12",
+        home = event.home.copy(score = 80), away = event.away.copy(score = 88)
+    )
+
+    private val strings = GameStatusStrings(
+        liveClock = "● %1\$s", live = "LIVE", clockPeriod = "%1\$s · %2\$s", timeCountdown = "%1\$s · %2\$s",
+        inHoursMinutes = "in %1\$d h %2\$d m", inHours = "in %1\$d h", inMinutes = "in %1\$d min",
+        final = "Final", fullTime = "FT", probablyEnded = "Probably ended", postponed = "Postponed",
+        chip = ScoreChipStrings("%1\$d–%2\$d", "%1\$s · %2\$s", "%1\$s %2\$s", "Final", "Postponed", "Score hidden")
+    )
+
+    private fun item(name: String, sport: String) = SportsLiveItem(
+        meta = MetaPreview(
+            id = name, type = ContentType.UNKNOWN, rawType = "sport", name = name, poster = null,
+            posterShape = PosterShape.LANDSCAPE, background = null, logo = null, description = null,
+            releaseInfo = null, imdbRating = null, genres = emptyList()
+        ),
+        addonId = "a", addonName = "a", addonBaseUrl = "https://example.invalid", catalogKey = "k", catalogName = "Live",
+        kind = SportsLiveKind.EVENTS, isLive = true, isChannel = false,
+        startMs = START, sport = sport, startHasTimeOfDay = true, teams = SportsLiveTeams.parse(name)
+    )
+
+    private val pacers = item("Pacers @ 76ers", "Basketball")
+
+    private fun row(
+        item: SportsLiveItem = pacers,
+        snapshot: ScoreSnapshot? = null,
+        mode: ScoresMode = ScoresMode.SHOW,
+        protection: SpoilerProtection = SpoilerProtection()
+    ): ScoreboardRow = SportsLiveBoard.build(
+        SportsLiveBoardInputs(
+            tab = SportsLiveTab.LIVE_NOW, filter = null, items = listOf(item),
+            scores = SportsLiveBoardScores(
+                scores = snapshot?.let { mapOf(item.streamKey to protection.stamp(it)) }.orEmpty(), mode = mode, protection = protection
+            ),
+            ended = emptyMap(), excitement = emptyMap(), followed = emptyList(), clockMs = NOW, logoRevision = 0
+        )
+    ).rows!!.single()
+
+    private fun protect(snapshot: ScoreSnapshot) =
+        SpoilerProtection(games = listOf(ProtectedGame(snapshot.eventId, null, null, null, savedAtMs = NOW - 1)), nowMs = NOW)
+
+    private fun status(row: ScoreboardRow, kickoff: String? = "8:30 PM") =
+        matchdayStatusOf(MatchdayGame(row, matchdayTierOf(row)), strings, ended = "Ended", kickoff = kickoff, nowMs = NOW)
+
+    @Test
+    fun `a confirmed game reads LIVE with its clock and score`() {
+        assertEquals(MatchdayStatus("LIVE", "4:12 · Q3", ScoreboardScores.Shown(88, 80, leader = 0), live = true), status(row(snapshot = inPlay)))
+    }
+
+    @Test
+    fun `only tier LIVE reads LIVE`() {
+        val confirmed = row(snapshot = inPlay)
+        // Every status, on a row that still carries a live chip and Classic's LIVE group.
+        val others = listOf(
+            GameStatus.Live(null), GameStatus.ProbablyLive(START), GameStatus.ProbablyLive(null), GameStatus.Checking(START),
+            GameStatus.Checking(null), GameStatus.StartingSoon(NOW + 1, 0 to 1), GameStatus.Upcoming(null, false),
+            GameStatus.Postponed("Delayed", mayResume = true), GameStatus.Postponed("Delayed", mayResume = true, wasIn = false),
+            GameStatus.Final(event), GameStatus.JustEnded(EndedGame(EndedSignal.ESTIMATE, NOW)), GameStatus.Postponed("Postponed")
+        )
+        for (other in others) {
+            val shown = status(confirmed.copy(status = other))
+            assertFalse("$other", shown.live)
+            assertFalse("$other", listOf(shown.word, shown.detail).any { it?.contains("LIVE") == true })
+            assertNull("$other", shown.score)
+            assertTrue("$other: no clock", shown.detail?.contains("4:12") != true)
+        }
+        assertTrue(status(confirmed).live)
+    }
+
+    @Test
+    fun `a game called off reads ESPN's word with no score and no LIVE`() {
+        val called = row(snapshot = inPlay).copy(status = GameStatus.Postponed("Cancelled"))
+        val shown = status(called)
+        assertEquals(MatchdayTier.CALLED_OFF, matchdayTierOf(called))
+        assertEquals("Cancelled", shown.word)
+        assertFalse(shown.live)
+        assertNull(shown.score)
+        assertEquals("Postponed", status(called.copy(status = GameStatus.Postponed(null))).word)
+    }
+
+    @Test
+    fun `listed live reads Probably live with no score`() {
+        val listed = row()
+        assertEquals(GameStatus.Live(null), listed.status)
+        val started = "Started ${agendaTimeText(START)}"
+        assertEquals(MatchdayStatus("Probably live", started), status(listed))
+        assertEquals(MatchdayStatus("Probably live", started), status(listed.copy(status = GameStatus.ProbablyLive(START))))
+        assertEquals(MatchdayStatus("Probably live", "No start time"), status(listed.copy(status = GameStatus.ProbablyLive(null))))
+    }
+
+    @Test
+    fun `a game waiting for ESPN reads its start, as in Classic`() {
+        val started = "Started ${agendaTimeText(START)}"
+        assertEquals(MatchdayStatus(started), status(row().copy(status = GameStatus.Checking(START))))
+        assertEquals(MatchdayStatus("Checking score…"), status(row().copy(status = GameStatus.Checking(null))))
+        assertEquals(MatchdayStatus(started), status(row().copy(awaitingScore = true)))
+    }
+
+    @Test
+    fun `hidden and protected show no score and no clock`() {
+        val hidden = MatchdayStatus("LIVE", "Score hidden", score = null, live = true)
+        assertEquals(hidden, status(row(snapshot = inPlay, mode = ScoresMode.HIDE_UNTIL_FOCUSED)))
+        val saved = row(snapshot = inPlay, protection = protect(inPlay))
+        assertEquals(ScoreChip.Hidden, saved.chip)
+        assertEquals(hidden, status(saved))
+    }
+
+    @Test
+    fun `a delay reads its own word and a game to come its start`() {
+        val delayed = GameStatus.Postponed("Rain Delay", mayResume = true)
+        assertEquals(MatchdayStatus("Delayed"), status(row().copy(status = delayed)))
+        assertEquals(MatchdayStatus("Delayed", "8:30 PM"), status(row().copy(status = delayed.copy(wasIn = false))))
+        val soon = row().copy(status = GameStatus.StartingSoon(NOW + 60_000, 0 to 1), startsIn = 0 to 1)
+        assertEquals(MatchdayStatus("8:30 PM", "in 1 min"), status(soon))
+        assertEquals(MatchdayStatus("No start time"), status(row().copy(status = GameStatus.Upcoming(null, false)), kickoff = null))
+    }
+
+    @Test
+    fun `a game that ended reads Ended with no score`() {
+        assertEquals(MatchdayStatus("Ended"), status(row(snapshot = event)))
+        val estimate = GameStatus.JustEnded(EndedGame(EndedSignal.ESTIMATE, NOW))
+        assertEquals(MatchdayStatus("Probably ended"), status(row().copy(status = estimate)))
+    }
+
+    @Test
+    fun `a protected tennis match has no set columns`() {
+        val a = TennisPlayer("Carlos Alcaraz", false, listOf(TennisSet(6), TennisSet(2)), setsWon = 1)
+        val b = TennisPlayer("Flavio Cobolli", false, listOf(TennisSet(3), TennisSet(1)))
+        fun side(player: TennisPlayer, short: String) = ScoreTeam(
+            id = null, abbreviation = null, displayName = player.name, shortDisplayName = short, name = short, location = null,
+            logo = null, score = player.setsWon, linescores = player.sets.map { it.games }
+        )
+        val match = ScoreSnapshot(
+            eventId = "tennis-live:1", league = EspnLeagueMap.ATP, startMs = START, state = ScoreState.IN, clockText = "2nd",
+            isFinal = false, home = side(a, "Alcaraz"), away = side(b, "Cobolli"),
+            individual = TennisMatch("Semifinal", listOf(a, b), TennisEnding.COMPLETED, live = true)
+        )
+        val card = item("Carlos Alcaraz vs Flavio Cobolli", "Tennis")
+        // The columns are there when nothing is hidden, so their absence below means something.
+        assertNotNull(row(card, match).tennis)
+        val saved = row(card, match, protection = protect(match))
+        assertNull(saved.tennis)
+        assertEquals(MatchdayStatus("LIVE", "Score hidden", score = null, live = true), status(saved))
+        assertNull(row(card, match, mode = ScoresMode.HIDE_UNTIL_FOCUSED).tennis)
+    }
+
+    private companion object {
+        const val NOW = 1_800_000_000_000L
+        const val START = NOW - 3_600_000L
+    }
+}

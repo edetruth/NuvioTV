@@ -223,6 +223,14 @@ internal fun PublishSportsLiveBoardScores(
     }
 }
 
+/**
+ * The board's score inputs from the whole [feed] (M3-B, #262): the Matchday look has no Replays, so it names none. A seam test
+ * keeps Matchday files from reading the feed's score map, so they hand over the feed itself.
+ */
+@Composable
+internal fun PublishSportsLiveBoardScores(viewModel: SportsLiveViewModel, feed: SportsLiveScoreFeed) =
+    PublishSportsLiveBoardScores(viewModel, feed.scores, feed.mode, feed.revealed, feed.protection, emptyMap(), emptyList())
+
 /** The wall clock, updated every [stepMs] while composed: moves Live now cards whose game ended (#60). */
 @Composable
 internal fun rememberSportsLiveClockMs(stepMs: Long = 30_000L): State<Long> =

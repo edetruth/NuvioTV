@@ -84,8 +84,8 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
   not in the account sync); needs the section shown. Off: Live Now draws the truth pass (lanes LIVE / PROBABLY LIVE,
   see [Live Now](/sports-live/live-now.md), "ESPN-first list"); the change lays the list out afresh.
 - **Try Matchday (preview)** (Matchday M1, #321): a switch in More, just before **Live Now: classic list**; help "A new look
-  for Live Now. Turn off to go back to the Classic screen. This profile, on this TV only". **Hidden in every build until M3**
-  (the code constant `SportsLiveFace.MATCHDAY_PREVIEW` is false: no row, and Classic is drawn whatever is stored). Stored per
+  for Live Now. Turn off to go back to the Classic screen. This profile, on this TV only". **Offered since M3** (#262;
+  `SportsLiveFace.MATCHDAY_PREVIEW` is true; it only offers the row, the stored choice stays off until the user turns it on). See [Matchday](/sports-live/matchday.md). Stored per
   profile on this TV (`sports_live_matchday_preview`, absent = off), never in the account sync (`SportsLiveSettingsSync`
   is an allow-list and the key is not on it). Needs the section shown.
 - Stopping to follow a team is never one press (Cancel has focus).

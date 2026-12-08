@@ -7,6 +7,7 @@ description: "Source of truth for what the Nuvio Live app (Sports & Live section
 # Sports & Live
 
 * [Live Now](/sports-live/live-now.md) - the section's Live now tab: groups, row states, OK and Hold OK
+* [Matchday](/sports-live/matchday.md) - the opt-in preview look of Live Now: poster stage, shelves, states, focus, Full guide
 * [Home Live now row](/sports-live/home-live-row.md) - the synthetic Live now row on Home, its hero line and card menu
 * [Scores modes](/sports-live/scores-modes.md) - Show, Hide until I reveal, Off (Never show): what each shows, loads and times
 * [Player panel](/sports-live/player-panel.md) - the live games guide opened inside the full player

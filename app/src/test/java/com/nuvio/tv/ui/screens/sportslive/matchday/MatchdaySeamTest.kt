@@ -33,10 +33,39 @@ class MatchdaySeamTest {
     }
 
     @Test
+    fun `Matchday creates no player`() {
+        // #322 #714: the stage is a poster, so no protected game can play by itself. live.37 (autoplay) must change this knowingly.
+        val player = Regex(
+            """ExoPlayer|PlayerView|PlayerSurface|MediaPlayer|VideoView|SurfaceView|TextureView|LightPlayer|media3|sportslive\.preview|SportsLivePreview"""
+        )
+        val preview = sources.filter { it.invariantSeparatorsPath.contains("/sportslive/preview/") }
+        assertTrue("the guard must know a player when it sees one", preview.any { player.containsMatchIn(it.readText()) })
+        val ui = sources.filter { it.invariantSeparatorsPath.contains("/sportslive/matchday/") || it.name == "SportsLiveMatchdayFace.kt" }
+        assertTrue("the face file must be scanned", ui.any { it.name == "SportsLiveMatchdayFace.kt" })
+        assertEquals(emptyList<String>(), ui.filter { player.containsMatchIn(it.readText()) }.map { it.name })
+    }
+
+    @Test
     fun `one score feed`() {
         val calls = sources.flatMap { file ->
             Regex("""(?<!fun )\bsetBoardScores\(""").findAll(file.readText()).map { file.name }.toList()
         }
         assertEquals(listOf("SportsLiveScores.kt"), calls)
+    }
+
+    @Test
+    fun `the Matchday screen keeps the section's contract`() {
+        // #262 M3-B: the contract items a Compose test cannot reach on the JVM (KDoc of SportsLiveMatchdayFace).
+        val screen = sources.single { it.name == "MatchdayScreen.kt" }.readText()
+        val needed = listOf(
+            "SportsLiveMiniPlacement.enterSection", "SportsLiveMiniPlacement.leaveSection", "setAwaitingStage(false)",
+            "onScreenVisible(true)", "onScreenVisible(false)", "SportsLivePlayHost(", "startZapSession(",
+            "rememberSportsLiveScoreFeed(", "PublishSportsLiveBoardScores(viewModel, feed)", "matchdayEntrySteps(",
+            "onScreenEntered(", "onLiveNowDrawn(", "onLiveNowFullyDrawn(", "setBrowsing(", "matchdayHubOf(", "holder.update(",
+            // M3-C: state, focus and the profile that drops the held layout (#990).
+            "matchdayScreenStateOf(", "matchdayFocusOf(", "activeProfileId", "profileId)"
+        )
+        assertEquals(emptyList<String>(), needed.filter { it !in screen })
+        assertTrue("plain hiltViewModel only", Regex("""hiltViewModel\(\)""").findAll(screen).count() == 3)
     }
 }

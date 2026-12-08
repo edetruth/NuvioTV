@@ -119,14 +119,14 @@ class MatchdayHubTest {
     }
 
     @Test
-    fun `ESPN scheduled is soon, final is out`() {
+    fun `ESPN scheduled is soon, final is ended`() {
         val soon = item("Lakers @ Suns", NOW + HOUR, isLive = false)
         val over = item("Pacers @ 76ers", NOW - 3 * HOUR)
         val scheduled = lakersEvent.copy(state = ScoreState.PRE, isFinal = false, startMs = NOW + HOUR)
         val hub = hubOf(listOf(soon, over), mapOf(soon.streamKey to scheduled, over.streamKey to pacersEvent))
         val tiers = tiers(hub)
         assertEquals(MatchdayTier.SOON, tiers[soon.streamKey])
-        assertTrue(over.streamKey !in tiers)
+        assertEquals(MatchdayTier.ENDED, tiers[over.streamKey])
     }
 
     @Test
@@ -135,6 +135,24 @@ class MatchdayHubTest {
         val hub = hubOf(listOf(pacers), mapOf(pacers.streamKey to delayed))
         assertEquals(MatchdayTier.PROBABLY_LIVE, tiers(hub)[pacers.streamKey])
         assertTrue((hub as MatchdayHub.Ready).live.isEmpty())
+    }
+
+    @Test
+    fun `a delay before the start is soon`() {
+        // #974: the truth pass knows it was never in play, so it waits under Starting soon, as in Classic.
+        val delayed = GameStatus.Postponed("Delayed", mayResume = true, wasIn = false)
+        val truth = SportsLiveBoard.build(inputs(listOf(pacers), emptyMap()).copy(truth = mapOf(pacers.streamKey to delayed))).copy(builtAtMs = NOW)
+        assertEquals(MatchdayTier.SOON, tiers(matchdayHubOf(state(listOf(pacers)), truth, ScoresMode.SHOW, NOW))[pacers.streamKey])
+    }
+
+    @Test
+    fun `a final held back by the truth pass is probably live`() {
+        // #974, the stricter choice: Classic still reads it live, but nothing confirms it in play now.
+        val held = inputs(listOf(pacers), mapOf(pacers.streamKey to pacersEvent)).copy(truth = mapOf(pacers.streamKey to GameStatus.Live(null)))
+        val hub = matchdayHubOf(state(listOf(pacers)), SportsLiveBoard.build(held).copy(builtAtMs = NOW), ScoresMode.SHOW, NOW) as MatchdayHub.Ready
+        assertEquals(MatchdayTier.PROBABLY_LIVE, hub.games.single().tier)
+        assertEquals(null, hub.games.single().row.chip)
+        assertTrue(hub.live.isEmpty())
     }
 
     @Test
@@ -170,7 +188,7 @@ class MatchdayHubTest {
     }
 
     @Test
-    fun `a final kept in its place is out`() {
+    fun `a final kept in its place is ended`() {
         val first = board(listOf(pacers), mapOf(pacers.streamKey to inPlay(pacersEvent)))
         val final = SportsLiveBoard.build(inputs(listOf(pacers), mapOf(pacers.streamKey to pacersEvent)))
             .settledOn(first, setOf(pacers.streamKey), null).copy(builtAtMs = NOW)
@@ -178,7 +196,9 @@ class MatchdayHubTest {
         // It still sits in its old group, yet its status says final: the tier reads the status.
         assertEquals(first.rows!!.single().group, row.group)
         assertTrue(row.status is GameStatus.Final)
-        assertTrue((matchdayHubOf(state(listOf(pacers)), final, ScoresMode.SHOW, NOW) as MatchdayHub.Ready).games.isEmpty())
+        val hub = matchdayHubOf(state(listOf(pacers)), final, ScoresMode.SHOW, NOW) as MatchdayHub.Ready
+        assertEquals(MatchdayTier.ENDED, hub.games.single().tier)
+        assertTrue(hub.live.isEmpty())
     }
 
     @Test
@@ -241,18 +261,19 @@ class MatchdayHubTest {
     private fun rowWith(status: GameStatus) = board(listOf(unlisted), emptyMap()).rows!!.single().copy(status = status)
 
     @Test
-    fun `tiers by status - Probably live, Checking and a delay that may resume are probably live, a postponement is out`() {
+    fun `tiers by status - Probably live, Checking and a delay that may resume are probably live, a postponement is called off`() {
         assertEquals(MatchdayTier.PROBABLY_LIVE, matchdayTierOf(rowWith(GameStatus.ProbablyLive(NOW))))
         assertEquals(MatchdayTier.PROBABLY_LIVE, matchdayTierOf(rowWith(GameStatus.Checking(NOW))))
         assertEquals(MatchdayTier.PROBABLY_LIVE, matchdayTierOf(rowWith(GameStatus.Postponed("Delayed", mayResume = true))))
-        assertEquals(MatchdayTier.OUT, matchdayTierOf(rowWith(GameStatus.Postponed("Postponed", mayResume = false))))
+        assertEquals(MatchdayTier.CALLED_OFF, matchdayTierOf(rowWith(GameStatus.Postponed("Postponed", mayResume = false))))
     }
 
     @Test
-    fun `a postponed game that does not resume is left out of the hub`() {
+    fun `a postponed game that does not resume is called off in the hub`() {
         val postponed = inPlay(pacersEvent).copy(state = ScoreState.OFF, mayResume = false, clockText = "Postponed")
         val hub = hubOf(listOf(pacers), mapOf(pacers.streamKey to postponed)) as MatchdayHub.Ready
-        assertTrue(hub.games.isEmpty())
+        assertEquals(listOf(MatchdayTier.CALLED_OFF), hub.games.map { it.tier })
+        assertTrue(hub.live.isEmpty())
     }
 
     @Test
