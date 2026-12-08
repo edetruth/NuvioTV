@@ -397,7 +397,8 @@ class ZapPanelScoresTest {
         scores: LiveScoresRepository,
         logos: TeamLogoBook = TeamLogoBook.shared,
         extra: List<SportsLiveItem> = emptyList(),
-        panelTruth: kotlinx.coroutines.flow.Flow<TruthSnapshot?> = flowOf(null)
+        panelTruth: kotlinx.coroutines.flow.Flow<TruthSnapshot?> = flowOf(null),
+        recentLinks: Boolean = false
     ): Pair<SportsLiveZapViewModel, SportsLiveItem> {
         val playing = item("Indiana Pacers at Philadelphia 76ers", pacersEvent.startMs)
         val other = item("Los Angeles Lakers at Phoenix Suns", lakersEvent.startMs)
@@ -410,6 +411,7 @@ class ZapPanelScoresTest {
         every { repo.latest } returns MutableStateFlow(SportsLiveLoad(listOf(playing, other) + extra, emptyList(), 0L, setOf(CATALOG)))
         every { repo.claimedCatalogs } returns flowOf(listOf(claimed))
         every { repo.endedKeys } returns MutableStateFlow(emptySet())
+        every { repo.hasRecentLinks(any()) } returns recentLinks
         every { repo.followedTeams } returns flowOf(emptyList())
         val profiles = mockk<ProfileManager>()
         every { profiles.activeProfileId } returns MutableStateFlow(1)
@@ -420,6 +422,36 @@ class ZapPanelScoresTest {
             panelTruth = panelTruth, truthAt = { snapshot, _ -> snapshot }
         )
         return viewModel to playing
+    }
+
+    @Test
+    fun `739 B3 pausing never changes a game's status: no snapshot past its length reads the same paused as playing`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        // ESPN unreachable: the covered game has no snapshot. Hiding scores while behind live must not make the panel estimate
+        // it ended (the estimate gate read the player's "Never show" mode); its status stays what it is while playing.
+        val provider = object : ScoreProvider {
+            override suspend fun scoreboard(league: EspnLeague, date: LocalDate) = ScoreboardResult(emptyList(), failed = true)
+        }
+        val scores = LiveScoresRepository(
+            provider = provider, settings = MutableStateFlow(ScoreSettings()), scope = backgroundScope,
+            now = { now + testScheduler.currentTime }, zone = { ZoneOffset.UTC }, jitter = { 0L },
+            espnStarts = SportsLiveEspnStarts()
+        )
+        val old = item("Boston Celtics at New York Knicks", now - 6 * HOUR)
+        val (viewModel, _) = panelViewModel(scores, extra = listOf(old), recentLinks = true)
+        PanelTests.open(viewModel)
+        try {
+            runCurrent()
+            advanceTimeBy(5_000); runCurrent()
+            val playingGroup = viewModel.panel.value!!.rows.first { it.item.streamKey == old.streamKey }.group
+            viewModel.onPaused(true)
+            runCurrent()
+            advanceTimeBy(5_000); runCurrent()
+            assertTrue(viewModel.scoresHidden.value)
+            assertEquals(playingGroup, viewModel.panel.value!!.rows.first { it.item.streamKey == old.streamKey }.group)
+        } finally {
+            viewModel.closePanel()
+            viewModel.onPlayerStarted(false)
+        }
     }
 
     @Test
