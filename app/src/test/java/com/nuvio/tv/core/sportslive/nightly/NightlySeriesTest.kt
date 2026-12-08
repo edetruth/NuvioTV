@@ -350,4 +350,25 @@ class NightlySeriesTest {
         assertEquals(setOf("D"), run.crossSportAttached)
         assertEquals(emptySet<String>(), run.misfiledTagAttached)
     }
+
+    @Test
+    fun `a card pooling another game of the same teams and attached to one of them stays a cross-sport failure (999)`() {
+        val text = """
+            series zone=America/New_York
+            step $t0 spine=UP feeds=ANSWERED
+            event E1 football/nfl PRE $kick home=Seattle%20Seahawks away=Dallas%20Cowboys
+            row A addon=x live=0 start=$kick timed=1 title=Seattle Seahawks vs Dallas Cowboys
+            row B addon=y live=0 start=${kick + 6 * 60 * min} timed=1 sport=Basketball title=Seattle Seahawks vs Dallas Cowboys
+            row C addon=z live=0 start=$kick timed=1 sport=NFL title=Seattle Seahawks vs Dallas Cowboys
+        """.trimIndent()
+        val series = NightlySeriesFormat.parse(text)
+        val step = series.steps.single()
+        val pooled = NightlySeriesFormat.items(step).let {
+            com.nuvio.tv.core.sportslive.SportsLiveItemBucketer.bucketTab(it, com.nuvio.tv.domain.model.SportsLiveTab.UPCOMING, step.atMs, it.map { i -> i.addonId }.distinct())
+        }
+        assertEquals("setup must pool both games into one card", 1, pooled.size)
+        val run = NightlySeries.TruthModel().run(series)
+        assertEquals(setOf("A"), run.crossSportAttached)
+        assertEquals(emptySet<String>(), run.misfiledTagAttached)
+    }
 }

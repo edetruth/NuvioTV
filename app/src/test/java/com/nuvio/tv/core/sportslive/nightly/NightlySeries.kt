@@ -10,6 +10,7 @@ import com.nuvio.tv.core.sportslive.scores.EspnLeague
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ScoreCard
 import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.SpineAttachment
 import com.nuvio.tv.core.sportslive.scores.SpineBudget
@@ -100,7 +101,7 @@ internal object NightlySeries {
                     if (event != null) {
                         attachedIds += card.meta.id
                         if (card.teams == null) teamless += card.meta.id
-                        when (sportCheck(card, event)) {
+                        when (sportCheck(card, event, matcher, NightlySeriesFormat.snapshot(event), now)) {
                             SportCheck.CROSS_SPORT -> crossSport += card.meta.id
                             SportCheck.MISFILED_TAG -> misfiled += card.meta.id
                             SportCheck.OK -> Unit
@@ -151,17 +152,33 @@ internal object NightlySeries {
 
     /**
      * #505 A6, judged as the app routes the attach (#988): the card's own sport word (a card stating no sport is not judged)
-     * against [event]'s sport. A disagreement is [SportCheck.MISFILED_TAG] when a copy of the card is routed to the game's feed
-     * (an addon filed the game under two sports: the attach is the right game, only a tag is wrong) and
-     * [SportCheck.CROSS_SPORT] when no copy of the card routes there (another sport's game, #493). Youth, women's and senior
+     * against [event]'s sport. A disagreement is [SportCheck.MISFILED_TAG] only when a copy of the card is routed to the game's
+     * feed (an addon filed the game under two sports) AND every copy that states a disagreeing sport is plausibly the same
+     * game as [event] (it has a start time and the matcher accepts it: same teams, start within its window). A copy of
+     * another game pooled into the card (#999: basketball and football "Texas vs TCU") keeps it [SportCheck.CROSS_SPORT], as
+     * does a card no copy of which routes to the game's feed (another sport's game, #493). Youth, women's and senior
      * squads of one sport are not told apart here.
      */
-    internal fun sportCheck(card: SportsLiveItem, event: NightlySeriesFormat.Event): SportCheck {
+    internal fun sportCheck(
+        card: SportsLiveItem,
+        event: NightlySeriesFormat.Event,
+        matcher: ScoreMatcher,
+        snapshot: ScoreSnapshot,
+        nowMs: Long
+    ): SportCheck {
         val stated = SportsLiveTeams.knownSport(card) ?: return SportCheck.OK
         val sports = EspnLeagueMap.leaguesFor(sport = stated, hints = emptyList()).mapTo(HashSet()) { it.sport }
         if (sports.isEmpty() || event.league.sport in sports) return SportCheck.OK
-        val routed = (listOf(card) + card.alternates).flatMap { EspnLeagueMap.leaguesFor(it) }
-        return if (routed.any { it.path == event.league.path }) SportCheck.MISFILED_TAG else SportCheck.CROSS_SPORT
+        val copies = listOf(card) + card.alternates
+        if (copies.flatMap { EspnLeagueMap.leaguesFor(it) }.none { it.path == event.league.path }) return SportCheck.CROSS_SPORT
+        val sameGame = copies.filter { copy ->
+            val own = SportsLiveTeams.knownSport(copy) ?: return@filter false
+            EspnLeagueMap.leaguesFor(sport = own, hints = emptyList()).none { it.sport == event.league.sport }
+        }.all { copy ->
+            val sc = ScoreCard.from(copy)
+            copy.startMs != null && sc != null && matcher.match(sc, listOf(snapshot), nowMs) != null
+        }
+        return if (sameGame) SportCheck.MISFILED_TAG else SportCheck.CROSS_SPORT
     }
 
     /**
