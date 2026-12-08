@@ -15,7 +15,7 @@ import com.nuvio.tv.ui.screens.sportslive.sportsLiveStaleBoard
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveStaleLiveNow
 
 /** How sure the Matchday look is that a game is on (M2, #266). Nothing draws it yet; M3 does. */
-internal enum class MatchdayTier { LIVE, PROBABLY_LIVE, SOON, OUT }
+internal enum class MatchdayTier { LIVE, PROBABLY_LIVE, SOON, ENDED, OUT }
 
 internal data class MatchdayGame(val row: ScoreboardRow, val tier: MatchdayTier)
 

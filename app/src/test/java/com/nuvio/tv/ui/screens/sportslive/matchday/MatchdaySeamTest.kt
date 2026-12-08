@@ -33,6 +33,19 @@ class MatchdaySeamTest {
     }
 
     @Test
+    fun `Matchday creates no player`() {
+        // #322 #714: the stage is a poster, so no protected game can play by itself. live.37 (autoplay) must change this knowingly.
+        val player = Regex(
+            """ExoPlayer|PlayerView|PlayerSurface|MediaPlayer|VideoView|SurfaceView|TextureView|LightPlayer|media3|sportslive\.preview|SportsLivePreview"""
+        )
+        val preview = sources.filter { it.invariantSeparatorsPath.contains("/sportslive/preview/") }
+        assertTrue("the guard must know a player when it sees one", preview.any { player.containsMatchIn(it.readText()) })
+        val ui = sources.filter { it.invariantSeparatorsPath.contains("/sportslive/matchday/") || it.name == "SportsLiveMatchdayFace.kt" }
+        assertTrue("the face file must be scanned", ui.any { it.name == "SportsLiveMatchdayFace.kt" })
+        assertEquals(emptyList<String>(), ui.filter { player.containsMatchIn(it.readText()) }.map { it.name })
+    }
+
+    @Test
     fun `one score feed`() {
         val calls = sources.flatMap { file ->
             Regex("""(?<!fun )\bsetBoardScores\(""").findAll(file.readText()).map { file.name }.toList()
