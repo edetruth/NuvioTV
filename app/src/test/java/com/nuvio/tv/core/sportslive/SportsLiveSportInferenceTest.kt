@@ -89,6 +89,17 @@ class SportsLiveSportInferenceTest {
     )
 
     @Test
+    fun `a snooker title with a football league name under a generic sport is no soccer card (917)`() {
+        val title = "SNOOKER BUNDESLIGA - DRESDEN vs HAMBURG"
+        listOf(null, "Sports", "Live Events").forEach { sport ->
+            val item = card(title, sport = sport)
+            assertEquals(SportsLiveSportKind.SNOOKER, SportsLiveSportKind.tagOf(item))
+            assertNull(SportsLiveSportInference.leagueOf(item, full))
+            assertTrue(EspnLeagueMap.leaguesFor(item).isEmpty())
+        }
+    }
+
+    @Test
     fun `Devils v Canadiens infers the NHL`() {
         val inferred = SportsLiveSportInference.infer(card("Devils v Canadiens"), full)
         assertEquals("NHL", inferred.sport)
