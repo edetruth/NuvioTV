@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -179,10 +178,10 @@ internal fun MatchdayStatusLine(status: MatchdayStatus, modifier: Modifier = Mod
     }
     if (stacked) {
         Column(modifier) {
-            // The tag shares the word's line, right aligned: the word keeps what it needs, the tag is short and never wraps (#1002).
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.weight(1f, fill = false)) { word() }
-                Spacer(Modifier.weight(1f))
+            // The tag shares the word's line, right aligned: the tag is short and never wraps (#1002); the word takes the rest of the
+            // line, so a long tag cannot squeeze it (#1056).
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.weight(1f)) { word() }
                 if (tag != null) {
                     Text(
                         text = tag,
