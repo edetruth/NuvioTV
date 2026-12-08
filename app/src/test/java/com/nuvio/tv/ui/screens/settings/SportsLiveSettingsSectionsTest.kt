@@ -135,9 +135,9 @@ class SportsLiveSettingsSectionsTest {
     }
 
     @Test
-    fun `hide until focused greys out only score alerts`() {
+    fun `hide until focused greys out the score and close-game alerts`() {
         val hidden = enabledIn(SportsLiveSettingsUiState(scores = ScoreSettings(ScoresMode.HIDE_UNTIL_FOCUSED, 0)))
-        assertEquals(SportsLiveSetting.entries.toSet() - SCORE_ALERTS, hidden)
+        assertEquals(SportsLiveSetting.entries.toSet() - setOf(SCORE_ALERTS, CLOSE_GAME_ALERTS), hidden)
     }
 
     @Test

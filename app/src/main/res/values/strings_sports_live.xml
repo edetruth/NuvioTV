@@ -588,7 +588,7 @@
     <string name="sports_live_setting_full_time_alerts">Full-time alerts</string>
     <string name="sports_live_setting_full_time_alerts_subtitle">A short note when a followed team\'s game ends. Names only under Hide until I reveal</string>
     <string name="sports_live_setting_close_game_alerts">Close-game alerts</string>
-    <string name="sports_live_setting_close_game_alerts_subtitle">A note when a big game in My sports is close near the end, at most one every 15 min. Never while you watch your team</string>
+    <string name="sports_live_setting_close_game_alerts_subtitle">A note when a big game in My sports is close near the end, at most one every 15 min. Never while you watch your team. Only when Scores is Show</string>
     <!-- Sports & Live settings screen, grouped (#72) -->
     <string name="sports_live_settings_subtitle">Scores, what you follow, alerts and playing. Signed in to Nuvio, they sync to your other TVs</string>
     <string name="sports_live_section_what_i_follow">What I follow</string>

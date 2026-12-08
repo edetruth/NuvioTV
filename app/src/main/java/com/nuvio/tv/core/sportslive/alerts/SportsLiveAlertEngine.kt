@@ -549,8 +549,8 @@ class SportsLiveAlertEngine(
                 else -> alert
             }
             is SportsLiveAlert.Crunch -> when {
-                !settings.closeGameAlerts || mode == ScoresMode.OFF -> null
-                mode == ScoresMode.HIDE_UNTIL_FOCUSED -> alert.copy(namesOnly = true)
+                // "Close finish" and "final minute" say how the game is going: the score's own rule, Show only (#1032).
+                !settings.closeGameAlerts || mode != ScoresMode.SHOW -> null
                 else -> alert
             }
         }
