@@ -30,7 +30,7 @@ internal sealed interface MatchdayHub {
     /** Board order, [MatchdayTier.OUT] left out. */
     data class Ready(val games: List<MatchdayGame>) : MatchdayHub {
         /** LIVE N: confirmed games only (stricter than Classic's count, by the owner's decision). */
-        val live: List<MatchdayGame> get() = games.filter { it.tier == MatchdayTier.LIVE }
+        val live: List<MatchdayGame> = games.filter { it.tier == MatchdayTier.LIVE }
     }
 }
 

@@ -23,12 +23,25 @@ class SportsLiveFaceDispatchTest {
 
     @Test
     fun `only the root destination chooses the face`() {
-        assertEquals(listOf("SportsLiveNavGraph.kt"), filesWith(Regex("""hiltViewModel<SportsLiveFaceViewModel>""")))
+        // By class name, so a typed `val vm: SportsLiveFaceViewModel = hiltViewModel()` and a direct store injection are seen too.
+        assertEquals(listOf("SportsLiveFaceStore.kt", "SportsLiveNavGraph.kt"), filesWith(Regex("""\bSportsLiveFaceViewModel\b""")))
+        assertEquals(listOf("SportsLiveActivitySeams.kt", "SportsLiveFaceStore.kt"), filesWith(Regex("""\bSportsLiveFaceStore\b""")))
         assertEquals(listOf("SportsLiveNavGraph.kt"), filesWith(Regex("""SportsLiveFace\.(CLASSIC|MATCHDAY) ->""")))
         assertEquals(
             listOf("SportsLiveMatchdayFace.kt", "SportsLiveNavGraph.kt"),
             filesWith(Regex("""(?<!fun )\bSportsLiveClassicFace\("""))
         )
+    }
+
+    @Test
+    fun `the Matchday look gets its view models by plain hiltViewModel`() {
+        // KDoc contract item 5: a key or another owner would give the look its own engine instead of Classic's shared one.
+        val ours = sources.filter {
+            it.name == "SportsLiveMatchdayFace.kt" || it.invariantSeparatorsPath.contains("/sportslive/matchday/")
+        }
+        assertTrue("the Matchday face file must exist", ours.any { it.name == "SportsLiveMatchdayFace.kt" })
+        val keyed = ours.filter { Regex("""hiltViewModel\s*(<[^>]*>)?\s*\(\s*[^)\s]""").containsMatchIn(it.readText()) }.map { it.name }
+        assertEquals(emptyList<String>(), keyed)
     }
 
     @Test

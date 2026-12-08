@@ -76,15 +76,15 @@ internal enum class SportsLiveSetting(
     /** "Real-time scores" (live.20 Q18, #85): opt-in, every score delay off, also while video plays. */
     REAL_TIME_SCORES(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_real_time_scores, R.string.sports_live_setting_real_time_scores_help),
     /**
-     * "Live Now: classic list" (live.29 plan §3, #532): on (the default until step 11) keeps today's list; off runs the
-     * ESPN-first truth pass. A switch, per profile on this TV. Listed only where [sportsLiveSettingsItems] is told it is
-     * available (debug builds until Live Now reads the truth pass, step 6).
-     */
-    /**
      * "Try Matchday (preview)" (#321): a switch, per profile on this TV, never synced. Listed only where
      * [sportsLiveSettingsItems] is told it is available (SportsLiveFace.MATCHDAY_PREVIEW; off in every build until M3).
      */
     MATCHDAY(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_matchday, R.string.sports_live_setting_matchday_help),
+    /**
+     * "Live Now: classic list" (live.29 plan §3, #532): on (the default until step 11) keeps today's list; off runs the
+     * ESPN-first truth pass. A switch, per profile on this TV. Listed only where [sportsLiveSettingsItems] is told it is
+     * available (debug builds until Live Now reads the truth pass, step 6).
+     */
     CLASSIC_LIVE_NOW(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_classic_list, R.string.sports_live_setting_classic_list_help),
     RESET_STREAM_MEMORY(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_reset_stream_memory, R.string.sports_live_setting_reset_stream_memory_subtitle),
     /** Titles hidden from Live Now (#134): a summary row opening its page, where OK shows one again. */
