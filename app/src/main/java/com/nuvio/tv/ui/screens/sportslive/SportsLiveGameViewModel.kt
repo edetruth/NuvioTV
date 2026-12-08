@@ -349,8 +349,17 @@ class SportsLiveGameViewModel internal constructor(
         val heldBack: Boolean = false,
         val heldChecked: Boolean = false,
         /** #651: Reveal pressed on this page ([SportsLiveGameUiState.revealedHere]). */
-        val revealedHere: Boolean = false
+        val revealedHere: Boolean = false,
+        /** #764: the held-final gate said the final shown on a page opened not final is not held ([finalHeldOnPage]). */
+        val finalCleared: Boolean = false
     )
+
+    /**
+     * #764: a final summary shown on a page opened on a game not final is held until the gate clears it ([Page.finalCleared]).
+     * Derived from the shown summary, never from which fetch brought it, so no reload or restart can show it early.
+     */
+    private fun finalHeldOnPage(page: Page): Boolean =
+        request?.event?.isFinal == false && page.summary?.isFinal == true && !page.finalCleared
 
     /**
      * #888: the opener's reveal (Scores Show, or a card rested on under Hide until I reveal) carries over only to a game
@@ -389,7 +398,7 @@ class SportsLiveGameViewModel internal constructor(
             spoilerProtected = event != null && protection.protects(event),
             // Not before the held-final gate has answered: a held final never flashes (#632 B1).
             settled = page.mode != null && page.heldChecked,
-            heldBack = page.heldBack,
+            heldBack = page.heldBack || finalHeldOnPage(page),
             revealedHere = page.revealedHere,
             retrying = page.retrying,
             replayFoldersHidden = sportsLiveReplayFolderHides(page.mode, protection),
@@ -442,6 +451,16 @@ class SportsLiveGameViewModel internal constructor(
                 val held = heldFinalsOrNone(heldFinals, listOf(event))
                 page.update { it.copy(heldBack = event.eventId in held, heldChecked = true) }
                 releaseHeldFinals(held, listOf(event), heldFinals, now) { ids -> page.update { it.copy(heldBack = event.eventId in ids) } }
+            }
+            // #764: a page opened not final asks the gate again for its final at each answer's due time (15 s while the game
+            // is watched) until the gate releases it, as Live now; Reveal on the page shows it meanwhile ([HeldFinal]).
+            if (openedUnfinished) viewModelScope.launch {
+                page.first { it.summary?.isFinal == true }
+                while (!page.value.finalCleared) {
+                    val until = finalHeldUntil(event) ?: break
+                    delay(until - now())
+                }
+                page.update { it.copy(finalCleared = true) }
             }
             viewModelScope.launch {
                 revealGatedLoad(
@@ -513,12 +532,26 @@ class SportsLiveGameViewModel internal constructor(
                 nextFetchAt = if (live) kickoffAt?.takeIf { it > now() } ?: (now() + REFRESH_MS) else Long.MAX_VALUE
             }
             values.current(now())?.let { shown ->
-                page.update { it.copy(summary = shown, status = GameLoadStatus.READY, retrying = false) }
+                // #764: the gate is asked as a final shows, so one it does not hold shows at once (no "Score hidden" frame).
+                val cleared = page.value.finalCleared || (openedUnfinished && shown.isFinal && finalHeldUntil(event) == null)
+                page.update { it.copy(summary = shown, status = GameLoadStatus.READY, retrying = false, finalCleared = cleared) }
             }
             val wake = minOf(nextFetchAt, values.nextDueAt(now()) ?: Long.MAX_VALUE)
             if (wake == Long.MAX_VALUE) return
             delay((wake - now()).coerceAtLeast(0))
         }
+    }
+
+    /**
+     * #764: until when the held-final gate holds [event]'s final ([heldFinalDue]: Live now's hold, the game read as final);
+     * null when not held. A failed read holds until the next ask ([LiveScoresRepository.WATCHED_RECHECK_MS]); a cancel stays a cancel.
+     */
+    private suspend fun finalHeldUntil(event: ScoreSnapshot): Long? = try {
+        heldFinalDue(event)?.takeIf { it > now() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        now() + LiveScoresRepository.WATCHED_RECHECK_MS
     }
 
     /** #811: ESPN says not started and the scheduled start is not past by [LATE_START_MS] (a late flip counts as started, #826). */
