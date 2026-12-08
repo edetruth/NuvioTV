@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive
 
 import org.junit.Before
+import com.nuvio.tv.core.sportslive.SportsLiveMatchedEvents
 import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
 import com.nuvio.tv.MainDispatcherRule
 import com.nuvio.tv.core.sportslive.EndedInputs
@@ -81,7 +82,7 @@ class SportsLiveViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Before
-    fun clearUnconfirmedCards() = SportsLiveUnconfirmedCards.shared.clear()
+    fun clearUnconfirmedCards() { SportsLiveUnconfirmedCards.shared.clear(); SportsLiveMatchedEvents.shared.clear() }
 
     // The ViewModel buckets on its compute dispatcher; the test dispatcher keeps that deterministic.
     private val compute get() = mainDispatcherRule.dispatcher
@@ -837,6 +838,23 @@ class SportsLiveViewModelTest {
         assertEquals(1, state.filterCounts[null])
         assertTrue(stale.streamKey in state.moreLiveOther)
         assertTrue(state.justEnded.isEmpty())
+    }
+
+    @Test
+    fun `887 Live now rebuilds on changes without a clock tick`() = runTest {
+        val stale = item("s", isLive = true, sport = "Soccer", name = "Real Madrid vs Barcelona")
+        SportsLiveUnconfirmedCards.shared.capped(stale, NOW - 5 * HOUR)
+        nextLoad = load(listOf(stale))
+        // The clock emits once and never again: only `changes` can move the lists.
+        val viewModel = clockedViewModel(flowOf(EndedInputs()), flowOf(Unit)) { NOW }
+        advanceUntilIdle()
+        assertTrue(stale.streamKey in viewModel.uiState.value.moreLiveOther)
+
+        SportsLiveMatchedEvents.shared.record(listOf(stale.streamKey), nbaGames.first(), NOW)
+        SportsLiveUnconfirmedCards.shared.noteMatched(listOf(SportsLiveUnconfirmedCards.keyOf(stale)))
+        runCurrent()
+        assertEquals(listOf("s"), viewModel.uiState.value.visibleItems.map { it.id })
+        assertFalse(stale.streamKey in viewModel.uiState.value.moreLiveOther)
     }
 
     @Test

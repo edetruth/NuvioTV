@@ -16,11 +16,13 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -37,10 +39,13 @@ import org.junit.Test
 class UnconfirmedClockWiringTest {
 
     @Before
-    fun clearShared() = SportsLiveUnconfirmedCards.shared.clear()
+    fun clearShared() {
+        SportsLiveUnconfirmedCards.shared.clear()
+        SportsLiveMatchedEvents.shared.clear()
+    }
 
     @After
-    fun clearAfter() = SportsLiveUnconfirmedCards.shared.clear()
+    fun clearAfter() = clearShared()
 
     private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
 
@@ -147,7 +152,94 @@ class UnconfirmedClockWiringTest {
         val matched = SportsLiveMatchedEvents().apply { record(listOf(alaves.streamKey), AlertFixtures.live(1, 0), t0) }
         assertEquals(listOf(alaves), SportsLiveOtherStreams.split(listOf(alaves), t0, SportsLiveNoEspnGames(), matched, rule).first)
         assertEquals(listOf(alaves), SportsLiveOtherStreams.split(listOf(alaves), t0 + 2 * hour, SportsLiveNoEspnGames(), matched, rule).first)
-        // Eastern midnight: the match store starts a new day.
-        assertEquals(listOf(alaves), SportsLiveOtherStreams.split(listOf(alaves), t0 + 5 * hour, SportsLiveNoEspnGames(), SportsLiveMatchedEvents(), rule).second)
+        // Eastern midnight (t0 is 03:00 Eastern): the same store's match has lapsed.
+        assertEquals(listOf(alaves), SportsLiveOtherStreams.split(listOf(alaves), t0 + 21 * hour, SportsLiveNoEspnGames(), matched, rule).second)
+    }
+
+    // --- #886: a match holds through ESPN's day or 2 hours, whichever is later ------------------------------------------
+
+    /** The lists' split at [at] with one match store kept all night: true while [card] is listed as a game. */
+    private fun listed(card: SportsLiveItem, at: Long, rule: SportsLiveUnconfirmedCards, matched: SportsLiveMatchedEvents) =
+        SportsLiveOtherStreams.split(listOf(card), at, SportsLiveNoEspnGames(), matched, rule).first == listOf(card)
+
+    @Test
+    fun `886 one match store kept past Eastern midnight - the card moves to Other streams`() {
+        val alaves = card()
+        val rule = SportsLiveUnconfirmedCards(enabled = true)
+        val matched = SportsLiveMatchedEvents()
+        val evening = ms("2026-12-04T23:00:00Z")
+        matched.record(listOf(alaves.streamKey), game(), evening)
+        assertEquals(true, listed(alaves, evening, rule, matched))
+        val midnight = ms("2026-12-05T05:00:00Z")
+        assertEquals(true, listed(alaves, midnight - 1, rule, matched))
+        assertEquals(false, listed(alaves, midnight, rule, matched))
+    }
+
+    @Test
+    fun `886 confirmed 23-55 Eastern holds until 01-55, then lapses`() {
+        val alaves = card()
+        val rule = SportsLiveUnconfirmedCards(enabled = true)
+        val matched = SportsLiveMatchedEvents()
+        // First matched at 20:00 Eastern, confirmed again (the same game) at 23:55.
+        matched.record(listOf(alaves.streamKey), game(), ms("2026-12-05T01:00:00Z"))
+        assertEquals(true, listed(alaves, ms("2026-12-05T01:00:00Z"), rule, matched))
+        matched.record(listOf(alaves.streamKey), game(), ms("2026-12-05T04:55:00Z"))
+        val lapse = ms("2026-12-05T06:55:00Z")
+        assertEquals(true, listed(alaves, lapse - 1, rule, matched))
+        assertEquals(false, listed(alaves, lapse, rule, matched))
+    }
+
+    @Test
+    fun `886 the lapse follows Eastern midnight on both DST nights`() {
+        // A 25 h day (clocks back 2026-11-01) and a 23 h one (forward 2027-03-14): each matched at 01:00 Eastern.
+        for ((at, midnight) in listOf("2026-11-01T05:00:00Z" to "2026-11-02T05:00:00Z", "2027-03-14T06:00:00Z" to "2027-03-15T04:00:00Z")) {
+            val alaves = card()
+            val rule = SportsLiveUnconfirmedCards(enabled = true)
+            val matched = SportsLiveMatchedEvents().apply { record(listOf(alaves.streamKey), game(), ms(at)) }
+            assertEquals(at, true, listed(alaves, ms(at), rule, matched))
+            assertEquals(at, true, listed(alaves, ms(midnight) - 1, rule, matched))
+            assertEquals(at, false, listed(alaves, ms(midnight), rule, matched))
+        }
+    }
+
+    /** A game in play since 22:00 Eastern on 12-04, as ESPN's board of that day has it. */
+    private fun inPlay() = game(at = "2026-12-05T03:00:00Z").copy(state = ScoreState.IN, isFinal = false, clockText = "80'")
+
+    @Test
+    fun `886 a game ESPN keeps confirming stays LIVE across midnight, past its cap`() = runTest(timeout = 10.seconds) {
+        val base = ms("2026-12-05T04:00:00Z")
+        val alaves = card().copy(sportInferred = false)
+        val rule = SportsLiveUnconfirmedCards.shared
+        val matched = SportsLiveMatchedEvents.shared
+        rule.capped(alaves, base - 6 * 60 * 60_000L)
+        val repo = repository(Provider(mapOf(ScoreFeed(soccerAll, LocalDate.of(2026, 12, 4)) to listOf(inPlay()))), base)
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(alaves))
+        runCurrent()
+        // 23:00 to 02:30 Eastern: past the 2 hours the last match before midnight holds.
+        repeat(21) { step ->
+            assertEquals("${step * 10} min", true, listed(alaves, base + testScheduler.currentTime, rule, matched))
+            advanceTimeBy(10 * 60_000L)
+            runCurrent()
+        }
+        assertEquals(true, listed(alaves, base + testScheduler.currentTime, rule, matched))
+    }
+
+    @Test
+    fun `886 ESPN matching a capped card moves changes once - the next poll does not`() = runTest(timeout = 10.seconds) {
+        val base = ms("2026-12-05T04:00:00Z")
+        val alaves = card().copy(sportInferred = false)
+        val rule = SportsLiveUnconfirmedCards.shared
+        val matched = SportsLiveMatchedEvents.shared
+        rule.capped(alaves, base - 6 * 60 * 60_000L)
+        assertEquals(false, listed(alaves, base, rule, matched))
+        val before = rule.changes.value
+        val repo = repository(Provider(mapOf(ScoreFeed(soccerAll, LocalDate.of(2026, 12, 4)) to listOf(inPlay()))), base)
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(alaves))
+        runCurrent()
+        assertEquals(true, listed(alaves, base, rule, matched))
+        assertEquals(before + 1, rule.changes.value)
+        advanceTimeBy(10 * 60_000L)
+        runCurrent()
+        assertEquals(before + 1, rule.changes.value)
     }
 }

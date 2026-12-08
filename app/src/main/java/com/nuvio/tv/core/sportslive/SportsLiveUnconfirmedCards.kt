@@ -54,12 +54,20 @@ class SportsLiveUnconfirmedCards(
      */
     data class Sighting(val firstMs: Long, val lastMs: Long, val capMs: Long, val goneSinceMs: Long? = null)
 
+    /** ESPN's kickoff [startMs] and when it was last heard (#885: it counts for [RELIST_GAP_MS], then it is another game's). */
+    private class Kickoff(val startMs: Long, val heardMs: Long)
+
     private val seen = LinkedHashMap<String, Sighting>()
     // R4: ESPN kickoffs heard for a source ([keyOf]) before the lists sighted it (a fresh process: the scores answer first).
-    private val kickoffs = HashMap<String, Long>()
+    private val kickoffs = HashMap<String, Kickoff>()
+    // #886: the sources ([keyOf]) capped since a score source last matched them ([noteMatched]).
+    private val cappedKeys = HashSet<String>()
     private val revision = MutableStateFlow(0)
 
-    /** Moves each time a kickoff moves a clock earlier ([noteStarted]), so the lists build again at once. */
+    /**
+     * Moves each time a kickoff moves a clock earlier ([noteStarted]) or a score source matches a capped card ([noteMatched]),
+     * so the lists build again at once.
+     */
     val changes: StateFlow<Int> = revision.asStateFlow()
     private var onChange: ((Map<String, Sighting>) -> Unit)? = null
     private var savedAtMs = Long.MIN_VALUE
@@ -69,13 +77,28 @@ class SportsLiveUnconfirmedCards(
         if (!enabled || !eligible(card)) return false
         // R5: sighted before the matched check, so a card confirmed all evening keeps its clock once the match lapses.
         val (first, cap) = sighted(card, nowMs)
-        if (isMatched(card, matched)) return false
-        return nowMs - first > cap
+        if (isMatched(card, nowMs, matched)) return false
+        if (nowMs - first <= cap) return false
+        noteCapped(card)
+        return true
+    }
+
+    @Synchronized
+    private fun noteCapped(card: SportsLiveItem) {
+        if (cappedKeys.size >= MAX_KEPT) cappedKeys.clear()
+        sourcesOf(card).mapTo(cappedKeys, ::keyOf)
+    }
+
+    /** #886: a score source matched the card's sources [keys] (each [keyOf]): a capped one is live again, told once. */
+    @Synchronized
+    fun noteMatched(keys: List<String>) {
+        if (cappedKeys.removeAll(keys.toSet())) revision.value += 1
     }
 
     /**
      * When the next of [cards] not capped yet will be ([capped]), or null when none will. For a wake, never a poll. A card
-     * not sighted yet counts as first seen at [nowMs] only when [unsighted]. A card a source matched is never waited for.
+     * not sighted yet counts as first seen at [nowMs] only when [unsighted]. A card a score source matched is waited for until
+     * its match has run out too (#886).
      */
     @Synchronized
     fun nextChangeAt(
@@ -85,13 +108,14 @@ class SportsLiveUnconfirmedCards(
         matched: SportsLiveMatchedEvents = SportsLiveMatchedEvents.shared
     ): Long? {
         if (!enabled) return null
-        return cards.asSequence().filter { eligible(it) && !isMatched(it, matched) }.mapNotNull { card ->
+        return cards.asSequence().filter { eligible(it) }.mapNotNull { card ->
             val kept = keptOf(card, nowMs)
             val heard = heardOf(card, nowMs)
             if (kept == null && heard == null && !unsighted) return@mapNotNull null
             val first = minOf(kept?.first ?: nowMs, heard ?: Long.MAX_VALUE)
             val cap = kept?.second ?: capOf(card)
-            (first + cap + 1).takeIf { it > nowMs }
+            val matchEnd = sourcesOf(card).mapNotNull { matched.untilOf(it.streamKey, nowMs) }.maxOrNull()
+            maxOf(first + cap + 1, matchEnd ?: Long.MIN_VALUE).takeIf { it > nowMs }
         }.minOrNull()
     }
 
@@ -152,7 +176,8 @@ class SportsLiveUnconfirmedCards(
             val current = seen[key]?.takeIf { it.holds(nowMs) }
             if (current == null) {
                 if (kickoffs.size >= MAX_KEPT) kickoffs.clear()
-                kickoffs[key] = minOf(startMs, kickoffs[key] ?: startMs)
+                val old = kickoffs[key]?.takeIf { it.counts(nowMs) }
+                if (old == null || startMs <= old.startMs) kickoffs[key] = Kickoff(startMs, nowMs)
             } else if (startMs < current.firstMs) {
                 seen[key] = current.copy(firstMs = startMs)
                 moved = true
@@ -176,7 +201,9 @@ class SportsLiveUnconfirmedCards(
     }
 
     private fun heardOf(card: SportsLiveItem, nowMs: Long): Long? =
-        sourcesOf(card).mapNotNull { kickoffs[keyOf(it)] }.minOrNull()?.takeIf { it <= nowMs }
+        sourcesOf(card).mapNotNull { kickoffs[keyOf(it)]?.takeIf { k -> k.counts(nowMs) }?.startMs }.minOrNull()?.takeIf { it <= nowMs }
+
+    private fun Kickoff.counts(nowMs: Long): Boolean = nowMs - heardMs < RELIST_GAP_MS
 
     @Synchronized
     private fun sighted(card: SportsLiveItem, nowMs: Long): Pair<Long, Long> {
@@ -188,11 +215,17 @@ class SportsLiveUnconfirmedCards(
         var added = false
         for (source in sourcesOf(card)) {
             val key = keyOf(source)
-            val old = seen[key]?.takeIf { it.holds(nowMs) }
+            // #885: heard before the sightings were restored, a kickoff is the standing sighting's, never the next meeting's.
+            val kickoff = kickoffs.remove(key)?.takeIf { it.counts(nowMs) && it.startMs <= nowMs }?.startMs
+            var old = seen[key]?.takeIf { it.holds(nowMs) }
+            if (old != null && kickoff != null && kickoff < old.firstMs) {
+                old = old.copy(firstMs = kickoff)
+                seen[key] = old
+                added = true
+            }
             if (old == null) {
                 if (seen.size >= MAX_KEPT) prune(nowMs)
                 seen[key] = Sighting(first, nowMs, cap)
-                kickoffs.remove(key)
                 added = true
             } else if (nowMs > old.lastMs || old.goneSinceMs != null) {
                 // R3: listed again within RELIST_GAP_MS: its absence ends, the clock stays.
@@ -215,11 +248,16 @@ class SportsLiveUnconfirmedCards(
     /** Restores the sightings kept from an earlier run ([saved], [decode]) and hands every change to [onChange] from then on. */
     @Synchronized
     fun install(saved: Map<String, Sighting>, nowMs: Long, onChange: (Map<String, Sighting>) -> Unit) {
+        var moved = false
         for ((key, at) in saved) {
             if (nowMs - at.lastMs > FORGET_AFTER_MS || at.goneSinceMs != null && nowMs - at.goneSinceMs >= RELIST_GAP_MS) continue
             val mine = seen[key]
-            seen[key] = if (mine == null) at else Sighting(minOf(mine.firstMs, at.firstMs), maxOf(mine.lastMs, at.lastMs), maxOf(mine.capMs, at.capMs), mine.goneSinceMs)
+            val merged = if (mine == null) at else Sighting(minOf(mine.firstMs, at.firstMs), maxOf(mine.lastMs, at.lastMs), maxOf(mine.capMs, at.capMs), mine.goneSinceMs)
+            // #887: a source already judged whose clock or cap moves is told: the lists and Home's deadline were built on the old one.
+            if (mine != null && (merged.firstMs != mine.firstMs || merged.capMs != mine.capMs)) moved = true
+            seen[key] = merged
         }
+        if (moved) revision.value += 1
         this.onChange = onChange
     }
 
@@ -228,6 +266,7 @@ class SportsLiveUnconfirmedCards(
     internal fun clear() {
         seen.clear()
         kickoffs.clear()
+        cappedKeys.clear()
         savedAtMs = Long.MIN_VALUE
     }
 
@@ -275,8 +314,8 @@ class SportsLiveUnconfirmedCards(
 
         private fun sourcesOf(card: SportsLiveItem): List<SportsLiveItem> = (listOf(card) + card.alternates).filter { !it.isChannel }
 
-        private fun isMatched(card: SportsLiveItem, matched: SportsLiveMatchedEvents): Boolean =
-            sourcesOf(card).any { matched.leagueOf(it.streamKey) != null }
+        private fun isMatched(card: SportsLiveItem, nowMs: Long, matched: SportsLiveMatchedEvents): Boolean =
+            sourcesOf(card).any { matched.leagueOf(it.streamKey, nowMs) != null }
 
         // The add-on of a kept key ([keyOf]: its stream key "addonId|metaId", a tab, the game).
         private fun addonOf(key: String): String = key.substringBefore('|')

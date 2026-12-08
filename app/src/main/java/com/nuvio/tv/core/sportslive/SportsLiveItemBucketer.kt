@@ -543,7 +543,7 @@ object SportsLiveItemBucketer {
                     return@indexOfFirst false
                 }
                 // Matched to one ESPN game (live.23, TV report #10): one game, whatever the addons call it.
-                if (matchedEvents.sameEvent(primary.streamKey, item.streamKey)) {
+                if (matchedEvents.sameEvent(primary.streamKey, item.streamKey, nowMs)) {
                     byEvent = true
                     return@indexOfFirst true
                 }
@@ -570,7 +570,7 @@ object SportsLiveItemBucketer {
                 if (byIds && !namesLeague(primary) && namesLeague(item)) presentedBy.putIfAbsent(primary.streamKey, item)
                 // The copy naming the matched game's league ("WSL", not "Premier League") is the one shown.
                 if (byEvent) {
-                    val league = matchedEvents.leagueOf(item.streamKey)
+                    val league = matchedEvents.leagueOf(item.streamKey, nowMs)
                     if (league != null && league in EspnLeagueMap.leaguesFor(item) && league !in EspnLeagueMap.leaguesFor(primary)) {
                         presentedBy[primary.streamKey] = item
                     }

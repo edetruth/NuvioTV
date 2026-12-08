@@ -269,11 +269,11 @@ class SportsLiveReporter @Inject constructor(
                 title = SportsLiveDisplayText.name(it.meta.name),
                 teams = it.teams?.let { pair -> "${pair.home} vs ${pair.away}" },
                 sport = it.sport,
-                league = snapshot?.leagueName ?: SportsLiveMatchedEvents.shared.leagueOf(it.streamKey)?.path ?: it.meta.genres.firstOrNull(),
+                league = snapshot?.leagueName ?: SportsLiveMatchedEvents.shared.leagueOf(it.streamKey, now)?.path ?: it.meta.genres.firstOrNull(),
                 live = it.isLive,
                 sources = it.sourceCount,
                 espn = snapshot?.let { s -> "${s.eventId} ${s.state.name.lowercase()}" }
-                    ?: SportsLiveMatchedEvents.shared.leagueOf(it.streamKey)?.let { league -> "matched ${league.path}" }
+                    ?: SportsLiveMatchedEvents.shared.leagueOf(it.streamKey, now)?.let { league -> "matched ${league.path}" }
             )
         }
         val (failed, played) = item?.let { SportsLiveLinkMarks.shared.counts(it.streamKey) } ?: (emptyMap<SportsLiveLinkFailure, Int>() to 0)

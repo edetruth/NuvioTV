@@ -172,19 +172,19 @@ class SportsLiveWomenGamesTest {
         val women = SportsLiveWomenGames()
         events.record(listOf("a|1", "b|1"), wslGame, noon)
         women.record(listOf("a|1", "b|1"), noon)
-        assertTrue(events.sameEvent("a|1", "b|1"))
+        assertTrue(events.sameEvent("a|1", "b|1", noon))
         // The newest load lists "a|1" only.
         events.retain(setOf("a|1"))
         women.retain(setOf("a|1"))
-        assertFalse(events.sameEvent("a|1", "b|1"))
-        assertNull(events.leagueOf("b|1"))
+        assertFalse(events.sameEvent("a|1", "b|1", noon))
+        assertNull(events.leagueOf("b|1", noon))
         assertTrue(women.has("a|1"))
         assertFalse(women.has("b|1"))
         // The next ESPN (US Eastern) day: yesterday's matches and marks are gone.
         val tomorrow = noon + 24 * 60 * 60_000L
         events.record(listOf("c|1"), wslGame.copy(eventId = "next"), tomorrow)
         women.record(listOf("c|1"), tomorrow)
-        assertNull(events.leagueOf("a|1"))
+        assertNull(events.leagueOf("a|1", noon))
         assertFalse(women.has("a|1"))
         assertTrue(women.has("c|1"))
     }
@@ -200,8 +200,8 @@ class SportsLiveWomenGamesTest {
             items = listOf(eplCopy), failures = emptyList(), loadedAtMs = 0L, claimedKeys = setOf(eplCopy.catalogKey)
         )
         buckets.tab(load, setOf(eplCopy.catalogKey), listOf("a", "b", "c"), com.nuvio.tv.domain.model.SportsLiveTab.LIVE_NOW, 0L, stamp = 0L)
-        assertTrue(events.leagueOf(eplCopy.streamKey) != null)
-        assertNull(events.leagueOf(plainCopy.streamKey))
+        assertTrue(events.leagueOf(eplCopy.streamKey, 0L) != null)
+        assertNull(events.leagueOf(plainCopy.streamKey, 0L))
         assertTrue(women.has(eplCopy.streamKey))
         assertFalse(women.has(plainCopy.streamKey))
     }

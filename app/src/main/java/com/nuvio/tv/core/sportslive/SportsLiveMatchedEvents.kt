@@ -15,11 +15,13 @@ import java.time.LocalDate
  * ([SportsLiveItemBucketer.merge]), shown as the copy that names the event's league. Bounded, thread-safe.
  *
  * A match lasts while its source is listed ([retain], live.23 review B3) and until ESPN's day changes: an addon that
- * re-uses an item id for a later game must never merge it by yesterday's match.
+ * re-uses an item id for a later game must never merge it by yesterday's match. Read, it counts only until the next Eastern
+ * midnight after ESPN last confirmed it, or [SportsLiveNoEspnGames.ACROSS_MIDNIGHT_MS] after that when later (#886), so one
+ * left over while no score is polled (Scores off, ESPN down) never keeps a card live.
  */
 class SportsLiveMatchedEvents {
 
-    private class Match(val eventId: String, val league: EspnLeague)
+    private class Match(val eventId: String, val league: EspnLeague, val untilMs: Long)
 
     private val matches = LinkedHashMap<String, Match>()
     private val revisionFlow = MutableStateFlow(0L)
@@ -42,31 +44,42 @@ class SportsLiveMatchedEvents {
         }
         day = today
         var changed = false
+        val untilMs = maxOf(EspnDay.startMs(today.plusDays(1)), nowMs + SportsLiveNoEspnGames.ACROSS_MIDNIGHT_MS)
         // Soccer/all's games keep their own competition: the league a copy would name.
         val league = if (event.league == com.nuvio.tv.core.sportslive.scores.EspnLeagueMap.SOCCER_ALL &&
             event.leagueSlug != event.league.league
         ) EspnLeague("soccer", event.leagueSlug) else event.league
         for (key in sourceKeys) {
-            if (matches[key]?.eventId == event.eventId) continue
+            val old = matches[key]
+            if (old?.eventId == event.eventId) {
+                matches[key] = Match(old.eventId, old.league, untilMs)
+                continue
+            }
             matches.remove(key)
             if (matches.size >= MAX_KEPT) matches.remove(matches.keys.first())
-            matches[key] = Match(event.eventId, league)
+            matches[key] = Match(event.eventId, league, untilMs)
             changed = true
         }
         if (changed && matches.values.count { it.eventId == event.eventId } > 1) revisionFlow.value += 1
     }
 
-    /** True when the sources [a] and [b] were matched to the same ESPN event. */
+    private fun held(key: String, nowMs: Long): Match? = matches[key]?.takeIf { nowMs < it.untilMs }
+
+    /** True when the sources [a] and [b] are matched to the same ESPN event at [nowMs]. */
     @Synchronized
-    fun sameEvent(a: String, b: String): Boolean {
-        val x = matches[a] ?: return false
-        val y = matches[b] ?: return false
+    fun sameEvent(a: String, b: String, nowMs: Long): Boolean {
+        val x = held(a, nowMs) ?: return false
+        val y = held(b, nowMs) ?: return false
         return x.eventId == y.eventId
     }
 
-    /** The league of the ESPN event source [key] was matched to; null when none. */
+    /** The league of the ESPN event source [key] is matched to at [nowMs]; null when none. */
     @Synchronized
-    fun leagueOf(key: String): EspnLeague? = matches[key]?.league
+    fun leagueOf(key: String, nowMs: Long): EspnLeague? = held(key, nowMs)?.league
+
+    /** Until when the match of source [key] holds; null when none holds at [nowMs]. */
+    @Synchronized
+    fun untilOf(key: String, nowMs: Long): Long? = held(key, nowMs)?.untilMs
 
     /** Forgets the matches of sources no longer listed: [listed] are the source keys of the newest load. */
     @Synchronized

@@ -20,6 +20,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveLinkChecker
 import com.nuvio.tv.core.sportslive.SportsLiveLinkVerdicts
 import com.nuvio.tv.core.sportslive.SportsLiveManifestVerdict
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
+import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.SportsLiveMySportsScope
@@ -970,7 +971,7 @@ class SportsLiveViewModel internal constructor(
             repo.endedKeys,
             combine(selectionState, scoresMode, mySports) { selection, mode, sports -> Triple(selection, mode, sports) },
             combine(endedInputs, linkChecker?.dead ?: flowOf(emptyMap()), truth) { inputs, linkDead, snapshot -> Triple(inputs, linkDead, snapshot) },
-            merge(clock, waitWakes.drop(1).map { }).map { ++clockTicks }
+            merge(clock, waitWakes.drop(1).map { }, SportsLiveUnconfirmedCards.shared.changes.drop(1).map { }).map { ++clockTicks }
         ) { pinned, endedKeys, (selection, mode, sports), (inputs, linkDead, truthSnapshot), tick ->
             // #579: the profile this build takes its inputs under; its rows become that profile's demand only.
             val buildProfile = truthSeam?.profile()

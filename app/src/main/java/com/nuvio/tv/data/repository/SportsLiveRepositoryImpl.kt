@@ -421,12 +421,15 @@ class SportsLiveRepositoryImpl @Inject constructor(
         ) { load, shown, claimed, ended, (followed, mySports, hidden) ->
             { build(load, shown, claimed, ended, followed, mySports, hidden, limit) }
         }.transformLatest { build ->
+            // #886: each cap or match end is woken for once, as the panel's wake (SportsLiveUnconfirmedCards.wakes, #871).
+            var woken = Long.MIN_VALUE
             while (true) {
                 val (live, row) = build()
                 emit(row)
                 val now = nowMs()
-                val next = SportsLiveUnconfirmedCards.shared.nextChangeAt(live, now) ?: break
+                val next = SportsLiveUnconfirmedCards.shared.nextChangeAt(live, maxOf(now, woken), unsighted = woken == Long.MIN_VALUE) ?: break
                 delay(next - now)
+                woken = next
             }
         }.flowOn(computeDispatcher)
 

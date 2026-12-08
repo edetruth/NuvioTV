@@ -8,7 +8,10 @@ import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.poster.CustomPosterScreen
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.sportslive.SportsLiveCatalogPolicy
+import com.nuvio.tv.core.sportslive.SportsLiveMatchedEvents
 import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
+import com.nuvio.tv.core.sportslive.alerts.AlertFixtures
+import com.nuvio.tv.core.sportslive.scores.EspnDay
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.domain.model.Addon
@@ -38,6 +41,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -48,6 +53,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SportsLiveRepositoryImplTest {
@@ -453,6 +459,60 @@ class SportsLiveRepositoryImplTest {
         // The same pair under the same id after 13 h seen gone is the next meeting: LIVE on Home again. The flap keeps its clock.
         assertEquals(listOf("slot|1"), repository.liveNow().first().map { it.id })
         SportsLiveUnconfirmedCards.shared.clear()
+    }
+
+    /** Home's rows as they are emitted, from a list holding one untimed card, [matched] by ESPN at [now]. */
+    private suspend fun TestScope.untimedHome(matched: Boolean, clock: () -> Long): List<List<String>> {
+        SportsLiveUnconfirmedCards.shared.clear()
+        SportsLiveMatchedEvents.shared.clear()
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true, name = "Real Madrid vs Barcelona"))
+        val repository = newRepository().also { it.nowMs = clock }
+        val card = repository.load(force = true).items.single()
+        if (matched) SportsLiveMatchedEvents.shared.record(listOf(card.streamKey), AlertFixtures.live(1, 0), now)
+        val rows = mutableListOf<List<String>>()
+        backgroundScope.launch { repository.liveNow().collect { row -> rows += row.map { it.id } } }
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertEquals(listOf("a"), rows.last())
+        return rows
+    }
+
+    private fun clearUntimedHome() {
+        SportsLiveUnconfirmedCards.shared.clear()
+        SportsLiveMatchedEvents.shared.clear()
+    }
+
+    @Test
+    fun `886 Home drops the card when its match lapses, with no new load`() = runTest(timeout = 10.seconds) {
+        try {
+            val rows = untimedHome(matched = true) { now + testScheduler.currentTime }
+            // 17:13:20 Eastern: the match holds to Eastern midnight, past the card's cap.
+            val midnight = EspnDay.startMs(EspnDay.of(now).plusDays(1)) - now
+            advanceTimeBy(midnight - testScheduler.currentTime - 1)
+            runCurrent()
+            assertEquals(listOf("a"), rows.last())
+            advanceTimeBy(1_000L)
+            runCurrent()
+            assertEquals(emptyList<String>(), rows.last())
+        } finally {
+            clearUntimedHome()
+        }
+    }
+
+    @Test
+    fun `886 Home's wake ends when the clock stands still`() = runTest(timeout = 10.seconds) {
+        try {
+            for (matched in listOf(false, true)) {
+                val rows = untimedHome(matched) { now }
+                val before = rows.size
+                advanceTimeBy(10L * 24 * 60 * 60_000L)
+                runCurrent()
+                // One wake, at its cap or its match's end; then nothing.
+                assertEquals("matched $matched", before + 1, rows.size)
+            }
+        } finally {
+            clearUntimedHome()
+        }
     }
 
     @Test

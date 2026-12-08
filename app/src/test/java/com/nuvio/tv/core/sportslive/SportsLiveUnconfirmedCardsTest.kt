@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,7 +36,13 @@ class SportsLiveUnconfirmedCardsTest {
     private val hour = 60 * AlertFixtures.MINUTE
 
     @Before
-    fun clearShared() = SportsLiveUnconfirmedCards.shared.clear()
+    fun clearShared() {
+        SportsLiveUnconfirmedCards.shared.clear()
+        SportsLiveMatchedEvents.shared.clear()
+    }
+
+    @After
+    fun clearAfter() = clearShared()
 
     private fun untimed(name: String = "Real Madrid vs Barcelona", sport: String? = null, addon: String = "a", id: String = name) =
         AlertFixtures.item(name = name, id = id, addonId = addon, startMs = null, isLive = true, sport = sport)
@@ -164,6 +171,21 @@ class SportsLiveUnconfirmedCardsTest {
         val after = SportsLiveUnconfirmedCards(enabled = true)
         after.install(SportsLiveUnconfirmedCards.decode(SportsLiveUnconfirmedCards.encode(saved)), t0 + 5 * hour) { }
         assertTrue(capped(after, untimed(), t0 + 5 * hour))
+    }
+
+    @Test
+    fun `887 a restore that moves a clock earlier moves changes`() {
+        val rule = SportsLiveUnconfirmedCards(enabled = true)
+        val card = untimed()
+        capped(rule, card, t0)
+        val before = rule.changes.value
+        val key = SportsLiveUnconfirmedCards.keyOf(card)
+        // The saved run saw the same source 3 h earlier: its clock (and cap) is the one that stands now.
+        rule.install(mapOf(key to SportsLiveUnconfirmedCards.Sighting(t0 - 3 * hour, t0 - hour, rule.capOf(card))), t0) { }
+        assertEquals(before + 1, rule.changes.value)
+        // A restore that moves nothing tells nobody.
+        rule.install(mapOf(key to SportsLiveUnconfirmedCards.Sighting(t0 - 3 * hour, t0 - hour, rule.capOf(card))), t0) { }
+        assertEquals(before + 1, rule.changes.value)
     }
 
     @Test
@@ -328,5 +350,16 @@ class SportsLiveUnconfirmedCardsTest {
         val rule = SportsLiveUnconfirmedCards(enabled = true)
         val wakes = rule.wakes(listOf(untimed())) { t0 }.take(10).toList()
         assertEquals(2, wakes.size)
+    }
+
+    @Test
+    fun `886 the panel's wake on the real clock ends for a matched card`() = runTest(timeout = 10.seconds) {
+        val rule = SportsLiveUnconfirmedCards(enabled = true)
+        val card = untimed()
+        val now = System.currentTimeMillis()
+        SportsLiveMatchedEvents.shared.record(listOf(card.streamKey), AlertFixtures.live(1, 0), now)
+        rule.capped(card, now)
+        // The first build, then one wake once its match and its cap have both run out.
+        assertEquals(2, rule.wakes(listOf(card)).take(10).toList().size)
     }
 }
