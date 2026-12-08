@@ -220,7 +220,8 @@ event (Team page rows, Standings rows).
   instead of crashing.
 - A held final is held on every surface (#650, #651): the held-final gate never shows a final before Live now does. It
   reads the live scores' own hold (`LiveScoresRepository.withheldResults`: a final the score delay still serves withheld
-  or not final yet, and a game being watched, asked again every 15 s so it stays held until the viewer stops watching;
+  or not final yet, and a game being watched, asked again every 15 s so it stays held until the viewer stops watching,
+  also while no screen collects the live scores (a page over the mini player: the playing card's matched game is kept, #1020);
   never under Real-time scores, which hold no final anywhere but the watched card's own mask); its own rule (#646) covers finals the live scores never
   served. Results, Catch up, the Team page, the Player card and the Game page read it; Live now, Your teams, the Home row,
   alerts, the in-player guide and Replays read the delayed scores themselves. On a page, a held final shows only after a

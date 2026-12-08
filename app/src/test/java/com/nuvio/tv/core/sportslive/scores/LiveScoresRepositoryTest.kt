@@ -1807,6 +1807,41 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `a watched game's final stays held on every surface when no screen collects the live scores (1020)`() = runTest {
+        settings.value = ScoreSettings(delaySeconds = 30)
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.POST, 110, 100, "Final"))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        val looking = collect(repo)
+        watching.watch("mini", setOf(pacersCard.streamKey), "addon-a")
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        val base = ms("2026-11-15T19:00:00Z")
+        fun nowMs() = base + testScheduler.currentTime
+        val results = ResultsRepository(
+            provider = provider, settings = settings,
+            followedTeams = kotlinx.coroutines.flow.flowOf(emptyList<com.nuvio.tv.domain.model.FollowedTeam>()),
+            mySports = mySports, now = { nowMs() }, zone = { ZoneOffset.UTC },
+            delayOf = repo::currentDelayMs, liveFinals = repo::finalsSeen, liveWithheld = repo::withheldResults
+        )
+        val final = game(ScoreState.POST, 110, 100, "Final")
+        // The Game page (or Results, a Team page, a Player card) opens over the mini player: the screen under it stops
+        // collecting, and nothing else does (no alerts, no full-screen player).
+        looking.cancel()
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+        // Past every delay, still playing: the final stays held, asked again shortly.
+        advanceTimeBy(ScoreWatch.MIN_PLAYING_DELAY_MS + 1); runCurrent()
+        assertEquals(mapOf(pacers.eventId to nowMs() + LiveScoresRepository.WATCHED_RECHECK_MS), repo.withheldResults(listOf(pacers.eventId)))
+        assertEquals(mapOf(pacers.eventId to nowMs() + LiveScoresRepository.WATCHED_RECHECK_MS), results.heldFinals(listOf(final)))
+        // Watching stopped: shown (no hold still ahead).
+        watching.stop("mini")
+        runCurrent()
+        assertTrue(repo.withheldResults(listOf(pacers.eventId)).values.all { it <= nowMs() })
+        assertTrue(results.heldFinals(listOf(final)).isEmpty())
+        repo.untrack(SECTION)
+    }
+
+    @Test
     fun `Results counts a watched final as live now only while Live now still holds it in play (650 B1)`() = runTest {
         settings.value = ScoreSettings(delaySeconds = 30)
         mySports.value = MySports.decode(setOf("basketball"))
