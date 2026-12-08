@@ -333,7 +333,7 @@ internal fun moreLiveRows(
         val status = row.status
         val unconfirmed = key in otherEvents && !(status is GameStatus.Live && status.event != null)
         val shown = if (unconfirmed) {
-            row.copy(status = GameStatus.Upcoming(null, hasTimeOfDay = false), group = ScoreboardGroup.STARTING_SOON, chip = null, progress = null)
+            row.copy(status = GameStatus.Upcoming(null, hasTimeOfDay = false), group = ScoreboardGroup.STARTING_SOON, chip = null, progress = null, revealable = false)
         } else {
             row
         }

@@ -601,12 +601,17 @@ class SportsLiveResultsViewModel internal constructor(
      * its own Reveal result: this never ends a protection (live.23 review S3).
      */
     override fun revealDay() {
-        val loaded = load.value as? ResultsLoad.Loaded ?: return
+        val rows = rowsHiddenBySetting()
+        if (rows.isNotEmpty()) revealer.add(rows.map { it.key })
+    }
+
+    /** The day on screen's rows, other sports' included once fetched, hidden by the Scores setting alone. */
+    private fun rowsHiddenBySetting(): List<ResultRow> {
+        val loaded = load.value as? ResultsLoad.Loaded ?: return emptyList()
         val others = other.value?.takeIf { it.date == loaded.date }?.rows.orEmpty()
         val state = uiState.value
-        val rows = (loaded.rows + others.filter { row -> loaded.rows.none { it.key == row.key } })
+        return (loaded.rows + others.filter { row -> loaded.rows.none { it.key == row.key } })
             .filter { state.hiddenReason(it) == ResultHiddenReason.SETTING }
-        if (rows.isNotEmpty()) revealer.add(rows.map { it.key })
     }
 
     /** OK on "+ N more": the section lists all its games. */
@@ -614,8 +619,12 @@ class SportsLiveResultsViewModel internal constructor(
         selection.update { it.copy(expanded = it.expanded + groupKey) }
     }
 
-    /** The row now focused (null when none): under Hide until focused its score shows after 1 s. */
-    fun onRowFocus(eventId: String?) = revealer.onFocus(eventId)
+    /**
+     * The row now focused (null when none): under Hide until focused its score shows after 1 s. #916: only a row hidden by
+     * the setting; a your-team or saved one is not stored, so it stays hidden when its team is unfollowed.
+     */
+    fun onRowFocus(eventId: String?) =
+        revealer.onFocus(eventId?.takeIf { id -> rowsHiddenBySetting().any { it.key == id } })
 
     /**
      * Hold OK on a row → Follow / Following ‹team› (#54): follows [side]'s team with ESPN's name, a sport

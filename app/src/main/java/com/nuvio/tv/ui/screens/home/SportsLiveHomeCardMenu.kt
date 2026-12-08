@@ -127,7 +127,7 @@ internal fun SportsLiveHomeCardMenu(
                 nav.onOpenSportsLiveDual()
             },
             onDismiss = onDismiss,
-            onFocus = scoresViewModel::onCardFocus,
+            onFocus = { row -> scoresViewModel.onCardFocus(row, SportsLiveTab.LIVE_NOW) },
             anchor = item,
             scores = scores
         )

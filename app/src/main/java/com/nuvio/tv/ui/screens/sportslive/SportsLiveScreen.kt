@@ -406,7 +406,7 @@ fun SportsLiveScreen(
             candidates = pick.candidates,
             // Each row as Live Now draws it, under the one spoiler gate (live.26, #222).
             boards = rememberDualPickerBoards(pick.candidates, scores, scoresMode, revealed, uiState.nowMs, channelPicks),
-            onFocus = scoresViewModel::onCardFocus,
+            onFocus = { row -> scoresViewModel.onCardFocus(row, SportsLiveTab.LIVE_NOW) },
             anchor = pick.chosen,
             scores = scores,
             channelPicks = channelPicks,
@@ -484,7 +484,7 @@ fun SportsLiveScreen(
                 previewPlayer.release()
                 playViewModel.rejoin(item, stream)
             },
-            onCardFocus = scoresViewModel::onCardFocus,
+            onCardFocus = { row -> scoresViewModel.onCardFocus(row, uiState.selectedTab) },
             onSelectTab = viewModel::selectTab,
             onSelectFilter = viewModel::selectFilter,
             onUserMoved = viewModel::onUserMoved,
@@ -681,8 +681,8 @@ private fun SportsLiveContent(
     onOpenGame: (SportsLiveItem, ScoreSnapshot?) -> Unit,
     /** OK on Live now's Resume chip (#148): the game's link again, at the live edge. */
     onRejoin: (SportsLiveItem, Stream) -> Unit,
-    /** The focused card's key (null: none), for Hide until focused. */
-    onCardFocus: (String?) -> Unit,
+    /** The focused card's row as drawn (null: none), for Hide until focused. */
+    onCardFocus: (ScoreboardRow?) -> Unit,
     onSelectTab: (SportsLiveTab) -> Unit,
     onSelectFilter: (String?) -> Unit,
     /** A key pressed on the section: an emptied selected chip falls back to All (#79); true when it did. */
@@ -1255,9 +1255,9 @@ private fun SportsLiveContent(
     fun cardLongClick(item: SportsLiveItem) {
         menuCardKey = item.listKey
     }
-    fun cardFocused(item: SportsLiveItem) {
+    fun cardFocused(item: SportsLiveItem, row: ScoreboardRow?) {
         stripStageKey = null
-        onCardFocus(item.streamKey)
+        onCardFocus(row)
         if (item.listKey != followedCardKey) followedCardKey = null
         focusedCardKey = item.listKey
         onSelectItem(item.id)
@@ -1326,7 +1326,7 @@ private fun SportsLiveContent(
             catchUpMenuKeyState = catchUpMenuKeyState,
             catchUpHoldsFocusState = catchUpHoldsFocusState,
             followedCardKeyState = followedCardKeyState,
-            cardFocused = ::cardFocused,
+            cardFocused = { row -> cardFocused(row.item, row) },
             cardClick = ::cardClick,
             cardLongClick = ::cardLongClick,
             onCardFocus = onCardFocus,
@@ -1441,7 +1441,7 @@ private fun SportsLiveContent(
         cardFocusRequester = ::cardFocusRequester,
         cardClick = ::cardClick,
         cardLongClick = ::cardLongClick,
-        cardFocused = ::cardFocused,
+        cardFocused = { item -> cardFocused(item, boardRowOf[item.listKey]) },
         focusMoreLiveView = ::focusMoreLiveView,
         onCardFocus = onCardFocus,
         onSelectFilter = onSelectFilter,
@@ -1551,7 +1551,7 @@ private fun SportsLiveContent(
         openCard = openCard,
         cardClick = ::cardClick,
         cardLongClick = ::cardLongClick,
-        cardFocused = ::cardFocused,
+        cardFocused = { item -> cardFocused(item, boardRowOf[item.listKey]) },
         focusMoreLiveView = ::focusMoreLiveView,
         onCardFocus = onCardFocus,
         onSelectTab = onSelectTab,

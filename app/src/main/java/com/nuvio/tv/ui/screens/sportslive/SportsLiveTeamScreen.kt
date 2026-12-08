@@ -208,16 +208,7 @@ fun SportsLiveTeamScreen(
         revealGuard.onLeave()
         viewModel.onRecentFocus(null)
         opening(teamGameKey(event.eventId))
-        SportsLiveGameRequests.open(
-            SportsLiveGameRequest(
-                event = event,
-                replay = state.replays[event.eventId],
-                revealed = revealed,
-                homeFirst = false,
-                spoilerSafe = state.spoilerSafe,
-                card = card
-            )
-        )
+        SportsLiveGameRequests.open(teamGameRequest(event, state, card, revealed))
         onOpenGame()
     }
 
@@ -358,6 +349,21 @@ fun SportsLiveTeamScreen(
         }
     }
 }
+
+/**
+ * The Game page a Team page row opens. A game with no score to reveal yet (not started) opened from a page that hides
+ * a protected result is spoiler-safe too, so its records and places stay hidden as on the page it came from (#914,
+ * as [teamPlayerCardRequest]); a game under way or over keeps the page's own flag.
+ */
+internal fun teamGameRequest(event: ScoreSnapshot, state: SportsLiveTeamUiState, card: SportsLiveItem?, revealed: Boolean): SportsLiveGameRequest =
+    SportsLiveGameRequest(
+        event = event,
+        replay = state.replays[event.eventId],
+        revealed = revealed,
+        homeFirst = false,
+        spoilerSafe = state.spoilerSafe || (state.hasProtectedResult && !event.hasScoreToReveal),
+        card = card
+    )
 
 /**
  * The Player card a Team page leader opens. The page's results already show (Show, or revealed) and none is

@@ -355,7 +355,7 @@ internal fun SportsLiveSectionListActions(
     cardLongClick: (SportsLiveItem) -> Unit,
     cardFocused: (SportsLiveItem) -> Unit,
     focusMoreLiveView: (Boolean, Boolean) -> Unit,
-    onCardFocus: (String?) -> Unit,
+    onCardFocus: (ScoreboardRow?) -> Unit,
     onSelectFilter: (String?) -> Unit,
     onAddSport: () -> Unit,
     onDeclineSport: () -> Unit,
