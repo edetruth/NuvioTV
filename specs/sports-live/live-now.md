@@ -8,6 +8,8 @@ verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: issue:#808
+  - resource: issue:#266
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/matchday/MatchdayHub.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScreen.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScoreboard.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveBoard.kt
@@ -79,6 +81,17 @@ route (`sports_live`) and one back stack entry, so every way in and back (sideba
 player) lands on the same look and both share the same view models. Until M3 the preview constant is off: Classic always, and
 the Matchday face still draws Classic. Switching the look disposes the old face (its saved focus and scroll are not restored into
 the other). Source-checked by `SportsLiveFaceDispatchTest`.
+
+# Matchday tiers (M2, #266; nothing draws them yet)
+`matchdayHubOf` (`sportslive/matchday/MatchdayHub.kt`) turns Live now's board rows into tiers from each row's own `status`, never its
+group (a settled row keeps its old group after its game ends). LIVE: `GameStatus.confirmedLive` (ESPN in play, a strict match).
+PROBABLY_LIVE: listed live with no ESPN match, Probably live, Checking, and a postponed game that may resume (no red). SOON:
+Starting soon and Upcoming. OUT: channels (checked first), finals, just ended, other postponed. LIVE N counts confirmed games only,
+so it can be lower than Classic's count (owner decision). Scores off confirms nothing. The hub is Loading for a stale board
+(90 s), another tab, filter or More live view, or a board built under another Scores mode (`SportsLiveBoard.mode`) or none; it
+is NoAddons by Classic's rule. Scores are drawn only from `row.chip` / `row.tennis`. Both looks share one score feed
+(`rememberSportsLiveScoreFeed`, `PublishSportsLiveBoardScores`), moved unchanged from the Classic screen. Tests:
+`MatchdayHubTest`, `MatchdaySeamTest`.
 
 # What it shows
 - **Header filter**: "My sports" dropdown while My sports scopes the list, with "★ My teams" when a followed team plays.
