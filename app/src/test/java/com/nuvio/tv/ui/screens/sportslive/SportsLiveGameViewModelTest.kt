@@ -350,6 +350,10 @@ class SportsLiveGameViewModelTest {
         assertNull(vm.uiState.value.summary)
         advanceTimeBy(2L); runCurrent()
         assertSame(nbaSummary, vm.uiState.value.summary)
+        // #764: a gate that keeps failing keeps the result hidden (asked again every 15 s while the page shows).
+        assertFalse(vm.uiState.value.showsScore)
+        vm.setVisible(false)
+        advanceTimeBy(15_001L); runCurrent()
     }
 
     @Test

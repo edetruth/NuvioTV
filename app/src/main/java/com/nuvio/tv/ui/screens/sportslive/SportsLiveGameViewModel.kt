@@ -457,6 +457,8 @@ class SportsLiveGameViewModel internal constructor(
             if (openedUnfinished) viewModelScope.launch {
                 page.first { it.summary?.isFinal == true }
                 while (!page.value.finalCleared) {
+                    // Asked only while the page is on screen: a hidden page never spins on a gate that keeps failing.
+                    visible.first { it }
                     val until = finalHeldUntil(event) ?: break
                     delay(until - now())
                 }
