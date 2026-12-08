@@ -205,7 +205,7 @@ class TeamLogoBook(
 
         private fun bookLeague(league: EspnLeague): String = if (league.sport == "soccer") "soccer" else league.path
 
-        private fun fold(text: String): String =
+        internal fun fold(text: String): String =
             Normalizer.normalize(text.replace('’', '\''), Normalizer.Form.NFD).replace(MARKS, "").trim()
 
         private fun keysOf(name: String): Set<String> = keys(name)

@@ -42,6 +42,8 @@ object SportsLiveTeamIdentity {
         // ESPN's live cricket list confirms a card no text names a sport for (two nations, or sides its teams suggested
         // cricket for): it takes the word (live.23 review A2: the only way two plain nations become cricket).
         if (!sportUnknown(item) && !(identity.sport == CRICKET && sportUnknownByText(item))) return item
+        // #769: two names that also play another sport: a search answers with whichever club it finds.
+        if (directory.alsoPlays(first, second, identity.sport)) return item
         // #719: a sport from a team search, not from the source: marked inferred for the matcher, unless the copy's own
         // fields already stated one (review B1).
         val inferred = item.sportInferred || !ScoreCard.statesOwnSport(item)
@@ -79,7 +81,9 @@ object SportsLiveTeamIdentity {
         book: TeamIdentityBook = TeamIdentityBook.shared,
         directory: TeamDirectory = TeamDirectory.shared
     ): Pair<String, String>? {
-        val (a, b) = book.identityOf(first, second)?.badges ?: return null
+        val identity = book.identityOf(first, second) ?: return null
+        if (directory.alsoPlays(first, second, identity.sport) && sportUnknown(item)) return null
+        val (a, b) = identity.badges
         return if (a.isNullOrBlank() || b.isNullOrBlank()) null else a to b
     }
 

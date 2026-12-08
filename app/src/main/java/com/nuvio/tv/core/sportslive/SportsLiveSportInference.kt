@@ -16,7 +16,8 @@ import com.nuvio.tv.domain.model.SportsLiveKind
  * that league's: it gets that league's name as its sport, so the usual routing, logos and strict-match
  * scores follow. Precision first: a name two leagues know ("Rangers"), a league not loaded yet, a card that
  * names an excluded or college competition, or an already routed card is left alone. A "College" card that
- * names no sport (#145) may only land in a college league both its teams are in.
+ * names no sport (#145) may only land in a college league both its teams are in. Two names that also play another sport
+ * ("Real Madrid vs Barcelona", "Chicago vs Minnesota", #769) tell none: the card keeps no sport until a board has its game.
  */
 object SportsLiveSportInference {
 
@@ -127,9 +128,14 @@ object SportsLiveSportInference {
             firstLeagues.singleOrNull()?.takeIf { secondLeagues.singleOrNull() == it } ?: return null
         }
         if (directory.resolve(league, first)?.id == directory.resolve(league, second)?.id) return null
+        if (routed.isEmpty() && alsoPlaysElsewhere(item, first, second, league.sport, directory)) return null
         // Nothing to say beyond what the card already routes to (a bare "Basketball" card of two NBA teams stays).
         return league.takeIf { it in LEAGUES.map { (l, _) -> l } || it in COLLEGE.map { (l, _) -> l } }
     }
+
+    /** #769: no source states [item]'s sport, and its two names also play one other than [sport] ([TeamDirectory.alsoPlays]). */
+    private fun alsoPlaysElsewhere(item: SportsLiveItem, first: String, second: String, sport: String, directory: TeamDirectory): Boolean =
+        directory.alsoPlays(first, second, sport) && SportsLiveTeamIdentity.sportUnknown(item)
 
     private fun kindOf(league: EspnLeague): SportsLiveSportKind = when (league.sport) {
         "basketball" -> SportsLiveSportKind.BASKETBALL
@@ -200,6 +206,7 @@ object SportsLiveSportInference {
         if (SportsLiveNations.isNationalPair(first, second)) return null
         val league = directory.leaguesHolding(first, second).singleOrNull() ?: return null
         if (EspnLeagueMap.saysWomen(item) && league !in EspnLeagueMap.WOMEN_FEEDS) return null
+        if (alsoPlaysElsewhere(item, first, second, league.sport, directory)) return null
         return league.takeIf { held -> (LEAGUES + COLLEGE + HELD_ONLY).any { it.first == held } }
     }
 
@@ -215,6 +222,8 @@ object SportsLiveSportInference {
         val (first, second) = SportsLiveTeams.writtenOrder(item.meta.name) ?: return null
         if (SportsLiveNations.isNationalPair(first, second)) return null
         val held = directory.leaguesHolding(first, second).takeIf { it.size > 1 } ?: return null
-        return held.map { it.sport }.distinct().singleOrNull()?.let(TeamIdentityRules::sportWord)
+        val sport = held.map { it.sport }.distinct().singleOrNull() ?: return null
+        if (alsoPlaysElsewhere(item, first, second, sport, directory)) return null
+        return TeamIdentityRules.sportWord(sport)
     }
 }

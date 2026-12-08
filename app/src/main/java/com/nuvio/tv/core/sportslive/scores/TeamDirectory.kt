@@ -57,6 +57,11 @@ class TeamDirectory(
             keys.forEachIndexed { team, names -> names.forEach { index.getOrPut(it) { ArrayList(1) }.add(team) } }
         }
 
+        /** Each team's city alone, for [otherSports] (#769). */
+        val byCity: Map<String, List<Int>> by lazy {
+            teams.indices.filter { !teams[it].location.isNullOrBlank() }.groupBy { TeamLogoBook.fold(teams[it].location!!).lowercase() }
+        }
+
         /** The indexes of the teams any of [names] names, ascending (as a scan in team order finds them). */
         fun teamsNamed(names: Set<String>): List<Int> {
             if (names.size == 1) return byKey[names.first()].orEmpty()
@@ -157,7 +162,31 @@ class TeamDirectory(
      * one of those sports, only when a loaded soccer list holds the pair. Names are read loosely, as a hit only ever
      * takes a claim away; a list not loaded changes nothing.
      */
-    fun alsoPlays(first: String, second: String, sport: String): Boolean = false
+    fun alsoPlays(first: String, second: String, sport: String): Boolean {
+        val also = otherSports(first, second)
+        if (sport == SOCCER) return also.isNotEmpty()
+        return sport in also && leaguesHolding(first, second).any { it.sport == SOCCER }
+    }
+
+    private fun otherSports(first: String, second: String): Set<String> {
+        val (entries, clubs) = synchronized(this) {
+            PRO_LEAGUES.forEach { noteRead(it.path) }
+            noteRead(OTHER_SPORT_CLUBS)
+            PRO_LEAGUES.mapNotNull { league -> leagues[league.path]?.let { league to it } } to otherSportClubs
+        }
+        fun different(a: Collection<Int>, b: Collection<Int>) = a.isNotEmpty() && b.isNotEmpty() && (a + b).toSet().size > 1
+        val sports = HashSet<String>()
+        for ((league, entry) in entries) {
+            fun named(side: String) = candidates(entry, league, side) + entry.byCity[TeamLogoBook.fold(side).lowercase()].orEmpty()
+            if (different(named(first), named(second))) sports += league.sport
+        }
+        fun clubsNamed(side: String): List<Int> {
+            val written = TeamLogoBook.sideKeys(side).map { it.split(' ') }
+            return clubs.indices.filter { club -> written.any(clubs[club]::containsAll) }
+        }
+        if (different(clubsNamed(first), clubsNamed(second))) sports += EspnLeagueMap.EUROLEAGUE.sport
+        return sports
+    }
 
     /**
      * live.29 step 3: learns the teams of [events], a scoreboard of [league] just fetched (zero extra requests). Kept to
@@ -499,6 +528,8 @@ class TeamDirectory(
         }
 
         private val COLLEGE_LEAGUES = setOf(EspnLeagueMap.COLLEGE_BASKETBALL, EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN, EspnLeagueMap.COLLEGE_FOOTBALL)
+        private val PRO_LEAGUES = listOf(EspnLeagueMap.NBA, EspnLeagueMap.NFL, EspnLeagueMap.NHL, EspnLeagueMap.MLB)
+        private const val SOCCER = "soccer"
         private val BRACKETS = Regex("""[\[\]()]""")
 
         // Team sports ESPN lists teams for; individual sports (tennis, golf, MMA, racing) have none.
