@@ -99,11 +99,11 @@ The look draws Classic until the stored choice is read and says Matchday (also a
 No Hold OK action: nothing is hidden from a plain D-pad (#328).
 
 # Settings
-Two switches act together (Settings, More): **Try Matchday (preview)** picks the look; **Live Now: classic list** (debug builds only
-for now) picks how a game is judged live. Matchday always wins for the look. Games are confirmed live (stage, `LIVE N`, scores) only
-with the classic list off; with it on nothing is confirmed and every game sits under Probably live. The Matchday help line says so
-where the classic row is listed (#1002). A release build has no classic row and judges by the classic list, so Matchday shows
-no confirmed games there until the ESPN-first list becomes the default (gap, #1002).
+Two switches act together (Settings, More): **Try Matchday (preview)** picks the look and always wins for it; **Live Now: classic list**
+(debug builds only for now) picks which games count as live. On, every game an add-on lists live is kept (Probably live where
+ESPN has no match); off, ESPN's check decides, and games it does not support are dropped or marked. Matchday's help line says so
+where the classic row is listed (#1002). A release build has no classic row and keeps the classic list, so the ESPN-first
+list must be the default before Matchday is (gap, #1002).
 
 # Rules
 Spoiler and score rules are Classic's ([Scores modes](/sports-live/scores-modes.md)); a wrong score is worse than none. Scores come only
