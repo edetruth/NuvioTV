@@ -44,6 +44,7 @@ import com.nuvio.tv.domain.model.SportsLiveTab
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -226,6 +227,8 @@ class SportsLivePreferencesDataStore @Inject constructor(
     /** The look to draw: unknown (null) until the stored choice is read, and always Classic while unavailable. */
     val sportsLiveFace: Flow<com.nuvio.tv.core.sportslive.SportsLiveFace?> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { com.nuvio.tv.core.sportslive.SportsLiveFace.of(it[matchdayPreviewKey] ?: false, matchdayPreviewAvailable) }
+            // A failed read keeps the section on Classic, never a blank screen or a dead flow for the whole app run.
+            .catch { emit(com.nuvio.tv.core.sportslive.SportsLiveFace.CLASSIC) }
             .onStart { emit(com.nuvio.tv.core.sportslive.SportsLiveFace.of(null, matchdayPreviewAvailable)) }
     }
 
