@@ -5,11 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.debrid.DirectDebridResolver
 import com.nuvio.tv.core.profile.ProfileManager
+import com.nuvio.tv.core.sportslive.ProbeVerdict
 import com.nuvio.tv.core.sportslive.SportsLiveOpenGame
 import com.nuvio.tv.core.sportslive.SportsLivePlayingGame
 import com.nuvio.tv.core.sportslive.SportsLiveSpeedClock
 import com.nuvio.tv.core.sportslive.SportsLiveSwitchMode
-import com.nuvio.tv.core.sportslive.alerts.SportsLiveAlertSwitchGate
 import com.nuvio.tv.core.sportslive.alerts.SwitchCheck
 import com.nuvio.tv.core.sportslive.alerts.SwitchStep
 import com.nuvio.tv.core.sportslive.SportsLiveWorkingLinks
@@ -642,7 +642,8 @@ class SportsLivePlayViewModel @Inject constructor(
         if (backToMiniGame(picking.item, stream)) return
         _state.value = SportsLivePlayState.Idle
         val token = gate.begin(picking.item.streamKey)
-        job = viewModelScope.launch { playStream(picking.item, stream, token = token, spoilerSafe = picking.spoilerSafe, prechecked = true) }
+        // #903: the user chose this link: it is verified on its own (not the game's best one) and never replaced by another.
+        job = viewModelScope.launch { playStream(picking.item, stream, token = token, spoilerSafe = picking.spoilerSafe, pickedLink = true) }
         quiet(job)
     }
 
@@ -691,12 +692,14 @@ class SportsLivePlayViewModel @Inject constructor(
         zapSession: Boolean = true,
         /** A replay's link names may carry its score (#223): Watch replay's, or a hidden one's chosen or played from its card. */
         spoilerSafe: Boolean = !zapSession,
-        /** The #481 gate already checked the game (an alert's Watch): the fallback B does not check it again. */
-        prechecked: Boolean = false
+        /** The link is proven (plays in a Dual pane, or the #481 gate just verified it): no check and no hidden start (#892). */
+        prechecked: Boolean = false,
+        /** The user picked this link in Choose stream (#903): only it is verified and started, never another of the game's. */
+        pickedLink: Boolean = false
     ) {
         // #804 make before break: while something plays, the game switches only once it can play (null: it stays).
         // A replay (no zap session) keeps its pre-#804 path: its messages would name it, and its name may carry the score.
-        val go = if (zapSession && !spoilerSafe) switchFirstStream(item, stream, token, prechecked) ?: return else SwitchGo(stream)
+        val go = if (zapSession && !spoilerSafe) switchFirstStream(item, stream, token, prechecked, pickedLink) ?: return else SwitchGo(stream)
         val stream = go.stream
         var sent = false
         try {
@@ -776,24 +779,30 @@ class SportsLivePlayViewModel @Inject constructor(
     /**
      * #804: [stream] for [item], or the link that proved itself, when the switch may go now; null when what plays stays (and
      * the viewer was told why). Nothing plays: [stream] as is. Approach A: the game starts in a hidden player and goes at its
-     * first frame. Fallback B (no background start here): the game is checked first unless [prechecked], and links no probe
-     * can test stay. A second Watch soon after "Couldn't check" switches as before (Q2).
+     * first frame. Fallback B (no background start here): the game is checked first, and links no probe can test stay. A
+     * [prechecked] link (proven, #892) goes in every mode. A second Watch soon after "Couldn't check" switches as before (Q2).
      */
-    private suspend fun switchFirstStream(item: SportsLiveItem, stream: Stream, token: SportsLiveRequestToken, prechecked: Boolean): SwitchGo? {
+    private suspend fun switchFirstStream(
+        item: SportsLiveItem,
+        stream: Stream,
+        token: SportsLiveRequestToken,
+        prechecked: Boolean,
+        pickedLink: Boolean
+    ): SwitchGo? {
         val mode = switchFirst.mode()
-        if (mode == SportsLiveSwitchMode.NONE || switchFirst.forced(item)) return SwitchGo(stream)
-        if (mode == SportsLiveSwitchMode.CHECK) return checkFirst(item, stream, token, prechecked)
+        if (mode == SportsLiveSwitchMode.NONE || prechecked || switchFirst.forced(item)) return SwitchGo(stream)
+        if (mode == SportsLiveSwitchMode.CHECK) return checkFirst(item, stream, token, pickedLink)
         val outcome = switchFirst.startFirst(
             item = item,
             first = stream,
             playable = { sportsLiveLightPlayable(it, directDebridResolver) },
-            nextLink = { tried -> resolver.recoveryStream(item, tried) },
+            nextLink = { tried -> if (pickedLink) null else resolver.recoveryStream(item, tried) },
             mayReveal = { gate.mayPlay(token) }
         )
         return when (outcome) {
             is SportsLiveStartFirst.Go -> SwitchGo(outcome.stream, shown = true)
             // #840: this TV has no second decoder: this switch goes the fallback B way.
-            SportsLiveStartFirst.NoDecoder -> checkFirst(item, stream, token, prechecked)
+            SportsLiveStartFirst.NoDecoder -> checkFirst(item, stream, token, pickedLink)
             SportsLiveStartFirst.Failed -> null.also {
                 if (gate.mayPlay(token)) _events.send(SportsLivePlayEvent.NoWorkingStream(item.displayName))
             }
@@ -802,18 +811,24 @@ class SportsLivePlayViewModel @Inject constructor(
         }
     }
 
-    /** Fallback B (#804): [item] is checked first unless [prechecked]; links no probe can test stay. Null: it stays. */
-    private suspend fun checkFirst(item: SportsLiveItem, stream: Stream, token: SportsLiveRequestToken, prechecked: Boolean): SwitchGo? {
-        if (prechecked) return SwitchGo(stream)
-        val check = try {
-            resolver.checkForSwitch(item)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            SwitchCheck.BUSY
+    /**
+     * Fallback B (#804): [item] is checked first (a [pickedLink]: that link alone, #903); links no probe can test stay. Null:
+     * it stays. The rule is [sportsLiveStepBeforeSwitch], shared with the zap.
+     */
+    private suspend fun checkFirst(item: SportsLiveItem, stream: Stream, token: SportsLiveRequestToken, pickedLink: Boolean): SwitchGo? {
+        val step = sportsLiveStepBeforeSwitch(proven = false) {
+            if (!pickedLink) {
+                resolver.checkForSwitch(item)
+            } else {
+                when (resolver.verifyAndHold(item, stream)) {
+                    ProbeVerdict.OK -> SwitchCheck.READY
+                    ProbeVerdict.DEAD -> SwitchCheck.DEAD
+                    ProbeVerdict.UNKNOWN -> SwitchCheck.UNVERIFIABLE
+                }
+            }
         }
         if (!gate.mayPlay(token)) return null
-        return when (SportsLiveAlertSwitchGate.after(check)) {
+        return when (step) {
             SwitchStep.SWITCH, SwitchStep.SWITCH_ON_FIRST_FRAME -> SwitchGo(stream)
             SwitchStep.STAY_DEAD -> null.also { noStream(item) }
             SwitchStep.STAY_UNVERIFIABLE -> null.also { cannotCheck(item) }

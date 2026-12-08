@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.sportslive
 import com.nuvio.tv.MainDispatcherRule
 import com.nuvio.tv.core.debrid.DirectDebridResolver
 import com.nuvio.tv.core.profile.ProfileManager
+import com.nuvio.tv.core.sportslive.ProbeVerdict
 import com.nuvio.tv.core.sportslive.SportsLiveForceSwitch
 import com.nuvio.tv.core.sportslive.SportsLiveOpenGame
 import com.nuvio.tv.core.sportslive.SportsLiveSwitchMode
@@ -800,6 +801,7 @@ class SportsLivePlayViewModelTest {
         val started = mutableListOf<Pair<SportsLiveItem, Stream?>>()
         val noted = mutableListOf<SportsLiveItem>()
         val abandoned = mutableListOf<SportsLiveItem>()
+        var lastNextLink: (suspend (tried: Set<String>) -> Stream?)? = null
         var tracked: Job? = null
         private val force = SportsLiveForceSwitch()
 
@@ -818,6 +820,7 @@ class SportsLivePlayViewModelTest {
             mayReveal: () -> Boolean
         ): SportsLiveStartFirst {
             started += item to first
+            lastNextLink = nextLink
             return outcome(first)
         }
 
@@ -1039,6 +1042,7 @@ class SportsLivePlayViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             coEvery { resolver.resolveAll(any()) } returns listOf(STREAM)
             coEvery { resolver.checkForSwitch(any()) } returns SwitchCheck.DEAD
+            coEvery { resolver.verifyAndHold(any(), any()) } returns ProbeVerdict.OK
             val viewModel = newViewModel(FakeSwitchFirst(SportsLiveSwitchMode.CHECK))
             val events = eventsOf(viewModel)
 
@@ -1049,6 +1053,79 @@ class SportsLivePlayViewModelTest {
 
             assertEquals(STREAM.url, (events.single() as SportsLivePlayEvent.Play).target.playback?.url)
             coVerify(exactly = 0) { resolver.checkForSwitch(any()) }
+        }
+
+    // --- live.35 B4 (#892 #902 #903): one rule, no entry skips the check unless its link is proven ---
+
+    @Test
+    fun `no second decoder and a link no probe can test never replaces what plays (892)`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+            coEvery { resolver.checkForSwitch(any()) } returns SwitchCheck.UNVERIFIABLE
+            val viewModel = newViewModel(FakeSwitchFirst(SportsLiveSwitchMode.BACKGROUND) { SportsLiveStartFirst.NoDecoder })
+            val events = eventsOf(viewModel)
+
+            viewModel.play(SINGLE)
+            advanceUntilIdle()
+            assertEquals(listOf<SportsLivePlayEvent>(SportsLivePlayEvent.CannotCheck("A vs B")), events)
+        }
+
+    @Test
+    fun `a proven link in the background mode starts no hidden player (903)`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val first = FakeSwitchFirst(SportsLiveSwitchMode.BACKGROUND)
+            val viewModel = newViewModel(first)
+            val events = eventsOf(viewModel)
+
+            viewModel.playResolved(SINGLE, STREAM, prechecked = true)
+            advanceUntilIdle()
+            assertEquals(STREAM.url, (events.single() as SportsLivePlayEvent.Play).target.playback?.url)
+            assertTrue("no third decoder", first.started.isEmpty())
+        }
+
+    @Test
+    fun `a pick while something plays is verified on its own link, never the game's best one (903)`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            coEvery { resolver.resolveAll(any()) } returns listOf(STREAM)
+            // A dead picked link stays on what plays and says so; one no probe can test says it cannot check.
+            val expected = mapOf(
+                ProbeVerdict.DEAD to SportsLivePlayEvent.NoStream("A vs B"),
+                ProbeVerdict.UNKNOWN to SportsLivePlayEvent.CannotCheck("A vs B")
+            )
+            expected.forEach { (verdict, event) ->
+                coEvery { resolver.verifyAndHold(any(), any()) } returns verdict
+                val viewModel = newViewModel(FakeSwitchFirst(SportsLiveSwitchMode.CHECK))
+                val events = eventsOf(viewModel)
+                viewModel.chooseStream(MERGED)
+                advanceUntilIdle()
+                viewModel.pick(STREAM)
+                advanceUntilIdle()
+                assertEquals(listOf<SportsLivePlayEvent>(event), events)
+            }
+            coVerify(exactly = 0) { resolver.checkForSwitch(any()) }
+        }
+
+    @Test
+    fun `a pick in the background mode never falls back onto the game's other links (903)`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            coEvery { resolver.resolveAll(any()) } returns listOf(STREAM)
+            coEvery { resolver.lookup(any()) } returns SportsLiveLookup.Found(STREAM)
+            coEvery { resolver.recoveryStream(any(), any()) } returns STREAM
+            val picked = FakeSwitchFirst(SportsLiveSwitchMode.BACKGROUND)
+            val viewModel = newViewModel(picked)
+            eventsOf(viewModel)
+            viewModel.chooseStream(MERGED)
+            advanceUntilIdle()
+            viewModel.pick(STREAM)
+            advanceUntilIdle()
+            assertNull(picked.lastNextLink?.invoke(emptySet()))
+
+            val watched = FakeSwitchFirst(SportsLiveSwitchMode.BACKGROUND)
+            val other = newViewModel(watched)
+            eventsOf(other)
+            other.play(SINGLE)
+            advanceUntilIdle()
+            assertEquals(STREAM, watched.lastNextLink?.invoke(emptySet()))
         }
 
     private companion object {

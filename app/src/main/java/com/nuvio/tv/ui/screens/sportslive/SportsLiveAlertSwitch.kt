@@ -109,12 +109,14 @@ internal fun sportsLiveAlertSwitchTo(
     decision: SportsLiveAlertSwitch.Decision,
     both: Boolean,
     watchBoth: (SportsLiveItem) -> Boolean,
-    watch: (SportsLiveItem) -> Unit,
+    watch: (SportsLiveItem, proven: Boolean) -> Unit,
     say: (SwitchStep, SportsLiveItem) -> Unit
 ) {
     val card = decision.card
     when (decision.step) {
-        SwitchStep.SWITCH, SwitchStep.SWITCH_ON_FIRST_FRAME -> if (!(both && watchBoth(card))) watch(card)
+        // #892: only a plain SWITCH is proven (the gate verified the link); a game cleared at its first frame is not, so a TV
+        // with no second decoder still checks it before it replaces what plays.
+        SwitchStep.SWITCH, SwitchStep.SWITCH_ON_FIRST_FRAME -> if (!(both && watchBoth(card))) watch(card, decision.step == SwitchStep.SWITCH)
         SwitchStep.STAY_UNVERIFIABLE -> if (!(both && watchBoth(card))) say(decision.step, card)
         SwitchStep.STAY_DEAD, SwitchStep.STAY_BUSY -> say(decision.step, card)
         SwitchStep.CHECK -> Unit
