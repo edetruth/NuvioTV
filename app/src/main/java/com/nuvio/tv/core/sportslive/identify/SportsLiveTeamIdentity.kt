@@ -7,6 +7,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ScoreCard
+import com.nuvio.tv.core.sportslive.scores.TeamDirectory
 import com.nuvio.tv.domain.model.SportsLiveItem
 
 /**
@@ -23,7 +24,11 @@ object SportsLiveTeamIdentity {
      * [item] with its teams' identity from [book] when its sport is unknown: the sport as a word the sport
      * rules read ("Basketball", "Ice Hockey") and the league added to its genres. Otherwise [item] itself.
      */
-    fun identified(item: SportsLiveItem, book: TeamIdentityBook = TeamIdentityBook.shared): SportsLiveItem {
+    fun identified(
+        item: SportsLiveItem,
+        book: TeamIdentityBook = TeamIdentityBook.shared,
+        directory: TeamDirectory = TeamDirectory.shared
+    ): SportsLiveItem {
         if (book.isEmpty || item.isChannel || item.teams == null) return item
         val (first, second) = sides(item.meta.name) ?: return item
         val identity = book.identityOf(first, second) ?: return item
@@ -66,8 +71,14 @@ object SportsLiveTeamIdentity {
     private const val SOCCER = "soccer"
     private const val CRICKET = "cricket"
 
-    /** The logos the teams' lookup found for [first] and [second] (item 3), in that order; null unless both. */
-    fun logosOf(first: String, second: String, book: TeamIdentityBook = TeamIdentityBook.shared): Pair<String, String>? {
+    /** The logos the teams' lookup found for [item]'s sides [first] and [second] (item 3), in that order; null unless both. */
+    fun logosOf(
+        item: SportsLiveItem,
+        first: String,
+        second: String,
+        book: TeamIdentityBook = TeamIdentityBook.shared,
+        directory: TeamDirectory = TeamDirectory.shared
+    ): Pair<String, String>? {
         val (a, b) = book.identityOf(first, second)?.badges ?: return null
         return if (a.isNullOrBlank() || b.isNullOrBlank()) null else a to b
     }

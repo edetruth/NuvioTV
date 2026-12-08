@@ -40,4 +40,7 @@ class RoutedScoreProvider(
 
     override suspend fun teamList(league: EspnLeague): List<DirectoryTeam>? =
         if (sourceFor(league) != null) null else espn.teamList(league)
+
+    // ESPN's list, also of a league another source scores (#769: the EuroLeague).
+    override suspend fun teamNames(league: EspnLeague): List<String>? = espn.teamNames(league)
 }

@@ -90,6 +90,11 @@ class TeamDirectory(
     // #536: bumped per league when learn() adds a team to it, so a memo of another league is kept.
     private val learnedGenerations = HashMap<String, Long>()
 
+    // #769: the clubs of a competition of another sport (the EuroLeague), each name's words. They only take a claim away
+    // ([alsoPlays]): kept out of [leagues], so nothing resolves, merges, routes or names a team by them.
+    private var otherSportClubs: List<Set<String>> = emptyList()
+    private var otherSportClubsAt: Long? = null
+
     private val coverageFlow = MutableStateFlow(0L)
 
     /** Moves whenever a league's list is added or replaced or a team is learned: what a league veto read may have changed. */
@@ -127,6 +132,32 @@ class TeamDirectory(
         onChange?.invoke()
         return dropped
     }
+
+    /** #769: stores the EuroLeague's club [names], fetched at [fetchedAt], for [alsoPlays] alone; cards are inferred again. */
+    fun putOtherSportClubs(names: List<String>, fetchedAt: Long) {
+        val clubs = names.map { name -> TeamLogoBook.sideKeys(name).flatMapTo(HashSet()) { it.split(' ') } }
+        synchronized(this) {
+            generation++
+            otherSportClubs = clubs
+            otherSportClubsAt = fetchedAt
+            leagueGenerations[OTHER_SPORT_CLUBS] = generation
+        }
+        revisionFlow.value = generation
+        onChange?.invoke()
+    }
+
+    /** When [putOtherSportClubs] last stored a list; null when none. */
+    @Synchronized
+    fun otherSportClubsAt(): Long? = otherSportClubsAt
+
+    /**
+     * #769: true when the names [first] and [second] do not tell that their game is [sport]'s ("Real Madrid vs Barcelona",
+     * "Chicago vs Minnesota"): both also name two different teams of another sport, by the NBA, NFL, NHL and MLB lists (a
+     * bare city too) or the EuroLeague's clubs (every word of the name is in the club's). For soccer, any such sport; for
+     * one of those sports, only when a loaded soccer list holds the pair. Names are read loosely, as a hit only ever
+     * takes a claim away; a list not loaded changes nothing.
+     */
+    fun alsoPlays(first: String, second: String, sport: String): Boolean = false
 
     /**
      * live.29 step 3: learns the teams of [events], a scoreboard of [league] just fetched (zero extra requests). Kept to
@@ -423,6 +454,9 @@ class TeamDirectory(
         // A [reading] block's key for a read across every league (no league path has a space).
         private const val ALL_LEAGUES = "* all"
 
+        // A [reading] block's key for [otherSportClubs].
+        private const val OTHER_SPORT_CLUBS = "* clubs"
+
         private const val HOLDING_MEMO = 2_048
         private const val FOREIGN_MEMO = 8_192
 
@@ -520,6 +554,16 @@ class TeamDirectory(
             return teams
         }
 
+        /** The club names of [body], as [parse] reads it, with or without a logo (#769: ESPN's EuroLeague list has none); null when unreadable. */
+        fun parseNames(body: String, moshi: Moshi): List<String>? {
+            val dto = runCatching { EspnJson.guarded(moshi).adapter(EspnTeamListDto::class.java).fromJson(body) }.getOrNull() ?: return null
+            return dto.sports.orEmpty().flatMap { it.leagues.orEmpty() }.flatMap { it.teams.orEmpty() }
+                .mapNotNull { it.team }
+                .filter { it.isActive != false }
+                .mapNotNull { it.displayName.field() }
+                .distinct()
+        }
+
         // Only ESPN's /i/ PNGs: they go through its image combiner at the drawn size (a /guid/ logo cannot).
         private val SCALABLE = Regex("""^https?://a\.espncdn\.com/i/[A-Za-z0-9/._-]+\.png$""")
 
@@ -592,6 +636,24 @@ class TeamDirectoryStore(private val dir: File) {
         }
     }
 
+    // #769: not a league's file (no .tsv), so it is never read as one.
+    private val clubsFile get() = File(dir, "other_sport_clubs.txt")
+
+    /** The stored clubs of [TeamDirectory.putOtherSportClubs]: their fetch time and names, or null. */
+    fun readOtherSportClubs(): Pair<Long, List<String>>? = runCatching {
+        val lines = clubsFile.takeIf { it.isFile }?.readLines().orEmpty()
+        val at = lines.firstOrNull()?.toLongOrNull()
+        val names = lines.drop(1).filter { it.isNotBlank() }
+        if (at == null || names.isEmpty()) null else at to names
+    }.getOrNull()
+
+    fun writeOtherSportClubs(names: List<String>, fetchedAt: Long) {
+        runCatching {
+            dir.mkdirs()
+            clubsFile.writeText((listOf(fetchedAt.toString()) + names).joinToString("\n"))
+        }
+    }
+
     fun delete(league: EspnLeague) {
         runCatching { fileOf(league).delete() }
     }
@@ -600,13 +662,14 @@ class TeamDirectoryStore(private val dir: File) {
 /**
  * Keeps [directory] filled (#82): loads the stored lists once, then asks ESPN for each wanted league
  * whose list is missing or a week old, one league at a time. A failed league is not asked again for
- * [RETRY_MS]. The caller decides when it may run (never while Scores is Off).
+ * [RETRY_MS]. The EuroLeague's club names ([fetchNames], #769) are kept the same way. The caller decides when it may run (never while Scores is Off).
  */
 class TeamDirectorySync(
     val directory: TeamDirectory,
     private val fetch: suspend (EspnLeague) -> List<DirectoryTeam>?,
     private val store: TeamDirectoryStore?,
-    private val now: () -> Long
+    private val now: () -> Long,
+    private val fetchNames: suspend (EspnLeague) -> List<String>? = { null }
 ) {
     private val mutex = Mutex()
     private var loaded = false
@@ -621,6 +684,7 @@ class TeamDirectorySync(
         store?.readAll()?.forEach { (league, at, teams) ->
             directory.put(league, teams, at).forEach { store.delete(it) }
         }
+        store?.readOtherSportClubs()?.let { (at, names) -> directory.putOtherSportClubs(names, at) }
     }
 
     /** Fetches the lists of [wanted] (at most [MAX_PER_PASS] of the listed leagues) that are missing or stale. */
@@ -628,10 +692,7 @@ class TeamDirectorySync(
         loadLocked()
         for (league in wanted.filter(TeamDirectory::covers).distinct().take(MAX_PER_PASS)) {
             val at = now()
-            val fetched = directory.fetchedAt(league)
-            if (fetched != null && at - fetched in 0 until TeamDirectory.REFRESH_MS) continue
-            val tried = lastAttempt[league.path]
-            if (tried != null && at - tried in 0 until RETRY_MS) continue
+            if (!due(directory.fetchedAt(league), league.path, at)) continue
             // Recorded once it answered: a pass cancelled mid-request (Scores turned Off) asks again next time.
             val answer = fetch(league)
             if (lastAttempt.size >= MAX_ATTEMPTS_KEPT) lastAttempt.clear()
@@ -641,6 +702,25 @@ class TeamDirectorySync(
             directory.put(league, teams, stamp).forEach { store?.delete(it) }
             store?.write(league, teams, stamp)
         }
+        refreshOtherSportClubs()
+    }
+
+    private suspend fun refreshOtherSportClubs() {
+        val at = now()
+        if (!due(directory.otherSportClubsAt(), CLUBS_KEY, at)) return
+        val answer = fetchNames(EspnLeagueMap.EUROLEAGUE)
+        lastAttempt[CLUBS_KEY] = at
+        val names = answer?.takeIf { it.isNotEmpty() } ?: return
+        val stamp = now()
+        directory.putOtherSportClubs(names, stamp)
+        store?.writeOtherSportClubs(names, stamp)
+    }
+
+    /** True when a list [fetched] then is missing or a week old at [at], and [key] did not fail within [RETRY_MS]. */
+    private fun due(fetched: Long?, key: String, at: Long): Boolean {
+        if (fetched != null && at - fetched in 0 until TeamDirectory.REFRESH_MS) return false
+        val tried = lastAttempt[key]
+        return tried == null || at - tried !in 0 until RETRY_MS
     }
 
     companion object {
@@ -649,6 +729,7 @@ class TeamDirectorySync(
         /** Leagues checked per pass, so a screen of many soccer leagues stays bounded. */
         const val MAX_PER_PASS = TeamDirectory.MAX_LEAGUES
         private const val MAX_ATTEMPTS_KEPT = 256
+        private const val CLUBS_KEY = "* clubs"
     }
 }
 

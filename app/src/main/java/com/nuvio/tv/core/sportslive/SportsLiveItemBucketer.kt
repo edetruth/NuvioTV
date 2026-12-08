@@ -1093,7 +1093,8 @@ object SportsLiveItemBucketer {
     fun markFollowed(
         items: List<SportsLiveItem>,
         followed: List<FollowedTeam>,
-        womenGames: SportsLiveWomenGames = SportsLiveWomenGames.shared
+        womenGames: SportsLiveWomenGames = SportsLiveWomenGames.shared,
+        asListed: Boolean = false
     ): List<SportsLiveItem> =
         if (followed.isEmpty()) {
             items

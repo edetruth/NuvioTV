@@ -434,7 +434,7 @@ class LiveScoresRepository internal constructor(
      */
     private val matchedStates = MutableStateFlow<Map<String, ScoreState>>(emptyMap())
     private val outage = ScoresOutageNotice(health)
-    private val directorySync = TeamDirectorySync(logos.directory, provider::teamList, directoryStore, now)
+    private val directorySync = TeamDirectorySync(logos.directory, provider::teamList, directoryStore, now, provider::teamNames)
     /** The running pollers' scope while someone collects [scores] and Scores is not Off. */
     @Volatile
     private var activePollerScope: CoroutineScope? = null

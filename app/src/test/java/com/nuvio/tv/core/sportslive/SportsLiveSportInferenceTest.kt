@@ -390,6 +390,7 @@ class SportsLiveSportInferenceTest {
         }
     }
 
+    // Except a pair that also plays another sport (#769): placed, with no tag (MultiSportClubsTest).
     @Test
     fun `every game My sports places in one league shows that league's tag`() {
         val dir = directory(

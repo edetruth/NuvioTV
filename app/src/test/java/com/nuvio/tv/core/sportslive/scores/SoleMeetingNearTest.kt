@@ -345,4 +345,17 @@ class SoleMeetingNearTest {
         runCurrent()
         assertNull(repo.scores.value[card.streamKey])
     }
+
+    @Test
+    fun `769 a pair that also plays another sport takes no game 2 h away, and still one at its own time`() = runTest {
+        val book = lists(ger1).apply { directory.putOtherSportClubs(listOf("Borussia Dortmund", "Bayer Leverkusen"), base) }
+        val near = game("2026-11-29T19:00:00Z", id = "bvb")
+        val repo = repository(mapOf(ScoreFeed(soccerAll, day) to listOf(near, other)), book)
+        val early = item()
+        val onTime = item(at = "2026-11-29T19:00:00Z")
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(routed, early, onTime))
+        runCurrent()
+        assertNull(repo.scores.value[early.streamKey])
+        assertEquals("bvb", repo.scores.value[onTime.streamKey]?.eventId)
+    }
 }
