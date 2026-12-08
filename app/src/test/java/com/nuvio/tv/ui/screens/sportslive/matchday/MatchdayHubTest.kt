@@ -261,11 +261,11 @@ class MatchdayHubTest {
     private fun rowWith(status: GameStatus) = board(listOf(unlisted), emptyMap()).rows!!.single().copy(status = status)
 
     @Test
-    fun `tiers by status - Probably live, Checking and a delay that may resume are probably live, a postponement is out`() {
+    fun `tiers by status - Probably live, Checking and a delay that may resume are probably live, a postponement is called off`() {
         assertEquals(MatchdayTier.PROBABLY_LIVE, matchdayTierOf(rowWith(GameStatus.ProbablyLive(NOW))))
         assertEquals(MatchdayTier.PROBABLY_LIVE, matchdayTierOf(rowWith(GameStatus.Checking(NOW))))
         assertEquals(MatchdayTier.PROBABLY_LIVE, matchdayTierOf(rowWith(GameStatus.Postponed("Delayed", mayResume = true))))
-        assertEquals(MatchdayTier.OUT, matchdayTierOf(rowWith(GameStatus.Postponed("Postponed", mayResume = false))))
+        assertEquals(MatchdayTier.CALLED_OFF, matchdayTierOf(rowWith(GameStatus.Postponed("Postponed", mayResume = false))))
     }
 
     @Test

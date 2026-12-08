@@ -5,8 +5,8 @@ enum class SportsLiveFace {
     CLASSIC, MATCHDAY;
 
     companion object {
-        /** Kill switch: false until M3 draws a Matchday screen. */
-        const val MATCHDAY_PREVIEW = false
+        /** Kill switch: the preview is offered in Settings (M3, #262). It is chosen per profile and stays off until chosen: never the default. */
+        const val MATCHDAY_PREVIEW = true
 
         /** null = the stored choice is not read yet (only possible when [available]). */
         fun of(previewOn: Boolean?, available: Boolean): SportsLiveFace? = when {

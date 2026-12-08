@@ -1,8 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive
 
-import com.nuvio.tv.core.sportslive.SportsLiveFace
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,10 +43,12 @@ class SportsLiveFaceDispatchTest {
     }
 
     @Test
-    fun `the preview cannot be available while Matchday still draws Classic`() {
+    fun `Classic is drawn by the Matchday face only behind the Full guide flag`() {
         val matchday = java.io.File(root, "ui/screens/sportslive/SportsLiveMatchdayFace.kt").readText()
-        val stillClassic = Regex("""(?<!fun )\bSportsLiveClassicFace\(""").containsMatchIn(matchday)
-        if (SportsLiveFace.MATCHDAY_PREVIEW) assertFalse("M3 must replace the Classic call before the preview is on", stillClassic)
-        else assertTrue(stillClassic)
+        val calls = Regex("""(?<!fun )\bSportsLiveClassicFace\(""").findAll(matchday).toList()
+        assertEquals("one Classic call", 1, calls.size)
+        // The call sits inside `if (fullGuide) { ... }` and the other branch draws the Matchday screen.
+        val guarded = Regex("""if \(fullGuide\) \{[^}]*?\bSportsLiveClassicFace\([^}]*\} else \{\s*MatchdayScreen\(""", RegexOption.DOT_MATCHES_ALL)
+        assertTrue("Classic only behind the Full guide flag", guarded.containsMatchIn(matchday))
     }
 }

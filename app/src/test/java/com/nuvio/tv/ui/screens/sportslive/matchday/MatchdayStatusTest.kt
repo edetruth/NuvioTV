@@ -114,6 +114,17 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `a game called off reads ESPN's word with no score and no LIVE`() {
+        val called = row(snapshot = inPlay).copy(status = GameStatus.Postponed("Cancelled"))
+        val shown = status(called)
+        assertEquals(MatchdayTier.CALLED_OFF, matchdayTierOf(called))
+        assertEquals("Cancelled", shown.word)
+        assertFalse(shown.live)
+        assertNull(shown.score)
+        assertEquals("Postponed", status(called.copy(status = GameStatus.Postponed(null))).word)
+    }
+
+    @Test
     fun `listed live reads Probably live with no score`() {
         val listed = row()
         assertEquals(GameStatus.Live(null), listed.status)

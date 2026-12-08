@@ -1,14 +1,17 @@
 package com.nuvio.tv.core.sportslive
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SportsLiveFaceTest {
     @Test
-    fun `the kill switch ships off`() {
-        assertFalse(SportsLiveFace.MATCHDAY_PREVIEW)
+    fun `the preview is offered, and nobody is on it until they choose it`() {
+        assertTrue(SportsLiveFace.MATCHDAY_PREVIEW)
+        // Nothing stored (a new profile, an old install) is Classic; the choice not yet read is unknown, never Matchday.
+        assertEquals(SportsLiveFace.CLASSIC, SportsLiveFace.of(false, available = SportsLiveFace.MATCHDAY_PREVIEW))
+        assertNull(SportsLiveFace.of(null, available = SportsLiveFace.MATCHDAY_PREVIEW))
     }
 
     @Test

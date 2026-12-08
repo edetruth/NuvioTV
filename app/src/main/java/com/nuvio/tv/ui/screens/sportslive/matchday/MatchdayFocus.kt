@@ -1,0 +1,117 @@
+package com.nuvio.tv.ui.screens.sportslive.matchday
+
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveKeyAfterRemoval
+import kotlinx.coroutines.delay
+
+/** The Matchday screen's state (M3-C, #262 #333): what it draws besides the header. */
+internal enum class MatchdayScreenState {
+    /** Classic's no-add-ons card. */
+    NO_ADDONS,
+    /** Empty slots in the final layout. */
+    LOADING,
+    /** Loading for over [MATCHDAY_SLOW_LOADING_MS]: adds "Still loading" and Try again. */
+    LOADING_SLOW,
+    /** Every source failed and nothing is listed. */
+    UNREACHABLE,
+    /** Nothing at all: Classic's empty card, its buttons open the full guide there. */
+    NOTHING_AT_ALL,
+    /** No stage and no game that may be live, but some starting soon (or ended on screen): "Nothing live right now". */
+    NOTHING_LIVE,
+    /** Games to draw: a stage, or cards that may be live. */
+    GAMES
+}
+
+internal const val MATCHDAY_SLOW_LOADING_MS = 10_000L
+
+/**
+ * The state for [hub] and its [layout] (null while loading or without add-ons). [unreachable]: Classic's empty-state verdict for
+ * a list with nothing in it. "Nothing live right now" is said only when no game may be live: with Scores off every game sits
+ * under Probably live, and saying nothing is live there would be a wrong claim.
+ */
+internal fun matchdayScreenStateOf(hub: MatchdayHub, layout: MatchdayLayout?, unreachable: Boolean, slowLoading: Boolean): MatchdayScreenState = when {
+    hub is MatchdayHub.NoAddons -> MatchdayScreenState.NO_ADDONS
+    layout == null -> if (slowLoading) MatchdayScreenState.LOADING_SLOW else MatchdayScreenState.LOADING
+    layout.isEmpty -> if (unreachable) MatchdayScreenState.UNREACHABLE else MatchdayScreenState.NOTHING_AT_ALL
+    layout.stage == null && layout.shelves.none { it.tier == MatchdayTier.LIVE || it.tier == MatchdayTier.PROBABLY_LIVE } ->
+        MatchdayScreenState.NOTHING_LIVE
+    else -> MatchdayScreenState.GAMES
+}
+
+/** Where the card focus was when the screen was left (to play): its key, and the keys in layout order then. */
+internal class MatchdayFocusMemory {
+    var key: String? = null
+    var order: List<String> = emptyList()
+
+    fun restedOn(key: String, layout: MatchdayLayout) {
+        this.key = key
+        order = layout.games.map { it.row.item.streamKey }
+    }
+}
+
+/** Where focus should go, once: nothing ([None]) when it must not move. */
+internal sealed interface MatchdayFocus {
+    data object None : MatchdayFocus
+    data object FullGuide : MatchdayFocus
+    /** The state's own button (no add-ons, unreachable, nothing at all). */
+    data object StateButton : MatchdayFocus
+    /** The stage or card of this game key. */
+    data class Card(val key: String) : MatchdayFocus
+}
+
+/**
+ * Where focus goes on entry and on a state change. Never after a key press ([keyPressed]) or once focus was placed
+ * ([settled]): cards never take focus from the user. [backFromGuide]: Back from Full guide rests on its button. Games: the card
+ * left for the player, else the nearest one still listed ([sportsLiveKeyAfterRemoval]), else the stage, else the first card;
+ * Loading rests on Full guide, which a card takes over only while nothing was pressed.
+ */
+internal fun matchdayFocusOf(
+    state: MatchdayScreenState,
+    layout: MatchdayLayout?,
+    memory: MatchdayFocusMemory,
+    keyPressed: Boolean,
+    settled: Boolean,
+    backFromGuide: Boolean
+): MatchdayFocus {
+    if (keyPressed || settled) return MatchdayFocus.None
+    if (backFromGuide) return MatchdayFocus.FullGuide
+    return when (state) {
+        MatchdayScreenState.LOADING, MatchdayScreenState.LOADING_SLOW -> MatchdayFocus.FullGuide
+        MatchdayScreenState.NO_ADDONS, MatchdayScreenState.UNREACHABLE, MatchdayScreenState.NOTHING_AT_ALL -> MatchdayFocus.StateButton
+        MatchdayScreenState.NOTHING_LIVE, MatchdayScreenState.GAMES -> {
+            val keys = layout?.games?.map { it.row.item.streamKey }.orEmpty()
+            val saved = memory.key
+            val key = if (saved != null) sportsLiveKeyAfterRemoval(memory.order, keys, saved) else keys.firstOrNull()
+            key?.let { MatchdayFocus.Card(it) } ?: MatchdayFocus.None
+        }
+    }
+}
+
+/** Where a game's card is: the stage, or card [index] of shelf [shelf]. */
+internal sealed interface MatchdayPlace {
+    data object Stage : MatchdayPlace
+    data class InShelf(val shelf: Int, val index: Int) : MatchdayPlace
+}
+
+internal fun MatchdayLayout.placeOf(key: String): MatchdayPlace? {
+    if (stage?.row?.item?.streamKey == key) return MatchdayPlace.Stage
+    shelves.forEachIndexed { shelf, s ->
+        val index = s.games.indexOfFirst { it.row.item.streamKey == key }
+        if (index >= 0) return MatchdayPlace.InShelf(shelf, index)
+    }
+    return null
+}
+
+/**
+ * The lazy column's item index of shelf [shelf]: after the stage and, in [nothingLive], the "Nothing live right now" line
+ * (the screen draws them as items of its own).
+ */
+internal fun MatchdayLayout.shelfItemIndex(shelf: Int, nothingLive: Boolean): Int =
+    shelf + (if (stage != null) 1 else 0) + (if (nothingLive) 1 else 0)
+
+/** Sets [setSlow] false at once, then true after [MATCHDAY_SLOW_LOADING_MS] of [loading]; the one timer of the screen, ending there. */
+internal suspend fun matchdayWatchSlowLoading(loading: Boolean, setSlow: (Boolean) -> Unit) {
+    setSlow(false)
+    if (!loading) return
+    delay(MATCHDAY_SLOW_LOADING_MS)
+    setSlow(true)
+}

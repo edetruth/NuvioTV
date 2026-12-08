@@ -39,7 +39,8 @@ internal fun matchdayStatusOf(game: MatchdayGame, strings: GameStatusStrings, en
             else MatchdayStatus(kickoff ?: strings.noStartTime, GameStatusText.countdown(row.startsIn, strings))
         MatchdayTier.ENDED ->
             MatchdayStatus(if ((status as? GameStatus.JustEnded)?.estimate == true) strings.probablyEnded else ended)
-        MatchdayTier.OUT -> MatchdayStatus(delay ?: ended)
+        // #986: a game called off keeps its card, with ESPN's word (never a score, never LIVE).
+        MatchdayTier.CALLED_OFF, MatchdayTier.OUT -> MatchdayStatus(delay ?: strings.postponed)
     }
 }
 

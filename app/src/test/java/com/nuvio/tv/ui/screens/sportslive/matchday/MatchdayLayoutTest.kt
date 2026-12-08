@@ -139,6 +139,18 @@ class MatchdayLayoutTest {
     }
 
     @Test
+    fun `a game called off on screen keeps its card and one called off before is not shown`() {
+        val calledOff = GameStatus.Postponed("Postponed", mayResume = false)
+        val shown = layout("A" to live, "B" to live, "C" to live)
+        val held = layout("A" to live, "B" to calledOff, "C" to live, "D" to calledOff, on = shown)
+        assertEquals(listOf(MatchdayTier.LIVE to listOf("B", "C")), held.names)
+        assertEquals(MatchdayTier.CALLED_OFF, held.shelves.single().games.first().tier)
+        // It goes when the list is laid out afresh, and a game called off before never gets a card.
+        assertEquals(listOf(MatchdayTier.LIVE to listOf("C")), layout("A" to live, "B" to calledOff, "C" to live, on = held, epoch = 1).names)
+        assertTrue(layout("D" to calledOff).shelves.isEmpty())
+    }
+
+    @Test
     fun `one that ended before is not shown`() {
         val shown = layout("A" to live, "E" to over)
         assertEquals("A", shown.stageName)

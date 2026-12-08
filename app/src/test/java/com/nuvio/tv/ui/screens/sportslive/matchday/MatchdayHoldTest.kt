@@ -94,6 +94,25 @@ class MatchdayHoldTest {
     }
 
     @Test
+    fun `another profile lays out afresh even when held`() {
+        // #990: a game both profiles list keeps no place from the other profile's layout.
+        val holder = MatchdayLayoutHolder()
+        val first = holder.update(hub("A" to GameStatus.Live(null), "B" to GameStatus.Live(null)), 0, stamp, held = true, profile = 1)!!
+        assertNull(first.stage)
+        // Same profile, held: the stage stays out. Other profile: afresh, so A takes the stage.
+        assertNull(holder.update(hub("A" to live, "B" to GameStatus.Live(null)), 0, stamp, held = true, profile = 1)!!.stage)
+        assertEquals("A", holder.update(hub("A" to live, "B" to GameStatus.Live(null)), 0, stamp, held = true, profile = 2)!!.stageName)
+    }
+
+    @Test
+    fun `a switch drops the layout kept through Loading`() {
+        val holder = MatchdayLayoutHolder()
+        holder.update(hub("A" to live), 0, stamp, held = true, profile = 1)
+        holder.update(MatchdayHub.Loading, 0, stamp, held = true, profile = 2)
+        assertNull(holder.current)
+    }
+
+    @Test
     fun `LIVE N drops when the stage game ends`() {
         val holder = MatchdayLayoutHolder()
         val before = holder.update(hub("A" to live, "B" to live, "P" to probably), 0, stamp, held = true)!!
