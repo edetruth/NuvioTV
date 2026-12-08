@@ -20,8 +20,14 @@ class MatchdaySeamTest {
 
     @Test
     fun `Matchday UI never reads a raw score`() {
-        val ui = sources.filter { it.invariantSeparatorsPath.contains("/sportslive/matchday/") && it.name != "MatchdayHub.kt" }
-        val raw = ui.filter { Regex("""ScoreSnapshot|\.event\b""").containsMatchIn(it.readText()) }.map { it.name }
+        // The face file too, and the score maps: a raw read need not name ScoreSnapshot (feed.scores[...], truthScores).
+        val ui = sources.filter {
+            (it.invariantSeparatorsPath.contains("/sportslive/matchday/") && it.name != "MatchdayHub.kt") || it.name == "SportsLiveMatchdayFace.kt"
+        }
+        assertTrue("the face file must be scanned", ui.any { it.name == "SportsLiveMatchdayFace.kt" })
+        val raw = ui.filter {
+            Regex("""ScoreSnapshot|\.event\b|truthScores|truthStatuses|\bscores\s*\[|\.scores\b""").containsMatchIn(it.readText())
+        }.map { it.name }
         assertEquals(emptyList<String>(), raw)
         assertTrue("the hub file must exist", sources.any { it.name == "MatchdayHub.kt" })
     }

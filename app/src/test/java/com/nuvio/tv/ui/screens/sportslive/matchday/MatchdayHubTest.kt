@@ -173,7 +173,7 @@ class MatchdayHubTest {
     fun `a final kept in its place is out`() {
         val first = board(listOf(pacers), mapOf(pacers.streamKey to inPlay(pacersEvent)))
         val final = SportsLiveBoard.build(inputs(listOf(pacers), mapOf(pacers.streamKey to pacersEvent)))
-            .settledOn(first, setOf(pacers.streamKey), null).copy(builtAtMs = NOW, mode = ScoresMode.SHOW)
+            .settledOn(first, setOf(pacers.streamKey), null).copy(builtAtMs = NOW)
         val row = final.rows!!.single()
         // It still sits in its old group, yet its status says final: the tier reads the status.
         assertEquals(first.rows!!.single().group, row.group)
@@ -236,6 +236,44 @@ class MatchdayHubTest {
         val hub = matchdayHubOf(state(emptyList()), board(emptyList(), emptyMap()), ScoresMode.SHOW, NOW)
         assertEquals(MatchdayHub.Ready(emptyList()), hub)
         assertEquals(MatchdayHub.Loading, matchdayHubOf(state(emptyList()).copy(firstLoadPending = true), board(emptyList(), emptyMap()), ScoresMode.SHOW, NOW))
+    }
+
+    private fun rowWith(status: GameStatus) = board(listOf(unlisted), emptyMap()).rows!!.single().copy(status = status)
+
+    @Test
+    fun `tiers by status - Probably live, Checking and a delay that may resume are probably live, a postponement is out`() {
+        assertEquals(MatchdayTier.PROBABLY_LIVE, matchdayTierOf(rowWith(GameStatus.ProbablyLive(NOW))))
+        assertEquals(MatchdayTier.PROBABLY_LIVE, matchdayTierOf(rowWith(GameStatus.Checking(NOW))))
+        assertEquals(MatchdayTier.PROBABLY_LIVE, matchdayTierOf(rowWith(GameStatus.Postponed("Delayed", mayResume = true))))
+        assertEquals(MatchdayTier.OUT, matchdayTierOf(rowWith(GameStatus.Postponed("Postponed", mayResume = false))))
+    }
+
+    @Test
+    fun `a postponed game that does not resume is left out of the hub`() {
+        val postponed = inPlay(pacersEvent).copy(state = ScoreState.OFF, mayResume = false, clockText = "Postponed")
+        val hub = hubOf(listOf(pacers), mapOf(pacers.streamKey to postponed)) as MatchdayHub.Ready
+        assertTrue(hub.games.isEmpty())
+    }
+
+    @Test
+    fun `loading for a More live board while the state says it is closed`() {
+        val items = listOf(pacers)
+        val inputs = inputs(items, emptyMap())
+        val moreLive = SportsLiveBoard.build(inputs.copy(moreLive = mapOf(pacers.streamKey to "x"))).copy(builtAtMs = NOW)
+        assertTrue(moreLive.moreLive)
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), moreLive, ScoresMode.SHOW, NOW))
+        assertTrue(matchdayHubOf(state(items), board(items, emptyMap()), ScoresMode.SHOW, NOW) is MatchdayHub.Ready)
+    }
+
+    @Test
+    fun `loading for a stale state and for a board still pending`() {
+        val items = listOf(pacers)
+        val fresh = board(items, emptyMap())
+        val staleState = state(items, nowMs = NOW - 91_000L)
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(staleState, fresh, ScoresMode.SHOW, NOW))
+        // A board built before the list arrived: empty while the state already lists games.
+        val pending = board(emptyList(), emptyMap())
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), pending, ScoresMode.SHOW, NOW))
     }
 
     private companion object {

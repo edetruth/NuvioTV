@@ -25,10 +25,17 @@ import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.domain.model.CatalogOption
 import com.nuvio.tv.domain.model.FollowedTeam
 import com.nuvio.tv.domain.model.SportsLiveOverride
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,6 +87,28 @@ class SportsLivePreferencesDataStoreTest {
         assertEquals(SportsLiveFace.MATCHDAY, store.sportsLiveFace.first { it != null })
         store.setMatchdayPreview(false)
         assertEquals(SportsLiveFace.CLASSIC, store.sportsLiveFace.first { it != null })
+    }
+
+    @Test
+    fun `a stored value read error falls back to Classic instead of failing the flow`() = runTest {
+        val broken = mockk<DataStore<Preferences>> { every { data } returns flow { throw IOException("disk") } }
+        every { factory.get(2, SportsLivePreferencesDataStore.FEATURE) } returns broken
+        activeProfile.value = 2
+        val store = SportsLivePreferencesDataStore(factory, profiles)
+        store.matchdayPreviewAvailable = true
+        assertEquals(listOf(null, SportsLiveFace.CLASSIC), store.sportsLiveFace.toList())
+    }
+
+    @Test
+    fun `the face is unknown first and again after a profile switch, then follows that profile`() = runTest {
+        val store = SportsLivePreferencesDataStore(factory, profiles)
+        store.matchdayPreviewAvailable = true
+        store.setMatchdayPreview(true)
+        val seen = mutableListOf<SportsLiveFace?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { store.sportsLiveFace.toList(seen) }
+        assertEquals(listOf(null, SportsLiveFace.MATCHDAY), seen)
+        activeProfile.value = 2
+        assertEquals(listOf(null, SportsLiveFace.MATCHDAY, null, SportsLiveFace.CLASSIC), seen)
     }
 
     @Test
