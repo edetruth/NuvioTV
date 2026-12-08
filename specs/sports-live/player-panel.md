@@ -139,3 +139,8 @@ ended split, extra end rules and score wait. Classic is unchanged.
 * Unverified: whether Up/Down zap on remotes with no CH keys while the controls are hidden on every device; the exact
   position of channel rows in the order; the dual-screen picker keys ("Watch both") are not specified.
 * Not yet read from code: the exact wording of the player menu's entries and when "Scores ahead" is offered (it is offered on games only).
+
+## Behind live: scores hidden in the player (#739, #85; owner 2026-12-02)
+- One rule (`ScoreWatch.isBehind`): a player is behind live when the viewer paused it, or it is more than 10 s behind its live edge (`GO_LIVE_FROM_MS`). A stream whose lag cannot be measured (MPEG-TS, MPV: no live window) counts only while paused. Any player behind (full player, either dual pane, the mini player) makes `ScoreWatch.anyBehind` true.
+- While behind, every score the player draws is hidden: the zap banner's score chip, every panel and guide row, Now playing, the game's end card ("Full time" toast) and score / full-time / close-finish alert toasts. The panel and guide read the Scores setting as Never show (`ScoreWatch.playerMode`); the end card and toasts wait (a toast that came meanwhile is not shown afterwards). The panel footer and guide footer say "Score hidden while you're behind live" in place of the hold line. Back at live (Go live, zap, catching up past 10 s) everything returns; the end card is raised then.
+- Not changed: screens outside the player (Live Now, Home, Matchday, Game page, Results), the delay other games' scores wait while video plays, Real-time scores semantics, kickoff prompts.
