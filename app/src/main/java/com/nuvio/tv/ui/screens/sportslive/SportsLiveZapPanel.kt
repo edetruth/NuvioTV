@@ -251,18 +251,25 @@ internal fun groupPanelRows(
      * live.29 step 6 (Live now's ESPN-first list): each row's status from the truth pass, by card key, in place of
      * [GameStatus.of]. Such a row's score chip shows only the game its status names (none for an unconfirmed one).
      */
-    truth: Map<String, GameStatus> = emptyMap()
+    truth: Map<String, GameStatus> = emptyMap(),
+    /**
+     * #1063: what is drawn (the player's mode, Never show while behind live): the chip, teams and score only. [mode] is
+     * the real Scores setting, the one the status reads, so pausing never changes a game's status.
+     */
+    shown: ScoresMode? = mode
 ): List<ZapPanelRow> {
     class Entry(val row: ZapPanelRow, val startMs: Long?, val index: Int, val rank: Int)
     val entries = items.mapIndexed { index, item ->
         val endedGame = ended[item.streamKey]
         // A Just ended game keeps the final it was moved on, whatever is tracked now.
-        val snapshot = (scores[item.streamKey] ?: endedGame?.event).takeIf { mode != null && mode != ScoresMode.OFF }
+        val tracked = scores[item.streamKey] ?: endedGame?.event
+        val snapshot = tracked.takeIf { shown != null && shown != ScoresMode.OFF }
         val event = ScoreChips.matchedEvent(item, snapshot)
         // One status source (#102): a final is grouped as one in every mode, as the cards label it (C3);
         // Hide until focused keeps only its score hidden (the chip).
         val truthStatus = truth[item.streamKey]
-        val status = truthStatus ?: GameStatus.of(item, snapshot, endedGame, nowMs, listedLive && item.streamKey !in unconfirmed)
+        val statusSnapshot = tracked.takeIf { mode != null && mode != ScoresMode.OFF }
+        val status = truthStatus ?: GameStatus.of(item, statusSnapshot, endedGame, nowMs, listedLive && item.streamKey !in unconfirmed)
         val group = panelGroupOf(status)
         val start = when (status) {
             is GameStatus.StartingSoon -> status.startMs
@@ -611,9 +618,12 @@ internal fun panelBoards(
     /** Card keys the score feeds confirmed they do not have (#215): an addon-live one reads "Listed live". */
     unmatched: Set<String> = emptySet(),
     /** The profile's favorite channels by stream key (Channels phase 1): their rows carry the gold ★. */
-    favorites: Set<String> = emptySet()
+    favorites: Set<String> = emptySet(),
+    /** #1063: what is drawn (the player's mode): score, clock and situation only; [mode] (the real setting) for status words. */
+    shown: ScoresMode? = mode
 ): List<ZapPanelBoard> {
-    val scoresOn = mode != null && mode != ScoresMode.OFF
+    val statusOn = mode != null && mode != ScoresMode.OFF
+    val scoresOn = shown != null && shown != ScoresMode.OFF
     // #212: with the card's strict ESPN game, ESPN ids decide which side a followed team is (the star sits on that side).
     val followsSide: (SportsLiveItem, String) -> Boolean = { item, side ->
         val event = ScoreChips.matchedEvent(item, scores[item.streamKey] ?: ended[item.streamKey]?.event)
@@ -623,11 +633,11 @@ internal fun panelBoards(
         val item = row.item
         val endedGame = ended[item.streamKey]
         val snapshot = (scores[item.streamKey] ?: endedGame?.event).takeIf { scoresOn }
-        val board = scoreboardRowOf(row, snapshot, endedGame, nowMs, followsSide, row.teams).let { built ->
-            if (listedLiveOnly(built.status, scoresOn, item.streamKey in unmatched)) built.copy(listedOnly = true) else built
+        val board = scoreboardRowOf(row, snapshot, endedGame, nowMs, followsSide, row.teams, clockShown = scoresOn).let { built ->
+            if (listedLiveOnly(built.status, statusOn, item.streamKey in unmatched)) built.copy(listedOnly = true) else built
         }.let { built -> if (item.isChannel && item.streamKey in favorites) built.copy(favorite = true) else built }
         val situation = if (board.chip is ScoreChip.Live) {
-            GameSituations.of(item, snapshot, mode, item.streamKey in revealed)
+            GameSituations.of(item, snapshot, shown, item.streamKey in revealed)
         } else {
             null
         }
