@@ -3,7 +3,6 @@ package com.nuvio.tv.ui.screens.sportslive.matchday
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.GameStatusStrings
 import com.nuvio.tv.core.sportslive.GameStatusText
-import com.nuvio.tv.core.sportslive.scores.ScoreChip
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
 import com.nuvio.tv.ui.screens.sportslive.agendaTimeText
@@ -60,12 +59,10 @@ internal fun matchdayStatusOf(
 private fun liveStatus(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Long, watching: String?): MatchdayStatus {
     val scores = scoreboardScoresOf(row.chip)
     if (scores is ScoreboardScores.Hidden) return MatchdayStatus(strings.live, strings.chip.hidden, live = true)
-    if (scores is ScoreboardScores.None && (row.chip as? ScoreChip.Live)?.clock == null) {
-        return MatchdayStatus(strings.live, watching ?: strings.listedLive, live = true)
-    }
     // Classic's clock and period; with no chip its lines may word a start instead.
     val lines = if (row.chip == null) null else scoreboardStatusLines(row, strings, kickoff = null, nowMs = nowMs).takeIf { it.live }
     val clock = lines?.primary?.takeIf { it != strings.live }
+    if (scores !is ScoreboardScores.Shown && clock == null) return MatchdayStatus(strings.live, watching ?: strings.listedLive, live = true)
     val period = lines?.secondary
     val detail = if (clock != null && period != null) String.format(strings.clockPeriod, clock, period) else clock
     return MatchdayStatus(strings.live, detail, scores as? ScoreboardScores.Shown, live = true)

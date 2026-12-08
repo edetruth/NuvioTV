@@ -163,7 +163,7 @@ class MatchdayLayoutTest {
         val shown = layout("A" to live, "S" to soon, "P1" to probably)
         val held = layout("N" to live, "A" to live, "P" to probably, "P1" to probably, "S2" to soon, "S" to soon, on = shown)
         assertEquals("A", held.stageName)
-        assertEquals(listOf(MatchdayTier.SOON to listOf("S"), MatchdayTier.PROBABLY_LIVE to listOf("P1")), held.names)
+        assertEquals(listOf(MatchdayTier.PROBABLY_LIVE to listOf("P1"), MatchdayTier.SOON to listOf("S")), held.names)
         assertEquals(3, held.pending)
         // A game that was not a card (no tier yet) and turns into one is a new game too.
         assertEquals(1, layout("A" to live, "S" to soon, "P1" to probably, "Z" to probably, on = shown).pending)
@@ -173,7 +173,7 @@ class MatchdayLayoutTest {
     @Test
     fun `applying N new lays out afresh with every game, a new shelf below`() {
         val shown = layout("A" to live, "S" to soon)
-        val applied = matchdayLayoutOf(shown, games("N" to live, "A" to live, "P" to probably, "S" to soon), 0, stamp(ScoresMode.SHOW), applied = 1)
+        val applied = matchdayLayoutOf(shown, games("A" to live, "N" to live, "P" to probably, "S" to soon), 0, stamp(ScoresMode.SHOW), applied = 1)
         assertEquals("A", applied.stageName)
         assertEquals(0, applied.pending)
         assertEquals(

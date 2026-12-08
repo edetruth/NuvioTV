@@ -80,10 +80,11 @@ class MatchdayHoldTest {
         assertNull(holder.update(MatchdayHub.Loading, 0, stamp, held = true))
         assertNull(holder.update(MatchdayHub.NoAddons, 0, stamp, held = true))
         assertEquals(shown, holder.current)
-        // A board of the same epoch with a new game: the held layout takes it at the end of its shelf.
+        // A board of the same epoch with a new game: the held layout keeps it back for "N new" (#1028).
         val back = holder.update(hub("A" to live, "B" to live, "C" to live), 0, stamp, held = true)!!
         assertEquals("A", back.stageName)
-        assertEquals(listOf("B", "C"), back.shelves.single().games.map { it.row.item.id })
+        assertEquals(listOf("B"), back.shelves.single().games.map { it.row.item.id })
+        assertEquals(1, back.pending)
     }
 
     @Test
