@@ -329,7 +329,7 @@ class SportsLiveAlerts @Inject constructor(
                     endedGames.toSet()
                 }
                 // Followed teams' games, then (#137) live games in My sports for crunch time, while those alerts are on.
-                val crunchCards = if (inputs.settings.closeGameAlerts && inputs.mode != ScoresMode.OFF) {
+                val crunchCards = if (inputs.settings.closeGameAlerts && inputs.mode == ScoresMode.SHOW) {
                     SportsLiveAlertScope.crunchCardsToTrack(inputs.cards, inputs.mySports, nowMs, ended)
                 } else {
                     emptyList()
@@ -442,7 +442,7 @@ class SportsLiveAlerts @Inject constructor(
      * nor in a stream's first seconds; the score under Show only, none under Off.
      */
     private fun evaluateCrunch(inputs: Inputs, tracked: List<SportsLiveItem>, scores: Map<String, ScoreSnapshot>, nowMs: Long, truthNow: TruthSnapshot?, epoch: Int) {
-        if (!inputs.settings.closeGameAlerts || inputs.mode == ScoresMode.OFF || tracked.isEmpty()) return
+        if (!inputs.settings.closeGameAlerts || inputs.mode != ScoresMode.SHOW || tracked.isEmpty()) return
         val watching = inputs.watching
         val watchingFollowed = inputs.cards.any { it.followed && SportsLiveAlertEngine.isPlaying(it, watching) }
         if (!crunchMayShow(watching, watchingFollowed)) return

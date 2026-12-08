@@ -23,9 +23,9 @@ class SportsLiveCrunchAlertTest {
     private val alert = SportsLiveAlert.Crunch(item(isLive = true), close, moment, namesOnly = false)
 
     @Test
-    fun `the score shows under Show, names only under Hide, nothing under Off or with the setting off`() {
+    fun `the score shows under Show, nothing under Hide (it would say the game is close), nothing under Off or with the setting off`() {
         assertEquals(alert, SportsLiveAlertEngine.stillShowable(alert, ScoresMode.SHOW, SportsLiveAlertSettings()))
-        assertEquals(alert.copy(namesOnly = true), SportsLiveAlertEngine.stillShowable(alert, ScoresMode.HIDE_UNTIL_FOCUSED, SportsLiveAlertSettings()))
+        assertNull(SportsLiveAlertEngine.stillShowable(alert, ScoresMode.HIDE_UNTIL_FOCUSED, SportsLiveAlertSettings()))
         assertNull(SportsLiveAlertEngine.stillShowable(alert, ScoresMode.OFF, SportsLiveAlertSettings()))
         assertNull(SportsLiveAlertEngine.stillShowable(alert, ScoresMode.SHOW, SportsLiveAlertSettings(closeGameAlerts = false)))
     }
