@@ -22,6 +22,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -472,6 +473,39 @@ class SportsLiveResultsTodayTest {
         vm.loadOtherSports()
         advanceTimeBy(1_000); runCurrent()
         assertEquals(asked, provider.calls.size)
+        vm.setActive(false)
+        vm.close()
+    }
+
+    @Test
+    fun `a your-team row rested on stays hidden after Unfollow (916)`() = runTest {
+        settings.value = ScoreSettings(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val celtics = aFinal.home
+        followed.value = listOf(FollowedTeam(celtics.displayName.orEmpty(), "Basketball", espnId = celtics.id, league = "basketball/nba"))
+        every { prefs.spoilerProtection } returns followed.map { teams ->
+            com.nuvio.tv.core.sportslive.scores.SpoilerProtection(followed = teams, nowMs = base + 60_000L, myTeamsResults = true)
+        }
+        io.mockk.coEvery { prefs.unfollow(any()) } answers { followed.value = emptyList() }
+        todayHasFinal(true)
+        val vm = viewModel()
+        backgroundScope.launch { vm.uiState.collect {} }
+        vm.setActive(true)
+        advanceTimeBy(1_000); runCurrent()
+        fun row() = vm.uiState.value.items.filterIsInstance<ResultListItem.Row>().single().row
+        assertEquals(ResultHiddenReason.YOUR_TEAM, vm.uiState.value.hiddenReason(row()))
+        vm.onRowFocus(row().key)
+        advanceTimeBy(5_000); runCurrent()
+
+        // Unfollow from the row's own Hold OK menu: the score still waits for a rest on the row as it reads now.
+        // The day lists the row as not followed once Today refreshes (2 min).
+        vm.toggleFollow(row(), com.nuvio.tv.core.sportslive.scores.ScoreSide.HOME)
+        advanceTimeBy(ResultsRepository.TODAY_TTL_MS + 5_000); runCurrent()
+        assertFalse(row().followed)
+        assertFalse(vm.uiState.value.showsScore(row()))
+        vm.onRowFocus(null)
+        vm.onRowFocus(row().key)
+        advanceTimeBy(5_000); runCurrent()
+        assertTrue(vm.uiState.value.showsScore(row()))
         vm.setActive(false)
         vm.close()
     }

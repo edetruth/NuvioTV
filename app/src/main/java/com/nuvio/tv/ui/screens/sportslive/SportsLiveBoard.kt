@@ -183,7 +183,9 @@ data class SportsLiveBoard(
     /** Live now's layout epoch it was built in ([SportsLiveBoardInputs.settleEpoch]). */
     val settleEpoch: Int = 0,
     /** #610 review F1: when the view model built it (0: unknown); a Live now board over 90 s old is not drawn. */
-    val builtAtMs: Long = 0L
+    val builtAtMs: Long = 0L,
+    /** M2 (#266): the Scores mode it was built under (null: unknown); Matchday refuses a board built under another one. */
+    val mode: ScoresMode? = null
 ) {
     /** True when this board shows [tab] with [filter]. */
     fun shows(tab: SportsLiveTab, filter: String?): Boolean = this.tab == tab && this.filter == filter
@@ -298,7 +300,7 @@ data class SportsLiveBoard(
                 tab = tab, filter = inputs.filter, items = items, rows = rows, arts = arts, agenda = agenda, channels = channelView?.summary,
                 moreLive = liveNow && inputs.moreLive.isNotEmpty(),
                 moreLiveAll = liveNow && inputs.moreLive.isNotEmpty() && inputs.moreLiveAll,
-                settleEpoch = inputs.settleEpoch
+                settleEpoch = inputs.settleEpoch, mode = inputs.scores.mode
             )
         }
     }
@@ -333,7 +335,7 @@ internal fun moreLiveRows(
         val status = row.status
         val unconfirmed = key in otherEvents && !(status is GameStatus.Live && status.event != null)
         val shown = if (unconfirmed) {
-            row.copy(status = GameStatus.Upcoming(null, hasTimeOfDay = false), group = ScoreboardGroup.STARTING_SOON, chip = null, progress = null)
+            row.copy(status = GameStatus.Upcoming(null, hasTimeOfDay = false), group = ScoreboardGroup.STARTING_SOON, chip = null, progress = null, revealable = false)
         } else {
             row
         }

@@ -14,6 +14,13 @@ import com.nuvio.tv.ui.navigation.SportsLiveClassicFace
  * 3. host SportsLivePlayHost and call startZapSession before playing, otherwise Back starts no mini player;
  * 4. use TrackLiveScores with SCREEN_SECTION, and treat a null Scores mode as hidden;
  * 5. get its view models by plain hiltViewModel(), so both looks share the same engine (a test pins it).
+ * M2 (#266) adds, for M3:
+ * 6. call rememberSportsLiveScoreFeed and PublishSportsLiveBoardScores (SportsLiveScores.kt): without them no game is ever confirmed live;
+ * 7. on entry call selectTab(LIVE_NOW), selectFilter(null) and closeMoreLive(): the shared view model may still be on Classic's tab or chip,
+ *    and matchdayHubOf would stay Loading;
+ * 8. draw scores only from row.chip / row.tennis, never from the status's raw event;
+ * 9. when ESPN's answer drops out a game goes LIVE to Probably live: change its badge in place, do not move the card (brief 7.8);
+ *    check Back from the player on the TV.
  */
 @Composable
 internal fun SportsLiveMatchdayFace(navController: NavHostController) {

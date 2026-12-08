@@ -897,8 +897,11 @@ class SportsLiveZapViewModel internal constructor(
         reveal.onFocus(revealable(focusedRowKey))
     }
 
-    /** #888 B2: a row rested on reveals only a game with a score to reveal; an upcoming or delayed row reveals nothing. */
-    private fun revealable(key: String?): String? = key?.takeIf { liveScores.scores.value[it]?.hasScoreToReveal == true }
+    /**
+     * #916: the row as drawn decides ([ScoreboardRow.revealable]); one that could not show the score reveals nothing. Read
+     * from the drawn boards: the game playing is Now playing's row there, not the list's copy with its score masked.
+     */
+    private fun revealable(key: String?): String? = key?.takeIf { panel.value?.boards?.get(it)?.board?.revealable == true }
 
     private val shortPressKeys = SportsLiveShortPressKeys()
 

@@ -162,6 +162,9 @@ sealed interface GameStatus {
     }
 }
 
+/** ESPN confirms it in play (a strict match): the one test for "confirmed live" (M2, #266). Not an addon's own LIVE. */
+val GameStatus.confirmedLive: Boolean get() = this is GameStatus.Live && event != null
+
 /** The status line's words, from string resources (tests pass the English ones). */
 data class GameStatusStrings(
     /** "● %1$s": a live clock. */

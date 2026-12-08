@@ -250,6 +250,22 @@ class SportsLiveViewModelTest {
     }
 
     @Test
+    fun `the board carries the Scores mode it was built under`() = runTest {
+        // M2 (#266): Matchday refuses a board built under another Scores mode than the one it reads now.
+        nextLoad = load(listOf(item("live", isLive = true, sport = "Soccer", name = "A vs B")))
+        val viewModel = SportsLiveViewModel(repo, computeDispatcher = StandardTestDispatcher(testScheduler, name = "compute"))
+        viewModel.nowMs = { NOW }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        backgroundScope.launch { viewModel.board.collect {} }
+        viewModel.setBoardScores(SportsLiveBoardScores(mode = ScoresMode.SHOW))
+        advanceUntilIdle()
+        assertEquals(ScoresMode.SHOW, viewModel.board.value!!.mode)
+        viewModel.setBoardScores(SportsLiveBoardScores(mode = ScoresMode.HIDE_UNTIL_FOCUSED))
+        advanceUntilIdle()
+        assertEquals(ScoresMode.HIDE_UNTIL_FOCUSED, viewModel.board.value!!.mode)
+    }
+
+    @Test
     fun `a state built for a tab focus left meanwhile builds no board, and coming back builds it`() = runTest {
         // #558: the build in progress when focus moves on still lands, but its board (5-7 s on the TV) is not built.
         nextLoad = load(

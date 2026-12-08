@@ -61,7 +61,7 @@ private const val FOCUS_RETRY_MS = 50L
  * catalog name anywhere: "2 sources" when a game has two. [anchor]: the game the picker starts from (its league is
  * "Same league"); [channelPicks]: the profile's favourite and recent channels (no picks: no channels). The sections
  * are laid out once per open and hold still; the rows' scores and clocks update in place. A game that ended while the
- * picker was open stays in place and OK on it says so. [onFocus] gets the focused row's card key (Hide until focused
+ * picker was open stays in place and OK on it says so. [onFocus] gets the focused row as drawn (Hide until focused
  * reveals its score), and null when the picker closes.
  */
 @Composable
@@ -70,7 +70,7 @@ internal fun SportsLiveDualPickerDialog(
     boards: Map<String, ScoreboardRow>,
     onPick: (SportsLiveItem) -> Unit,
     onDismiss: () -> Unit,
-    onFocus: (String?) -> Unit = {},
+    onFocus: (ScoreboardRow?) -> Unit = {},
     anchor: SportsLiveItem? = null,
     scores: Map<String, ScoreSnapshot> = emptyMap(),
     channelPicks: SportsLiveChannelPicks = SportsLiveChannelPicks.NONE
@@ -142,7 +142,7 @@ internal fun SportsLiveDualPickerDialog(
                         onLongClick = null,
                         onFocus = {
                             endedNotice = dualPickerEndedNotice(endedNotice, item.streamKey)
-                            onFocus(item.streamKey)
+                            onFocus(board)
                         },
                         modifier = if (index == 0) {
                             Modifier

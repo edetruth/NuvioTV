@@ -71,7 +71,7 @@ Before #583 a list without the game started no session, and that player stayed p
 - The list is Live Now's list (same bucketing and My sports scope), whatever filter the game was started under (#68),
   with ended games out and followed teams first; the game playing is always scored even when the chip hides it.
 - Spoilers: the banner and rows never reveal a score by themselves; under Hide a focused row reveals after 1 s and stays
-  revealed while the panel's view model lives ([matrix](/sports-live/scores-modes.md)); under Off no score chips and the rows
+  revealed while the panel's view model lives ([matrix](/sports-live/scores-modes.md)); a row reveals only if it reads "Score hidden" in the panel (truth-confirmed live or over, not protected), and a score revealed on Live now is not shared: the panel still reads "Score hidden" until rested on there after a key press (#921, kept on purpose: hide when unsure); under Off no score chips and the rows
   read start / status only; no row opens Game stats or a box score under Off (`strictGame` is null).
 - A zap looking for streams over a few seconds shows "Looking for streams..." with Skip on OK (basic key).
 - Hold OK exists in every player state, so Report a problem is reachable on any remote: with a zap session (a live game, the

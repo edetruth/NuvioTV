@@ -125,10 +125,11 @@ internal fun SportsLiveSectionYourTeamsStrip(
     catchUpMenuKeyState: MutableState<String?>,
     catchUpHoldsFocusState: MutableState<Boolean>,
     followedCardKeyState: MutableState<String?>,
-    cardFocused: (SportsLiveItem) -> Unit,
+    /** The strip's own row: with a sport filter on, its game may not be on the board. */
+    cardFocused: (ScoreboardRow) -> Unit,
     cardClick: (SportsLiveItem) -> Unit,
     cardLongClick: (SportsLiveItem) -> Unit,
-    onCardFocus: (String?) -> Unit,
+    onCardFocus: (ScoreboardRow?) -> Unit,
     onToggleReminder: (SportsLiveItem) -> Unit,
     onPlayCatchUp: (CatchUpItem) -> Unit,
     modifier: Modifier
@@ -150,7 +151,7 @@ internal fun SportsLiveSectionYourTeamsStrip(
         resumeOf = { item -> replayResume[item.key] },
         playing = playing,
         onFocus = { entry ->
-            if (entry is YourTeamsEntry.Live) cardFocused(entry.row.item) else onCardFocus(null)
+            if (entry is YourTeamsEntry.Live) cardFocused(entry.row) else onCardFocus(null)
             stripStageKey = entry.key
         },
         onClick = { entry ->
@@ -207,7 +208,7 @@ internal fun SportsLiveReplaysBody(
     cardFocusRequester: (SportsLiveItem) -> FocusRequester,
     cardLongClick: (SportsLiveItem) -> Unit,
     cardFocused: (SportsLiveItem) -> Unit,
-    onCardFocus: (String?) -> Unit,
+    onCardFocus: (ScoreboardRow?) -> Unit,
     onOpenDetail: (SportsLiveItem) -> Unit,
     onWatchReplay: (SportsLiveItem, String, ScoreSnapshot?) -> Unit,
     /** #686 W3: a replay left part-way reads "Resume …" on its row and stage. */
@@ -387,7 +388,7 @@ internal fun SportsLiveUpcomingBody(
     onToggleReminder: (SportsLiveItem) -> Unit,
     onSelectItem: (String?) -> Unit,
     onUpcomingDay: (LocalDate) -> Unit,
-    onCardFocus: (String?) -> Unit
+    onCardFocus: (ScoreboardRow?) -> Unit
 ) {
     var focusedCardKey by focusedCardKeyState
     var awaitedAgendaDate by awaitedAgendaDateState
