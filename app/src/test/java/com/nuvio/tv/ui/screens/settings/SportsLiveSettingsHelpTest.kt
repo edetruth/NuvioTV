@@ -287,6 +287,18 @@ class SportsLiveSettingsHelpTest {
     }
 
     @Test
+    fun `Try Matchday says which switch decides live games, only where that switch is listed`() {
+        val state = SportsLiveSettingsUiState()
+        val both = sportsLiveHelpFor(row(MATCHDAY), state, classicListAvailable = true, matchdayAvailable = true)
+        assertEquals(SportsLiveHelp(MATCHDAY.help, extra = R.string.sports_live_matchday_live_games_need_espn), both)
+        // Classic's row is not listed (a release build): it is never named.
+        assertEquals(
+            SportsLiveHelp(MATCHDAY.help),
+            sportsLiveHelpFor(row(MATCHDAY), state, classicListAvailable = false, matchdayAvailable = true)
+        )
+    }
+
+    @Test
     fun `a row that is off shows its reason in place of its explanation`() {
         assertEquals(SportsLiveHelp(SCORE_DELAY.help, offReason = SCORES_OFF), sportsLiveHelpFor(row(SCORE_DELAY), scoresOff))
         assertEquals(

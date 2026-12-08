@@ -190,6 +190,35 @@ class MatchdayStatusTest {
         assertNull(row(card, match, mode = ScoresMode.HIDE_UNTIL_FOCUSED).tennis)
     }
 
+    @Test
+    fun `a live tennis match draws its set columns and none when hidden or protected`() {
+        val a = TennisPlayer("Carlos Alcaraz", false, listOf(TennisSet(6), TennisSet(2)), setsWon = 1)
+        val b = TennisPlayer("Flavio Cobolli", false, listOf(TennisSet(3), TennisSet(1)))
+        fun side(player: TennisPlayer, short: String) = ScoreTeam(
+            id = null, abbreviation = null, displayName = player.name, shortDisplayName = short, name = short, location = null,
+            logo = null, score = player.setsWon, linescores = player.sets.map { it.games }
+        )
+        val match = ScoreSnapshot(
+            eventId = "tennis-live:2", league = EspnLeagueMap.ATP, startMs = START, state = ScoreState.IN, clockText = "2nd",
+            isFinal = false, home = side(a, "Alcaraz"), away = side(b, "Cobolli"),
+            individual = TennisMatch("Semifinal", listOf(a, b), TennisEnding.COMPLETED, live = true)
+        )
+        val card = item("Carlos Alcaraz vs Flavio Cobolli", "Tennis")
+        fun game(row: ScoreboardRow) = MatchdayGame(row, matchdayTierOf(row))
+        val shown = row(card, match)
+        assertEquals(MatchdayTier.LIVE, game(shown).tier)
+        val sets = matchdayTennisOf(game(shown))
+        assertNotNull(sets)
+        assertEquals(listOf(6, 2), sets!!.first)
+        assertEquals(listOf(3, 1), sets.second)
+        // Hide before the reveal, a protected game, and a game that is not confirmed live: no columns.
+        assertNull(matchdayTennisOf(game(row(card, match, mode = ScoresMode.HIDE_UNTIL_FOCUSED))))
+        assertNull(matchdayTennisOf(game(row(card, match, protection = protect(match)))))
+        assertNull(matchdayTennisOf(game(shown.copy(status = GameStatus.ProbablyLive(START)))))
+        // Not tennis: nothing.
+        assertNull(matchdayTennisOf(game(row(snapshot = inPlay))))
+    }
+
     private companion object {
         const val NOW = 1_800_000_000_000L
         const val START = NOW - 3_600_000L

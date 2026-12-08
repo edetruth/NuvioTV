@@ -38,12 +38,13 @@ internal fun SportsLiveMatchdayFace(navController: NavHostController) {
     var fullGuide by rememberSaveable { mutableStateOf(false) }
     var backFromGuide by remember { mutableStateOf(false) }
     if (fullGuide) {
-        // Registered first, so the guide's own Back steps (its day bar) still go before this one.
+        SportsLiveClassicFace(navController)
+        // Registered after the guide's own handlers, so it wins: Back from the guide returns here in one press. Without this the
+        // guide's list took Back first and only moved focus to its tab row, so Matchday needed a second press (#1002).
         BackHandler {
             backFromGuide = true
             fullGuide = false
         }
-        SportsLiveClassicFace(navController)
     } else {
         MatchdayScreen(
             onPlay = navController::openSportsLivePlay,

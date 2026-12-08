@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
@@ -40,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.withFrameNanos
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.nuvio.tv.ui.screens.ambient.LocalAmbientIdleController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -167,6 +171,11 @@ internal fun MatchdayScreen(
         }
     }
 
+    // #998 F6: the screensaver or ambient mode over the section stops its refreshes, as in Classic (#71).
+    val ambientController = LocalAmbientIdleController.current
+    val ambientShowing by (ambientController?.isShowing ?: remember { MutableStateFlow(false) }).collectAsState()
+    LaunchedEffect(ambientShowing) { viewModel.onAmbient(ambientShowing) }
+
     // Contract 3: the play host, and the zap session before the player opens, so Back starts the mini player.
     SportsLivePlayHost(
         playViewModel = playViewModel,
@@ -193,9 +202,12 @@ internal fun MatchdayScreen(
         }
     }
 
-    // #986: afresh until the first key press, then held.
+    // #986: afresh until the first key press, then held. A viewer who presses nothing gets the same hold once the first games
+    // have been on screen for MATCHDAY_COLD_OPEN_MS (#1002: rows must not reflow under someone just looking).
     var keyPressed by remember { mutableStateOf(false) }
-    LaunchedEffect(keyPressed) { viewModel.setBrowsing(keyPressed) }
+    var coldOpenOver by remember { mutableStateOf(false) }
+    val held = keyPressed || coldOpenOver
+    LaunchedEffect(held) { viewModel.setBrowsing(held) }
     DisposableEffect(Unit) { onDispose { viewModel.setBrowsing(false) } }
 
     val nowMs = uiState.nowMs.takeIf { it > 0L } ?: System.currentTimeMillis()
@@ -203,8 +215,13 @@ internal fun MatchdayScreen(
     val holder = remember { MatchdayLayoutHolder() }
     val epoch = board?.settleEpoch ?: 0
     // #990: another profile drops the held layout.
-    val layout = remember(hub, epoch, feed.spoilerStamp, keyPressed, profileId) {
-        holder.update(hub, epoch, feed.spoilerStamp, keyPressed, profileId)
+    val layout = remember(hub, epoch, feed.spoilerStamp, held, profileId) {
+        holder.update(hub, epoch, feed.spoilerStamp, held, profileId)
+    }
+    LaunchedEffect(layout != null) {
+        if (layout == null || coldOpenOver) return@LaunchedEffect
+        delay(MATCHDAY_COLD_OPEN_MS)
+        coldOpenOver = true
     }
 
     var slowLoading by remember { mutableStateOf(false) }
@@ -216,14 +233,29 @@ internal fun MatchdayScreen(
 
     // Focus: where it was left for the player (kept across the visit), else the first useful place, once.
     val memory = rememberSaveable(saver = MatchdayFocusMemorySaver) { MatchdayFocusMemory() }
+    // #998 F7: another profile forgets the card left.
+    memory.forProfile(profileId)
     var settled by remember { mutableStateOf(false) }
-    val target = matchdayFocusOf(state, layout, memory, keyPressed, settled, startOnFullGuide)
+    // #998 F2: OK on "N new" or "Try again" removes the focused button; focus then goes to the stage, else the first card.
+    // [refocusEpoch]: the board epoch at the press (-1: any), the redo ends once a card took focus on a later one; never for long.
+    var refocus by remember { mutableStateOf(false) }
+    var refocusEpoch by remember { mutableStateOf(-1) }
+    val startRefocus: () -> Unit = {
+        refocusEpoch = epoch
+        refocus = true
+    }
+    LaunchedEffect(refocus) {
+        if (!refocus) return@LaunchedEffect
+        delay(REFOCUS_WINDOW_MS)
+        refocus = false
+    }
+    val target = matchdayFocusOf(state, layout, memory, keyPressed, settled, startOnFullGuide, refocus)
     val fullGuideRequester = remember { FocusRequester() }
     val stateRequester = remember { FocusRequester() }
     val cardRequesters = remember { HashMap<String, FocusRequester>() }
     val columnState = remember { LazyListState() }
     val rowStates = remember { HashMap<MatchdayTier, LazyListState>() }
-    LaunchedEffect(target) {
+    LaunchedEffect(target, epoch) {
         when (target) {
             MatchdayFocus.None -> Unit
             MatchdayFocus.FullGuide ->
@@ -231,9 +263,23 @@ internal fun MatchdayScreen(
             MatchdayFocus.StateButton -> if (focusWhenDrawn(stateRequester)) settled = true
             is MatchdayFocus.Card -> {
                 layout?.let { revealCard(it, target.key, state == MatchdayScreenState.NOTHING_LIVE, columnState, rowStates) }
-                if (focusWhenDrawn(cardRequesters.getOrPut(target.key) { FocusRequester() })) settled = true
+                if (focusWhenDrawn(cardRequesters.getOrPut(target.key) { FocusRequester() })) {
+                    settled = true
+                    if (refocus && epoch != refocusEpoch) refocus = false
+                }
             }
         }
+    }
+    // #998 F1: with no key pressed, focus follows its game when the layout moves it (a Probably live card ESPN confirms late
+    // becomes the stage, and the card it left is disposed with focus on it).
+    val lastFocusPlace = remember { arrayOfNulls<MatchdayPlace>(1) }
+    val restKey = memory.key
+    val restPlace = restKey?.let { layout?.placeOf(it) }
+    LaunchedEffect(restPlace) {
+        val now = layout ?: return@LaunchedEffect
+        if (keyPressed || !settled || restKey == null || restPlace == null || restPlace == lastFocusPlace[0]) return@LaunchedEffect
+        revealCard(now, restKey, state == MatchdayScreenState.NOTHING_LIVE, columnState, rowStates)
+        focusWhenDrawn(cardRequesters.getOrPut(restKey) { FocusRequester() })
     }
 
     // The guide opens on a tab (Upcoming from the empty card) or on More live: set first, then leave.
@@ -248,7 +294,7 @@ internal fun MatchdayScreen(
             .fillMaxSize()
             .background(Colors.Background)
             .onPreviewKeyEvent { event ->
-                if (!keyPressed && event.type == KeyEventType.KeyDown) keyPressed = true
+                if (!keyPressed && event.type == KeyEventType.KeyDown && matchdayCountsAsKeyPress(event.key)) keyPressed = true
                 false
             }
             .padding(start = SportsLiveTokens.Size.SafeStart, end = SportsLiveTokens.Size.SafeEnd, top = SportsLiveTokens.Size.HeaderTop)
@@ -256,7 +302,10 @@ internal fun MatchdayScreen(
         MatchdayHeader(
             liveCount = layout?.liveCount ?: 0,
             newRows = uiState.newLiveRows,
-            onShowNew = viewModel::showNewRows,
+            onShowNew = {
+                startRefocus()
+                viewModel.showNewRows()
+            },
             onFullGuide = onFullGuide?.let { { openGuide(null, false) } },
             fullGuideModifier = Modifier.focusRequester(fullGuideRequester)
         )
@@ -269,7 +318,10 @@ internal fun MatchdayScreen(
                 primaryModifier = stateModifier
             )
             MatchdayScreenState.LOADING, MatchdayScreenState.LOADING_SLOW ->
-                MatchdayLoading(slow = state == MatchdayScreenState.LOADING_SLOW, onRetry = viewModel::refresh)
+                MatchdayLoading(slow = state == MatchdayScreenState.LOADING_SLOW, onRetry = {
+                    startRefocus()
+                    viewModel.refresh()
+                })
             MatchdayScreenState.UNREACHABLE -> SportsLiveStateCard(
                 title = stringResource(R.string.sports_live_state_unreachable),
                 line = stringResource(R.string.sports_live_state_unreachable_line),
@@ -303,6 +355,7 @@ internal fun MatchdayScreen(
                 nothingLive = state == MatchdayScreenState.NOTHING_LIVE,
                 play = play,
                 memory = memory,
+                lastFocusPlace = lastFocusPlace,
                 cardRequesters = cardRequesters,
                 columnState = columnState,
                 rowStates = rowStates,
@@ -312,10 +365,19 @@ internal fun MatchdayScreen(
     }
 }
 
+/** How long a redo of focus (after "N new" or "Try again") may wait for the new layout. */
+private const val REFOCUS_WINDOW_MS = 3_000L
+
 /** Remembers [MatchdayFocusMemory] across the player (the saved state of the destination). */
 private val MatchdayFocusMemorySaver = listSaver<MatchdayFocusMemory, String>(
-    save = { memory -> memory.key?.let { listOf(it) + memory.order }.orEmpty() },
-    restore = { saved -> MatchdayFocusMemory().also { memory -> memory.key = saved.firstOrNull(); memory.order = saved.drop(1) } }
+    save = { memory -> listOf(memory.profile?.toString().orEmpty(), memory.key.orEmpty()) + memory.order },
+    restore = { saved ->
+        MatchdayFocusMemory().also { memory ->
+            memory.profile = saved.getOrNull(0)?.toIntOrNull()
+            memory.key = saved.getOrNull(1)?.takeIf { it.isNotEmpty() }
+            memory.order = saved.drop(2)
+        }
+    }
 )
 
 /** Takes focus once [requester] is on screen (a lazy item needs a frame or two after it was scrolled to). */
@@ -435,6 +497,7 @@ private fun MatchdayBody(
     nothingLive: Boolean,
     play: (SportsLiveItem) -> Unit,
     memory: MatchdayFocusMemory,
+    lastFocusPlace: Array<MatchdayPlace?>,
     cardRequesters: MutableMap<String, FocusRequester>,
     columnState: LazyListState,
     rowStates: MutableMap<MatchdayTier, LazyListState>,
@@ -450,7 +513,10 @@ private fun MatchdayBody(
         matchdayStatusOf(game, strings, endedWord, kickoff, nowMs)
     }
     val focusOf: (MatchdayGame, Boolean) -> Unit = { game, focused ->
-        if (focused) memory.restedOn(game.row.item.streamKey, layout)
+        if (focused) {
+            memory.restedOn(game.row.item.streamKey, layout)
+            lastFocusPlace[0] = layout.placeOf(game.row.item.streamKey)
+        }
         onCardFocus(game.row.takeIf { focused })
     }
     LazyColumn(
@@ -473,12 +539,15 @@ private fun MatchdayBody(
         layout.shelves.forEach { shelf ->
             item(key = "shelf:${shelf.tier}") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val name = when (shelf.tier) {
+                        MatchdayTier.LIVE -> stringResource(R.string.sports_live_matchday_shelf_live)
+                        MatchdayTier.PROBABLY_LIVE -> stringResource(R.string.sports_live_probably_live)
+                        else -> stringResource(R.string.sports_live_matchday_shelf_soon)
+                    }
+                    // #1002: a shelf that runs off the screen says how many games it holds.
+                    val count = matchdayShelfCount(shelf.games.size)
                     Text(
-                        text = when (shelf.tier) {
-                            MatchdayTier.LIVE -> stringResource(R.string.sports_live_matchday_shelf_live)
-                            MatchdayTier.PROBABLY_LIVE -> stringResource(R.string.sports_live_probably_live)
-                            else -> stringResource(R.string.sports_live_matchday_shelf_soon)
-                        },
+                        text = if (count != null) stringResource(R.string.sports_live_matchday_shelf_count, name, count) else name,
                         style = SportsLiveTokens.style(SportsLiveTokens.Type.SectionHeader),
                         color = Colors.TextMuted
                     )

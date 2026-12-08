@@ -43,6 +43,18 @@ internal class MatchdayFocusMemory {
     var key: String? = null
     var order: List<String> = emptyList()
 
+    /** The profile the memory is of; another one forgets the card (#998 F7). Null: not known yet, which changes nothing. */
+    var profile: Int? = null
+
+    fun forProfile(profile: Int?) {
+        if (profile == null) return
+        if (this.profile != null && this.profile != profile) {
+            key = null
+            order = emptyList()
+        }
+        this.profile = profile
+    }
+
     fun restedOn(key: String, layout: MatchdayLayout) {
         this.key = key
         order = layout.games.map { it.row.item.streamKey }
@@ -64,6 +76,8 @@ internal sealed interface MatchdayFocus {
  * ([settled]): cards never take focus from the user. [backFromGuide]: Back from Full guide rests on its button. Games: the card
  * left for the player, else the nearest one still listed ([sportsLiveKeyAfterRemoval]), else the stage, else the first card;
  * Loading rests on Full guide, which a card takes over only while nothing was pressed.
+ * [refocus]: the button that held focus (N new, Try again) went away, so focus goes to the stage, else the first card, even after
+ * a key press (#998 F2, #1002); it waits while the screen is loading, and never reuses the remembered card.
  */
 internal fun matchdayFocusOf(
     state: MatchdayScreenState,
@@ -71,8 +85,13 @@ internal fun matchdayFocusOf(
     memory: MatchdayFocusMemory,
     keyPressed: Boolean,
     settled: Boolean,
-    backFromGuide: Boolean
+    backFromGuide: Boolean,
+    refocus: Boolean = false
 ): MatchdayFocus {
+    if (refocus) {
+        if (state == MatchdayScreenState.LOADING || state == MatchdayScreenState.LOADING_SLOW) return MatchdayFocus.None
+        return layout?.games?.firstOrNull()?.let { MatchdayFocus.Card(it.row.item.streamKey) } ?: MatchdayFocus.None
+    }
     if (keyPressed || settled) return MatchdayFocus.None
     if (backFromGuide) return MatchdayFocus.FullGuide
     return when (state) {

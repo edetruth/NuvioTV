@@ -353,7 +353,12 @@ internal fun sportsLiveHelpFor(
             offReason = reason,
             switchesOff = if (reason == null) sportsLiveSwitchedOffBy(item.setting, state, classicListAvailable, matchdayAvailable) else emptyList(),
             // #686 D4 (owner, #705): one fixed, count-free line, so a replay missing from Home or Search is explained.
-            extra = if (item.setting == SportsLiveSetting.SCORES) R.string.sports_live_replays_only_here else null
+            extra = when {
+                item.setting == SportsLiveSetting.SCORES -> R.string.sports_live_replays_only_here
+                // #1002: Matchday draws the look; whether a game is confirmed live is the classic-list switch's (listed only where it is).
+                item.setting == SportsLiveSetting.MATCHDAY && classicListAvailable && matchdayAvailable -> R.string.sports_live_matchday_live_games_need_espn
+                else -> null
+            }
         )
     }
     SportsLiveSettingsItem.MoreToggle -> SportsLiveHelp(R.string.sports_live_section_more_subtitle)

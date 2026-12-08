@@ -15,6 +15,9 @@ sources:
   - resource: issue:#716
   - resource: issue:#986
   - resource: issue:#990
+  - resource: issue:#989
+  - resource: issue:#998
+  - resource: issue:#1002
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveMatchdayFace.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/matchday/MatchdayScreen.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/matchday/MatchdayFocus.kt
@@ -48,6 +51,12 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   Cancelled; #986), never a score. Games that ended or were called off before the screen showed them are not shown.
 - Channels and other streams are never on the stage or in a shelf (#330). Followed teams come first through Classic's order;
   with no followed team there is no empty shelf and no gate (#333).
+- **Card words**: a card is narrow, so its status word and detail stack (word on the first line, "Started 8:55 PM", clock or
+  countdown under it) and neither is cut off (#1002; the stage, which is wide, keeps them on one line). A confirmed live tennis match
+  shows its set columns in place of the score (games per set, the set in play bold, a dot before the server), on the card and
+  on the stage; none when Scores are hidden or the game is protected, and never for a game that is not confirmed live (#989).
+- **Long shelf**: a shelf with more than 4 cards says its count after its name ("Probably live · 7"), so the user knows how far it
+  runs (#1002; the spec was silent, the choice is on the issue).
 
 # System states
 | State | Shows | Focus |
@@ -67,10 +76,16 @@ The look draws Classic until the stored choice is read and says Matchday (also a
 - First focus: the stage, else the first card, else the state's button. Never moves after a key press (a card never takes focus from the user).
 - OK on a card plays it (a mini player's own game goes back full screen). Back from the player: focus returns to the card left, else
   the nearest one still listed (`sportsLiveKeyAfterRemoval`), else the stage. After 90 s the board is refused first (Loading), and focus waits for the games.
-- Until the first key press every board lays out afresh (a cold open whose ESPN answer comes late still gets its stage, #986);
-  from then on the layout is held: cards never move under focus, a tier change changes the badge in place, new games join the end
+- Until the first key press every board lays out afresh (a cold open whose ESPN answer comes late still gets its stage, #986), but
+  only for 8 s after the first games are drawn; a viewer who presses nothing then gets the same hold, so nothing moves under
+  someone just looking (#1002). Only keys that move, pick or leave count as the first press: volume and mute do not (#998 F3).
+  With no key pressed, focus follows its game when the layout moves it (a card ESPN confirms late becomes the stage; #998 F1).
+  From then on the layout is held: cards never move under focus, a tier change changes the badge in place, new games join the end
   of their shelf, a new shelf joins below, `N new` lays out afresh.
-- Back from Full guide: focus rests on its button. The mini player takes the corner (no docking slot).
+- OK on `N new` (or Try again) removes the focused button: focus goes to the stage, else the first card, once the new layout is
+  there (#998 F2, #1002). The remembered card is forgotten when another profile opens (#998 F7).
+- Back from Full guide: one press returns to Matchday (the guide's own list Back, which only moved to its tab row, no longer comes
+  first; #1002), and focus rests on its button. The mini player takes the corner (no docking slot).
 
 # Actions
 | Key (basic D-pad) | State | Does |
@@ -78,10 +93,17 @@ The look draws Classic until the stored choice is read and says Matchday (also a
 | OK | stage or card | plays (a held or double OK within 1.5 s plays once) |
 | OK | `N new` | applies the new games |
 | OK | Full guide | opens today's screen (Upcoming, Results, Channels, Replays) |
-| Back | Full guide | returns to Matchday |
+| Back | Full guide | returns to Matchday, in one press |
 | Back | Matchday | as Classic today |
 | Up / Down / Left / Right | | Header, stage, shelves by position; Left from the first card reaches the side rail |
 No Hold OK action: nothing is hidden from a plain D-pad (#328).
+
+# Settings
+Two switches act together (Settings, More): **Try Matchday (preview)** picks the look and always wins for it; **Live Now: classic list**
+(debug builds only for now) picks which games count as live. On, every game an add-on lists live is kept (Probably live where
+ESPN has no match); off, ESPN's check decides, and games it does not support are dropped or marked. Matchday's help line says so
+where the classic row is listed (#1002). A release build has no classic row and keeps the classic list, so the ESPN-first
+list must be the default before Matchday is (gap, #1002).
 
 # Rules
 Spoiler and score rules are Classic's ([Scores modes](/sports-live/scores-modes.md)); a wrong score is worse than none. Scores come only
@@ -104,4 +126,5 @@ from the row's own chip, never a raw event. One score feed and the section's own
 
 # Known gaps
 Nothing here has been seen on a TV yet (draft): focus map, sizes, the mini player against a focused card, open and Back timings (#715).
-Tennis set columns are not drawn (#989). A key pressed before ESPN answers leaves no stage that visit (#986). "Next up" is not built (#333).
+Names show as the addon wrote them (capitals for some, no crest) and a card has no sport or league tag; whether to normalise them
+is a design question (#1002 item 2). OK on an Ended card still tries to play, as in Classic (#998 F5). A key pressed before ESPN answers leaves no stage that visit (#986). "Next up" is not built (#333).

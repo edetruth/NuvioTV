@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive.matchday
 
+import androidx.compose.ui.input.key.Key
 import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.SpoilerStamp
 
@@ -67,3 +68,23 @@ internal fun matchdayEntrySteps(selectedTab: SportsLiveTab, filter: String?, mor
     if (filter != null) add(MatchdayEntryStep.CLEAR_FILTER)
     if (moreLiveOpen) add(MatchdayEntryStep.CLOSE_MORE_LIVE)
 }
+
+/**
+ * A passive viewer sees the layout settle for this long after the first games are drawn (a late ESPN answer still gets its
+ * stage, #986); after it the layout is held as after a key press, so nothing moves under someone just looking (#1002).
+ */
+internal const val MATCHDAY_COLD_OPEN_MS = 8_000L
+
+/** Only a key that moves, picks or leaves counts as the first key press (#998 F3): volume and mute keys do not hold the layout. */
+internal fun matchdayCountsAsKeyPress(key: Key): Boolean = key in NAVIGATION_KEYS
+
+private val NAVIGATION_KEYS = setOf(
+    Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter,
+    Key.Enter, Key.NumPadEnter, Key.Back, Key.Escape
+)
+
+/** Cards that fit on one screen width of a shelf; a longer shelf says how many games it holds (#1002). */
+internal const val MATCHDAY_SHELF_VISIBLE = 4
+
+/** The count to say beside a shelf's name: only when the shelf runs off the screen. */
+internal fun matchdayShelfCount(cards: Int): Int? = cards.takeIf { it > MATCHDAY_SHELF_VISIBLE }
