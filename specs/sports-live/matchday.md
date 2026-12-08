@@ -4,7 +4,7 @@ title: Matchday (preview look of Live Now)
 description: "The opt-in Matchday look of Live Now: a poster stage for the top confirmed game, shelves of game cards, every state, focus and Back, and Full guide."
 status: draft
 verified: { by: claude/sonnet-5.5, at: "2026-12-08T00:00:00Z" }
-verified_against: 7c8c842c0
+verified_against: a33965de6
 owners: none
 sources:
   - resource: issue:#262
