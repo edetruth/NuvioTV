@@ -65,7 +65,7 @@ internal fun HomeViewModel.setLiveNowScoreLabels(
 }
 
 /** #954: Home left the screen: its score line goes, so a return after more was hidden in Settings never draws the old one. */
-internal fun HomeViewModel.clearLiveNowScoreLabels() = Unit
+internal fun HomeViewModel.clearLiveNowScoreLabels() = setLiveNowScoreLabels(emptyMap())
 
 /**
  * #580: sets the Live now row's order ([keys], confirmed-first) for [profile] while the row is not focused; a call made

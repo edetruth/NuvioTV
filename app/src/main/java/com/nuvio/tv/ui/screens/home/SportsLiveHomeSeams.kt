@@ -388,6 +388,7 @@ private fun SportsLiveHomeScores(
         )
     }
     LaunchedEffect(labels, tags, starts) { viewModel.setLiveNowScoreLabels(labels, tags, starts) }
+    DisposableEffect(viewModel) { onDispose { viewModel.clearLiveNowScoreLabels() } }
     SideEffect {
         truth.awaiting.value = homeTruth.awaiting
         truth.probablyEnded.value = homeTruth.probablyEnded

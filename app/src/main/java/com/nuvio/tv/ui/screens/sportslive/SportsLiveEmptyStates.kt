@@ -60,7 +60,9 @@ internal data class SpoilerStamp(val mode: ScoresMode?, val myTeams: Boolean, va
 }
 
 /** #954: a list built under this may be drawn under [now]: it shows no more than [now] allows. */
-internal fun SpoilerStamp.mayDrawUnder(now: SpoilerStamp): Boolean = true
+internal fun SpoilerStamp.mayDrawUnder(now: SpoilerStamp): Boolean = mode == null ||
+    ((mode == now.mode || now.mode == ScoresMode.SHOW) &&
+        (myTeams || !now.myTeams) && (myTeamsResults || !now.myTeamsResults))
 
 /** #954: what this board was built under. */
 internal val SportsLiveBoard.spoilerStamp: SpoilerStamp get() = SpoilerStamp(mode, myTeams, myTeamsResults)

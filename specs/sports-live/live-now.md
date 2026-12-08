@@ -8,6 +8,7 @@ verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: issue:#808
+  - resource: issue:#954
   - resource: issue:#266
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/matchday/MatchdayHub.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScreen.kt
@@ -88,7 +89,7 @@ group (a settled row keeps its old group after its game ends). LIVE: `GameStatus
 PROBABLY_LIVE: listed live with no ESPN match, Probably live, Checking, and a postponed game that may resume (no red). SOON:
 Starting soon and Upcoming. OUT: channels (checked first), finals, just ended, other postponed. LIVE N counts confirmed games only,
 so it can be lower than Classic's count (owner decision). Scores off confirms nothing. The hub is Loading for a stale board
-(90 s), another tab, filter or More live view, or a board built under another Scores mode (`SportsLiveBoard.mode`) or none; it
+(90 s), another tab, filter or More live view, a board built under another Scores mode (`SportsLiveBoard.mode`) or none, or one built before a my-teams switch went on (#954); it
 is NoAddons by Classic's rule. Scores are drawn only from `row.chip` / `row.tennis`. Both looks share one score feed
 (`rememberSportsLiveScoreFeed`, `PublishSportsLiveBoardScores`), moved unchanged from the Classic screen. Tests:
 `MatchdayHubTest`, `MatchdaySeamTest`.
@@ -216,6 +217,9 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   When Live now's list was judged more than 90 s ago (back from the player, however long away), it shows loading rows
   until the list is judged at the current time: never the board, Resume row or Your teams strip from before, with
   LIVE marks, scores or clocks a game may have left meanwhile (#610).
+  Back from Settings after it hid more scores (Show to Hide, my teams only or Never show; Hide to Never show; a my-teams
+  switch on), the list kept from before is never drawn, not for a frame: loading rows for about one build, on whichever
+  tab the section is on (#954, rule in [Scores modes](/sports-live/scores-modes.md)). Any other return draws as before.
   Debug builds log `NuvioTiming sportsBack stage=board ms=N fromPlayer=B rows=R` from coming back to the section to
   Live now's first board after it (#563, the onn's Back-from-player timing).
 

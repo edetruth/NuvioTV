@@ -8,6 +8,7 @@ verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: issue:#808
+  - resource: issue:#954
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/ScoreSettings.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/SpoilerPolicy.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/SpoilerProtection.kt
@@ -82,6 +83,13 @@ A protected game (Watch later, your team with the protection on) is never reveal
 Every focus-reveal set (`ResultSpoilerReveal`, all rows above) belongs to the Scores setting it was made under (#744): a
 dwell is recorded only under Hide until I reveal, and any change of the setting empties the set and stops a pending
 dwell, so a card focused under Show never shows its final after a switch to Hide.
+
+**A list kept from before a settings change** (#954): the section keeps its last list while Settings is open. Each kept
+list carries the setting it was built under (`SpoilerStamp`: the Scores mode and the two my-teams switches) and is drawn
+only if it shows no more than the setting now allows (`mayDrawUnder`): Live now, Upcoming and the other boards, Results'
+list, and Matchday's tiers. Refused, it reads as loading until built again. Same setting, Hide to Show, Reveal result,
+Watch later and a list built before the setting was read are always drawn. The Scores mode is read also while no screen
+watches it, and Home clears the hero's score line when it leaves the screen. Tests: `SportsLiveKeptSpoilersTest`.
 On the Player card a protected last game's row says why ("Saved to watch later" / "Your team: hidden until you watch")
 and OK on it opens a menu with **Reveal result** (#550), as Results' More… › Reveal result and the Game page's Reveal result:
 the row shows at once and the protection ends for good on every surface (`SpoilerProtectionStore.reveal`).

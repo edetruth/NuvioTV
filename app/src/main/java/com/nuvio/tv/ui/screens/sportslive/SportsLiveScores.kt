@@ -51,8 +51,11 @@ class SportsLiveScoresViewModel @Inject constructor(
     /** #462: ESPN known unreachable for [item] (its leagues' feeds failing): Home skips the wait for ESPN's answer. */
     fun espnUnreachable(item: SportsLiveItem): Boolean = repo.espnUnreachable(item)
 
-    /** The Scores setting; null until read, so nothing is tracked or shown before it is known. */
-    val mode: StateFlow<ScoresMode?> = repo.mode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /**
+     * The Scores setting; null until read, so nothing is tracked or shown before it is known. #954: read also while no
+     * screen watches, so a return from Settings never starts from the old setting.
+     */
+    val mode: StateFlow<ScoresMode?> = repo.mode.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val tracking: LiveScoreTracking get() = repo
 
