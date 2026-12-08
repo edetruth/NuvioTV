@@ -511,6 +511,8 @@ class SportsLiveGameViewModelTest {
         vm.setVisible(true)
         runCurrent()
         assertEquals(GameLoadStatus.FAILED, vm.uiState.value.status)
+        vm.setVisible(false)
+        runCurrent()
     }
 
     @Test
@@ -855,6 +857,8 @@ class SportsLiveGameViewModelTest {
         assertEquals(3, requests.size)
         assertEquals(GameLoadStatus.READY, vm.uiState.value.status)
         assertFalse(vm.uiState.value.retrying)
+        vm.setVisible(false)
+        runCurrent()
     }
 
     @Test
@@ -870,6 +874,8 @@ class SportsLiveGameViewModelTest {
         assertTrue(vm.uiState.value.showsFailure)
         runCurrent()
         assertFalse(vm.uiState.value.showsFailure)
+        vm.setVisible(false)
+        runCurrent()
     }
 
     @Test
@@ -881,6 +887,8 @@ class SportsLiveGameViewModelTest {
         assertTrue(vm.uiState.value.showsFailure)
         assertFalse(vm.uiState.value.copy(settled = false).showsFailure)
         assertFalse(vm.uiState.value.copy(spoilerProtected = true).showsFailure)
+        vm.setVisible(false)
+        runCurrent()
     }
 
     @Test
