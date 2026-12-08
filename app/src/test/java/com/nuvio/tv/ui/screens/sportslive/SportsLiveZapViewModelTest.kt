@@ -99,7 +99,8 @@ class SportsLiveZapViewModelTest {
         claimHint: suspend () -> Boolean = { false },
         readiness: SportsLiveGameReadiness = SportsLiveGameReadiness.shared,
         stillWatching: SportsLiveStillWatching = SportsLiveStillWatching(),
-        report: (String) -> Unit = {}
+        report: (String) -> Unit = {},
+        recentLinks: Boolean = false
     ): SportsLiveZapViewModel {
         SportsLiveZapSessions.start(
             SportsLiveZapSession.of(listOf(playing) + others, playing.streamKey, SportsLiveTab.LIVE_NOW, null, returnToHomeOnBack = false)!!
@@ -112,6 +113,7 @@ class SportsLiveZapViewModelTest {
         every { profiles.activeProfileId } returns MutableStateFlow(1)
         val repo = mockk<SportsLiveRepository>(relaxed = true)
         every { repo.endedKeys } returns MutableStateFlow(emptySet())
+        every { repo.hasRecentLinks(any()) } returns recentLinks
         val liveScores = mockk<LiveScoresRepository>(relaxed = true)
         every { liveScores.scores } returns scores
         every { liveScores.mode } returns flowOf(mode)
@@ -255,11 +257,11 @@ class SportsLiveZapViewModelTest {
     @Test
     fun `739 B3 while paused a covered game with no snapshot past its length stays live for Up next, as on Live now`() = runPanelTest(mainDispatcherRule.dispatcher) {
         // Hiding the score while behind live must not change any STATUS: Scores is Show, an NBA game no feed has answered for
-        // yet started 6 h ago. Live now keeps it live (a covered game waits for its feed), so Up next must offer it paused too.
+        // yet started 6 h ago, links found lately (so not overdue). Live now keeps it live (a covered game waits for its feed), so Up next must offer it paused too.
         val pacers = game("Indiana Pacers at Philadelphia 76ers")
         val hawks = game("Atlanta Hawks at San Antonio Spurs").copy(startMs = System.currentTimeMillis() - 6 * 60 * 60_000L, startHasTimeOfDay = true)
         val watch = SportsLiveGameWatch()
-        val viewModel = fullTimeViewModel(MutableStateFlow(emptyMap()), ScoresMode.SHOW, pacers, listOf(hawks), watch = watch)
+        val viewModel = fullTimeViewModel(MutableStateFlow(emptyMap()), ScoresMode.SHOW, pacers, listOf(hawks), watch = watch, recentLinks = true)
         try {
             runCurrent()
             viewModel.onPaused(true)

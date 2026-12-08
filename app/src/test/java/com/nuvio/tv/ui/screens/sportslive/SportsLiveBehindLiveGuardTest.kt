@@ -15,9 +15,12 @@ class SportsLiveBehindLiveGuardTest {
     @Test
     fun `the player's banner and panel read the player mode, not the raw Scores setting`() {
         val text = src("ui/screens/sportslive/SportsLiveZapViewModel.kt")
-        assertTrue(text.contains("combine(ticking, liveScores.scores, playerMode, reveal.revealed"))
-        assertTrue(text.contains("playerMode.map<ScoresMode, ScoresMode?>"))
+        assertTrue(text.contains("combine(liveScores.mode, shownMode)"))
+        assertTrue(text.contains("shownMode.map<ScoresMode, ScoresMode?>"))
         assertTrue(text.contains("if (hidden) return@collect"))
+        // #739 B3: status never reads the drawn mode: only ScoreWatch.playerMode's one call site makes it.
+        assertTrue(Regex("ScoreWatch::playerMode").findAll(text).count() == 1)
+        assertTrue(!text.contains("playerMode.map") && !text.contains("playerMode,"))
     }
 
     @Test
