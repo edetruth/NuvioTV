@@ -20,7 +20,7 @@ com/nuvio/tv/ui/screens/sportslive/SportsLiveBoard.kt	2
 com/nuvio/tv/ui/screens/sportslive/SportsLiveCards.kt	2
 com/nuvio/tv/ui/screens/sportslive/SportsLiveDebugProbe.kt	1
 com/nuvio/tv/ui/screens/sportslive/SportsLiveGameScreen.kt	12
-com/nuvio/tv/ui/screens/sportslive/SportsLiveGameViewModel.kt	6
+com/nuvio/tv/ui/screens/sportslive/SportsLiveGameViewModel.kt	4
 com/nuvio/tv/ui/screens/sportslive/SportsLivePlay.kt	1
 com/nuvio/tv/ui/screens/sportslive/SportsLiveReadyKeeper.kt	1
 com/nuvio/tv/ui/screens/sportslive/SportsLiveReporter.kt	1
