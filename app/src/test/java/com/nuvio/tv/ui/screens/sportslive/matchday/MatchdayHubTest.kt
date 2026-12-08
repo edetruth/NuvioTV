@@ -16,6 +16,7 @@ import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.ui.screens.sportslive.SpoilerStamp
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoard
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardInputs
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardScores
@@ -80,6 +81,21 @@ class MatchdayHubTest {
         isLoading = false, hasClaimedCatalogs = true, lastRefreshedMs = nowMs, nowMs = nowMs,
         selectedTab = SportsLiveTab.LIVE_NOW, visibleItems = items
     )
+
+    /** The hub under Scores [mode] with both my-teams switches off. */
+    private fun matchdayHubOf(state: SportsLiveUiState, board: SportsLiveBoard?, mode: ScoresMode?, nowMs: Long) =
+        matchdayHubOf(state, board, SpoilerStamp(mode, myTeams = false, myTeamsResults = false), nowMs)
+
+    @Test
+    fun `954 - a board built before a my-teams switch went on is loading, one built under it is ready`() {
+        val items = listOf(pacers)
+        val scores = mapOf(pacers.streamKey to inPlay(pacersEvent))
+        val now = SpoilerStamp(ScoresMode.SHOW, myTeams = true, myTeamsResults = false)
+        val before = board(items, scores, protection = SpoilerProtection(nowMs = NOW))
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), before, now, NOW))
+        val after = board(items, scores, protection = SpoilerProtection(nowMs = NOW, myTeams = true))
+        assertTrue(matchdayHubOf(state(items), after, now, NOW) is MatchdayHub.Ready)
+    }
 
     private fun tiers(hub: MatchdayHub) = (hub as MatchdayHub.Ready).games.associate { it.row.item.streamKey to it.tier }
 

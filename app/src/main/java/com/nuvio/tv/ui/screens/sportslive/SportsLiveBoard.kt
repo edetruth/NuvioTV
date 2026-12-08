@@ -185,7 +185,10 @@ data class SportsLiveBoard(
     /** #610 review F1: when the view model built it (0: unknown); a Live now board over 90 s old is not drawn. */
     val builtAtMs: Long = 0L,
     /** M2 (#266): the Scores mode it was built under (null: unknown); Matchday refuses a board built under another one. */
-    val mode: ScoresMode? = null
+    val mode: ScoresMode? = null,
+    /** #954: the my-teams switches it was built under ([SpoilerStamp]); both on while they were not read (no score was served). */
+    val myTeams: Boolean = false,
+    val myTeamsResults: Boolean = false
 ) {
     /** True when this board shows [tab] with [filter]. */
     fun shows(tab: SportsLiveTab, filter: String?): Boolean = this.tab == tab && this.filter == filter
@@ -296,11 +299,14 @@ data class SportsLiveBoard(
             for (item in items) {
                 if (item.streamKey !in arts) arts[item.streamKey] = GameArt.of(item, scores.scores[item.streamKey])
             }
+            // #954: nothing read yet. The default counted as "both off" would refuse the first board of a cold open.
+            val unread = scores.protection == SpoilerProtection()
             return SportsLiveBoard(
                 tab = tab, filter = inputs.filter, items = items, rows = rows, arts = arts, agenda = agenda, channels = channelView?.summary,
                 moreLive = liveNow && inputs.moreLive.isNotEmpty(),
                 moreLiveAll = liveNow && inputs.moreLive.isNotEmpty() && inputs.moreLiveAll,
-                settleEpoch = inputs.settleEpoch, mode = inputs.scores.mode
+                settleEpoch = inputs.settleEpoch, mode = inputs.scores.mode,
+                myTeams = unread || scores.protection.myTeams, myTeamsResults = unread || scores.protection.myTeamsResults
             )
         }
     }

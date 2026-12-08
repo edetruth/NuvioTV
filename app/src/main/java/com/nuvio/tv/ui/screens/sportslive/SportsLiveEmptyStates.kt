@@ -8,6 +8,8 @@ import com.nuvio.tv.core.sportslive.alerts.GameReminders
 import com.nuvio.tv.core.sportslive.alerts.RemindersState
 import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
 import com.nuvio.tv.core.sportslive.displayName
+import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
 
@@ -46,6 +48,27 @@ internal fun sportsLiveStaleLiveNow(state: SportsLiveUiState, nowMs: Long): Bool
  */
 internal fun sportsLiveStaleBoard(board: SportsLiveBoard, nowMs: Long): Boolean =
     board.tab == SportsLiveTab.LIVE_NOW && board.builtAtMs > 0L && nowMs - board.builtAtMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS
+
+/**
+ * #954: what a kept list (a board, Results) was built under: the Scores setting (null: not read yet, so it holds no score)
+ * and the two my-teams switches ("Hide scores for my teams only" is Show plus [myTeams], so the mode alone misses it).
+ */
+internal data class SpoilerStamp(val mode: ScoresMode?, val myTeams: Boolean, val myTeamsResults: Boolean) {
+    companion object {
+        fun of(mode: ScoresMode?, protection: SpoilerProtection) = SpoilerStamp(mode, protection.myTeams, protection.myTeamsResults)
+    }
+}
+
+/** #954: a list built under this may be drawn under [now]: it shows no more than [now] allows. */
+internal fun SpoilerStamp.mayDrawUnder(now: SpoilerStamp): Boolean = true
+
+/** #954: what this board was built under. */
+internal val SportsLiveBoard.spoilerStamp: SpoilerStamp get() = SpoilerStamp(mode, myTeams, myTeamsResults)
+
+/** #954: Results as it may be drawn under [now]: kept from before more was hidden, it reads as loading until built again. */
+internal fun SportsLiveResultsUiState.drawableUnder(now: SpoilerStamp): SportsLiveResultsUiState =
+    if (SpoilerStamp.of(mode.takeIf { modeKnown }, protection).mayDrawUnder(now)) this
+    else copy(status = ResultsStatus.LOADING, items = emptyList())
 
 internal fun sportsLiveBoardPending(tab: SportsLiveTab, boardItems: List<SportsLiveItem>?, visibleItems: List<SportsLiveItem>): Boolean =
     boardItems == null || (tab == SportsLiveTab.LIVE_NOW && boardItems.isEmpty() && visibleItems.isNotEmpty())

@@ -161,7 +161,10 @@ internal data class SportsLiveScoreFeed(
     val mode: ScoresMode?,
     val revealed: Set<String>,
     val protection: SpoilerProtection
-)
+) {
+    /** #954: what may be shown now: a kept list that shows more is not drawn ([mayDrawUnder]). */
+    val spoilerStamp: SpoilerStamp get() = SpoilerStamp.of(mode, protection)
+}
 
 /**
  * The section's score feed (M2, #266; moved from the Classic screen, same code): collects the scores, merges the state

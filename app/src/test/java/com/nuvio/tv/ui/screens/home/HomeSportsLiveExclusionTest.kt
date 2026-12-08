@@ -102,6 +102,25 @@ class HomeSportsLiveExclusionTest {
     }
 
     @Test
+    fun `954 - leaving Home clears the Live now row's score line`() {
+        val viewModel = newViewModel()
+        viewModel.rebuildCatalogOrder(listOf(addon()))
+        val item = SportsLiveHomeRowTest.item("match-1")
+        liveNow.value = listOf(item)
+        runBlocking { viewModel.updateCatalogRowsPipeline() }
+        viewModel.setLiveNowScoreLabels(mapOf(item.streamKey to "IND 80-88 PHI"))
+        assertTrue(viewModel._uiState.value.homeRows.first().toString().contains("IND 80-88 PHI"))
+
+        viewModel.clearLiveNowScoreLabels()
+
+        assertTrue(viewModel.liveNowScoreLabels.isEmpty())
+        assertTrue("IND 80-88 PHI" !in viewModel._uiState.value.homeRows.first().toString())
+        val seams = java.io.File("src/main/java/com/nuvio/tv/ui/screens/home/SportsLiveHomeSeams.kt").readText()
+        val scores = seams.substringAfter("private fun SportsLiveHomeScores(")
+        assertTrue("Home's score scope clears them when it goes", "onDispose { viewModel.clearLiveNowScoreLabels() }" in scores)
+    }
+
+    @Test
     fun `focusing a live now card tells the hero to stop waiting for enrichment`() {
         val viewModel = newViewModel()
         val item = SportsLiveHomeRowTest.item("match-1")
