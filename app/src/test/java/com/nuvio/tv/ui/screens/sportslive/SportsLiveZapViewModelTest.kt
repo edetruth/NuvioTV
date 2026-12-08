@@ -217,6 +217,42 @@ class SportsLiveZapViewModelTest {
     }
 
     @Test
+    fun `739 paused or rewound beyond 10 s the player hides its scores and the end card waits until back at live`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val scores = MutableStateFlow(mapOf(pacers.streamKey to inPlay))
+        val viewModel = fullTimeViewModel(scores, ScoresMode.SHOW, pacers, emptyList())
+        try {
+            runCurrent()
+            assertFalse(viewModel.scoresHidden.value)
+            // Normal live viewing a few seconds behind the edge: scores stay.
+            viewModel.onBehindLive(4_000L)
+            runCurrent()
+            assertFalse(viewModel.scoresHidden.value)
+            // Paused: hidden, and the game ending raises no end card meanwhile.
+            viewModel.onPaused(true)
+            runCurrent()
+            assertTrue(viewModel.scoresHidden.value)
+            scores.value = mapOf(pacers.streamKey to final)
+            runCurrent()
+            assertNull(viewModel.endCard.value)
+            // Resumed but rewound 15 s: still hidden.
+            viewModel.onPaused(false)
+            viewModel.onBehindLive(15_000L)
+            runCurrent()
+            assertTrue(viewModel.scoresHidden.value)
+            assertNull(viewModel.endCard.value)
+            // Back at live: scores return at once and the end card shows.
+            viewModel.onBehindLive(0L)
+            runCurrent()
+            assertFalse(viewModel.scoresHidden.value)
+            assertEquals(GameEndReason.FINAL, viewModel.endCard.value?.reason)
+            viewModel.dismissEndCard()
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
     fun `the toast claims its game only when shown, and goes if the alerts announced it meanwhile`() = runPanelTest(mainDispatcherRule.dispatcher) {
         val pacers = game("Indiana Pacers at Philadelphia 76ers")
         val scores = MutableStateFlow(mapOf(pacers.streamKey to inPlay))
