@@ -248,11 +248,16 @@ class SportsLiveUnconfirmedCards(
     /** Restores the sightings kept from an earlier run ([saved], [decode]) and hands every change to [onChange] from then on. */
     @Synchronized
     fun install(saved: Map<String, Sighting>, nowMs: Long, onChange: (Map<String, Sighting>) -> Unit) {
+        var moved = false
         for ((key, at) in saved) {
             if (nowMs - at.lastMs > FORGET_AFTER_MS || at.goneSinceMs != null && nowMs - at.goneSinceMs >= RELIST_GAP_MS) continue
             val mine = seen[key]
-            seen[key] = if (mine == null) at else Sighting(minOf(mine.firstMs, at.firstMs), maxOf(mine.lastMs, at.lastMs), maxOf(mine.capMs, at.capMs), mine.goneSinceMs)
+            val merged = if (mine == null) at else Sighting(minOf(mine.firstMs, at.firstMs), maxOf(mine.lastMs, at.lastMs), maxOf(mine.capMs, at.capMs), mine.goneSinceMs)
+            // #887: a source already judged whose clock or cap moves is told: the lists and Home's deadline were built on the old one.
+            if (mine != null && (merged.firstMs != mine.firstMs || merged.capMs != mine.capMs)) moved = true
+            seen[key] = merged
         }
+        if (moved) revision.value += 1
         this.onChange = onChange
     }
 
