@@ -412,7 +412,7 @@ jobs:
             certs="$("${build_tools}apksigner" verify -v --print-certs "${apk}")"
             signers="$(sed -nE 's/^Number of signers: ([0-9]+)[[:space:]]*$/\1/p' <<< "${certs}")"
             # Every certificate digest line, whatever this apksigner version calls the signer.
-            digest="$(sed -nE 's/^Signer.* certificate SHA-256 digest: ([0-9a-f]{64}).*$/\1/p' <<< "${certs}" | sort -u | paste -sd' ')"
+            digest="$(sed -nE 's/^.*Signer.* certificate SHA-256 digest: ([0-9a-f]{64}).*$/\1/p' <<< "${certs}" | sort -u | paste -sd' ')"
             if [[ "${signers}" != "1" || "${digest}" != "${EXPECTED_CERT_SHA256}" ]]; then
               grep -E 'Verified using|certificate SHA-256' <<< "${certs}" >&2 || true
               echo "$(basename "${apk}"): signers=${signers} cert=${digest}, expected ${EXPECTED_CERT_SHA256}" >&2
