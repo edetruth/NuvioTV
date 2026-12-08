@@ -442,6 +442,8 @@ class ZapPanelScoresTest {
         try {
             runCurrent()
             advanceTimeBy(5_000); runCurrent()
+            viewModel.onPlayerStarted(true)
+            runCurrent()
             val playingGroup = viewModel.panel.value!!.rows.first { it.item.streamKey == old.streamKey }.group
             viewModel.onPaused(true)
             runCurrent()
