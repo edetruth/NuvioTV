@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive
 
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
+import com.nuvio.tv.core.sportslive.scores.WatchingNow
 import com.nuvio.tv.ui.screens.sportslive.dual.DualGeometry
 import com.nuvio.tv.ui.screens.sportslive.dual.DualLayout
 import com.nuvio.tv.ui.screens.sportslive.dual.Side
@@ -224,7 +225,8 @@ fun SportsLiveAlertsHost(
     val panes = dualPanes?.takeIf { dualRoute }
     // Live.28: the player learns its game's ESPN event id after it opens; the games on screen are read again then.
     val watchedEventIds by SportsLiveGameWatch.shared.eventIds.collectAsState()
-    LaunchedEffect(inPlayer, playerContentId, playerTitle, miniItem, streamStartedAt, route, panes, watchedEventIds, playerPaused) {
+    val scoresBehind by WatchingNow.shared.scoresBehind.collectAsState(initial = false)
+    LaunchedEffect(inPlayer, playerContentId, playerTitle, miniItem, streamStartedAt, route, panes, watchedEventIds, playerPaused, scoresBehind) {
         // Every game on screen (the full player's, both dual panes', the mini player's) is watched: none of them
         // alerts, matched by card, game identity or ESPN event, never by title.
         val playerItem = playerContentId?.let { id -> SportsLiveZapSessions.activeFor(id)?.current ?: SportsLiveGameWatch.shared.item(id) }
@@ -241,6 +243,7 @@ fun SportsLiveAlertsHost(
                 streamStartedAtMs = streamStartedAt,
                 dual = dualRoute,
                 miniPlaying = miniItem != null,
+                scoresBehind = scoresBehind,
                 playingTitle = playerTitle,
                 sportsLiveScreen = isSportsLiveScreen(route),
                 moviePaused = playerPaused && inPlayer && !SportsLiveExtraSources.isSportsPlayback(playerContentId)

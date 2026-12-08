@@ -84,7 +84,10 @@ internal fun sportsLiveDetailMeta(itemId: String, meta: Meta, inPlayer: Boolean 
     }
     // #117: a known team folder's episodes are masked with it later too, whichever setting reads them now.
     SportsLiveReplayGate.rememberVideos(itemId, meta.videos.map { it.id } + listOfNotNull(meta.id, meta.behaviorHints?.defaultVideoId))
-    val id = listOf(itemId, meta.id).firstOrNull { SportsLiveExtraSources.masked(it, inPlayer) } ?: return meta
+    // #1024: else each listed episode by its own id, so a hidden replay's title never shows in another video's list.
+    val id = listOf(itemId, meta.id).firstOrNull { SportsLiveExtraSources.masked(it, inPlayer) }
+        ?: return if (meta.videos.none { SportsLiveExtraSources.masked(it.id, inPlayer) }) meta
+        else meta.copy(videos = meta.videos.map { if (SportsLiveExtraSources.masked(it.id, inPlayer)) spoilerMaskedVideo(it) else it })
     // The page plays under meta.id, which an addon may give differently from the catalog's id (F8).
     // Play opens its default video, which may not be listed (H-F1).
     SportsLiveExtraSources.markSpoilerSafeVideos(id, meta.videos.map { it.id } + listOfNotNull(meta.id, meta.behaviorHints?.defaultVideoId))

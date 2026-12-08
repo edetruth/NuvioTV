@@ -44,6 +44,7 @@ internal fun PlayerRuntimeController.initializeCloudPlaybackSequence() {
     metaVideos = playbackContext.asVideos()
     val currentFile = playbackContext.currentFile ?: return
     currentVideoId = playbackContext.videoId(currentFile)
+    sportsLiveMaskPins.pin(listOf(currentVideoId))
     currentSeason = 1
     currentEpisode = playbackContext.currentIndex + 1
     currentEpisodeTitle = currentFile.name

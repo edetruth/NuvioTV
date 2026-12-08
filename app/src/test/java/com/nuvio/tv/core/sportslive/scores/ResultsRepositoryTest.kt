@@ -174,7 +174,7 @@ class ResultsRepositoryTest {
             provider = provider, settings = settings, followedTeams = followed, mySports = mySports,
             now = { clock }, zone = { ZoneOffset.UTC },
             liveFinals = { ids -> served.filterKeys { it in ids } },
-            liveWithheld = { ids -> withheld.filterKeys { it in ids } }
+            liveWithheld = { ids, _ -> withheld.filterKeys { it in ids } }
         )
         val final = nba.first { it.state == ScoreState.POST && it.isFinal }.copy(startMs = clock - 3 * 60 * 60_000L)
         val longOver = final.copy(eventId = "watched-long-over", startMs = clock - 30 * 60 * 60_000L)

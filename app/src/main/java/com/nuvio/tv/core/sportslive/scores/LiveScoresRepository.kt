@@ -384,6 +384,12 @@ class LiveScoresRepository internal constructor(
     /** #646: event id → when a fetched feed last served it not final. Guarded by [lock]. */
     private val unfinishedSeen = HashMap<String, Long>()
     private var raw: Map<String, ScoreSnapshot> = emptyMap()
+    /**
+     * #1020: the cards last matched, and those still playing, as [raw] had them. Unlike [raw] it stays when no screen
+     * collects [scores], so [withheldResults] keeps holding a game being watched (the mini player under a Game page).
+     * Read for the hold only, never served. Guarded by [lock].
+     */
+    private val lastMatched = HashMap<String, ScoreSnapshot>()
     /** The keys of [raw] matched as piggyback cards (#206), for [attachments]. */
     private var piggybackKeys: Set<String> = emptySet()
 
@@ -395,8 +401,12 @@ class LiveScoresRepository internal constructor(
     /** The profile's Score delay, and Real-time scores (Q18): the delay while no video plays. */
     private var settingDelayMs = 0L
     private var realTime = false
-    /** The players playing now and the sources' nudges (Q18, #85): masked games, the delay while video plays. */
-    private var playing: Collection<WatchingNow.Session> = emptyList()
+    /**
+     * The players playing now (Q18, #85): masked games, the delay while video plays. Read from [watching] at each decision
+     * (#1031 B): a copy made by a collector lags a player that just started.
+     */
+    private val playing: Collection<WatchingNow.Session> get() = watching.state.value.values
+    /** The sources' nudges (Q18, #85). */
     private var nudgeSeconds: Map<String, Int> = emptyMap()
     private var sports: MySports = MySports.DEFAULT
     /** Logo URLs already handed to [prefetch]. */
@@ -483,9 +493,8 @@ class LiveScoresRepository internal constructor(
         scope.launch {
             combine(watching.state, nudges) { sessions, perSource -> sessions.values.toList() to perSource }
                 .distinctUntilChanged()
-                .collect { (sessions, perSource) ->
+                .collect { (_, perSource) ->
                     lock.withLock {
-                        playing = sessions
                         nudgeSeconds = perSource
                         if (scoresMode != ScoresMode.OFF && raw.isNotEmpty()) publishLocked()
                     }
@@ -1204,16 +1213,30 @@ class LiveScoresRepository internal constructor(
      * delay still serves withheld or not yet final ([ScoreDelay.finalsDue]), and a game being watched now for
      * [WATCHED_RECHECK_MS] more, asked again while it is watched, so it stays held until the viewer stops watching.
      * Never under Real-time scores (owner 2026-12-03, #650/#651): the profile chose no delay, so no surface holds a final.
+     * [settings] are the caller's, read now (#1031 A): the copy [run] keeps is stale while no screen collects [scores].
      */
-    suspend fun withheldResults(eventIds: Collection<String>): Map<String, Long> = lock.withLock {
-        if (realTime) return@withLock emptyMap()
-        val due = scoreDelay.finalsDue
-        val watched = if (playing.isEmpty()) emptySet() else ScoreWatch.watchedEvents(playing, raw)
+    suspend fun withheldResults(eventIds: Collection<String>, settings: ScoreSettings): Map<String, Long> = lock.withLock {
+        if (settings.realTime) return@withLock emptyMap()
+        val nowMs = now()
+        // #1031 E: a due time already past is no hold (it stays in [ScoreDelay.finalsDue] while no screen collects).
+        val due = scoreDelay.finalsDue.filterValues { it > nowMs }
+        // #1020: from what plays, not from who collects the scores ([raw] is dropped while no screen looks).
+        val watched = watchedLocked()
         if (due.isEmpty() && watched.isEmpty()) return@withLock emptyMap()
-        val watchedUntil = now() + WATCHED_RECHECK_MS
+        val watchedUntil = nowMs + WATCHED_RECHECK_MS
         eventIds.mapNotNull { id ->
             listOfNotNull(due[id], watchedUntil.takeIf { id in watched }).maxOrNull()?.let { id to it }
         }.toMap()
+    }
+
+    /**
+     * The games being watched now (#1031): the playing cards' games as last matched ([lastMatched]: fresh matches, kept
+     * scores drawn, and the playing cards' last match after they left [raw]). The one answer for Live now's mask, the kept
+     * scores, the disk copy and every other surface's hold.
+     */
+    private fun watchedLocked(): Set<String> {
+        val sessions = playing
+        return if (sessions.isEmpty()) emptySet() else ScoreWatch.watchedEvents(sessions, lastMatched)
     }
 
     /**
@@ -1221,10 +1244,11 @@ class LiveScoresRepository internal constructor(
      * ([ScoreDelay.finalsDue]), without the hold of a game being watched, which Live now shows Final (masked). Results counts
      * a held final as live now only by this, so the two never disagree. Never under Real-time scores, as [withheldResults].
      */
-    suspend fun finalsInPlay(eventIds: Collection<String>): Map<String, Long> = lock.withLock {
-        if (realTime) return@withLock emptyMap()
+    suspend fun finalsInPlay(eventIds: Collection<String>, settings: ScoreSettings): Map<String, Long> = lock.withLock {
+        if (settings.realTime) return@withLock emptyMap()
+        val nowMs = now()
         val due = scoreDelay.finalsDue
-        eventIds.mapNotNull { id -> due[id]?.let { id to it } }.toMap()
+        eventIds.mapNotNull { id -> due[id]?.takeIf { it > nowMs }?.let { id to it } }.toMap()
     }
 
     /** The matched games of followed teams' cards, by event id: their feeds poll at [ScoreCadence.FOLLOWED_LIVE_MS]. */
@@ -1579,6 +1603,11 @@ class LiveScoresRepository internal constructor(
         raw = matched
         piggybackKeys = piggybacks.mapNotNullTo(HashSet()) { entry -> entry.card.key.takeIf { it in matched } }
         keptShown = if (kept.isEmpty()) emptyMap() else keptLocked(matched, nowMs)
+        val playingKeys = playing.flatMapTo(HashSet()) { it.cardKeys }
+        lastMatched.keys.retainAll(playingKeys)
+        // #1031 D: a kept score drawn counts as matched (the matcher accepted it), so a card playing from it is held too.
+        keptShown.forEach { (key, keptCard) -> lastMatched[key] = keptCard.snapshot }
+        lastMatched.putAll(matched)
         matchedStates.value = matched.values.associate { it.eventId to it.state }
         unmatchedOutput.value = unmatchedKeys.toSet()
         awaitingOutput.value = awaiting
@@ -2002,16 +2031,17 @@ class LiveScoresRepository internal constructor(
         val delay = ScoreWatch.delayMs(settingDelayMs, realTime, playing, nudgeSeconds)
         holdOutput.value = delay.takeIf { playing.isNotEmpty() && it > 0L }
         // A game first seen shows its score at once, except the games being watched (their picture runs behind).
-        val delayed = scoreDelay.apply(raw, delay, now(), holdFirstSeen = ScoreWatch.watchedEvents(playing, raw))
-        val keepable = keepable(delayed)
+        // #1031 C: the games being watched as every surface reads them, so a card of the game playing under another key is masked too.
+        val watched = watchedLocked()
+        val delayed = scoreDelay.apply(raw, delay, now(), holdFirstSeen = watched)
+        val keepable = keepable(delayed, watched)
         // Scores, none keepable now (all protected or watched): an earlier write still waiting never goes to disk (L4).
         if (delayed.isNotEmpty() && keepable.isEmpty()) keptPending = null
         saveKept(keepable)
         lastDelayed = delayed
-        val keptNow = keptServedLocked()
+        val keptNow = keptServedLocked(watched)
         val shown = if (keptNow.isEmpty()) delayed else keptNow + delayed
         // The games being watched: no score and no clock from us; the broadcast shows its own (Q18).
-        val watched = ScoreWatch.watchedEvents(playing, shown)
         val served = if (watched.isEmpty()) shown else shown.mapValues { (_, event) -> if (event.eventId in watched) ScoreWatch.masked(event) else event }
         val stamping = protectionState.value.copy(nowMs = now())
         output.value = stamping.stampAll(served)
@@ -2036,10 +2066,9 @@ class LiveScoresRepository internal constructor(
      * A live game's kept score is drawn without its clock, scorers and situation (live.23 review A4): it may be minutes
      * old, so only the score shows until the first fresh answer.
      */
-    private fun keptServedLocked(): Map<String, ScoreSnapshot> {
+    private fun keptServedLocked(watched: Set<String>): Map<String, ScoreSnapshot> {
         if (keptShown.isEmpty()) return emptyMap()
         val at = now()
-        val watched = ScoreWatch.watchedEvents(playing, keptShown.mapValues { it.value.snapshot } + raw)
         val served = HashMap<String, ScoreSnapshot>()
         for ((key, keptCard) in keptShown) {
             if (keptCard.snapshot.eventId in watched) continue
@@ -2059,9 +2088,8 @@ class LiveScoresRepository internal constructor(
      * The [delayed] scores fit to keep on disk: never the games being watched (their picture runs behind) nor a
      * protected game (live.23 review): a hidden score is never written where it could be read back.
      */
-    private fun keepable(delayed: Map<String, ScoreSnapshot>): Map<String, ScoreSnapshot> {
+    private fun keepable(delayed: Map<String, ScoreSnapshot>, watched: Set<String>): Map<String, ScoreSnapshot> {
         if (delayed.isEmpty()) return delayed
-        val watched = ScoreWatch.watchedEvents(playing, delayed)
         val protection = protectionState.value.copy(nowMs = now())
         return delayed.filterValues { it.eventId !in watched && !protection.protects(it) }
     }

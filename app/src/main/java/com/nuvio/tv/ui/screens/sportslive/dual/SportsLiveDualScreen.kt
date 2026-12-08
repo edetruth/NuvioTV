@@ -217,7 +217,8 @@ fun SportsLiveDualScreen(
                         onMoving = viewModel::onMoving,
                         onRequestFailed = viewModel::onRequestFailed,
                         onLoadProgress = viewModel::onLoadProgress,
-                        onBehindLive = viewModel::onBehindLive
+                        onBehindLive = viewModel::onBehindLive,
+                        onPaused = viewModel::onPaused
                     )
                     viewModel.onPlayersCreated()
                 }

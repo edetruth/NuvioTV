@@ -57,6 +57,8 @@ data class SportsLiveWatching(
     val dual: Boolean = false,
     /** The mini player plays a game: score toasts show over it as over the full player (#136). */
     val miniPlaying: Boolean = false,
+    /** A player is paused or more than 10 s behind live ([com.nuvio.tv.core.sportslive.scores.ScoreWatch.anyBehind], #739): no toast with a score. */
+    val scoresBehind: Boolean = false,
     /** The title playing in the full player, for "you're watching ‹title›". */
     val playingTitle: String? = null,
     /**
@@ -276,7 +278,8 @@ class SportsLiveAlertEngine(
             if (before == null || settling || !confirmed) continue
             fullTime(game, event, before, settings, mode)?.let(alerts::add)
         }
-        return alerts
+        // #739: a viewer behind live (paused or rewound) gets no toast with a score; the change is not announced afterwards.
+        return if (watching.scoresBehind) alerts.filter { it is SportsLiveAlert.Kickoff } else alerts
     }
 
     /** Later (or the prompt closed by itself): asked once more after [LATER_MS]; the second time, done. */
@@ -539,7 +542,13 @@ class SportsLiveAlertEngine(
          * queue while they changed): a score toast only under Show; a full-time toast names only under
          * Hide until focused and none under Off; null when it may not show at all.
          */
-        fun stillShowable(alert: SportsLiveAlert, mode: ScoresMode, settings: SportsLiveAlertSettings): SportsLiveAlert? = when (alert) {
+        fun stillShowable(alert: SportsLiveAlert, mode: ScoresMode, settings: SportsLiveAlertSettings, scoresBehind: Boolean = false): SportsLiveAlert? = when {
+            // #739: a viewer behind live (paused or rewound) gets no toast about a score or a game's end, whatever the game.
+            scoresBehind && alert !is SportsLiveAlert.Kickoff -> null
+            else -> stillShowableIn(alert, mode, settings)
+        }
+
+        private fun stillShowableIn(alert: SportsLiveAlert, mode: ScoresMode, settings: SportsLiveAlertSettings): SportsLiveAlert? = when (alert) {
             is SportsLiveAlert.Kickoff -> alert
             is SportsLiveAlert.ScoreChange -> alert.takeIf { settings.scoreAlertLevel != ScoreAlertLevel.OFF && mode == ScoresMode.SHOW }
             is SportsLiveAlert.FullTime -> when {
@@ -549,8 +558,8 @@ class SportsLiveAlertEngine(
                 else -> alert
             }
             is SportsLiveAlert.Crunch -> when {
-                !settings.closeGameAlerts || mode == ScoresMode.OFF -> null
-                mode == ScoresMode.HIDE_UNTIL_FOCUSED -> alert.copy(namesOnly = true)
+                // "Close finish" and "final minute" say how the game is going: the score's own rule, Show only (#1032).
+                !settings.closeGameAlerts || mode != ScoresMode.SHOW -> null
                 else -> alert
             }
         }

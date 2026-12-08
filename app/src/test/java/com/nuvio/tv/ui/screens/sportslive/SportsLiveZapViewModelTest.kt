@@ -99,7 +99,8 @@ class SportsLiveZapViewModelTest {
         claimHint: suspend () -> Boolean = { false },
         readiness: SportsLiveGameReadiness = SportsLiveGameReadiness.shared,
         stillWatching: SportsLiveStillWatching = SportsLiveStillWatching(),
-        report: (String) -> Unit = {}
+        report: (String) -> Unit = {},
+        recentLinks: Boolean = false
     ): SportsLiveZapViewModel {
         SportsLiveZapSessions.start(
             SportsLiveZapSession.of(listOf(playing) + others, playing.streamKey, SportsLiveTab.LIVE_NOW, null, returnToHomeOnBack = false)!!
@@ -112,6 +113,7 @@ class SportsLiveZapViewModelTest {
         every { profiles.activeProfileId } returns MutableStateFlow(1)
         val repo = mockk<SportsLiveRepository>(relaxed = true)
         every { repo.endedKeys } returns MutableStateFlow(emptySet())
+        every { repo.hasRecentLinks(any()) } returns recentLinks
         val liveScores = mockk<LiveScoresRepository>(relaxed = true)
         every { liveScores.scores } returns scores
         every { liveScores.mode } returns flowOf(mode)
@@ -214,6 +216,83 @@ class SportsLiveZapViewModelTest {
         offScores.value = mapOf(pacers.streamKey to final)
         runCurrent()
         assertNull(off.endCard.value)
+    }
+
+    @Test
+    fun `739 paused or rewound beyond 10 s the player hides its scores and the end card waits until back at live`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val scores = MutableStateFlow(mapOf(pacers.streamKey to inPlay))
+        val viewModel = fullTimeViewModel(scores, ScoresMode.SHOW, pacers, emptyList())
+        try {
+            runCurrent()
+            assertFalse(viewModel.scoresHidden.value)
+            // Normal live viewing a few seconds behind the edge: scores stay.
+            viewModel.onBehindLive(4_000L)
+            runCurrent()
+            assertFalse(viewModel.scoresHidden.value)
+            // Paused: hidden, and the game ending raises no end card meanwhile.
+            viewModel.onPaused(true)
+            runCurrent()
+            assertTrue(viewModel.scoresHidden.value)
+            scores.value = mapOf(pacers.streamKey to final)
+            runCurrent()
+            assertNull(viewModel.endCard.value)
+            // Resumed but rewound 15 s: still hidden.
+            viewModel.onPaused(false)
+            viewModel.onBehindLive(15_000L)
+            runCurrent()
+            assertTrue(viewModel.scoresHidden.value)
+            assertNull(viewModel.endCard.value)
+            // Back at live: scores return at once and the end card shows.
+            viewModel.onBehindLive(0L)
+            runCurrent()
+            assertFalse(viewModel.scoresHidden.value)
+            assertEquals(GameEndReason.FINAL, viewModel.endCard.value?.reason)
+            viewModel.dismissEndCard()
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
+    fun `739 B3 while paused a covered game with no snapshot past its length stays live for Up next, as on Live now`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        // Hiding the score while behind live must not change any STATUS: Scores is Show, an NBA game no feed has answered for
+        // yet started 6 h ago, links found lately (so not overdue). Live now keeps it live (a covered game waits for its feed), so Up next must offer it paused too.
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val hawks = game("Atlanta Hawks at San Antonio Spurs").let {
+            it.copy(
+                sport = "Basketball", meta = it.meta.copy(genres = listOf("NBA", "Basketball")),
+                startMs = System.currentTimeMillis() - 6 * 60 * 60_000L, startHasTimeOfDay = true
+            )
+        }
+        assertTrue("an NBA card is covered by an ESPN feed", com.nuvio.tv.core.sportslive.scores.CoveredLeagues.of(hawks).isNotEmpty())
+        val watch = SportsLiveGameWatch()
+        val viewModel = fullTimeViewModel(MutableStateFlow(emptyMap()), ScoresMode.SHOW, pacers, listOf(hawks), watch = watch, recentLinks = true)
+        try {
+            runCurrent()
+            viewModel.onPaused(true)
+            runCurrent()
+            assertTrue(viewModel.scoresHidden.value)
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            assertEquals(hawks, viewModel.endCard.value!!.next)
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
+    fun `1048 paused under Never show the footer does not claim the scores are hidden`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val viewModel = fullTimeViewModel(MutableStateFlow(mapOf(pacers.streamKey to inPlay)), ScoresMode.OFF, pacers, emptyList())
+        try {
+            runCurrent()
+            viewModel.onPaused(true)
+            runCurrent()
+            assertFalse(viewModel.scoresHidden.value)
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
     }
 
     @Test

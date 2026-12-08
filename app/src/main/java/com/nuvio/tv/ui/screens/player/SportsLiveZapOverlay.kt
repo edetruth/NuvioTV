@@ -179,12 +179,15 @@ internal fun BoxScope.SportsLiveZapOverlay(
         engine = engine,
         covered = panelOpen
     )
-    BehindLiveIndicator(liveWindow = liveWindow, engine = engine, covered = playerOverlayVisible || panelOpen || pausedLive, onBehind = viewModel::onBehindLive)
+    BehindLiveIndicator(liveWindow = liveWindow, engine = engine, covered = playerOverlayVisible || panelOpen || pausedLive, onBehind = viewModel::onBehindLive,
+        // #739: a live game paused hides the scores in the player (a replay has no live edge to be behind).
+        paused = { paused() && viewModel.nowPlaying?.kind != com.nuvio.tv.domain.model.SportsLiveKind.REPLAY }, onPaused = viewModel::onPaused)
     val panel by viewModel.panel.collectAsState()
     val panelReadiness by viewModel.panelReadiness.collectAsState()
     val panelKeysHint by viewModel.panelKeysHint.collectAsState()
     // TV report #14: "Scores held 1:15 to match your stream" in the guide's and the panel's footer.
     val scoreHold by viewModel.scoreHold.collectAsState()
+    val scoresHidden by viewModel.scoresHidden.collectAsState()
     val openDual = LocalOpenSportsLiveDual.current
 
     // The last banner, kept on screen while it fades out.
@@ -303,7 +306,8 @@ internal fun BoxScope.SportsLiveZapOverlay(
                 onClose = { viewModel.closePanel() },
                 registerKeys = { handler -> viewModel.guideKeyHandler = handler },
                 memory = guideMemory,
-                scoreHold = scoreHold
+                scoreHold = scoreHold,
+                scoresHidden = scoresHidden
             )
         }
     } else {
@@ -335,7 +339,8 @@ internal fun BoxScope.SportsLiveZapOverlay(
                     open = panelOpen,
                     readiness = panelReadiness,
                     keysHint = panelKeysHint,
-                    scoreHold = scoreHold
+                    scoreHold = scoreHold,
+                    scoresHidden = scoresHidden
                 )
             }
         }
@@ -520,13 +525,17 @@ private fun BoxScope.BehindLiveIndicator(
     engine: () -> InternalPlayerEngine,
     covered: Boolean,
     /** The player's distance behind its live edge, for the scores (live.20 Q18, #85: other games wait that long more). */
-    onBehind: (Long?) -> Unit = {}
+    onBehind: (Long?) -> Unit = {},
+    /** The viewer paused a live game (#739): every score in the player hides while it stays paused. */
+    paused: () -> Boolean = { false },
+    onPaused: (Boolean) -> Unit = {}
 ) {
     var window by remember { mutableStateOf<LiveWindow?>(null) }
     LaunchedEffect(Unit) {
         while (true) {
             window = liveWindow()
             onBehind(behindLiveForScores(window))
+            onPaused(paused())
             delay(500)
         }
     }
@@ -692,7 +701,9 @@ private fun LiveGamesPanel(
     /** The keys hint shows under the list (live.20: the profile's first few openings). */
     keysHint: Boolean = false,
     /** The scores' hold for the stream playing, m:ss ([scoreHoldText]); null: no hold line. */
-    scoreHold: String? = null
+    scoreHold: String? = null,
+    /** #739: the viewer is behind live; every score in the player is hidden and this line says why, in place of the hold. */
+    scoresHidden: Boolean = false
 ) {
     // #140: the list starts at its top, never scrolled to centre one.
     val listState = rememberLazyListState()
@@ -1038,9 +1049,9 @@ private fun LiveGamesPanel(
                     )
                 }
                 // TV report #14: why the scores trail ESPN. Its own line on the right, under the keys, never cutting them.
-                scoreHold?.let { hold ->
+                (if (scoresHidden) stringResource(R.string.sports_live_scores_hidden_behind) else scoreHold?.let { stringResource(R.string.sports_live_scores_held, it) })?.let { line ->
                     Text(
-                        text = stringResource(R.string.sports_live_scores_held, hold),
+                        text = line,
                         style = SportsLiveTokens.style(SportsLiveTokens.Type.Tag),
                         color = SportsLiveTokens.Colors.TextMuted,
                         maxLines = 1,

@@ -58,14 +58,16 @@ object SportsLiveOtherStreams {
 
     /**
      * True when [item]'s own title says it is no game: a season written in it ([isSeasonTitle]), a show's name after a
-     * colon ([isShowSubtitle]), or a side that is a sport or league word rather than a team ([isSportWordSide]).
+     * colon ([isShowSubtitle]), a side that is a sport or league word rather than a team ([isSportWordSide]), or a side
+     * that is a date or a programme word ([isProgrammeSide]).
      * Conservative: a real game's subtitle (": Premier League", ": El Clásico", ": NBA Cup") is none of these.
      */
     fun isNotGameTitle(item: SportsLiveItem): Boolean = notGameTitle(item.meta.name to item.teams)
 
     // Kept per title (#152: every list build reads every row's; the folding and regexes run once per title).
     private val notGameTitle = Memo(4_096) { (name, teams): Pair<String, TeamPair?> ->
-        isSeasonTitle(name) || isShowSubtitle(name) || isSportWordSide(teams ?: SportsLiveTeams.parse(name))
+        val sides = teams ?: SportsLiveTeams.parse(name)
+        isSeasonTitle(name) || isShowSubtitle(name) || isSportWordSide(sides) || isProgrammeSide(sides)
     }
 
     /**
@@ -101,6 +103,34 @@ object SportsLiveOtherStreams {
             folded in SPORT_WORDS || folded in LEAGUE_WORDS || SportsLiveSportKind.isPlainSportWord(side)
         }
     }
+
+    /**
+     * "TUE, 12/8 vs LALIGA HIGHLIGHT SHOW" (#1032): a "team" that is a date or a weekday with a number, or that holds a
+     * programme word, means the add-on lists a programme, not two sides. A date side is only weekdays, months and numbers,
+     * with a number in it, so a club ("Connecticut Sun", "1860 Munich", "49ers") is never one.
+     */
+    internal fun isProgrammeSide(teams: TeamPair?): Boolean {
+        teams ?: return false
+        return listOf(teams.home, teams.away).any { side ->
+            val words = fold(side).split(NON_WORD).filter { it.isNotEmpty() }
+            words.isNotEmpty() && (
+                words.any { it in PROGRAMME_WORDS } ||
+                    (words.any { word -> word.all(Char::isDigit) } && words.all { word -> word.all(Char::isDigit) || word in DATE_WORDS })
+                )
+        }
+    }
+
+    /** Words that make a side a programme: a show's own name words (a team never carries them). */
+    private val PROGRAMME_WORDS = setOf(
+        "highlight", "highlights", "show", "shows", "magazine", "recap", "preview", "review", "replay", "documentary", "preshow", "postshow"
+    )
+
+    /** Weekday and month names, in full and short, folded. */
+    private val DATE_WORDS = setOf(
+        "mon", "monday", "tue", "tues", "tuesday", "wed", "wednesday", "thu", "thur", "thurs", "thursday", "fri", "friday",
+        "sat", "saturday", "sun", "sunday", "jan", "january", "feb", "february", "mar", "march", "apr", "april", "may", "jun",
+        "june", "jul", "july", "aug", "august", "sep", "sept", "september", "oct", "october", "nov", "november", "dec", "december"
+    )
 
     private val MARKS = Regex("""\p{Mn}+""")
     private val NON_WORD = Regex("""[^\p{L}\p{N}]+""")

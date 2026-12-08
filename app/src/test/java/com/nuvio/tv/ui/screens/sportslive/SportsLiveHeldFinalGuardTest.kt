@@ -61,9 +61,9 @@ class SportsLiveHeldFinalGuardTest {
         val live = codeLines(File(SCORES, "LiveScoresRepository.kt").readText()).joinToString("\n")
         val withheld = live.substringAfter("fun withheldResults(").substringBefore("\n    }\n")
         assertTrue(withheld.contains("scoreDelay.finalsDue"))
-        assertTrue(withheld.contains("ScoreWatch.watchedEvents("))
+        assertTrue(withheld.contains("watchedLocked()"))
         // Owner 2026-12-03: Real-time scores hold nothing.
-        assertTrue(withheld.contains("if (realTime) return@withLock emptyMap()"))
+        assertTrue(withheld.contains("if (settings.realTime) return@withLock emptyMap()"))
     }
 
     @Test

@@ -263,7 +263,7 @@ class SportsLiveSettingsHelpTest {
     @Test
     fun `a cause lists the rows it switches off right now in screen order`() {
         assertEquals(listOf(SCORE_DELAY, MY_TEAMS_SPOILERS, MY_TEAMS_RESULTS, SCORE_ALERTS, FULL_TIME_ALERTS, CLOSE_GAME_ALERTS, CATCH_UP_ROW), sportsLiveSwitchedOffBy(SCORES, scoresOff))
-        assertEquals(listOf(SCORE_ALERTS), sportsLiveSwitchedOffBy(SCORES, hideUntilFocused))
+        assertEquals(listOf(SCORE_ALERTS, CLOSE_GAME_ALERTS), sportsLiveSwitchedOffBy(SCORES, hideUntilFocused))
         assertEquals(emptyList<SportsLiveSetting>(), sportsLiveSwitchedOffBy(SCORES, SportsLiveSettingsUiState()))
         assertEquals(listOf(CATCH_UP_ROW), sportsLiveSwitchedOffBy(HOME_ROW, SportsLiveSettingsUiState(showHomeRow = false)))
         assertEquals(listOf(HOVER_PREVIEW), sportsLiveSwitchedOffBy(DATA_SAVER, SportsLiveSettingsUiState(dataSaver = true)))
