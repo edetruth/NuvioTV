@@ -357,7 +357,7 @@ class NightlySeriesTest {
             series zone=America/New_York
             step $t0 spine=UP feeds=ANSWERED
             event E1 football/nfl PRE $kick home=Seattle%20Seahawks away=Dallas%20Cowboys
-            event E3 basketball/nba PRE ${kick + 10 * min} home=Seattle%20Seahawks away=Dallas%20Cowboys
+            event E3 basketball/nba PRE ${kick + 150 * min} home=Seattle%20Seahawks away=Dallas%20Cowboys
             row A addon=x live=0 start=$kick timed=1 title=Seattle Seahawks vs Dallas Cowboys
             row B addon=y live=0 start=${kick + 10 * min} timed=1 sport=Basketball title=Seattle Seahawks vs Dallas Cowboys
             row C addon=z live=0 start=$kick timed=1 sport=NFL title=Seattle Seahawks vs Dallas Cowboys
