@@ -225,8 +225,11 @@ class SportsLiveSettingsHelpTest {
     }
 
     @Test
-    fun `hide until focused switches off only score alerts`() {
+    fun `hide until focused switches off only the alerts that need Show`() {
         assertEquals(SCORES_NOT_SHOW, SCORE_ALERTS.offReason(hideUntilFocused))
+        // #1040: close-game alerts under Hide say "not Show", never "Never show"; under Off they say Off.
+        assertEquals(SCORES_NOT_SHOW, CLOSE_GAME_ALERTS.offReason(hideUntilFocused))
+        assertEquals(SCORES_OFF, CLOSE_GAME_ALERTS.offReason(scoresOff))
         assertNull(SCORE_DELAY.offReason(hideUntilFocused))
         assertNull(CATCH_UP_ROW.offReason(hideUntilFocused))
     }

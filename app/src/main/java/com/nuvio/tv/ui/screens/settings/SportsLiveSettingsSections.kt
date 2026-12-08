@@ -150,9 +150,12 @@ internal fun SportsLiveSetting.offReason(state: SportsLiveSettingsUiState, pipSu
     if (isEnabled(state)) return null
     if (!state.showSection) return SportsLiveOffReason.SECTION_HIDDEN
     return when (this) {
-        SportsLiveSetting.SCORE_DELAY, SportsLiveSetting.FULL_TIME_ALERTS, SportsLiveSetting.CLOSE_GAME_ALERTS, SportsLiveSetting.MY_TEAMS_SPOILERS,
+        SportsLiveSetting.SCORE_DELAY, SportsLiveSetting.FULL_TIME_ALERTS, SportsLiveSetting.MY_TEAMS_SPOILERS,
         SportsLiveSetting.MY_TEAMS_RESULTS -> SportsLiveOffReason.SCORES_OFF
         SportsLiveSetting.SCORE_ALERTS -> SportsLiveOffReason.SCORES_NOT_SHOW
+        // #1040: needs Show; Hide until I reveal still has scores, so it is "not Show" there, "Never show" only under Off.
+        SportsLiveSetting.CLOSE_GAME_ALERTS ->
+            if (state.scores.mode == ScoresMode.OFF) SportsLiveOffReason.SCORES_OFF else SportsLiveOffReason.SCORES_NOT_SHOW
         SportsLiveSetting.CATCH_UP_ROW ->
             if (!state.showHomeRow) SportsLiveOffReason.HOME_ROW_OFF else SportsLiveOffReason.SCORES_OFF
         SportsLiveSetting.HOVER_PREVIEW -> SportsLiveOffReason.DATA_SAVER_ON

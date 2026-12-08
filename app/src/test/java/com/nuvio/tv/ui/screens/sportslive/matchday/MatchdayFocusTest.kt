@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -132,6 +133,15 @@ class MatchdayFocusTest {
         val noStage = layout("P" to probably, "S" to soon)
         assertEquals(MatchdayFocus.Card(k("P")), focus(MatchdayScreenState.GAMES, noStage))
         assertEquals(MatchdayFocus.Card(k("S")), focus(MatchdayScreenState.NOTHING_LIVE, layout("S" to soon, "T" to soon)))
+    }
+
+    @Test
+    fun `no state starts with nowhere to put focus (327)`() {
+        val withGames = layout("A" to live, "P" to probably, "S" to soon)
+        for (state in MatchdayScreenState.entries) {
+            val target = focus(state, withGames.takeIf { state == MatchdayScreenState.GAMES || state == MatchdayScreenState.NOTHING_LIVE })
+            assertTrue("$state starts with focus on nothing", target != MatchdayFocus.None)
+        }
     }
 
     @Test
