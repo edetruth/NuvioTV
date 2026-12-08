@@ -4,7 +4,7 @@ title: Matchday (preview look of Live Now)
 description: "The opt-in Matchday look of Live Now: a poster stage for the top confirmed game, shelves of game cards, every state, focus and Back, and Full guide."
 status: draft
 verified: { by: claude/sonnet-5.5, at: "2026-12-08T00:00:00Z" }
-verified_against: a33965de6
+verified_against: d8f6e0598
 owners: none
 sources:
   - resource: issue:#262
@@ -57,11 +57,11 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
 | No add-ons | Classic's card: title, line, Open add-ons | its button |
 | Offline, all sources failed | Classic's card: Try again, Sources | Try again |
 | Nothing at all | Classic's "Nothing live right now" card (next game, More live or See Upcoming); its buttons open Full guide on that view | its button |
-| Nothing live, some starting soon | No stage, "Nothing live right now", Starting soon | first card |
+| Nothing live, some starting soon | No stage, "Nothing live right now", Starting soon. Said only while no game on screen is live or may be live, by each game's own tier: a held game that went live keeps its shelf but the line goes (#997) | first card |
 | Scores off | Nothing confirmed: no stage, no `LIVE N`; games under Probably live. "Nothing live" is not said over games that may be live | first card |
 | Scores hide | LIVE badge, "Score hidden", no clock | as Classic: resting on a card reveals |
 | Profile or Scores changed | Loading until a matching board exists; another profile drops the held layout (#990) | as Loading |
-First run: the setup gate runs before this screen. The Remind me button of Classic's empty card is not here (it is in Full guide).
+The look draws Classic until the stored choice is read and says Matchday (also across a profile switch): never a blank first frame (#994). First run: the setup gate runs before this screen. The Remind me button of Classic's empty card is not here (it is in Full guide).
 
 # Focus entry and return
 - First focus: the stage, else the first card, else the state's button. Never moves after a key press (a card never takes focus from the user).
