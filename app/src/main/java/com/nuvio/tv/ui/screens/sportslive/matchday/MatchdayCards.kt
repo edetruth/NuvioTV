@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,9 +27,11 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
 import com.nuvio.tv.ui.screens.sportslive.TeamLogoSlot
 import com.nuvio.tv.ui.screens.sportslive.rememberTeamLogoPair
+import com.nuvio.tv.ui.screens.sportslive.rowTagText
 import com.nuvio.tv.ui.screens.sportslive.singleLineTitle
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveFocus
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
@@ -63,7 +67,7 @@ internal fun MatchdayCard(
     MatchdaySurface(onClick, onFocus, shape, if (status.live) Colors.LiveRow else Colors.Row, modifier.width(MatchdayCardWidth).height(MatchdayCardHeight)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
             // A card is narrow: the word and its detail stack, so neither is cut off (#1002, as #745).
-            MatchdayStatusLine(status, stacked = true)
+            MatchdayStatusLine(status, stacked = true, tag = matchdayCardTagText(game.row))
             val tennis = matchdayTennisOf(game)
             val names = sides.names
             if (names == null) {
@@ -149,7 +153,7 @@ private val STAGE_LOGO = 72.dp
  * wide surface they share a line; [stacked] (a narrow card) puts the detail under the word, so both fit.
  */
 @Composable
-internal fun MatchdayStatusLine(status: MatchdayStatus, modifier: Modifier = Modifier, stacked: Boolean = false) {
+internal fun MatchdayStatusLine(status: MatchdayStatus, modifier: Modifier = Modifier, stacked: Boolean = false, tag: String? = null) {
     @Composable
     fun word() = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (status.live) Box(Modifier.size(8.dp).background(Colors.LiveRed, CircleShape))
@@ -175,7 +179,21 @@ internal fun MatchdayStatusLine(status: MatchdayStatus, modifier: Modifier = Mod
     }
     if (stacked) {
         Column(modifier) {
-            word()
+            // The tag shares the word's line, right aligned: the word keeps what it needs, the tag is short and never wraps (#1002).
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.weight(1f, fill = false)) { word() }
+                Spacer(Modifier.weight(1f))
+                if (tag != null) {
+                    Text(
+                        text = tag,
+                        style = SportsLiveTokens.style(SportsLiveTokens.Type.LeagueTag),
+                        color = Colors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 72.dp)
+                    )
+                }
+            }
             detail()
         }
     } else {
@@ -257,3 +275,7 @@ private fun MatchdaySurface(
         content = content
     )
 }
+
+/** [row]'s small league or sport tag, as Classic words it ([matchdayCardTag]); null when none is known. */
+@Composable
+private fun matchdayCardTagText(row: ScoreboardRow): String? = rowTagText(row).takeIf { it.isNotBlank() }
