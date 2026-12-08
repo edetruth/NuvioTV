@@ -327,7 +327,7 @@ class NightlySeriesTest {
         val text = """
             series zone=America/New_York
             step $t0 spine=UP feeds=ANSWERED
-            event E1 football/nfl PRE $kick home=Seahawks away=Cowboys
+            event E1 football/nfl PRE $kick home=Seattle%20Seahawks away=Dallas%20Cowboys
             row A addon=x live=0 start=$kick timed=1 title=Seattle Seahawks vs Dallas Cowboys
             row B addon=y live=0 start=$kick timed=1 sport=Soccer title=Seattle Seahawks vs Dallas Cowboys
             row C addon=z live=0 start=$kick timed=1 sport=NFL title=Seattle Seahawks vs Dallas Cowboys
@@ -343,7 +343,7 @@ class NightlySeriesTest {
         val text = """
             series zone=America/New_York
             step $t0 spine=UP feeds=ANSWERED
-            event E2 soccer/esp.1 POST ${t0 - 120 * min} final=1 home=Barcelona away=Real Madrid
+            event E2 soccer/esp.1 POST ${t0 - 120 * min} final=1 home=Barcelona away=Real%20Madrid
             row D addon=x live=1 start=- sport=Basketball title=Real Madrid vs Barcelona
         """.trimIndent()
         val run = NightlySeries.TruthModel().run(NightlySeriesFormat.parse(text))
