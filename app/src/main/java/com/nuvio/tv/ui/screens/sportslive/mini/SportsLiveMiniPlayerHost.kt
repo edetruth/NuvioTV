@@ -319,6 +319,7 @@ internal class SportsLiveMiniPlayback(
             return
         }
         onBehindLive(behindLiveForScores(current.liveWindow()))
+        WatchingNow.shared.paused(MINI_WATCH_OWNER, !current.playWhenReady)
         val problem = health.sample(current.sportsLiveHealthSample())
         if (problem != null) {
             recover(problem)

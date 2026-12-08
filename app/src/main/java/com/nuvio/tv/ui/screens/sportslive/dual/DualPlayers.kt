@@ -86,7 +86,9 @@ internal class DualPlayers(
     /** What [item]'s link has loaded so far, every second (#158): its start-up timeout spares a link still loading. */
     private val onLoadProgress: (item: SportsLiveItem, progress: SportsLiveStartupTimeout.Progress) -> Unit = { _, _ -> },
     /** How far [item]'s pane is behind its live edge (null: unknown), every second: the score hold waits that long (G7). */
-    private val onBehindLive: (item: SportsLiveItem, ms: Long?) -> Unit = { _, _ -> }
+    private val onBehindLive: (item: SportsLiveItem, ms: Long?) -> Unit = { _, _ -> },
+    /** [item]'s pane is paused by the viewer (#739): the scores in the player hide meanwhile. */
+    private val onPaused: (item: SportsLiveItem, paused: Boolean) -> Unit = { _, _ -> }
 ) {
     private val appContext = context.applicationContext
 
@@ -225,6 +227,7 @@ internal class DualPlayers(
             val (item, stream) = loaded ?: return
             onLoadProgress(item, SportsLiveStartupTimeout.Progress(mediaSourceFactory.bytesLoaded, player.totalBufferedDuration))
             onBehindLive(item, behindLiveForScores(player.liveWindow()))
+            onPaused(item, !player.playWhenReady)
             val problem = health.sample(player.sportsLiveHealthSample())
             if (problem != null) {
                 if (problem.isStall) {

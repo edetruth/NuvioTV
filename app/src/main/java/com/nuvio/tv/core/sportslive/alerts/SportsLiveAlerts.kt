@@ -196,6 +196,8 @@ class SportsLiveAlerts @Inject constructor(
 
     fun setWatching(now: SportsLiveWatching) {
         watching.value = now
+        // #739: a toast with a score already up goes when the viewer falls behind live.
+        if (now.scoresBehind) recheckCurrent()
         synchronized(lock) {
             val card = currentFlow.value ?: return@synchronized
             val alert = card.alert as? SportsLiveAlert.Kickoff ?: return@synchronized
@@ -508,7 +510,7 @@ class SportsLiveAlerts @Inject constructor(
             val card = currentFlow.value ?: return
             val nowMs = System.currentTimeMillis()
             val next = underProtection(card.alert, lastProtection.copy(nowMs = nowMs), liveScoreShown::contains)
-                ?.let { SportsLiveAlertEngine.stillShowable(it, lastMode, lastSettings) }
+                ?.let { SportsLiveAlertEngine.stillShowable(it, lastMode, lastSettings, watching.value.scoresBehind) }
             if (next == null) {
                 cutFlow.value = card.id
                 currentFlow.value = null
@@ -634,7 +636,7 @@ class SportsLiveAlerts @Inject constructor(
     private fun showable(queued: SportsLiveAlert, nowMs: Long, raisedAt: Long): SportsLiveAlert? {
         // Protection first (it may show a hidden final's score, live.28 option 1), then the Scores setting and switches.
         val protectedNow = underProtection(queued, lastProtection.copy(nowMs = nowMs), liveScoreShown::contains) ?: return null
-        val next = SportsLiveAlertEngine.stillShowable(protectedNow, lastMode, lastSettings) ?: return null
+        val next = SportsLiveAlertEngine.stillShowable(protectedNow, lastMode, lastSettings, watching.value.scoresBehind) ?: return null
         if (SportsLiveAlertCards.expired(next, raisedAt, nowMs)) return null
         if (!mayShowOver(next, watching.value)) return null
         if (SportsLiveAlertEngine.isPlaying(next.item, watching.value, SportsLiveAlertEngine.snapshotOf(next))) {

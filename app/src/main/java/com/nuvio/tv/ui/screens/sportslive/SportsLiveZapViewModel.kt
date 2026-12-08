@@ -14,6 +14,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveOtherStreams
 import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
 import com.nuvio.tv.core.sportslive.scores.FollowTarget
 import com.nuvio.tv.core.sportslive.scores.WatchingNow
+import com.nuvio.tv.core.sportslive.scores.ScoreWatch
 import com.nuvio.tv.core.sportslive.scores.FollowTargets
 import com.nuvio.tv.core.sportslive.scores.GameSection
 import com.nuvio.tv.core.sportslive.SportsLiveSportInference
@@ -447,6 +448,17 @@ class SportsLiveZapViewModel internal constructor(
     )
 
     /**
+     * #739 (owner 2026-12-02): the viewer is paused or more than 10 s behind live. Every score the player's own surfaces draw
+     * (banner chip, panel rows, Now playing, the end card) is hidden meanwhile: one rule, read here.
+     */
+    val scoresHidden: StateFlow<Boolean> = WatchingNow.shared.scoresBehind
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** The Scores setting as the player's surfaces read it ([ScoreWatch.playerMode]): Never show while [scoresHidden]. */
+    private val playerMode: Flow<ScoresMode> =
+        combine(liveScores.mode, WatchingNow.shared.scoresBehind, ScoreWatch::playerMode)
+
+    /**
      * The zap banner (#76): "Switching to …" while a stream is looked up, then the arrival banner, with
      * logos, the score chip under the Scores setting (no score until it is read) and the next game.
      */
@@ -454,7 +466,7 @@ class SportsLiveZapViewModel internal constructor(
         combine(controller.resolving, controller.looking) { resolving, looking -> resolving to looking },
         arrival,
         liveScores.scores,
-        liveScores.mode.map<ScoresMode, ScoresMode?> { it }.onStart { emit(null) },
+        playerMode.map<ScoresMode, ScoresMode?> { it }.onStart { emit(null) },
         repo.endedKeys
     ) { (resolving, looking), arrived, scores, mode, ended ->
         resolving?.banner(switching = true, scores = scores, mode = mode, endedKeys = ended, known = logos)
@@ -621,7 +633,7 @@ class SportsLiveZapViewModel internal constructor(
             Triple(panelList, loaded, picks)
         }
         val unmatchedAndTruth = combine(liveScores.unmatched, panelTruth) { unmatched, truth -> unmatched to truth }
-        combine(ticking, liveScores.scores, liveScores.mode, reveal.revealed, unmatchedAndTruth) { (panelList, loaded, picks), scores, scoresMode, revealed, (unmatched, truthSnapshot) ->
+        combine(ticking, liveScores.scores, playerMode, reveal.revealed, unmatchedAndTruth) { (panelList, loaded, picks), scores, scoresMode, revealed, (unmatched, truthSnapshot) ->
             val list = panelList.shown
             // live.29 #581 (review #524a L4): the game playing is judged too when the panel's lists leave it out.
             val judged = panelTruthItems(panelList.all, SportsLiveZapSessions.current()?.current)
@@ -972,15 +984,17 @@ class SportsLiveZapViewModel internal constructor(
                 // The directory moving re-places the game (live.20): an untagged game is tracked once its league is known.
                 playerStarted.flatMapLatest { started ->
                     if (started) {
-                        combine(liveScores.scores, liveScores.mode, TeamDirectory.shared.revision) { scores, mode, _ ->
-                            scores[item.streamKey] to mode
+                        combine(liveScores.scores, liveScores.mode, TeamDirectory.shared.revision, scoresHidden) { scores, mode, _, hidden ->
+                            Triple(scores[item.streamKey], mode, hidden)
                         }
                     } else {
                         emptyFlow()
                     }
-                }.collect { (snapshot, mode) ->
+                }.collect { (snapshot, mode, hidden) ->
                     nowMode = mode
                     nowTracker.update(listOf(playerTrackedCard(item)), enabled = mode != ScoresMode.OFF)
+                    // #739: no end card while behind live; it comes when the viewer is back at live (this runs again then).
+                    if (hidden) return@collect
                     gameWatch.note(item.id, ScoreChips.matchedEvent(item, snapshot))
                     if (SportsLiveFullTimeToasts.isLive(item, snapshot)) nowSeenLive = true
                     val toast = SportsLiveFullTimeToasts.of(item, snapshot, mode, nowSeenLive) ?: return@collect
@@ -1028,6 +1042,11 @@ class SportsLiveZapViewModel internal constructor(
     /** How far the player is behind its live edge (its live window, polled by the overlay; null: unknown). */
     fun onBehindLive(ms: Long?) {
         WatchingNow.shared.behindLive(watchOwner, ms)
+    }
+
+    /** The viewer paused (true) or resumed the game playing (#739): while paused, every score in the player hides. */
+    fun onPaused(paused: Boolean) {
+        WatchingNow.shared.paused(watchOwner, paused)
     }
 
     /** "Scores ahead? +15 s" (Q18, #85): one more press for the source playing; its new seconds, or null. */

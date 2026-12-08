@@ -21,6 +21,7 @@
     <string name="sports_live_guide_title">Live games</string>
     <string name="sports_live_guide_footer">OK Watch  ·  ◂ ▸ Sport  ·  Back Close</string>
     <!-- TV report #14: every score is held back while a stream plays; %1$s is the hold, m:ss. -->
+    <string name="sports_live_scores_hidden_behind">Score hidden while you’re behind live</string>
     <string name="sports_live_scores_held">Scores held %1$s to match your stream</string>
     <!-- live.26 (#223): the table's position while its games fill more than one page: "6–10 of 56". -->
     <string name="sports_live_guide_position">%1$d–%2$d of %3$d</string>
