@@ -410,6 +410,24 @@ class SportsLiveDetailSpoilersTest {
         assertFalse(hidden.copy(revealed = true).hidesDetailOf(replayCard))
     }
 
+    @Test
+    fun `an episode list masks each listed episode by its own id, not by the video playing (#1024)`() {
+        // A team folder opened unmasked whose other episode is a hidden replay of another folder (#638): its title is
+        // score-masked in the list, the playing episode and the folder stay as the addon gives them.
+        SportsLiveExtraSources.markSpoilerSafe("game", true)
+        SportsLiveExtraSources.markSpoilerSafeVideos("game", listOf("folder:ep2"))
+        val plain = episode.copy(id = "folder:ep1", title = "Team A v Team C preview", streams = emptyList())
+        val hidden = episode.copy(id = "folder:ep2")
+        listOf(false, true).forEach { inPlayer ->
+            val shown = sportsLiveDetailMeta("folder", folder.copy(videos = listOf(plain, hidden)), inPlayer = inPlayer)
+            assertEquals("Team A v Team C preview", shown.videos[0].title)
+            assertEquals("Team A – Team B highlights", shown.videos[1].title)
+            assertEquals(listOf(null), shown.videos[1].streams.map { it.name })
+            assertNull(shown.videos[1].overview)
+            assertEquals(folder.description, shown.description)
+        }
+    }
+
     private fun stream(name: String, url: String) = Stream(
         name = name, title = null, description = null, url = url, ytId = null, infoHash = null, fileIdx = null,
         externalUrl = null, behaviorHints = null, addonName = "Sports", addonLogo = null
