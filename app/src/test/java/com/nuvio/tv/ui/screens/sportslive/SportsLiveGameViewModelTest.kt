@@ -467,12 +467,52 @@ class SportsLiveGameViewModelTest {
     }
 
     @Test
+    fun `one failed fetch at kick-off never freezes an upcoming page - it asks again (890)`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(delaySeconds = 0)
+        val pre = preNba(startMs = 600_000L)
+        val started = liveNba()
+        nextLoad = {
+            when {
+                testScheduler.currentTime < 600_000L -> GameSummaryLoad.Loaded(pre, final = false)
+                testScheduler.currentTime < 610_000L -> GameSummaryLoad.Failed
+                else -> GameSummaryLoad.Loaded(started, final = false)
+            }
+        }
+        val vm = viewModel(SportsLiveGameRequest(preEvent()))
+        vm.setVisible(true)
+        runCurrent()
+        assertSame(pre, vm.uiState.value.summary)
+        advanceTimeBy(600_000L); runCurrent()
+        assertSame(pre, vm.uiState.value.summary)
+        advanceTimeBy(120_000L); runCurrent()
+        assertEquals(ScoreState.IN, vm.uiState.value.summary?.state)
+        vm.setVisible(false)
+        runCurrent()
+    }
+
+    @Test
+    fun `a first failed load that is not live heals on its own once the service answers (890)`() = runTest(mainDispatcherRule.dispatcher) {
+        nextLoad = { GameSummaryLoad.Failed }
+        val vm = viewModel(SportsLiveGameRequest(palaceGame))
+        vm.setVisible(true)
+        runCurrent()
+        assertEquals(GameLoadStatus.FAILED, vm.uiState.value.status)
+        nextLoad = { GameSummaryLoad.Loaded(nbaSummary, final = false) }
+        advanceTimeBy(120_000L); runCurrent()
+        assertEquals(GameLoadStatus.READY, vm.uiState.value.status)
+        vm.setVisible(false)
+        runCurrent()
+    }
+
+    @Test
     fun `a failed load says so`() = runTest(mainDispatcherRule.dispatcher) {
         nextLoad = { GameSummaryLoad.Failed }
         val vm = viewModel(SportsLiveGameRequest(palaceGame))
         vm.setVisible(true)
         runCurrent()
         assertEquals(GameLoadStatus.FAILED, vm.uiState.value.status)
+        vm.setVisible(false)
+        runCurrent()
     }
 
     @Test
@@ -817,6 +857,8 @@ class SportsLiveGameViewModelTest {
         assertEquals(3, requests.size)
         assertEquals(GameLoadStatus.READY, vm.uiState.value.status)
         assertFalse(vm.uiState.value.retrying)
+        vm.setVisible(false)
+        runCurrent()
     }
 
     @Test
@@ -832,6 +874,8 @@ class SportsLiveGameViewModelTest {
         assertTrue(vm.uiState.value.showsFailure)
         runCurrent()
         assertFalse(vm.uiState.value.showsFailure)
+        vm.setVisible(false)
+        runCurrent()
     }
 
     @Test
@@ -843,6 +887,8 @@ class SportsLiveGameViewModelTest {
         assertTrue(vm.uiState.value.showsFailure)
         assertFalse(vm.uiState.value.copy(settled = false).showsFailure)
         assertFalse(vm.uiState.value.copy(spoilerProtected = true).showsFailure)
+        vm.setVisible(false)
+        runCurrent()
     }
 
     @Test
