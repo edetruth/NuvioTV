@@ -384,6 +384,12 @@ class LiveScoresRepository internal constructor(
     /** #646: event id → when a fetched feed last served it not final. Guarded by [lock]. */
     private val unfinishedSeen = HashMap<String, Long>()
     private var raw: Map<String, ScoreSnapshot> = emptyMap()
+    /**
+     * #1020: card key → event id of the cards last matched, and of those still playing. Unlike [raw] it stays when no
+     * screen collects [scores], so [withheldResults] keeps holding a game being watched (the mini player under a Game
+     * page). A hold only, never a score shown. Guarded by [lock].
+     */
+    private val matchedEvents = HashMap<String, String>()
     /** The keys of [raw] matched as piggyback cards (#206), for [attachments]. */
     private var piggybackKeys: Set<String> = emptySet()
 
@@ -1208,7 +1214,8 @@ class LiveScoresRepository internal constructor(
     suspend fun withheldResults(eventIds: Collection<String>): Map<String, Long> = lock.withLock {
         if (realTime) return@withLock emptyMap()
         val due = scoreDelay.finalsDue
-        val watched = if (playing.isEmpty()) emptySet() else ScoreWatch.watchedEvents(playing, raw)
+        // #1020: from what plays, not from who collects the scores ([raw] is dropped while no screen looks).
+        val watched = playing.flatMap { it.cardKeys }.mapNotNullTo(HashSet()) { key -> raw[key]?.eventId ?: matchedEvents[key] }
         if (due.isEmpty() && watched.isEmpty()) return@withLock emptyMap()
         val watchedUntil = now() + WATCHED_RECHECK_MS
         eventIds.mapNotNull { id ->
@@ -1577,6 +1584,9 @@ class LiveScoresRepository internal constructor(
             kept[key] = KeptCard(last, nowMs)
         }
         raw = matched
+        val playingKeys = playing.flatMapTo(HashSet()) { it.cardKeys }
+        matchedEvents.keys.retainAll(playingKeys)
+        matched.forEach { (key, event) -> matchedEvents[key] = event.eventId }
         piggybackKeys = piggybacks.mapNotNullTo(HashSet()) { entry -> entry.card.key.takeIf { it in matched } }
         keptShown = if (kept.isEmpty()) emptyMap() else keptLocked(matched, nowMs)
         matchedStates.value = matched.values.associate { it.eventId to it.state }
