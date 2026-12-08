@@ -133,9 +133,9 @@ object SportsLiveSportInference {
         return league.takeIf { it in LEAGUES.map { (l, _) -> l } || it in COLLEGE.map { (l, _) -> l } }
     }
 
-    /** #769: no source states [item]'s sport, and its two names also play one other than [sport] ([TeamDirectory.alsoPlays]). */
+    /** #769: no source states [item]'s sport, and [sport] is soccer, which its two names may not mean ([TeamDirectory.alsoPlays]). */
     private fun alsoPlaysElsewhere(item: SportsLiveItem, first: String, second: String, sport: String, directory: TeamDirectory): Boolean =
-        directory.alsoPlays(first, second, sport) && SportsLiveTeamIdentity.sportUnknown(item)
+        sport == "soccer" && directory.alsoPlays(first, second, sport) && SportsLiveTeamIdentity.sportUnknown(item)
 
     private fun kindOf(league: EspnLeague): SportsLiveSportKind = when (league.sport) {
         "basketball" -> SportsLiveSportKind.BASKETBALL
