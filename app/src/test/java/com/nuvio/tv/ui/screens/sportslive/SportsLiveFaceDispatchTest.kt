@@ -47,8 +47,8 @@ class SportsLiveFaceDispatchTest {
         val matchday = java.io.File(root, "ui/screens/sportslive/SportsLiveMatchdayFace.kt").readText()
         val calls = Regex("""(?<!fun )\bSportsLiveClassicFace\(""").findAll(matchday).toList()
         assertEquals("one Classic call", 1, calls.size)
-        // The call sits inside `if (fullGuide) { ... }` and the other branch draws the Matchday screen.
-        val guarded = Regex("""if \(fullGuide\) \{.{0,400}?\bSportsLiveClassicFace\(.{0,40}?\} else \{\s*MatchdayScreen\(""", RegexOption.DOT_MATCHES_ALL)
+        // The call sits inside `if (fullGuide) { ... }` (then the guide's Back handler, #1002) and the other branch draws the Matchday screen.
+        val guarded = Regex("""if \(fullGuide\) \{.{0,400}?\bSportsLiveClassicFace\(.{0,500}?\} else \{\s*MatchdayScreen\(""", RegexOption.DOT_MATCHES_ALL)
         assertTrue("Classic only behind the Full guide flag", guarded.containsMatchIn(matchday))
     }
 }
