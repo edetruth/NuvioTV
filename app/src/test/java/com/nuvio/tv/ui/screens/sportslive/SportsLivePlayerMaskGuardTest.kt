@@ -42,6 +42,45 @@ class SportsLivePlayerMaskGuardTest {
     }
 
     @Test
+    fun `a stream list for another episode is masked by that episode, not the outgoing video (#1024)`() {
+        val text = File("$PLAYER/PlayerRuntimeControllerStreams.kt").readText()
+        fun body(sig: String): String {
+            val start = text.lastIndexOf(sig)
+            assertTrue("$sig exists", start >= 0)
+            val next = Regex("""
+(internal |private )?fun """).find(text, start + sig.length)?.range?.first ?: text.length
+            return text.substring(start, next)
+        }
+        listOf("fun PlayerRuntimeController.loadStreamsForEpisode(" to "video.id", "fun PlayerRuntimeController.playNextEpisode(" to "nextVideo.id").forEach { (sig, target) ->
+            val calls = Regex("""sportsLiveSpoilerMaskId\(([^)]*)\)""").findAll(body(sig)).toList()
+            assertTrue("$sig masks its streams", calls.isNotEmpty())
+            calls.forEach { assertTrue("$sig masks by $target, got ${it.value}", it.groupValues[1].contains(target)) }
+        }
+    }
+
+    @Test
+    fun `every place the player changes its video pins the new video, and close unpins all (#1034)`() {
+        val missing = ArrayList<String>()
+        var assignments = 0
+        File(PLAYER).walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+            val lines = file.readLines()
+            lines.forEachIndexed { i, line ->
+                // An assignment (not a named argument "currentVideoId = x," nor a comparison).
+                if (!Regex("""^\s*currentVideoId\s*=[^=]""").containsMatchIn(line) || line.trimEnd().endsWith(",")) return@forEachIndexed
+                assignments++
+                if (lines.getOrNull(i + 1)?.contains("sportsLiveMaskPins.pin(listOf(currentVideoId))") != true) {
+                    missing += "${file.name} line ${i + 1}"
+                }
+            }
+        }
+        assertTrue("the player's video changes are found", assignments >= 3)
+        assertEquals(emptyList<String>(), missing)
+        val controller = File("$PLAYER/PlayerRuntimeController.kt").readText()
+        val cleared = controller.substring(controller.indexOf("fun onCleared()")).substringBefore("\n    }")
+        assertTrue("onCleared releases every pin", cleared.contains("sportsLiveMaskPins.unpinAll()"))
+    }
+
+    @Test
     fun `the guard catches a direct gate read and a helper asked without the player flag`() {
         val text = "val a = SportsLiveExtraSources.spoilerSafeStream(sportsLiveSpoilerMaskId(id, v, inPlayer = true), s)\n"
         val open = text.indexOf("spoilerSafeStream(") + "spoilerSafeStream".length

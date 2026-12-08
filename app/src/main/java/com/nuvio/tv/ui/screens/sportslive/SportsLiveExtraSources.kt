@@ -762,3 +762,23 @@ fun sportsLiveKeepsTracking(contentId: String?, videoId: String?, inPlayer: Bool
 fun sportsLiveSkipsPostPlayRecommendations(contentId: String?, videoId: String? = null, inPlayer: Boolean = false): Boolean =
     SportsLiveExtraSources.isSportsPlayback(contentId) || SportsLiveExtraSources.masked(contentId, inPlayer) ||
         SportsLiveExtraSources.masked(videoId, inPlayer) // #364 review B1: a hidden folder's episode, whatever its content id
+
+/**
+ * #1034 (#686): the ids one player pins as masked while it is open. Every video the player switches to (Episodes panel,
+ * Next Episode, autoplay) is pinned too, so a hidden replay stays masked after a switch; all are released on close.
+ */
+class SportsLivePlayerPins {
+    private val ids = mutableListOf<String>()
+
+    /** Pins each not yet pinned id of [newIds] that is spoiler-safe now. */
+    @Synchronized
+    fun pin(newIds: Collection<String?>) {
+        ids += SportsLiveExtraSources.pinPlaying(newIds.filterNotNull().filter { it !in ids })
+    }
+
+    @Synchronized
+    fun unpinAll() {
+        SportsLiveExtraSources.unpinPlaying(ids)
+        ids.clear()
+    }
+}

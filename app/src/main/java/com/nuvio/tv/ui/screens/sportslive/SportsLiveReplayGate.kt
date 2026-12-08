@@ -58,8 +58,11 @@ import kotlinx.coroutines.launch
  * so every surface judges with the same clock ([stamp]).
  */
 object SportsLiveReplayGate {
-    /** A seen replay is known this long after it was last listed (a Library or Continue Watching open days later). */
-    const val KEEP_MS = 14 * 24 * 60 * 60_000L
+    /**
+     * A seen replay is known this long after it was last listed (a Library or Continue Watching open weeks later). At
+     * least the Calendar's look-back (62 days, #776) so a team folder's episode titles stay hidden wherever it lists them.
+     */
+    const val KEEP_MS = 70 * 24 * 60 * 60_000L
 
     /** At most this many replays are known; the ones listed longest ago go first (never one listed now). */
     const val MAX_KNOWN = 3_000

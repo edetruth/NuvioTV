@@ -464,6 +464,26 @@ class SportsLiveReplayWayBackTest {
     // --- Fix-check: an open player keeps its mask; Saved for later is the gate's own rule ---
 
     @Test
+    fun `an in-player switch to a hidden replay pins the new video until the player closes`() = runTest {
+        val first = game("rv-sw-1")
+        val second = game("rv-sw-2")
+        SportsLiveExtraSources.markSpoilerSafe(first.id, true)
+        val pins = SportsLivePlayerPins().also { it.pin(listOf(first.id, null)) }
+        // Switch (Episodes panel, Next Episode, autoplay) to a second hidden replay: it is pinned at the switch.
+        SportsLiveExtraSources.markSpoilerSafe(second.id, true)
+        pins.pin(listOf(second.id))
+        pins.pin(listOf(second.id))
+        // Its mask ends in the gate (revealed): the open player still masks both.
+        SportsLiveExtraSources.markSpoilerSafe(second.id, false)
+        SportsLiveExtraSources.markSpoilerSafe(first.id, false)
+        assertTrue(SportsLiveExtraSources.isMaskedInPlayer(first.id))
+        assertTrue("the switched-to video stays masked", SportsLiveExtraSources.isMaskedInPlayer(second.id))
+        pins.unpinAll()
+        assertFalse(SportsLiveExtraSources.isMaskedInPlayer(first.id))
+        assertFalse("closing releases every pin", SportsLiveExtraSources.isMaskedInPlayer(second.id))
+    }
+
+    @Test
     fun `a replay watched past half keeps its mask in the open player and drops it only at the next open`() = runTest {
         val p = profiles()
         var clock = 0L

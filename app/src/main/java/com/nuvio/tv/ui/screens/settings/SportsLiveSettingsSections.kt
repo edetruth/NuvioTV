@@ -103,8 +103,8 @@ internal enum class SportsLiveSetting(
         val scores = state.scores.mode
         return when (this) {
             SHOW_SECTION, RESET_STREAM_MEMORY, MY_TEAMS, RUN_SETUP, HIDDEN, REPORT_PROBLEM -> true
-            SCORE_DELAY, FULL_TIME_ALERTS, CLOSE_GAME_ALERTS, MY_TEAMS_SPOILERS, MY_TEAMS_RESULTS -> section && scores != ScoresMode.OFF
-            SCORE_ALERTS -> section && scores == ScoresMode.SHOW
+            SCORE_DELAY, FULL_TIME_ALERTS, MY_TEAMS_SPOILERS, MY_TEAMS_RESULTS -> section && scores != ScoresMode.OFF
+            SCORE_ALERTS, CLOSE_GAME_ALERTS -> section && scores == ScoresMode.SHOW
             // Scores Off means no score data at all, and the row needs the section's Home row: off with either.
             CATCH_UP_ROW -> section && state.showHomeRow && scores != ScoresMode.OFF
             HOVER_PREVIEW -> section && !state.dataSaver
