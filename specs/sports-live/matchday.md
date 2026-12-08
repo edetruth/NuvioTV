@@ -51,6 +51,9 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   Cancelled; #986), never a score. Games that ended or were called off before the screen showed them are not shown.
 - Channels and other streams are never on the stage or in a shelf (#330). Followed teams come first through Classic's order;
   with no followed team there is no empty shelf and no gate (#333).
+- **A live game with no score and no clock** never reads a bare LIVE (#1027): while our mini player (or dual pane) plays it, its score
+  and clock are withheld on purpose (the picture runs behind) and the card says "▶ Watching"; any other live game without them says
+  "No score yet". Both end by themselves when the player closes or the score arrives.
 - **Card words**: a card is narrow, so its status word and detail stack (word on the first line, "Started 8:55 PM", clock or
   countdown under it) and neither is cut off (#1002; the stage, which is wide, keeps them on one line). A confirmed live tennis match
   shows its set columns in place of the score (games per set, the set in play bold, a dot before the server), on the card and
@@ -80,8 +83,9 @@ The look draws Classic until the stored choice is read and says Matchday (also a
   only for 8 s after the first games are drawn; a viewer who presses nothing then gets the same hold, so nothing moves under
   someone just looking (#1002). Only keys that move, pick or leave count as the first press: volume and mute do not (#998 F3).
   With no key pressed, focus follows its game when the layout moves it (a card ESPN confirms late becomes the stage; #998 F1).
-  From then on the layout is held: cards never move under focus, a tier change changes the badge in place, new games join the end
-  of their shelf, a new shelf joins below, `N new` lays out afresh.
+  From then on the layout is held: cards never move under focus, a tier change changes the badge in place, and a game the layout
+  does not have (new, or one that only now got a card) is not drawn: it is counted in `N new` (with the games the board holds back),
+  so a shelf's count never grows on its own. OK on `N new` lays out afresh with every game (#1028).
 - OK on `N new` (or Try again) removes the focused button: focus goes to the stage, else the first card, once the new layout is
   there (#998 F2, #1002). The remembered card is forgotten when another profile opens (#998 F7).
 - Back from Full guide: one press returns to Matchday (the guide's own list Back, which only moved to its tab row, no longer comes
@@ -96,7 +100,8 @@ The look draws Classic until the stored choice is read and says Matchday (also a
 | Back | Full guide | returns to Matchday, in one press |
 | Back | Matchday | as Classic today |
 | Up / Down / Left / Right | | Header, stage, shelves by position; Left from the first card reaches the side rail |
-No Hold OK action: nothing is hidden from a plain D-pad (#328).
+No Hold OK action: nothing is hidden from a plain D-pad (#328); a source test fails on any long-press handler in the Matchday files.
+One OK plays once (`MatchdayPlayGuard`); the header (Full guide, `N new`) is drawn in every state, so the top bar is a D-pad press away (#326, #327).
 
 # Settings
 Two switches act together (Settings, More): **Try Matchday (preview)** picks the look and always wins for it; **Live Now: classic list**
