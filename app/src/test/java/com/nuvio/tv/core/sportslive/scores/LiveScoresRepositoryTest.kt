@@ -1791,7 +1791,7 @@ class LiveScoresRepositoryTest {
         // #646 alone read it "first served final, shown at once"; Live now withholds it (the delay while video plays).
         assertEquals(LiveFinal(base, afterUnfinished = false), repo.finalsSeen(listOf(pacers.eventId))[pacers.eventId])
         assertNull(repo.scores.value.getValue(pacersCard.streamKey).homeScore)
-        assertEquals(mapOf(pacers.eventId to base + ScoreWatch.MIN_PLAYING_DELAY_MS), repo.withheldResults(listOf(pacers.eventId, "other")))
+        assertEquals(mapOf(pacers.eventId to base + ScoreWatch.MIN_PLAYING_DELAY_MS), repo.withheldResults(listOf(pacers.eventId, "other"), settings.value))
         assertEquals(mapOf(pacers.eventId to base + ScoreWatch.MIN_PLAYING_DELAY_MS), results.heldFinals(listOf(final)))
         // Past the delay, still watched: masked on Live now, so held here too, asked again shortly.
         advanceTimeBy(ScoreWatch.MIN_PLAYING_DELAY_MS + 1); runCurrent()
@@ -1801,7 +1801,7 @@ class LiveScoresRepositoryTest {
         watching.stop("player")
         runCurrent()
         assertEquals(110, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
-        assertTrue(repo.withheldResults(listOf(pacers.eventId)).isEmpty())
+        assertTrue(repo.withheldResults(listOf(pacers.eventId), settings.value).isEmpty())
         assertTrue(results.heldFinals(listOf(final)).isEmpty())
         repo.untrack(SECTION)
     }
@@ -1831,12 +1831,12 @@ class LiveScoresRepositoryTest {
         assertTrue(repo.scores.value.isEmpty())
         // Past every delay, still playing: the final stays held, asked again shortly.
         advanceTimeBy(ScoreWatch.MIN_PLAYING_DELAY_MS + 1); runCurrent()
-        assertEquals(mapOf(pacers.eventId to nowMs() + LiveScoresRepository.WATCHED_RECHECK_MS), repo.withheldResults(listOf(pacers.eventId)))
+        assertEquals(mapOf(pacers.eventId to nowMs() + LiveScoresRepository.WATCHED_RECHECK_MS), repo.withheldResults(listOf(pacers.eventId), settings.value))
         assertEquals(mapOf(pacers.eventId to nowMs() + LiveScoresRepository.WATCHED_RECHECK_MS), results.heldFinals(listOf(final)))
         // Watching stopped: shown (no hold still ahead).
         watching.stop("mini")
         runCurrent()
-        assertTrue(repo.withheldResults(listOf(pacers.eventId)).isEmpty())
+        assertTrue(repo.withheldResults(listOf(pacers.eventId), settings.value).isEmpty())
         assertTrue(results.heldFinals(listOf(final)).isEmpty())
         repo.untrack(SECTION)
     }
@@ -2026,8 +2026,8 @@ class LiveScoresRepositoryTest {
             )
             // Scores Off serves nothing (nothing to hold); Show and Hide hold it unless Real-time scores is on.
             val heldExpected = mode != ScoresMode.OFF && !realTime
-            assertEquals(case, heldExpected, repo.withheldResults(listOf(pacers.eventId)).isNotEmpty())
-            assertEquals(case, heldExpected, repo.finalsInPlay(listOf(pacers.eventId)).isNotEmpty())
+            assertEquals(case, heldExpected, repo.withheldResults(listOf(pacers.eventId), settings.value).isNotEmpty())
+            assertEquals(case, heldExpected, repo.finalsInPlay(listOf(pacers.eventId), settings.value).isNotEmpty())
             if (mode != ScoresMode.OFF) assertEquals(case, heldExpected, results.heldFinals(listOf(final)).isNotEmpty())
             watching.stop("player")
             repo.untrack(SECTION)
