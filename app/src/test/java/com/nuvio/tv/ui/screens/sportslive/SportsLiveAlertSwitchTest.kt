@@ -273,17 +273,29 @@ class SportsLiveAlertSwitchTest {
     // The switch itself: one place for Watch and Watch both on every screen.
 
     @Test
+    fun `only a plain switch is proven, a game cleared at its first frame is not (892)`() {
+        val proven = mutableMapOf<SwitchStep, Boolean>()
+        listOf(SwitchStep.SWITCH, SwitchStep.SWITCH_ON_FIRST_FRAME).forEach { step ->
+            sportsLiveAlertSwitchTo(
+                SportsLiveAlertSwitch.Decision(GAME, step), both = false,
+                watchBoth = { error("not both") }, watch = { _, isProven -> proven[step] = isProven }
+            ) { _, _ -> error("nothing to say") }
+        }
+        assertEquals(mapOf(SwitchStep.SWITCH to true, SwitchStep.SWITCH_ON_FIRST_FRAME to false), proven)
+    }
+
+    @Test
     fun `a game cleared to switch at its first frame goes to the screen's own switch, as a plain switch does (804)`() {
         val watched = mutableListOf<SportsLiveItem>()
         val paired = mutableListOf<SportsLiveItem>()
         sportsLiveAlertSwitchTo(
             SportsLiveAlertSwitch.Decision(GAME, SwitchStep.SWITCH_ON_FIRST_FRAME), both = false,
-            watchBoth = { error("not both") }, watch = { watched += it }
+            watchBoth = { error("not both") }, watch = { item, _ -> watched += item }
         ) { _, _ -> error("nothing to say") }
         assertEquals(listOf(GAME), watched)
         sportsLiveAlertSwitchTo(
             SportsLiveAlertSwitch.Decision(GAME, SwitchStep.SWITCH_ON_FIRST_FRAME), both = true,
-            watchBoth = { paired += it; true }, watch = { watched += it }
+            watchBoth = { paired += it; true }, watch = { item, _ -> watched += item }
         ) { _, _ -> error("nothing to say") }
         assertEquals(listOf(GAME), paired)
     }
@@ -295,14 +307,14 @@ class SportsLiveAlertSwitchTest {
         val paired = mutableListOf<SportsLiveItem>()
         sportsLiveAlertSwitchTo(
             SportsLiveAlertSwitch.Decision(GAME, SwitchStep.STAY_UNVERIFIABLE), both = false,
-            watchBoth = { error("not both") }, watch = { watched = true }
+            watchBoth = { error("not both") }, watch = { _, _ -> watched = true }
         ) { step, _ -> said += step }
         assertFalse(watched)
         assertEquals(listOf(SwitchStep.STAY_UNVERIFIABLE), said)
 
         sportsLiveAlertSwitchTo(
             SportsLiveAlertSwitch.Decision(GAME, SwitchStep.STAY_UNVERIFIABLE), both = true,
-            watchBoth = { paired += it; true }, watch = { watched = true }
+            watchBoth = { paired += it; true }, watch = { _, _ -> watched = true }
         ) { step, _ -> said += step }
         assertEquals(listOf(GAME), paired)
         assertFalse(watched)
@@ -311,7 +323,7 @@ class SportsLiveAlertSwitchTest {
         // Dual screen cannot open: it stays, and says so.
         sportsLiveAlertSwitchTo(
             SportsLiveAlertSwitch.Decision(GAME, SwitchStep.STAY_UNVERIFIABLE), both = true,
-            watchBoth = { false }, watch = { watched = true }
+            watchBoth = { false }, watch = { _, _ -> watched = true }
         ) { step, _ -> said += step }
         assertFalse(watched)
         assertEquals(2, said.size)
@@ -322,11 +334,11 @@ class SportsLiveAlertSwitchTest {
         val fresh = GAME.copy(isLive = true)
         val paired = mutableListOf<SportsLiveItem>()
         val watched = mutableListOf<SportsLiveItem>()
-        sportsLiveAlertSwitchTo(SportsLiveAlertSwitch.Decision(fresh, SwitchStep.SWITCH), both = true, watchBoth = { paired += it; true }, watch = { watched += it }) { _, _ -> }
+        sportsLiveAlertSwitchTo(SportsLiveAlertSwitch.Decision(fresh, SwitchStep.SWITCH), both = true, watchBoth = { paired += it; true }, watch = { item, _ -> watched += item }) { _, _ -> }
         assertEquals(listOf(fresh), paired)
         assertTrue(watched.isEmpty())
 
-        sportsLiveAlertSwitchTo(SportsLiveAlertSwitch.Decision(fresh, SwitchStep.SWITCH), both = true, watchBoth = { false }, watch = { watched += it }) { _, _ -> }
+        sportsLiveAlertSwitchTo(SportsLiveAlertSwitch.Decision(fresh, SwitchStep.SWITCH), both = true, watchBoth = { false }, watch = { item, _ -> watched += item }) { _, _ -> }
         assertEquals(listOf(fresh), watched)
     }
 
@@ -338,7 +350,7 @@ class SportsLiveAlertSwitchTest {
                 var switched = false
                 sportsLiveAlertSwitchTo(
                     SportsLiveAlertSwitch.Decision(GAME, step), both = both,
-                    watchBoth = { switched = true; true }, watch = { switched = true }
+                    watchBoth = { switched = true; true }, watch = { _, _ -> switched = true }
                 ) { s, item -> said += s to item }
                 assertFalse(switched)
                 assertEquals(listOf(step to GAME), said)
@@ -349,7 +361,7 @@ class SportsLiveAlertSwitchTest {
     @Test
     fun `Watch on a game cleared to switch plays it once`() {
         val watched = mutableListOf<SportsLiveItem>()
-        sportsLiveAlertSwitchTo(SportsLiveAlertSwitch.Decision(GAME, SwitchStep.SWITCH), both = false, watchBoth = { error("not both") }, watch = { watched += it }) { _, _ -> }
+        sportsLiveAlertSwitchTo(SportsLiveAlertSwitch.Decision(GAME, SwitchStep.SWITCH), both = false, watchBoth = { error("not both") }, watch = { item, _ -> watched += item }) { _, _ -> }
         assertEquals(listOf(GAME), watched)
     }
 

@@ -328,7 +328,7 @@ fun SportsLiveDualScreen(
         } else {
             backPlayed = true
             val (item, stream) = back
-            if (stream != null) playViewModel.playResolved(item, stream, prechecked = true) else playViewModel.play(item)
+            if (stream != null) playViewModel.playResolved(item, stream, prechecked = true) else playViewModel.play(item, prechecked = !dual.anyPlaying)
         }
     }
     BackHandler { handleBack() }
@@ -372,7 +372,7 @@ fun SportsLiveDualScreen(
         val pane = dual.pane(side)
         // The device limit card's link is fine (audit G11): only the second decoder was missing, so no new lookup.
         val stream = pane.okStream ?: pane.stream?.takeIf { pane.status == PaneStatus.DeviceLimit }
-        if (stream != null) playViewModel.playResolved(pane.item, stream, prechecked = true) else playViewModel.play(pane.item)
+        if (stream != null) playViewModel.playResolved(pane.item, stream, prechecked = true) else playViewModel.play(pane.item, prechecked = !dual.anyPlaying)
     }
 
     // Focus starts on the screen and comes back to it when OK's lookup or stream picker closes.

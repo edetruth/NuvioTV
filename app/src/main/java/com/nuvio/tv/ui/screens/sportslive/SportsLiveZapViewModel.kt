@@ -359,19 +359,25 @@ class SportsLiveZapViewModel internal constructor(
         // B2: a zap on a game being prefetched waits for that prefetch instead of skipping it.
         prefetching = { item -> prefetchHooks?.isPrefetching?.invoke(item) == true },
         // #804 make before break: the game starts in the background while this one plays, and shows at its first frame.
+        // #894: where no background start may run, or the TV had no second decoder for it, the game is checked first
+        // (sportsLiveZapStartFirst, the rule Watch uses), never navigated to blind.
         startFirst = { item, stream, mayReveal ->
             val first = switchFirst
-            if (first.mode() != SportsLiveSwitchMode.BACKGROUND || first.forced(item)) {
-                SportsLiveStartFirst.Go(stream)
-            } else {
-                first.startFirst(
-                    item = item,
-                    first = stream,
-                    playable = { sportsLiveLightPlayable(it, directDebridResolver) },
-                    nextLink = { tried -> resolver.recoveryStream(item, tried) },
-                    mayReveal = mayReveal
-                )
-            }
+            sportsLiveZapStartFirst(
+                mode = first.mode(),
+                forced = { first.forced(item) },
+                stream = stream,
+                startInBackground = {
+                    first.startFirst(
+                        item = item,
+                        first = stream,
+                        playable = { sportsLiveLightPlayable(it, directDebridResolver) },
+                        nextLink = { tried -> resolver.recoveryStream(item, tried) },
+                        mayReveal = mayReveal
+                    )
+                },
+                check = { resolver.checkForSwitch(item) }
+            )
         },
         onAbandon = { item -> switchFirst.abandon(item) },
         onStartFailed = { item, start ->
