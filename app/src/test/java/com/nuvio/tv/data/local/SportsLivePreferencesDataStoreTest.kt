@@ -32,6 +32,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -96,7 +97,7 @@ class SportsLivePreferencesDataStoreTest {
         activeProfile.value = 2
         val store = SportsLivePreferencesDataStore(factory, profiles)
         store.matchdayPreviewAvailable = true
-        assertEquals(listOf(null, SportsLiveFace.CLASSIC), store.sportsLiveFace.toList())
+        assertEquals(listOf(null, SportsLiveFace.CLASSIC), store.sportsLiveFace.take(2).toList())
     }
 
     @Test
