@@ -317,4 +317,59 @@ class NightlySeriesTest {
         failsAt("${head}catalog c1 name=One\ncatalog c1 name=Two\n", 4)
         failsAt("${head}catalog c1 name=One\nmeta A catalog=c1 title=X\nrow A title=Y\n", 5)
     }
+
+    // ---- #988: A6 judges the attach as the app routes it ----
+
+    private val kick = t0 + 120 * min
+
+    @Test
+    fun `a game an addon filed under two sports is a misfiled tag, not a cross-sport attach (988)`() {
+        val text = """
+            series zone=America/New_York
+            step $t0 spine=UP feeds=ANSWERED
+            event E1 football/nfl PRE $kick home=Seattle%20Seahawks away=Dallas%20Cowboys
+            row A addon=x live=0 start=$kick timed=1 title=Seattle Seahawks vs Dallas Cowboys
+            row B addon=y live=0 start=$kick timed=1 sport=Soccer title=Seattle Seahawks vs Dallas Cowboys
+            row C addon=z live=0 start=$kick timed=1 sport=NFL title=Seattle Seahawks vs Dallas Cowboys
+        """.trimIndent()
+        val run = NightlySeries.TruthModel().run(NightlySeriesFormat.parse(text))
+        assertEquals(1, run.attachedRows)
+        assertEquals(emptySet<String>(), run.crossSportAttached)
+        assertEquals(setOf("A"), run.misfiledTagAttached)
+    }
+
+    @Test
+    fun `a game of another sport that no copy routes to is still a cross-sport attach (988)`() {
+        val text = """
+            series zone=America/New_York
+            step $t0 spine=UP feeds=ANSWERED
+            event E2 soccer/esp.1 POST ${t0 - 120 * min} final=1 home=Barcelona away=Real%20Madrid
+            row D addon=x live=1 start=- sport=Basketball title=Real Madrid vs Barcelona
+        """.trimIndent()
+        val run = NightlySeries.TruthModel().run(NightlySeriesFormat.parse(text))
+        assertEquals(setOf("D"), run.crossSportAttached)
+        assertEquals(emptySet<String>(), run.misfiledTagAttached)
+    }
+
+    @Test
+    fun `a card pooling another game of the same teams and attached to one of them stays a cross-sport failure (999)`() {
+        val text = """
+            series zone=America/New_York
+            step $t0 spine=UP feeds=ANSWERED
+            event E1 football/nfl PRE $kick home=Seattle%20Seahawks away=Dallas%20Cowboys
+            event E3 basketball/nba PRE ${kick + 150 * min} home=Seattle%20Seahawks away=Dallas%20Cowboys
+            row A addon=x live=0 start=$kick timed=1 title=Seattle Seahawks vs Dallas Cowboys
+            row B addon=y live=0 start=${kick + 10 * min} timed=1 sport=Basketball title=Seattle Seahawks vs Dallas Cowboys
+            row C addon=z live=0 start=$kick timed=1 sport=NFL title=Seattle Seahawks vs Dallas Cowboys
+        """.trimIndent()
+        val series = NightlySeriesFormat.parse(text)
+        val step = series.steps.single()
+        val pooled = NightlySeriesFormat.items(step).let {
+            com.nuvio.tv.core.sportslive.SportsLiveItemBucketer.bucketTab(it, com.nuvio.tv.domain.model.SportsLiveTab.UPCOMING, step.atMs, it.map { i -> i.addonId }.distinct())
+        }
+        assertEquals("setup must pool both games into one card", 1, pooled.size)
+        val run = NightlySeries.TruthModel().run(series)
+        assertEquals(setOf("A"), run.crossSportAttached)
+        assertEquals(emptySet<String>(), run.misfiledTagAttached)
+    }
 }
