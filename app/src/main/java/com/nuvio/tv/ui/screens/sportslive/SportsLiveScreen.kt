@@ -62,7 +62,6 @@ import com.nuvio.tv.core.sportslive.alerts.RemindersState
 import com.nuvio.tv.core.sportslive.scores.GameSituations
 import com.nuvio.tv.core.sportslive.scores.GameArt
 import com.nuvio.tv.core.sportslive.scores.TeamLogoBook
-import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
 import com.nuvio.tv.core.sportslive.scores.ResultRow
 import com.nuvio.tv.core.sportslive.scores.ScoreChip
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
@@ -140,37 +139,19 @@ fun SportsLiveScreen(
     val replayResume by catchUpViewModel.resume.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    // Live scores for the Live now and Upcoming cards on screen, polled only while the screen is
-    // started and Scores is not Off. Followed teams' games come first in these lists.
-    val allScores by scoresViewModel.scores.collectAsStateWithLifecycle()
-    // live.29 step 6 (#528): under the ESPN-first list a Live now row the truth pass does not confirm shows no score of a
-    // stale snapshot anywhere (row, stage, chips): no score without a feed's answer.
-    // Spoiler protection (#151): the scores come stamped with it; a kept Just ended final is stamped here.
-    val protection by scoresViewModel.protection.collectAsStateWithLifecycle()
-    // #562: the state build's own scores (statuses and scores from one answer), so the stage matches its row; protected
-    // by the protection now (review M1).
-    val scores = remember(allScores, uiState.truthScores, uiState.truthStatuses, protection) {
-        sportsLiveTruthScores(uiState.truthScores?.let { sportsLiveProtectedNow(it, protection) } ?: allScores, uiState.truthStatuses)
-    }
-    val scoresMode by scoresViewModel.mode.collectAsStateWithLifecycle()
-    val revealed by scoresViewModel.revealed.collectAsStateWithLifecycle()
-    val scoredTab = uiState.selectedTab == SportsLiveTab.LIVE_NOW || uiState.selectedTab == SportsLiveTab.UPCOMING
     // Your teams (#155): followed teams' games on Upcoming, for the strip's "later today" (a few rows at most).
     val upcomingFollowed = remember(uiState.tabs) { uiState.tabs[SportsLiveTab.UPCOMING].orEmpty().filter { it.followed } }
     // Only those the strip may list later today are tracked (live.23 RC): a week of them took every live game's feed.
     val laterTodayTracked = remember(upcomingFollowed, uiState.nowMs) {
         YourTeams.laterTodayTracked(upcomingFollowed, uiState.nowMs.takeIf { it > 0L } ?: System.currentTimeMillis())
     }
-    TrackLiveScores(
-        screenId = LiveScoresRepository.SCREEN_SECTION,
-        // Live now tracks the whole tab (every filter), so each game's feed answers before it may be
-        // estimated as ended (#60) and the tab count does not change with the filter. J4: and the strip's later-today
-        // games, so their cards get ESPN's logos and names (Mavericks vs Clippers drew "Da… Lo…" untracked).
-        cards = sectionTrackedCards(uiState, laterTodayTracked),
-        // Under Off too: only the start of games listed live is read then, never a score (live.20, a wrong LIVE).
-        enabled = scoresMode != null,
-        tracking = scoresViewModel.tracking
-    )
+    // M2 (#266): the score feed, shared with the Matchday look (SportsLiveScores.kt); the same code, moved.
+    val scoreFeed = rememberSportsLiveScoreFeed(scoresViewModel, uiState, sectionTrackedCards(uiState, laterTodayTracked))
+    val scores = scoreFeed.scores
+    val protection = scoreFeed.protection
+    val scoresMode = scoreFeed.mode
+    val revealed = scoreFeed.revealed
+    val scoredTab = uiState.selectedTab == SportsLiveTab.LIVE_NOW || uiState.selectedTab == SportsLiveTab.UPCOMING
     // Worked out once per card for each scores update (or setting / reveal change), not per recomposition.
     val chipOf: (SportsLiveItem) -> ScoreChip? = remember(scores, scoresMode, revealed, scoredTab, uiState.justEnded, protection) {
         val cache = HashMap<SportsLiveItem, ScoreChip?>()
@@ -280,10 +261,7 @@ fun SportsLiveScreen(
     }
     // The board's inputs from here (#71), with the Replays of games saved for later (#151) listed first.
     val replaysTabItems = uiState.tabs[SportsLiveTab.REPLAYS].orEmpty()
-    LaunchedEffect(scores, scoresMode, revealed, protection, replayMatches, replaysTabItems) {
-        val saved = sportsLiveSavedReplayKeys(replaysTabItems, replayMatches, protection)
-        viewModel.setBoardScores(SportsLiveBoardScores(scores, scoresMode, revealed, protection, saved, replayMatches))
-    }
+    PublishSportsLiveBoardScores(viewModel, scores, scoresMode, revealed, protection, replayMatches, replaysTabItems)
     // A replay whose result is hidden for the user lists and plays its links with the score masked (#223), as its Results
     // row hides it (#241: the same rule, Results' reveals by ESPN event id): the Scores setting, Reveal and the game's
     // protection (saved for later, my teams).
