@@ -1,10 +1,66 @@
 package com.nuvio.tv.ui.screens.sportslive.matchday
 
+import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.GameStatusStrings
-import com.nuvio.tv.core.sportslive.scores.ChipScore
+import com.nuvio.tv.core.sportslive.GameStatusText
+import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
+import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
+import com.nuvio.tv.ui.screens.sportslive.agendaTimeText
+import com.nuvio.tv.ui.screens.sportslive.scoreboardScoresOf
+import com.nuvio.tv.ui.screens.sportslive.scoreboardStatusLines
 
 /** A Matchday card's status: [word], the muted [detail] under it, the [score] in the card's team order. [live]: the red badge. */
-internal data class MatchdayStatus(val word: String, val detail: String? = null, val score: ChipScore? = null, val live: Boolean = false)
+internal data class MatchdayStatus(
+    val word: String,
+    val detail: String? = null,
+    val score: ScoreboardScores.Shown? = null,
+    val live: Boolean = false
+)
 
-internal fun matchdayStatusOf(game: MatchdayGame, strings: GameStatusStrings, ended: String, kickoff: String?, nowMs: Long): MatchdayStatus =
-    MatchdayStatus("")
+/**
+ * [game]'s status by its tier (M3, #322): only [MatchdayTier.LIVE] reads LIVE or has a score, unlike [scoreboardStatusLines],
+ * which reads LIVE for a game only its addon lists live. [ended] is the word of a game that ended on screen, [kickoff] words
+ * a start still ahead (null: none known).
+ */
+internal fun matchdayStatusOf(game: MatchdayGame, strings: GameStatusStrings, ended: String, kickoff: String?, nowMs: Long): MatchdayStatus {
+    val row = game.row
+    val status = row.status
+    // #468: a delay reads ESPN's word in every mode, never Probably live.
+    val delay = (status as? GameStatus.Postponed)?.let { strings.chip.offWord(it.text, strings.postponed) }
+    return when (game.tier) {
+        MatchdayTier.LIVE -> liveStatus(row, strings, nowMs)
+        MatchdayTier.PROBABLY_LIVE -> when {
+            delay != null -> MatchdayStatus(delay)
+            status is GameStatus.Checking || row.awaitingScore -> MatchdayStatus(startText(row, strings, nowMs) ?: strings.checkingScore)
+            else -> MatchdayStatus(strings.probablyLive, startText(row, strings, nowMs) ?: strings.noStartTime)
+        }
+        MatchdayTier.SOON ->
+            if (delay != null) MatchdayStatus(delay, kickoff)
+            else MatchdayStatus(kickoff ?: strings.noStartTime, GameStatusText.countdown(row.startsIn, strings))
+        MatchdayTier.ENDED ->
+            MatchdayStatus(if ((status as? GameStatus.JustEnded)?.estimate == true) strings.probablyEnded else ended)
+        MatchdayTier.OUT -> MatchdayStatus(delay ?: ended)
+    }
+}
+
+/** A confirmed game: LIVE, with its clock and score only when its chip shows them (hidden or protected: "Score hidden"). */
+private fun liveStatus(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Long): MatchdayStatus {
+    val scores = scoreboardScoresOf(row.chip)
+    if (scores is ScoreboardScores.Hidden) return MatchdayStatus(strings.live, strings.chip.hidden, live = true)
+    // Classic's clock and period; with no chip its lines may word a start instead.
+    val lines = if (row.chip == null) null else scoreboardStatusLines(row, strings, kickoff = null, nowMs = nowMs).takeIf { it.live }
+    val clock = lines?.primary?.takeIf { it != strings.live }
+    val period = lines?.secondary
+    val detail = if (clock != null && period != null) String.format(strings.clockPeriod, clock, period) else clock
+    return MatchdayStatus(strings.live, detail, scores as? ScoreboardScores.Shown, live = true)
+}
+
+/** "Started 2:00 PM" ("Starts" while ahead) by the start its status trusts, else the card's own; null with no time of day. */
+private fun startText(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Long): String? {
+    val start = when (val status = row.status) {
+        is GameStatus.ProbablyLive -> status.startMs
+        is GameStatus.Checking -> status.startMs
+        else -> row.art?.let { art -> art.startMs?.takeIf { art.hasTimeOfDay } } ?: row.item.startMs?.takeIf { row.item.startHasTimeOfDay }
+    } ?: return null
+    return String.format(if (start > nowMs) strings.startsAt else strings.startedAt, agendaTimeText(start))
+}

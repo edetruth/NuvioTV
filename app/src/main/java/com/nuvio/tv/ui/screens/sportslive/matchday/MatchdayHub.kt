@@ -14,7 +14,7 @@ import com.nuvio.tv.ui.screens.sportslive.sportsLiveListsBoard
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveStaleBoard
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveStaleLiveNow
 
-/** How sure the Matchday look is that a game is on (M2, #266). Nothing draws it yet; M3 does. */
+/** How sure the Matchday look is that a game is on (M2, #266). [ENDED]: drawn only where it was on screen already ([matchdayLayoutOf]). */
 internal enum class MatchdayTier { LIVE, PROBABLY_LIVE, SOON, ENDED, OUT }
 
 internal data class MatchdayGame(val row: ScoreboardRow, val tier: MatchdayTier)
@@ -43,8 +43,14 @@ internal fun matchdayTierOf(row: ScoreboardRow): MatchdayTier {
         status.confirmedLive -> MatchdayTier.LIVE
         status is GameStatus.Live -> MatchdayTier.PROBABLY_LIVE
         status is GameStatus.ProbablyLive || status is GameStatus.Checking -> MatchdayTier.PROBABLY_LIVE
-        status is GameStatus.Postponed -> if (status.mayResume) MatchdayTier.PROBABLY_LIVE else MatchdayTier.OUT
+        status is GameStatus.Postponed -> when {
+            !status.mayResume -> MatchdayTier.OUT
+            // #974: a delay before the start waits under Starting soon, as in Classic.
+            status.wasIn -> MatchdayTier.PROBABLY_LIVE
+            else -> MatchdayTier.SOON
+        }
         status is GameStatus.StartingSoon || status is GameStatus.Upcoming -> MatchdayTier.SOON
+        status is GameStatus.Final || status is GameStatus.JustEnded -> MatchdayTier.ENDED
         else -> MatchdayTier.OUT
     }
 }

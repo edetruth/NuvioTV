@@ -13,6 +13,7 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardGroup
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
+import com.nuvio.tv.ui.screens.sportslive.SpoilerStamp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -49,8 +50,10 @@ class MatchdayLayoutTest {
     private fun games(vararg games: Pair<String, GameStatus>) =
         games.map { (name, status) -> game(item(name), status) }.filter { it.tier != MatchdayTier.OUT }
 
+    private fun stamp(mode: ScoresMode) = SpoilerStamp(mode, myTeams = false, myTeamsResults = false)
+
     private fun layout(vararg games: Pair<String, GameStatus>, on: MatchdayLayout? = null, epoch: Int = 0, mode: ScoresMode = ScoresMode.SHOW) =
-        matchdayLayoutOf(on, games(*games), epoch, mode)
+        matchdayLayoutOf(on, games(*games), epoch, stamp(mode))
 
     private val MatchdayLayout.stageName get() = stage?.row?.item?.id
     private val MatchdayLayout.names get() = shelves.map { shelf -> shelf.tier to shelf.games.map { it.row.item.id } }
@@ -185,7 +188,7 @@ class MatchdayLayoutTest {
         // Live coverage the truth pass files with the channels is not a channel card.
         val coverage = game(item("RedZone"), GameStatus.Channel)
         val shown = matchdayLayoutOf(
-            null, (listOf(channel, coverage) + kept.map { game(it, live) }).filter { it.tier != MatchdayTier.OUT }, 0, ScoresMode.SHOW
+            null, (listOf(channel, coverage) + kept.map { game(it, live) }).filter { it.tier != MatchdayTier.OUT }, 0, stamp(ScoresMode.SHOW)
         )
         assertEquals("Pacers @ 76ers", shown.stageName)
         assertTrue(shown.shelves.isEmpty())

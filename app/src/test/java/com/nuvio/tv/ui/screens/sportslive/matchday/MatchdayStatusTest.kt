@@ -5,7 +5,6 @@ import com.nuvio.tv.core.sportslive.EndedSignal
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.GameStatusStrings
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
-import com.nuvio.tv.core.sportslive.scores.ChipScore
 import com.nuvio.tv.core.sportslive.scores.EspnFixtures
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ProtectedGame
@@ -27,6 +26,7 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
+import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoard
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardInputs
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardScores
@@ -90,7 +90,7 @@ class MatchdayStatusTest {
 
     @Test
     fun `a confirmed game reads LIVE with its clock and score`() {
-        assertEquals(MatchdayStatus("LIVE", "Q3 4:12", ChipScore(88, 80), live = true), status(row(snapshot = inPlay)))
+        assertEquals(MatchdayStatus("LIVE", "4:12 · Q3", ScoreboardScores.Shown(88, 80, leader = 0), live = true), status(row(snapshot = inPlay)))
     }
 
     @Test
