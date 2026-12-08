@@ -174,6 +174,21 @@ class SportsLiveUnconfirmedCardsTest {
     }
 
     @Test
+    fun `887 a restore that moves a clock earlier moves changes`() {
+        val rule = SportsLiveUnconfirmedCards(enabled = true)
+        val card = untimed()
+        capped(rule, card, t0)
+        val before = rule.changes.value
+        val key = SportsLiveUnconfirmedCards.keyOf(card)
+        // The saved run saw the same source 3 h earlier: its clock (and cap) is the one that stands now.
+        rule.install(mapOf(key to SportsLiveUnconfirmedCards.Sighting(t0 - 3 * hour, t0 - hour, rule.capOf(card))), t0) { }
+        assertEquals(before + 1, rule.changes.value)
+        // A restore that moves nothing tells nobody.
+        rule.install(mapOf(key to SportsLiveUnconfirmedCards.Sighting(t0 - 3 * hour, t0 - hour, rule.capOf(card))), t0) { }
+        assertEquals(before + 1, rule.changes.value)
+    }
+
+    @Test
     fun `restart after a quiet period keeps the clock`() {
         // #857: judged every 30 s for 30 h with nothing new (no new sighting), then the process dies: the saved last-seen
         // time is recent, so the next start still knows the card.
