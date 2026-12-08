@@ -72,11 +72,13 @@ jobs:
         with:
           ref: ${{ env.LIVE_BRANCH }}
           fetch-depth: 0
-          # Nothing in this job pushes; keep the token out of .git/config, away from Gradle.
-          persist-credentials: false
+          # Not persist-credentials: false: its auth removal walks submodules and fails on upstream's
+          # url-less libmpv-android gitlink (as in upstream-preview.yml). The token is dropped below.
 
       - name: Configure git
         run: |
+          # Nothing in this job pushes: drop the (read-only) checkout token before any merged code runs.
+          git config --local --unset-all http.https://github.com/.extraheader || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # The fork keeps its own README.md (.gitattributes: README.md merge=ours).
