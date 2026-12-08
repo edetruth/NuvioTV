@@ -635,8 +635,10 @@ class SportsLiveZapViewModel internal constructor(
         val ticking = combine(items, ticks, logos.revision, liveScores.logosLoaded, storedPicks) { panelList, _, _, loaded, picks ->
             Triple(panelList, loaded, picks)
         }
+        // The real Scores setting (status) and what is drawn (hidden while behind live): never swapped (#739 B3).
+        val modes = combine(liveScores.mode, shownMode) { real, shown -> real to shown }
         val unmatchedAndTruth = combine(liveScores.unmatched, panelTruth) { unmatched, truth -> unmatched to truth }
-        combine(ticking, liveScores.scores, liveScores.mode, shownMode, reveal.revealed, unmatchedAndTruth) { (panelList, loaded, picks), scores, scoresMode, shownScoresMode, revealed, (unmatched, truthSnapshot) ->
+        combine(ticking, liveScores.scores, modes, reveal.revealed, unmatchedAndTruth) { (panelList, loaded, picks), scores, (scoresMode, shownScoresMode), revealed, (unmatched, truthSnapshot) ->
             val list = panelList.shown
             // live.29 #581 (review #524a L4): the game playing is judged too when the panel's lists leave it out.
             val judged = panelTruthItems(panelList.all, SportsLiveZapSessions.current()?.current)
