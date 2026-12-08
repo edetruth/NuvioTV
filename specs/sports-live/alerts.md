@@ -127,7 +127,7 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   go (#839), also after the claim while it fades out (#868). A switch that ends after the first frame but before the player opens (Back, a newer zap) lets it go unheard,
   and an unclaimed hold goes after 5 s (#841). What plays never stops before that. No decoder for the hidden player
   (a TV that cannot run two): no link is marked, background starts stop for the rest of the app session only (nothing saved, the dual offers stay; #848), and this switch and later ones go the fallback B way
-  (a zap as before #804) (#840); the hidden player also yields its decoder to the full player's decoder recovery. No frame in time: what plays stays, "No working stream for <game> yet". Only
+  (checked first, like every switch: Watch, a pick and a zap alike, #840 #892 #894); the hidden player also yields its decoder to the full player's decoder recovery. No frame in time: what plays stays, "No working stream for <game> yet". Only
   preparation links (debrid, server, YouTube): stays, "Couldn't check <game> / Press Watch again to switch anyway"; Watch
   (or the same zap) on it again within 10 s switches as before. A failed zap stays on the game playing, no further skip
   (Q3). No dialog over the video while it looks up and starts (#738); a "Trying <game>... (still on <current>)" toast.
@@ -136,9 +136,17 @@ A card is on screen for 10 s (a lead change 12 s, Full time 6 s, passive kickoff
   never set to "No stream" by it.
 - **Where no background start may run** (`SportsLiveBackgroundStartRule`: dual screen on, picture-in-picture, a decoder
   limit seen on this TV by a preview or dual screen (#106), a hidden-player decoder failure earlier in this session (#848), low memory, or the debug property `debug.nuvio.bg_start=0`; the fallback B): the game is
-  checked first (`checkForSwitch`, an alert's Watch is not checked twice) and links no probe can test **stay** with
+  checked first and links no probe can test **stay** with
   "Couldn't check <game>" (the stop-rule split); Ready switches as before #804; dead and busy stay as above. Watch both
-  replaces nothing, so it still opens dual screen for such a game. CH± in the full player keeps its pre-#804 path there.
+  replaces nothing, so it still opens dual screen for such a game. **One rule for every entry** (live.35 B4, #892 #894 #902 #903;
+  `sportsLiveStepBeforeSwitch`): Watch (any screen, Matchday OK), an alert's Watch, a Choose stream pick and CH+/CH- or a
+  panel pick in the full player all go through the same check; only a *proven* link skips it: Dual Screen's pane playing
+  that link (Back keeps it, Close this side, Full screen, decoder fallback; a pane with no stream yet is proven only while
+  no pane plays, #902), or an alert the gate verified (a plain switch, never one cleared "at its first frame": on a TV with no second decoder that one is checked
+  after all, #892). A proven link starts no hidden player either (no third decoder). A pick is verified on the link picked
+  (dead: "No stream for <game>"; untestable: "Couldn't check", the same pick again within 10 s goes) and never falls
+  back on another link of the game, also in the background start (#903). A zap that finds no second decoder, or runs where no background
+  start may, checks the game first: not ready stays on what plays with the same toasts (#894). Replays keep their own path (spoiler rule).
 - "At tip-off" setting: Remind me (default) or Switch automatically (10 s countdown, never over a live game on screen,
   never for the no-stream note).
 - **Key precedence** (`SportsLiveActivitySeams.dispatchKeyEvent`): an alert card's keys (`SportsLiveAlertSurfaces`: a plain
@@ -188,6 +196,7 @@ ESPN game, or a game attached mid-way, are asked once):
 # Decisions
 - An untimed add-on card no score source confirms is not live to the alerts once past its sport's cap: no deferred kickoff offer, no score tracking (2026-12-04, #808)
 - Alert Watch makes before it breaks: dead stays + "No stream for X right now"; unknown is checked first while something plays; links that can't be tested switch as before; busy stays + busy message; browsing gets no extra check; guide picks and the dual picker unchanged (2026-12-04, #481)
+- One switch rule for every entry (2026-12-08, live.35 B4, #892 #894 #902 #903): zaps and picks check too; only a proven link skips; Principle 13 "check every switch path"
 - True make before break: every switch while something plays starts the game in a hidden player and shows it at its first frame (approach A); where no background start may run (dual, PiP, decoder limit, low memory, flag off) links that can't be tested stay (fallback B, stop-rule split); Ready links also go through the background start (Q1); preparation-only links stay with "Press Watch again to switch anyway" (Q2); a failed CH± stays, no skip chain (Q3); in-player Sources pick out of scope (#829, Q4); no "Back to <movie>" button (Q5); code constant + debug property, no user setting (Q6) (coordinator 2026-12-04, #804; reverses the "untestable links switch as before" part of #481)
 - ESPN-first: a Probably live game whose links can't be checked gets its kickoff card once, at once, no red, saying its streams can't be checked; no 20-min wait, no repeated searches, no "no stream yet" note (2026-11-25, #533)
 - Close finish only for profiles that follow a team or picked My sports; none under Hide (2026-11-25, #564 #566)
