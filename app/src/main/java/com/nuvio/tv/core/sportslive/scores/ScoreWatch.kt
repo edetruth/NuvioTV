@@ -1,8 +1,11 @@
 package com.nuvio.tv.core.sportslive.scores
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /**
@@ -15,7 +18,8 @@ import kotlinx.coroutines.flow.update
  * (`ExoPlayer.liveWindow().behindEdgeMs`), [stop] when it ends or the player leaves.
  */
 class WatchingNow {
-    data class Session(val cardKeys: Set<String>, val sourceId: String?, val behindLiveMs: Long? = null)
+    /** [paused]: the viewer paused this player (#739); null [behindLiveMs]: the stream's lag cannot be measured. */
+    data class Session(val cardKeys: Set<String>, val sourceId: String?, val behindLiveMs: Long? = null, val paused: Boolean = false)
 
     private val sessions = MutableStateFlow<Map<String, Session>>(emptyMap())
 
@@ -26,8 +30,8 @@ class WatchingNow {
     fun watch(owner: String, cardKeys: Set<String>, sourceId: String?) {
         if (cardKeys.isEmpty()) return stop(owner)
         sessions.update { all ->
-            val behind = all[owner]?.takeIf { it.cardKeys == cardKeys }?.behindLiveMs
-            all + (owner to Session(cardKeys, sourceId, behind))
+            val same = all[owner]?.takeIf { it.cardKeys == cardKeys }
+            all + (owner to Session(cardKeys, sourceId, same?.behindLiveMs, same?.paused ?: false))
         }
     }
 
@@ -40,6 +44,17 @@ class WatchingNow {
             if (current.behindLiveMs == rounded) all else all + (owner to current.copy(behindLiveMs = rounded))
         }
     }
+
+    /** [owner]'s player is paused (true) or playing; ignored while it plays nothing (#739). */
+    fun paused(owner: String, paused: Boolean) {
+        sessions.update { all ->
+            val current = all[owner] ?: return@update all
+            if (current.paused == paused) all else all + (owner to current.copy(paused = paused))
+        }
+    }
+
+    /** Whether a viewer is behind live in any player now ([ScoreWatch.anyBehind]): the one answer for every score in the player (#739). */
+    val scoresBehind: Flow<Boolean> get() = state.map { ScoreWatch.anyBehind(it.values) }.distinctUntilChanged()
 
     fun stop(owner: String) {
         sessions.update { if (owner in it) it - owner else it }
@@ -95,6 +110,19 @@ object ScoreWatch {
      * ahead). Its state stays, so an end card still comes, delayed.
      */
     fun masked(event: ScoreSnapshot): ScoreSnapshot = event.withResultWithheld().copy(watched = true)
+
+    /**
+     * #739 (owner 2026-12-02): the viewer is behind live when paused or more than [GO_LIVE_FROM_MS] behind the edge. A stream
+     * whose lag cannot be measured (null) counts only while paused, so it is not hidden all the time.
+     */
+    fun isBehind(session: WatchingNow.Session): Boolean =
+        session.paused || (session.behindLiveMs ?: 0L) > GO_LIVE_FROM_MS
+
+    /** Any player behind live: every score shown in the player is hidden meanwhile (simple rule: when unsure, hide). */
+    fun anyBehind(playing: Collection<WatchingNow.Session>): Boolean = playing.any(::isBehind)
+
+    /** The Scores setting as the player's own surfaces read it: Never show while the viewer is [behind] live (#739). */
+    fun playerMode(mode: ScoresMode, behind: Boolean): ScoresMode = if (behind) ScoresMode.OFF else mode
 
     /** What the player's live label says (`LIVE`, `LIVE · −0:45`, and from 10 s behind a Go live action). */
     data class LiveLabel(val behindMs: Long?, val offersGoLive: Boolean)

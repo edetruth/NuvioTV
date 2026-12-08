@@ -114,6 +114,9 @@ data class ScoreboardRow(
     /** A rest on this row reveals its score ([ZapPanelRow.revealable]). */
     val revealable: Boolean = false
 ) {
+    /** Its chip shows the score (Live or Final): the only place a tag derived from the score may show (#1032). */
+    val scoreShown: Boolean get() = chip is ScoreChip.Live || chip is ScoreChip.Final
+
     /** A followed team plays in it: the gold left bar. */
     val followed: Boolean get() = firstFollowed || secondFollowed || item.followed
 }
@@ -145,7 +148,8 @@ internal fun scoreboardRows(
         val endedGame = ended[row.item.streamKey]
         val snapshot = (scores[row.item.streamKey] ?: endedGame?.event).takeIf { scoresOn }
         scoreboardRowOf(row, snapshot, endedGame, nowMs, followsSide, GameArt.of(row.item, snapshot), tab)
-            .let { built -> excitement[row.item.streamKey]?.takeIf { built.group == ScoreboardGroup.LIVE }?.let { built.copy(excitement = it) } ?: built }
+            // A score-derived tag shows only where the score does (#1032): never on a "Score hidden" row.
+            .let { built -> excitement[row.item.streamKey]?.takeIf { built.group == ScoreboardGroup.LIVE && built.scoreShown }?.let { built.copy(excitement = it) } ?: built }
     }.sortedBy { it.group.ordinal }
 }
 
@@ -199,8 +203,10 @@ internal fun scoreboardRowOf(
         },
         tennisRound = tennisMatch?.title?.let(RoundLabel::of),
         leagueTag = tennisMatch?.let { event!!.league.league.uppercase() },
-        // Never for a spoiler-protected game (#151): "close game" tells how it is going.
-        closeGame = group == ScoreboardGroup.LIVE && !estimate && event != null && !event.spoilerProtected && CrunchTime.isCrunch(event)
+        // "Close game" tells how it is going: never for a spoiler-protected game (#151), nor while the chip hides the
+        // score (Hide before the reveal, #1032): it shows only where the score does.
+        closeGame = group == ScoreboardGroup.LIVE && !estimate && event != null && !event.spoilerProtected &&
+            (row.chip is ScoreChip.Live || row.chip is ScoreChip.Final) && CrunchTime.isCrunch(event)
     )
 }
 

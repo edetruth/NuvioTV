@@ -379,7 +379,7 @@ class PlayerRuntimeController(
         get() = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isMaskedInPlayer(contentId) ||
             com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.isMaskedInPlayer(currentVideoId)
     /** #686: the mask this player opened with holds for its life (released in [onCleared]). */
-    private val sportsLiveMaskPins = com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.pinPlaying(listOf(contentId, currentVideoId))
+    internal val sportsLiveMaskPins = com.nuvio.tv.ui.screens.sportslive.SportsLivePlayerPins().also { it.pin(listOf(contentId, currentVideoId)) }
     internal var currentSeason: Int? = initialSeason
     internal var currentEpisode: Int? = initialEpisode
     internal var currentEpisodeTitle: String? = initialEpisodeTitle
@@ -986,7 +986,7 @@ class PlayerRuntimeController(
     }
 
     fun onCleared() {
-        com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources.unpinPlaying(sportsLiveMaskPins)
+        sportsLiveMaskPins.unpinAll()
         // The player is gone: a running playing stretch ends here.
         com.nuvio.tv.core.sportslive.SportsLivePlayedTime.shared.onPlaying(contentId, playing = false)
         playerSession.close()

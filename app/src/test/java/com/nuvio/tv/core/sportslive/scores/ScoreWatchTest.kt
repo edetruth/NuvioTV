@@ -118,4 +118,71 @@ class ScoreWatchTest {
         watching.stop("q")
         assertTrue(watching.state.value.isEmpty())
     }
+
+    // #739 / #85: one rule for every score shown in the player while the viewer is behind live.
+    private fun playing(behind: Long? = null, paused: Boolean = false) = WatchingNow.Session(setOf("card"), "a", behind, paused)
+
+    @Test
+    fun `paused_hides_in_player_scores_with_line`() {
+        assertTrue(ScoreWatch.isBehind(playing(behind = 0L, paused = true)))
+        assertTrue(ScoreWatch.isBehind(playing(behind = null, paused = true)))
+        assertEquals(ScoresMode.OFF, ScoreWatch.playerMode(ScoresMode.SHOW, behind = true))
+        assertEquals(ScoresMode.OFF, ScoreWatch.playerMode(ScoresMode.HIDE_UNTIL_FOCUSED, behind = true))
+    }
+
+    @Test
+    fun `held_left_rewind_beyond_10s_hides`() {
+        assertFalse(ScoreWatch.isBehind(playing(behind = 10_000L)))
+        assertTrue(ScoreWatch.isBehind(playing(behind = 11_000L)))
+        assertFalse(ScoreWatch.isBehind(playing(behind = 0L)))
+    }
+
+    @Test
+    fun `unmeasurable_stream_hidden_only_when_paused`() {
+        assertFalse(ScoreWatch.isBehind(playing(behind = null)))
+        assertTrue(ScoreWatch.isBehind(playing(behind = null, paused = true)))
+    }
+
+    @Test
+    fun `back_at_live_restores`() {
+        val watching = WatchingNow()
+        watching.watch("p", setOf("card"), "a")
+        watching.paused("p", true)
+        assertTrue(ScoreWatch.anyBehind(watching.state.value.values))
+        watching.paused("p", false)
+        assertFalse(ScoreWatch.anyBehind(watching.state.value.values))
+        watching.behindLive("p", 40_000L)
+        assertTrue(ScoreWatch.anyBehind(watching.state.value.values))
+        watching.behindLive("p", 2_000L)
+        assertFalse(ScoreWatch.anyBehind(watching.state.value.values))
+        assertEquals(ScoresMode.SHOW, ScoreWatch.playerMode(ScoresMode.SHOW, behind = false))
+        // A pane that is not playing has no say; the pane furthest behind decides.
+        watching.watch("q", setOf("other"), "b")
+        watching.paused("q", true)
+        assertTrue(ScoreWatch.anyBehind(watching.state.value.values))
+        watching.stop("q")
+        assertFalse(ScoreWatch.anyBehind(watching.state.value.values))
+        assertFalse(ScoreWatch.anyBehind(emptyList()))
+    }
+
+    @Test
+    fun `the pause flag follows the same cards and is ignored while nothing plays`() {
+        val watching = WatchingNow()
+        watching.paused("p", true)
+        assertTrue(watching.state.value.isEmpty())
+        watching.watch("p", setOf("card"), "a")
+        watching.paused("p", true)
+        watching.watch("p", setOf("card"), "a")
+        assertTrue(watching.state.value.getValue("p").paused)
+        watching.watch("p", setOf("next"), "a")
+        assertFalse(watching.state.value.getValue("p").paused)
+    }
+
+    @Test
+    fun `pausing does not change the delay other games wait`() {
+        assertEquals(
+            ScoreWatch.delayMs(0L, false, listOf(playing(behind = 5_000L)), emptyMap()),
+            ScoreWatch.delayMs(0L, false, listOf(playing(behind = 5_000L, paused = true)), emptyMap())
+        )
+    }
 }

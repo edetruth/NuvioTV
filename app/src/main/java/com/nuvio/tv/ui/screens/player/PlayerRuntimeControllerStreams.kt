@@ -1475,7 +1475,7 @@ internal fun PlayerRuntimeController.loadStreamsForEpisode(
             when (result) {
                 is NetworkResult.Success -> {
                     val addonStreams = StreamAutoPlaySelector.orderAddonStreams(result.data, sourceOrder, preferredServerNames)
-                    val allStreams = SportsLiveExtraSources.spoilerSafeStreams(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId, inPlayer = true), addonStreams.flattenInSearchOrder(), inPlayer = true)
+                    val allStreams = SportsLiveExtraSources.spoilerSafeStreams(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, video.id, inPlayer = true), addonStreams.flattenInSearchOrder(), inPlayer = true)
                     val availableAddons = addonStreams.map { it.addonName }
                     val currentFilter = _uiState.value.episodeSelectedAddonFilter?.takeIf { it in availableAddons }
                     val filteredStreams = allStreams.filterByAddon(currentFilter)
@@ -1824,6 +1824,7 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
     hasRetriedCurrentStreamAfter416 = false
     resetErrorRetryState()
     currentVideoId = targetVideoId
+    sportsLiveMaskPins.pin(listOf(currentVideoId))
     currentSeason = targetVideo?.season ?: _uiState.value.episodeStreamsSeason ?: currentSeason
     currentEpisode = targetVideo?.episode ?: _uiState.value.episodeStreamsEpisode ?: currentEpisode
     currentEpisodeTitle = targetVideo?.title ?: _uiState.value.episodeStreamsTitle ?: currentEpisodeTitle
@@ -1953,6 +1954,7 @@ private fun PlayerRuntimeController.switchToEpisodeStreamCommon(
     hasRetriedCurrentStreamAfterMediaPeriodHolderCrash = false
 
     currentVideoId = targetVideo?.id ?: _uiState.value.episodeStreamsForVideoId ?: currentVideoId
+    sportsLiveMaskPins.pin(listOf(currentVideoId))
     currentSeason = targetVideo?.season ?: _uiState.value.episodeStreamsSeason ?: currentSeason
     currentEpisode = targetVideo?.episode ?: _uiState.value.episodeStreamsEpisode ?: currentEpisode
     currentEpisodeTitle = targetVideo?.title ?: _uiState.value.episodeStreamsTitle ?: currentEpisodeTitle
@@ -2418,7 +2420,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
             val streamToPlay = resolveRun?.resolved
             if (streamToPlay != null) {
                 // Sports & Live F2-1: a hidden replay's next episode is named with any score masked.
-                val shownStream = SportsLiveExtraSources.spoilerSafeStream(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId, inPlayer = true), streamToPlay, inPlayer = true)
+                val shownStream = SportsLiveExtraSources.spoilerSafeStream(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, nextVideo.id, inPlayer = true), streamToPlay, inPlayer = true)
                 val sourceName = (shownStream.name?.takeIf { it.isNotBlank() } ?: shownStream.addonName).trim()
                 for (remaining in 3 downTo 1) {
                     _uiState.update { current ->
@@ -2445,7 +2447,7 @@ internal fun PlayerRuntimeController.playNextEpisode(userInitiated: Boolean = fa
                     stream = shownStream,
                     forcedTargetVideo = nextVideo,
                     isAutoPlay = !userInitiated,
-                    fallbackStreams = SportsLiveExtraSources.spoilerSafeStreams(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, currentVideoId, inPlayer = true), StreamAutoPlaySelector.orderAddonStreams(lastSuccessData.orEmpty(), sourceOrder).flattenInSearchOrder(), inPlayer = true),
+                    fallbackStreams = SportsLiveExtraSources.spoilerSafeStreams(com.nuvio.tv.ui.screens.sportslive.sportsLiveSpoilerMaskId(contentId, nextVideo.id, inPlayer = true), StreamAutoPlaySelector.orderAddonStreams(lastSuccessData.orEmpty(), sourceOrder).flattenInSearchOrder(), inPlayer = true),
                     // Auto source selection picked it whether or not the user asked for the episode.
                     autoSelection = SourceFallbackHandoff.TriedSources(
                         keys = resolveRun.triedKeys,

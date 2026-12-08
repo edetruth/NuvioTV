@@ -68,4 +68,24 @@ class MatchdaySeamTest {
         assertEquals(emptyList<String>(), needed.filter { it !in screen })
         assertTrue("plain hiltViewModel only", Regex("""hiltViewModel\(\)""").findAll(screen).count() == 3)
     }
+
+    @Test
+    fun `no Matchday action sits behind a long press, every one has a plain OK path (328)`() {
+        // Cheap remotes and CEC bridges drop long presses (lesson 2026-11-23 #6): a Hold OK may only ever be a shortcut.
+        val ui = sources.filter { it.invariantSeparatorsPath.contains("/sportslive/matchday/") || it.name == "SportsLiveMatchdayFace.kt" }
+        assertTrue("the Matchday files must be scanned", ui.size >= 7)
+        val longPress = Regex("""onLongClick|[Ll]ongPress|isLongPress|repeatCount|downTime|combinedClickable""")
+        assertEquals(emptyList<String>(), ui.filter { longPress.containsMatchIn(it.readText()) }.map { it.name })
+    }
+
+    @Test
+    fun `one OK plays once, and the header with Full guide is drawn in every state (326 327)`() {
+        val screen = sources.single { it.name == "MatchdayScreen.kt" }.readText()
+        // OK goes through the one play guard (a held or double OK plays once).
+        assertTrue(screen.contains("guard.allow("))
+        // The header (Full guide, N new) is composed before the state's own content, so the top bar is reachable by D-pad
+        // from Offline, Nothing live, Loading and the games alike.
+        val header = screen.indexOf("MatchdayHeader(")
+        assertTrue("MatchdayHeader must come before the state switch", header in 0 until screen.indexOf("when (state) {"))
+    }
 }

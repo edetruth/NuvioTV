@@ -152,6 +152,19 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `a live game with no score and no clock says why, never a bare LIVE (1027)`() {
+        val bare = row(snapshot = inPlay).copy(chip = ScoreChip.Live(clock = null, score = null))
+        val game = MatchdayGame(bare, MatchdayTier.LIVE)
+        val noScore = MatchdayStatus("LIVE", strings.listedLive, live = true)
+        assertEquals(noScore, matchdayStatusOf(game, strings, "Ended", "8:30 PM", NOW))
+        assertEquals(MatchdayStatus("LIVE", "Watching", live = true), matchdayStatusOf(game, strings, "Ended", "8:30 PM", NOW, watching = "Watching"))
+        assertEquals(noScore, matchdayStatusOf(game.copy(row = bare.copy(chip = null)), strings, "Ended", "8:30 PM", NOW))
+        // A clock alone is still a reason: it shows.
+        val clockOnly = game.copy(row = bare.copy(chip = ScoreChip.Live(clock = "67'", score = null)))
+        assertNull(matchdayStatusOf(clockOnly, strings, "Ended", null, NOW, watching = "Watching").score)
+    }
+
+    @Test
     fun `a delay reads its own word and a game to come its start`() {
         val delayed = GameStatus.Postponed("Rain Delay", mayResume = true)
         assertEquals(MatchdayStatus("Delayed"), status(row().copy(status = delayed)))
@@ -166,6 +179,46 @@ class MatchdayStatusTest {
         assertEquals(MatchdayStatus("Ended"), status(row(snapshot = event)))
         val estimate = GameStatus.JustEnded(EndedGame(EndedSignal.ESTIMATE, NOW))
         assertEquals(MatchdayStatus("Probably ended"), status(row().copy(status = estimate)))
+    }
+
+    @Test
+    fun `OK on an ended game says Ended and every other game plays`() {
+        val ended = row(snapshot = event)
+        assertEquals(MatchdayTier.ENDED, matchdayTierOf(ended))
+        assertEquals(MatchdayOk.SAY_ENDED, matchdayOkOf(MatchdayGame(ended, MatchdayTier.ENDED)))
+        // A game only estimated to be over may still be on: OK plays it, as in Classic.
+        val estimate = row().copy(status = GameStatus.JustEnded(EndedGame(EndedSignal.ESTIMATE, NOW)))
+        assertEquals(MatchdayOk.PLAY, matchdayOkOf(MatchdayGame(estimate, matchdayTierOf(estimate))))
+        for (live in listOf(row(snapshot = inPlay), row())) assertEquals(MatchdayOk.PLAY, matchdayOkOf(MatchdayGame(live, matchdayTierOf(live))))
+    }
+
+    @Test
+    fun `a card tag is the league as Classic words it and never a round or a result`() {
+        assertEquals("NBA", matchdayCardTag(row(snapshot = inPlay), "Basketball", null))
+        // Classic's rule for a card with no ESPN league: the sport's word, upper case.
+        assertEquals("BASKETBALL", matchdayCardTag(row(), "Basketball", "Basketball"))
+        assertNull(matchdayCardTag(row(item("Somebody vs Somebody", "other")), null, null))
+    }
+
+    @Test
+    fun `a tag is the same under Hide and protection and a tennis round is never in it`() {
+        val shown = matchdayCardTag(row(snapshot = inPlay), "Basketball", null)
+        assertEquals(shown, matchdayCardTag(row(snapshot = inPlay, mode = ScoresMode.HIDE_UNTIL_FOCUSED), "Basketball", null))
+        assertEquals(shown, matchdayCardTag(row(snapshot = inPlay, protection = protect(inPlay)), "Basketball", null))
+        val a = TennisPlayer("Carlos Alcaraz", false, listOf(TennisSet(6)), setsWon = 1)
+        val b = TennisPlayer("Flavio Cobolli", false, listOf(TennisSet(3)))
+        fun side(player: TennisPlayer, short: String) = ScoreTeam(
+            id = null, abbreviation = null, displayName = player.name, shortDisplayName = short, name = short, location = null,
+            logo = null, score = player.setsWon, linescores = player.sets.map { it.games }
+        )
+        val match = ScoreSnapshot(
+            eventId = "tennis-live:2", league = EspnLeagueMap.ATP, startMs = START, state = ScoreState.IN, clockText = "1st",
+            isFinal = false, home = side(a, "Alcaraz"), away = side(b, "Cobolli"),
+            individual = TennisMatch("Final", listOf(a, b), TennisEnding.COMPLETED, live = true)
+        )
+        val tag = matchdayCardTag(row(item("Carlos Alcaraz vs Flavio Cobolli", "Tennis"), match), "Tennis", "Tennis")
+        assertEquals("ATP", tag)
+        assertFalse(tag!!.contains("final", ignoreCase = true))
     }
 
     @Test

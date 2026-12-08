@@ -101,6 +101,19 @@ class SportsLiveOtherStreamsTest {
         assertFalse(SportsLiveOtherStreams.isNotGameTitle(live("BYU vs Washington")))
     }
 
+    // #1032 item 4: a "team" that is a date, a weekday or a programme word names a programme, not a game.
+    @Test
+    fun `a side that is a date or a programme word is no game, a real club with such a word is`() {
+        assertTrue(SportsLiveOtherStreams.isNotGameTitle(live("TUE, 12/8 vs LALIGA HIGHLIGHT SHOW")))
+        assertTrue(SportsLiveOtherStreams.isNotGameTitle(live("Tuesday 8 December vs Bundesliga Magazine")))
+        assertTrue(SportsLiveOtherStreams.isNotGameTitle(live("2026-12-08 vs Serie A Recap")))
+        assertTrue(SportsLiveOtherStreams.isNotGameTitle(live("Arsenal vs Chelsea Preview Show")))
+        assertFalse(SportsLiveOtherStreams.isNotGameTitle(live("Connecticut Sun vs Phoenix Mercury")))
+        assertFalse(SportsLiveOtherStreams.isNotGameTitle(live("1860 Munich vs 1. FC Koln")))
+        assertFalse(SportsLiveOtherStreams.isNotGameTitle(live("Philadelphia 76ers vs San Francisco 49ers")))
+        assertFalse(SportsLiveOtherStreams.isNotGameTitle(live("Showdown FC vs Real Madrid")))
+    }
+
     @Test
     fun `ESPN's match keeps a row live whatever its title says, and a channel or a merged real copy never moves`() {
         val verdicts = SportsLiveNoEspnGames()

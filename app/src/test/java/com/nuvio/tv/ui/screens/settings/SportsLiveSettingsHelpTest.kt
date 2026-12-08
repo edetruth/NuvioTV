@@ -225,8 +225,11 @@ class SportsLiveSettingsHelpTest {
     }
 
     @Test
-    fun `hide until focused switches off only score alerts`() {
+    fun `hide until focused switches off only the alerts that need Show`() {
         assertEquals(SCORES_NOT_SHOW, SCORE_ALERTS.offReason(hideUntilFocused))
+        // #1040: close-game alerts under Hide say "not Show", never "Never show"; under Off they say Off.
+        assertEquals(SCORES_NOT_SHOW, CLOSE_GAME_ALERTS.offReason(hideUntilFocused))
+        assertEquals(SCORES_OFF, CLOSE_GAME_ALERTS.offReason(scoresOff))
         assertNull(SCORE_DELAY.offReason(hideUntilFocused))
         assertNull(CATCH_UP_ROW.offReason(hideUntilFocused))
     }
@@ -263,7 +266,7 @@ class SportsLiveSettingsHelpTest {
     @Test
     fun `a cause lists the rows it switches off right now in screen order`() {
         assertEquals(listOf(SCORE_DELAY, MY_TEAMS_SPOILERS, MY_TEAMS_RESULTS, SCORE_ALERTS, FULL_TIME_ALERTS, CLOSE_GAME_ALERTS, CATCH_UP_ROW), sportsLiveSwitchedOffBy(SCORES, scoresOff))
-        assertEquals(listOf(SCORE_ALERTS), sportsLiveSwitchedOffBy(SCORES, hideUntilFocused))
+        assertEquals(listOf(SCORE_ALERTS, CLOSE_GAME_ALERTS), sportsLiveSwitchedOffBy(SCORES, hideUntilFocused))
         assertEquals(emptyList<SportsLiveSetting>(), sportsLiveSwitchedOffBy(SCORES, SportsLiveSettingsUiState()))
         assertEquals(listOf(CATCH_UP_ROW), sportsLiveSwitchedOffBy(HOME_ROW, SportsLiveSettingsUiState(showHomeRow = false)))
         assertEquals(listOf(HOVER_PREVIEW), sportsLiveSwitchedOffBy(DATA_SAVER, SportsLiveSettingsUiState(dataSaver = true)))

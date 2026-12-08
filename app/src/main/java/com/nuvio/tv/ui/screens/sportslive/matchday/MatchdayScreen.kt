@@ -52,6 +52,8 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
 import com.nuvio.tv.core.sportslive.SportsLivePlayingGame
+import com.nuvio.tv.core.sportslive.SportsLiveToastKind
+import com.nuvio.tv.core.sportslive.SportsLiveToasts
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
@@ -215,8 +217,10 @@ internal fun MatchdayScreen(
     val holder = remember { MatchdayLayoutHolder() }
     val epoch = board?.settleEpoch ?: 0
     // #990: another profile drops the held layout.
-    val layout = remember(hub, epoch, feed.spoilerStamp, held, profileId) {
-        holder.update(hub, epoch, feed.spoilerStamp, held, profileId)
+    // #1028: "N new" also lays out the games a held layout withheld ([applied] counts its presses).
+    var applied by remember { mutableStateOf(0) }
+    val layout = remember(hub, epoch, feed.spoilerStamp, held, profileId, applied) {
+        holder.update(hub, epoch, feed.spoilerStamp, held, profileId, applied)
     }
     LaunchedEffect(layout != null) {
         if (layout == null || coldOpenOver) return@LaunchedEffect
@@ -301,9 +305,10 @@ internal fun MatchdayScreen(
     ) {
         MatchdayHeader(
             liveCount = layout?.liveCount ?: 0,
-            newRows = uiState.newLiveRows,
+            newRows = uiState.newLiveRows + (layout?.pending ?: 0),
             onShowNew = {
                 startRefocus()
+                applied++
                 viewModel.showNewRows()
             },
             onFullGuide = onFullGuide?.let { { openGuide(null, false) } },
@@ -490,6 +495,10 @@ private fun MatchdayHeader(
     }
 }
 
+/** [game] is the one the mini player plays (or another addon's copy of it). */
+private fun isWatching(game: MatchdayGame, mini: SportsLiveMiniState): Boolean =
+    mini is SportsLiveMiniState.Playing && SportsLivePlayingGame.isSameGame(game.row.item, mini.item)
+
 /** The stage and the shelves; every card has its own requester (by key) so focus can return to it. */
 @Composable
 private fun MatchdayBody(
@@ -506,11 +515,18 @@ private fun MatchdayBody(
     val strings = rememberGameStatusStrings()
     val endedWord = stringResource(R.string.sports_live_matchday_ended)
     val nowMs = System.currentTimeMillis()
+    // #1027: the game our mini player plays has its score and clock withheld on purpose; its card says so (Classic's "Watching").
+    val watchingWord = stringResource(R.string.sports_live_row_watching)
+    val miniPlaying by SportsLiveMiniPlayers.controller.state.collectAsState()
     val statusOf: (MatchdayGame) -> MatchdayStatus = { game ->
         val row = game.row
         val kickoff = (row.art?.let { art -> art.startMs?.takeIf { art.hasTimeOfDay } } ?: row.item.startMs?.takeIf { row.item.startHasTimeOfDay })
             ?.let { agendaTimeText(it) }
-        matchdayStatusOf(game, strings, endedWord, kickoff, nowMs)
+        matchdayStatusOf(game, strings, endedWord, kickoff, nowMs, watchingWord.takeIf { isWatching(game, miniPlaying) })
+    }
+    // #1002 (#998 F5): OK on a game that ended says so (the app's toast), it does not try to play.
+    val openGame: (MatchdayGame) -> Unit = { game ->
+        if (matchdayOkOf(game) == MatchdayOk.PLAY) play(game.row.item) else SportsLiveToasts.show(SportsLiveToastKind.INFO, endedWord)
     }
     val focusOf: (MatchdayGame, Boolean) -> Unit = { game, focused ->
         if (focused) {
@@ -529,7 +545,7 @@ private fun MatchdayBody(
                 MatchdayStage(
                     game = stage,
                     status = statusOf(stage),
-                    onClick = { play(stage.row.item) },
+                    onClick = { openGame(stage) },
                     onFocus = { focused -> focusOf(stage, focused) },
                     modifier = Modifier.focusRequester(cardRequesters.getOrPut(stage.row.item.streamKey) { FocusRequester() })
                 )
@@ -556,7 +572,7 @@ private fun MatchdayBody(
                             MatchdayCard(
                                 game = game,
                                 status = statusOf(game),
-                                onClick = { play(game.row.item) },
+                                onClick = { openGame(game) },
                                 onFocus = { focused -> focusOf(game, focused) },
                                 modifier = Modifier.focusRequester(cardRequesters.getOrPut(game.row.item.streamKey) { FocusRequester() })
                             )
