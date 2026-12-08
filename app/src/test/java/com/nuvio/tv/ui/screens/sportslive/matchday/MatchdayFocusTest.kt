@@ -46,6 +46,8 @@ class MatchdayFocusTest {
         startMs = NOW - HOUR, sport = "Basketball", startHasTimeOfDay = true, teams = SportsLiveTeams.parse(name)
     )
 
+    private fun k(name: String) = item(name).streamKey
+
     private fun game(name: String, status: GameStatus): MatchdayGame {
         val row = ScoreboardRow(
             item = item(name), group = ScoreboardGroup.LIVE, chip = null, art = null,
@@ -113,10 +115,10 @@ class MatchdayFocusTest {
     @Test
     fun `first focus - the stage, else the first card`() {
         val withStage = layout("S" to soon, "A" to live, "B" to live)
-        assertEquals(MatchdayFocus.Card("A"), focus(MatchdayScreenState.GAMES, withStage))
+        assertEquals(MatchdayFocus.Card(k("A")), focus(MatchdayScreenState.GAMES, withStage))
         val noStage = layout("P" to probably, "S" to soon)
-        assertEquals(MatchdayFocus.Card("P"), focus(MatchdayScreenState.GAMES, noStage))
-        assertEquals(MatchdayFocus.Card("S"), focus(MatchdayScreenState.NOTHING_LIVE, layout("S" to soon, "T" to soon)))
+        assertEquals(MatchdayFocus.Card(k("P")), focus(MatchdayScreenState.GAMES, noStage))
+        assertEquals(MatchdayFocus.Card(k("S")), focus(MatchdayScreenState.NOTHING_LIVE, layout("S" to soon, "T" to soon)))
     }
 
     @Test
@@ -131,7 +133,7 @@ class MatchdayFocusTest {
     @Test
     fun `a card takes over from loading only while nothing was pressed or placed`() {
         val arrived = layout("A" to live)
-        assertEquals(MatchdayFocus.Card("A"), focus(MatchdayScreenState.GAMES, arrived))
+        assertEquals(MatchdayFocus.Card(k("A")), focus(MatchdayScreenState.GAMES, arrived))
         assertEquals(MatchdayFocus.None, focus(MatchdayScreenState.GAMES, arrived, keyPressed = true))
         assertEquals(MatchdayFocus.None, focus(MatchdayScreenState.LOADING, null, keyPressed = true))
     }
@@ -139,7 +141,7 @@ class MatchdayFocusTest {
     @Test
     fun `no move after a key press or once focus was placed`() {
         val shown = layout("A" to live, "B" to live)
-        val memory = MatchdayFocusMemory().also { it.restedOn("B", shown) }
+        val memory = MatchdayFocusMemory().also { it.restedOn(k("B"), shown) }
         for (state in MatchdayScreenState.entries) {
             assertEquals("$state key", MatchdayFocus.None, focus(state, shown, memory, keyPressed = true))
             assertEquals("$state settled", MatchdayFocus.None, focus(state, shown, memory, settled = true))
@@ -160,39 +162,39 @@ class MatchdayFocusTest {
     @Test
     fun `return to the saved card`() {
         val before = layout("A" to live, "B" to live, "C" to live, "S" to soon)
-        val memory = MatchdayFocusMemory().also { it.restedOn("S", before) }
+        val memory = MatchdayFocusMemory().also { it.restedOn(k("S"), before) }
         // A fresh layout (a new visit) of the same games: the card left for the player is the one focused.
-        assertEquals(MatchdayFocus.Card("S"), focus(MatchdayScreenState.GAMES, layout("A" to live, "B" to live, "C" to live, "S" to soon), memory))
+        assertEquals(MatchdayFocus.Card(k("S")), focus(MatchdayScreenState.GAMES, layout("A" to live, "B" to live, "C" to live, "S" to soon), memory))
     }
 
     @Test
     fun `the saved card is gone, so the nearest one after it`() {
         val before = layout("A" to live, "B" to live, "C" to live, "D" to live)
-        val memory = MatchdayFocusMemory().also { it.restedOn("B", before) }
+        val memory = MatchdayFocusMemory().also { it.restedOn(k("B"), before) }
         val later = layout("A" to live, "C" to live, "D" to live)
-        assertEquals(MatchdayFocus.Card("C"), focus(MatchdayScreenState.GAMES, later, memory))
+        assertEquals(MatchdayFocus.Card(k("C")), focus(MatchdayScreenState.GAMES, later, memory))
         // None after it: the one before.
-        val last = MatchdayFocusMemory().also { it.restedOn("D", before) }
-        assertEquals(MatchdayFocus.Card("C"), focus(MatchdayScreenState.GAMES, layout("A" to live, "C" to live), last))
+        val last = MatchdayFocusMemory().also { it.restedOn(k("D"), before) }
+        assertEquals(MatchdayFocus.Card(k("C")), focus(MatchdayScreenState.GAMES, layout("A" to live, "C" to live), last))
     }
 
     @Test
     fun `the saved card is gone with nothing near it, so the first card`() {
-        val memory = MatchdayFocusMemory().also { it.restedOn("X", layout("X" to live)) }
-        assertEquals(MatchdayFocus.Card("A"), focus(MatchdayScreenState.GAMES, layout("A" to live, "S" to soon), memory))
+        val memory = MatchdayFocusMemory().also { it.restedOn(k("X"), layout("X" to live)) }
+        assertEquals(MatchdayFocus.Card(k("A")), focus(MatchdayScreenState.GAMES, layout("A" to live, "S" to soon), memory))
     }
 
     @Test
     fun `the saved card waits for the board when Back came after a long absence`() {
         // Over 90 s the old board is refused: Loading first. Nothing is focused until games exist, and then the saved card is.
-        val memory = MatchdayFocusMemory().also { it.restedOn("B", layout("A" to live, "B" to live)) }
+        val memory = MatchdayFocusMemory().also { it.restedOn(k("B"), layout("A" to live, "B" to live)) }
         assertEquals(MatchdayFocus.FullGuide, focus(MatchdayScreenState.LOADING, null, memory))
-        assertEquals(MatchdayFocus.Card("B"), focus(MatchdayScreenState.GAMES, layout("A" to live, "B" to live), memory))
+        assertEquals(MatchdayFocus.Card(k("B")), focus(MatchdayScreenState.GAMES, layout("A" to live, "B" to live), memory))
     }
 
     @Test
     fun `an empty layout has no card to focus`() {
-        val memory = MatchdayFocusMemory().also { it.restedOn("B", layout("B" to live)) }
+        val memory = MatchdayFocusMemory().also { it.restedOn(k("B"), layout("B" to live)) }
         assertEquals(MatchdayFocus.None, focus(MatchdayScreenState.GAMES, layout(), memory))
     }
 
@@ -201,11 +203,11 @@ class MatchdayFocusTest {
     @Test
     fun `a card is found on the stage or in its shelf`() {
         val shown = layout("A" to live, "B" to live, "P" to probably, "S" to soon)
-        assertEquals(MatchdayPlace.Stage, shown.placeOf("A"))
-        assertEquals(MatchdayPlace.InShelf(0, 0), shown.placeOf("B"))
-        assertEquals(MatchdayPlace.InShelf(1, 0), shown.placeOf("P"))
-        assertEquals(MatchdayPlace.InShelf(2, 0), shown.placeOf("S"))
-        assertNull(shown.placeOf("Z"))
+        assertEquals(MatchdayPlace.Stage, shown.placeOf(k("A")))
+        assertEquals(MatchdayPlace.InShelf(0, 0), shown.placeOf(k("B")))
+        assertEquals(MatchdayPlace.InShelf(1, 0), shown.placeOf(k("P")))
+        assertEquals(MatchdayPlace.InShelf(2, 0), shown.placeOf(k("S")))
+        assertNull(shown.placeOf(k("Z")))
     }
 
     @Test

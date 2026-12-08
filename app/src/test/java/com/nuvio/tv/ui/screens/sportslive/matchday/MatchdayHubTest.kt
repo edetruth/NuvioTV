@@ -269,10 +269,11 @@ class MatchdayHubTest {
     }
 
     @Test
-    fun `a postponed game that does not resume is left out of the hub`() {
+    fun `a postponed game that does not resume is called off in the hub`() {
         val postponed = inPlay(pacersEvent).copy(state = ScoreState.OFF, mayResume = false, clockText = "Postponed")
         val hub = hubOf(listOf(pacers), mapOf(pacers.streamKey to postponed)) as MatchdayHub.Ready
-        assertTrue(hub.games.isEmpty())
+        assertEquals(listOf(MatchdayTier.CALLED_OFF), hub.games.map { it.tier })
+        assertTrue(hub.live.isEmpty())
     }
 
     @Test

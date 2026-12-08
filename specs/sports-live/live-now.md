@@ -80,15 +80,16 @@ Live now / Upcoming / Channels / Replays / Results. Reached from Home, the secti
 The section is drawn from one place: `SportsLiveRootDestination` (SportsLiveNavGraph.kt) reads the look from
 `SportsLiveFaceStore` and draws `SportsLiveClassicFace` (today's screen, unchanged) or `SportsLiveMatchdayFace`. There is one
 route (`sports_live`) and one back stack entry, so every way in and back (sidebar, Home See all, setup, Back from a page or the
-player) lands on the same look and both share the same view models. Until M3 the preview constant is off: Classic always, and
-the Matchday face still draws Classic. Switching the look disposes the old face (its saved focus and scroll are not restored into
+player) lands on the same look and both share the same view models. The Matchday face draws [Matchday](/sports-live/matchday.md) (preview on, off for everyone
+until chosen) and Classic only behind its Full guide flag. Switching the look disposes the old face (its saved focus and scroll are not restored into
 the other). Source-checked by `SportsLiveFaceDispatchTest`.
 
-# Matchday tiers (M2, #266; nothing draws them yet)
+# Matchday tiers (M2, #266; drawn by Matchday since M3)
 `matchdayHubOf` (`sportslive/matchday/MatchdayHub.kt`) turns Live now's board rows into tiers from each row's own `status`, never its
 group (a settled row keeps its old group after its game ends). LIVE: `GameStatus.confirmedLive` (ESPN in play, a strict match).
 PROBABLY_LIVE: listed live with no ESPN match, Probably live, Checking, and a postponed game that may resume (no red). SOON:
-Starting soon and Upcoming. OUT: channels (checked first), finals, just ended, other postponed. LIVE N counts confirmed games only,
+Starting soon and Upcoming. ENDED: finals and just ended; CALLED_OFF: postponed or cancelled (both drawn only where the game was
+on screen already, #986). OUT: channels (checked first) and anything else. LIVE N counts confirmed games only,
 so it can be lower than Classic's count (owner decision). Scores off confirms nothing. The hub is Loading for a stale board
 (90 s), another tab, filter or More live view, a board built under another Scores mode (`SportsLiveBoard.mode`) or none, or one built before a my-teams switch went on (#954); it
 is NoAddons by Classic's rule. Scores are drawn only from `row.chip` / `row.tennis`. Both looks share one score feed
