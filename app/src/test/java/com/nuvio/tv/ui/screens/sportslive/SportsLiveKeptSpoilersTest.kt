@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.MainDispatcherRule
 import com.nuvio.tv.core.sportslive.SportsLiveCalmOpen
 import com.nuvio.tv.core.sportslive.SportsLiveEspnStarts
+import com.nuvio.tv.core.sportslive.SportsLiveSharedBuckets
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.EspnFixtures
 import com.nuvio.tv.core.sportslive.scores.EspnIndividualResults
@@ -324,7 +325,7 @@ class SportsLiveKeptSpoilersTest {
 
     private companion object {
         const val HOUR = 60 * 60_000L
-        const val TENNIS_FIXTURE = ""
+        const val TENNIS_FIXTURE = "espn_tennis_atp_live_20261115.json"
 
         val CLAIMED: ClaimedCatalog = run {
             val catalog = CatalogDescriptor(type = ContentType.fromString("tv"), rawType = "tv", id = "events", name = "Events")
