@@ -15,5 +15,8 @@ enum class SportsLiveFace {
             previewOn -> MATCHDAY
             else -> CLASSIC
         }
+
+        /** What the root draws for [face]: Classic until the choice is known and says Matchday, so nobody sees a blank first frame (#994). */
+        fun drawnFor(face: SportsLiveFace?): SportsLiveFace = face ?: CLASSIC
     }
 }

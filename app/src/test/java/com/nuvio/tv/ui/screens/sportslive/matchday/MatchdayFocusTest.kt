@@ -88,6 +88,19 @@ class MatchdayFocusTest {
     }
 
     @Test
+    fun `a game that went live on a held Starting soon shelf is never nothing live`() {
+        // #997: the layout is held, so the game keeps its SOON shelf; the screen follows the game's own tier.
+        for (now in listOf(live, probably)) {
+            val held = layout("S" to now, on = layout("S" to soon))
+            assertEquals(MatchdayTier.SOON, held.shelves.single().tier)
+            assertEquals(1, held.games.count { it.tier != MatchdayTier.SOON })
+            assertEquals(MatchdayScreenState.GAMES, stateOf(held))
+        }
+        // Still only starting soon: unchanged.
+        assertEquals(MatchdayScreenState.NOTHING_LIVE, stateOf(layout("S" to soon, on = layout("S" to soon))))
+    }
+
+    @Test
     fun `no followed teams is the same screen, with no empty shelf`() {
         // #333: a profile that follows nobody sees the games, never an empty Your Teams row or a gate.
         val shown = layout("A" to live, "P" to probably, "S" to soon)

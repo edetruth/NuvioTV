@@ -27,4 +27,12 @@ class SportsLiveFaceTest {
         assertEquals(SportsLiveFace.MATCHDAY, SportsLiveFace.of(true, available = true))
         assertEquals(SportsLiveFace.CLASSIC, SportsLiveFace.of(false, available = true))
     }
+
+    @Test
+    fun `the first frame is Classic until the choice says Matchday`() {
+        // #994: an unread choice draws Classic at once (never a blank frame); only a stored Matchday choice draws Matchday.
+        assertEquals(SportsLiveFace.CLASSIC, SportsLiveFace.drawnFor(null))
+        assertEquals(SportsLiveFace.CLASSIC, SportsLiveFace.drawnFor(SportsLiveFace.CLASSIC))
+        assertEquals(SportsLiveFace.MATCHDAY, SportsLiveFace.drawnFor(SportsLiveFace.MATCHDAY))
+    }
 }

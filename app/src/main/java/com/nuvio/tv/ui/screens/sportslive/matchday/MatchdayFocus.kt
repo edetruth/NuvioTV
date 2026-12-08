@@ -26,7 +26,8 @@ internal const val MATCHDAY_SLOW_LOADING_MS = 10_000L
 /**
  * The state for [hub] and its [layout] (null while loading or without add-ons). [unreachable]: Classic's empty-state verdict for
  * a list with nothing in it. "Nothing live right now" is said only when no game may be live: with Scores off every game sits
- * under Probably live, and saying nothing is live there would be a wrong claim.
+ * under Probably live, and saying nothing is live there would be a wrong claim. Decided from each game's own tier, never its
+ * shelf's: a held layout keeps a game that went live on its old shelf (#997).
  */
 internal fun matchdayScreenStateOf(hub: MatchdayHub, layout: MatchdayLayout?, unreachable: Boolean, slowLoading: Boolean): MatchdayScreenState = when {
     hub is MatchdayHub.NoAddons -> MatchdayScreenState.NO_ADDONS

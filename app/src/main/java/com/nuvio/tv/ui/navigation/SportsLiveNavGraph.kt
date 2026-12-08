@@ -402,8 +402,8 @@ internal fun SportsLiveRootDestination(navController: NavHostController) {
     // #697: read once per composition, so a return from a pushed page (same epoch) restores the saved focus and scroll,
     // and a fresh open (epoch bumped) starts at the top.
     val openEpoch = remember { SportsLiveFreshOpen.epoch }
-    // #321: the one place that picks the look (the preview is off in every build until M3); null = not read yet.
-    val face = hiltViewModel<SportsLiveFaceViewModel>().face.collectAsStateWithLifecycle().value ?: return
+    // #321: the one place that picks the look (the preview is off in every build until M3); an unread choice draws Classic (#994).
+    val face = SportsLiveFace.drawnFor(hiltViewModel<SportsLiveFaceViewModel>().face.collectAsStateWithLifecycle().value)
     key(openEpoch, face) {
         when (face) {
             SportsLiveFace.CLASSIC -> SportsLiveClassicFace(navController)
