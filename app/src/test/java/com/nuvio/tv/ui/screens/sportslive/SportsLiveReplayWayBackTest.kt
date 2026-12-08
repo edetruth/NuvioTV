@@ -465,13 +465,8 @@ class SportsLiveReplayWayBackTest {
 
     @Test
     fun `an in-player switch to a hidden replay pins the new video until the player closes`() = runTest {
-        val p = profiles()
-        val store = store(p, SportsLivePlayedTime { 0L })
-        runCurrent()
         val first = game("rv-sw-1")
         val second = game("rv-sw-2")
-        SportsLiveReplayGate.remember(listOf(first, second))
-        SportsLiveReplayGate.onRule(rule(ScoresMode.HIDE_UNTIL_FOCUSED))
         SportsLiveExtraSources.markSpoilerSafe(first.id, true)
         val pins = SportsLivePlayerPins().also { it.pin(listOf(first.id, null)) }
         // Switch (Episodes panel, Next Episode, autoplay) to a second hidden replay: it is pinned at the switch.
@@ -480,6 +475,7 @@ class SportsLiveReplayWayBackTest {
         pins.pin(listOf(second.id))
         // Its mask ends in the gate (revealed): the open player still masks both.
         SportsLiveExtraSources.markSpoilerSafe(second.id, false)
+        SportsLiveExtraSources.markSpoilerSafe(first.id, false)
         assertTrue(SportsLiveExtraSources.isMaskedInPlayer(first.id))
         assertTrue("the switched-to video stays masked", SportsLiveExtraSources.isMaskedInPlayer(second.id))
         pins.unpinAll()
