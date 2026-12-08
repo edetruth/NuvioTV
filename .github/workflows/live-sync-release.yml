@@ -78,7 +78,16 @@ jobs:
       - name: Configure git
         run: |
           # Nothing in this job pushes: drop the (read-only) checkout token before any merged code runs.
+          # checkout v6 keeps it in a separate file pulled in by includeIf; remove both.
+          git config --local --get-regexp '^includeif\..*\.path$' | while read -r key path; do
+            rm -f "${path}"
+            git config --local --unset-all "${key}"
+          done || true
           git config --local --unset-all http.https://github.com/.extraheader || true
+          if git config --get-regexp 'http\..*extraheader' >/dev/null; then
+            echo "Checkout token still in git config" >&2
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # The fork keeps its own README.md (.gitattributes: README.md merge=ours).
@@ -401,9 +410,11 @@ jobs:
           out_dir="${RUNNER_TEMP}/signed"
           for apk in "${out_dir}"/*.apk; do
             certs="$("${build_tools}apksigner" verify -v --print-certs "${apk}")"
-            signers="$(sed -nE 's/^Number of signers: ([0-9]+)$/\1/p' <<< "${certs}")"
-            digest="$(sed -nE 's/^Signer #1 certificate SHA-256 digest: ([0-9a-f]+)$/\1/p' <<< "${certs}")"
+            signers="$(sed -nE 's/^Number of signers: ([0-9]+)[[:space:]]*$/\1/p' <<< "${certs}")"
+            # Every certificate digest line, whatever this apksigner version calls the signer.
+            digest="$(sed -nE 's/^Signer.* certificate SHA-256 digest: ([0-9a-f]{64}).*$/\1/p' <<< "${certs}" | sort -u | paste -sd' ')"
             if [[ "${signers}" != "1" || "${digest}" != "${EXPECTED_CERT_SHA256}" ]]; then
+              grep -E 'Verified using|certificate SHA-256' <<< "${certs}" >&2 || true
               echo "$(basename "${apk}"): signers=${signers} cert=${digest}, expected ${EXPECTED_CERT_SHA256}" >&2
               exit 1
             fi
