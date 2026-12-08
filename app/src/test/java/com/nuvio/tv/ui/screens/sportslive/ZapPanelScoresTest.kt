@@ -425,7 +425,7 @@ class ZapPanelScoresTest {
     }
 
     @Test
-    fun `739 B3 pausing never changes a game's status: no snapshot past its length reads the same paused as playing`() = runPanelTest(mainDispatcherRule.dispatcher) {
+    fun `739 B3 pausing never changes a game's status, no snapshot past its length reads the same paused as playing`() = runPanelTest(mainDispatcherRule.dispatcher) {
         // ESPN unreachable: the covered game has no snapshot. Hiding scores while behind live must not make the panel estimate
         // it ended (the estimate gate read the player's "Never show" mode); its status stays what it is while playing.
         val provider = object : ScoreProvider {
