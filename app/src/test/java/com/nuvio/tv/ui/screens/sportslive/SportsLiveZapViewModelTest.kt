@@ -259,7 +259,13 @@ class SportsLiveZapViewModelTest {
         // Hiding the score while behind live must not change any STATUS: Scores is Show, an NBA game no feed has answered for
         // yet started 6 h ago, links found lately (so not overdue). Live now keeps it live (a covered game waits for its feed), so Up next must offer it paused too.
         val pacers = game("Indiana Pacers at Philadelphia 76ers")
-        val hawks = game("Atlanta Hawks at San Antonio Spurs").copy(startMs = System.currentTimeMillis() - 6 * 60 * 60_000L, startHasTimeOfDay = true)
+        val hawks = game("Atlanta Hawks at San Antonio Spurs").let {
+            it.copy(
+                sport = "Basketball", meta = it.meta.copy(genres = listOf("NBA", "Basketball")),
+                startMs = System.currentTimeMillis() - 6 * 60 * 60_000L, startHasTimeOfDay = true
+            )
+        }
+        assertTrue("an NBA card is covered by an ESPN feed", com.nuvio.tv.core.sportslive.scores.CoveredLeagues.of(hawks).isNotEmpty())
         val watch = SportsLiveGameWatch()
         val viewModel = fullTimeViewModel(MutableStateFlow(emptyMap()), ScoresMode.SHOW, pacers, listOf(hawks), watch = watch, recentLinks = true)
         try {
