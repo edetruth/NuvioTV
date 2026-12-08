@@ -369,7 +369,7 @@ class NightlySeriesTest {
         }
         assertEquals("setup must pool both games into one card", 1, pooled.size)
         val run = NightlySeries.TruthModel().run(series)
-        assertEquals(setOf("A"), run.crossSportAttached)
+        assertEquals("att=${run.attachedRows} mis=${run.misfiledTagAttached} sport=${pooled.map { com.nuvio.tv.core.sportslive.SportsLiveTeams.knownSport(it) }} alts=${pooled.map { it.alternates.size }}", setOf("A"), run.crossSportAttached)
         assertEquals(emptySet<String>(), run.misfiledTagAttached)
     }
 }
