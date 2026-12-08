@@ -953,6 +953,12 @@ class SportsLiveDualViewModel internal constructor(
         WatchingNow.shared.behindLive(dualWatchOwner(side), ms)
     }
 
+    /** A pane's viewer paused (true) or resumed it (#739), as the full player reports. */
+    fun onPaused(item: SportsLiveItem, paused: Boolean) {
+        val side = _state.value?.sideOf(item) ?: return
+        WatchingNow.shared.paused(dualWatchOwner(side), paused)
+    }
+
     /**
      * [item]'s pane player showed its first frame of [stream] (null: whatever the pane plays). A late
      * first frame of a link the pane already left (Try next link, a recovery) is ignored (#138).

@@ -14,6 +14,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveOtherStreams
 import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
 import com.nuvio.tv.core.sportslive.scores.FollowTarget
 import com.nuvio.tv.core.sportslive.scores.WatchingNow
+import com.nuvio.tv.core.sportslive.scores.ScoreWatch
 import com.nuvio.tv.core.sportslive.scores.FollowTargets
 import com.nuvio.tv.core.sportslive.scores.GameSection
 import com.nuvio.tv.core.sportslive.SportsLiveSportInference
@@ -447,6 +448,20 @@ class SportsLiveZapViewModel internal constructor(
     )
 
     /**
+     * #739 (owner 2026-12-02): the viewer is paused or more than 10 s behind live. Every score the player's own surfaces draw
+     * (banner chip, panel rows, Now playing, the end card) is hidden meanwhile: one rule, read here.
+     */
+    val scoresHidden: StateFlow<Boolean> = combine(WatchingNow.shared.scoresBehind, liveScores.mode) { behind, mode -> behind && mode != ScoresMode.OFF }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /**
+     * What the player DRAWS ([ScoreWatch.playerMode]): Never show while [scoresHidden]. Only draw code reads it. Status
+     * (live, over, estimated end, order) reads the real `liveScores.mode`, so hiding a score never changes a game's status (#739 B3).
+     */
+    private val shownMode: Flow<ScoresMode> =
+        combine(liveScores.mode, WatchingNow.shared.scoresBehind, ScoreWatch::playerMode)
+
+    /**
      * The zap banner (#76): "Switching to …" while a stream is looked up, then the arrival banner, with
      * logos, the score chip under the Scores setting (no score until it is read) and the next game.
      */
@@ -454,7 +469,7 @@ class SportsLiveZapViewModel internal constructor(
         combine(controller.resolving, controller.looking) { resolving, looking -> resolving to looking },
         arrival,
         liveScores.scores,
-        liveScores.mode.map<ScoresMode, ScoresMode?> { it }.onStart { emit(null) },
+        shownMode.map<ScoresMode, ScoresMode?> { it }.onStart { emit(null) },
         repo.endedKeys
     ) { (resolving, looking), arrived, scores, mode, ended ->
         resolving?.banner(switching = true, scores = scores, mode = mode, endedKeys = ended, known = logos)
@@ -620,8 +635,10 @@ class SportsLiveZapViewModel internal constructor(
         val ticking = combine(items, ticks, logos.revision, liveScores.logosLoaded, storedPicks) { panelList, _, _, loaded, picks ->
             Triple(panelList, loaded, picks)
         }
+        // The real Scores setting (status) and what is drawn (hidden while behind live): never swapped (#739 B3).
+        val modes = combine(liveScores.mode, shownMode) { real, shown -> real to shown }
         val unmatchedAndTruth = combine(liveScores.unmatched, panelTruth) { unmatched, truth -> unmatched to truth }
-        combine(ticking, liveScores.scores, liveScores.mode, reveal.revealed, unmatchedAndTruth) { (panelList, loaded, picks), scores, scoresMode, revealed, (unmatched, truthSnapshot) ->
+        combine(ticking, liveScores.scores, modes, reveal.revealed, unmatchedAndTruth) { (panelList, loaded, picks), scores, (scoresMode, shownScoresMode), revealed, (unmatched, truthSnapshot) ->
             val list = panelList.shown
             // live.29 #581 (review #524a L4): the game playing is judged too when the panel's lists leave it out.
             val judged = panelTruthItems(panelList.all, SportsLiveZapSessions.current()?.current)
@@ -702,7 +719,7 @@ class SportsLiveZapViewModel internal constructor(
             }
             val truthStatuses = fromTruth?.statuses.orEmpty()
             val grouped = groupPanelRows(
-                ordered + panelSplit.justEnded, boardScores, scoresMode, revealed, nowMs, ended, logos, keepOrder = true, unconfirmed = unconfirmed,
+                ordered + panelSplit.justEnded, boardScores, shownScoresMode, revealed, nowMs, ended, logos, keepOrder = true, unconfirmed = unconfirmed,
                 truth = truthStatuses
             )
             // #164: while the panel is open its order stays as it opened (rows update in place, new ones go to the end of
@@ -736,7 +753,7 @@ class SportsLiveZapViewModel internal constructor(
                 }
             }
             PanelLineup(
-                panelList, rows, scoresMode, boardScores, ended, revealed, nowMs, loaded, finished, favorites, awaiting,
+                panelList, rows, scoresMode, shownScoresMode, boardScores, ended, revealed, nowMs, loaded, finished, favorites, awaiting,
                 // live.29 step 7b (§1.7): probably live, waiting or not-started games are listed and zapped to, never counted
                 // live on the chips: their count is Live now's.
                 // #659 (review): classic, a game whose ESPN match has not started reads its start: listed, never counted live.
@@ -776,7 +793,7 @@ class SportsLiveZapViewModel internal constructor(
             val nowTruth = if (playingTruth == null || playingKey in current.truth) current.truth else current.truth + (playingKey to playingTruth)
             // #213: the game playing is served with no score or clock (Q18); Now playing, beside the picture, shows its
             // delayed score and clock as the rows do. Only its own row reads it: its other copies are never drawn.
-            val watchedScore = watchedScores[playingKey]?.takeIf { current.mode != ScoresMode.OFF }
+            val watchedScore = watchedScores[playingKey]?.takeIf { current.shownMode != ScoresMode.OFF }
                 // live.29 step 7b: under the ESPN-first list only for a game the truth pass serves (Live now's rule).
                 ?.takeUnless { sportsLiveTruthHides(it, playingTruth) }
             val boardScores = if (watchedScore == null) current.boardScores else current.boardScores + (playingKey to watchedScore)
@@ -785,7 +802,7 @@ class SportsLiveZapViewModel internal constructor(
             val nowRow = listed?.takeIf { watchedScore == null }
                 ?: groupPanelRows(
                     listOf(listed?.item ?: current.list.all.firstOrNull { it.streamKey == playingKey } ?: session.current),
-                    boardScores, current.mode, current.revealed, current.nowMs, current.ended, logos, truth = nowTruth
+                    boardScores, current.shownMode, current.revealed, current.nowMs, current.ended, logos, truth = nowTruth
                 ).firstOrNull()?.let { built -> listed?.let { built.copy(placed = it.placed, isNew = it.isNew, gone = it.gone) } ?: built }
             // J7: the game played before this one, while it is still live and in the panel's filter, under Now playing.
             val backItem = SportsLiveJustWatched.shared.justWatched(
@@ -794,7 +811,7 @@ class SportsLiveZapViewModel internal constructor(
             )
             val backRow = backItem?.let { item ->
                 current.rows.firstOrNull { it.item.streamKey == item.streamKey }
-                    ?: groupPanelRows(listOf(item), boardScores, current.mode, current.revealed, current.nowMs, current.ended, logos, truth = current.truth).firstOrNull()
+                    ?: groupPanelRows(listOf(item), boardScores, current.shownMode, current.revealed, current.nowMs, current.ended, logos, truth = current.truth).firstOrNull()
             }
             val drawn = (if (nowRow == null || nowRow in current.rows) current.rows else current.rows + nowRow)
                 .let { rows -> if (backRow == null || backRow in rows) rows else rows + backRow }
@@ -814,7 +831,7 @@ class SportsLiveZapViewModel internal constructor(
                     if (current.truth.isEmpty()) counts else counts.filterValues { it > 0 }
                 },
                 // #83: each row drawn as the Scoreboard draws it.
-                boards = panelBoards(drawn, boardScores, current.mode, current.revealed, current.nowMs, current.ended, current.list.followed, liveScores.unmatched.value, current.favorites)
+                boards = panelBoards(drawn, boardScores, current.shownMode, current.revealed, current.nowMs, current.ended, current.list.followed, liveScores.unmatched.value, current.favorites)
                     .let { boards -> withPanelAwaiting(boards, current.awaiting) }
                     .associateBy { it.board.item.streamKey },
                 boxScores = current.rows
@@ -842,7 +859,7 @@ class SportsLiveZapViewModel internal constructor(
             )
             // Laid out here, off the main thread.
             state.guide
-            ShownGamesLog.noteItems(if (guideTable.value) ShownGamesLog.TABLE else ShownGamesLog.PANEL, current.rows.map { it.item }, current.boardScores.takeIf { current.mode != ScoresMode.OFF })
+            ShownGamesLog.noteItems(if (guideTable.value) ShownGamesLog.TABLE else ShownGamesLog.PANEL, current.rows.map { it.item }, current.boardScores.takeIf { current.shownMode != ScoresMode.OFF })
             ShownPanel(current, state, session)
         }
     }.flowOn(computeDispatcher)
@@ -972,17 +989,20 @@ class SportsLiveZapViewModel internal constructor(
                 // The directory moving re-places the game (live.20): an untagged game is tracked once its league is known.
                 playerStarted.flatMapLatest { started ->
                     if (started) {
-                        combine(liveScores.scores, liveScores.mode, TeamDirectory.shared.revision) { scores, mode, _ ->
-                            scores[item.streamKey] to mode
+                        combine(liveScores.scores, liveScores.mode, TeamDirectory.shared.revision, scoresHidden) { scores, mode, _, hidden ->
+                            Triple(scores[item.streamKey], mode, hidden)
                         }
                     } else {
                         emptyFlow()
                     }
-                }.collect { (snapshot, mode) ->
+                }.collect { (snapshot, mode, hidden) ->
                     nowMode = mode
                     nowTracker.update(listOf(playerTrackedCard(item)), enabled = mode != ScoresMode.OFF)
+                    // #739: no end card while behind live; it comes when the viewer is back at live (this runs again then).
+                    // #1048: the bookkeeping runs hidden too; only the end card waits.
                     gameWatch.note(item.id, ScoreChips.matchedEvent(item, snapshot))
                     if (SportsLiveFullTimeToasts.isLive(item, snapshot)) nowSeenLive = true
+                    if (hidden) return@collect
                     val toast = SportsLiveFullTimeToasts.of(item, snapshot, mode, nowSeenLive) ?: return@collect
                     raiseEnd(GameEndReason.FINAL, streamStopped = false, eventId = toast.eventId)
                 }
@@ -1028,6 +1048,11 @@ class SportsLiveZapViewModel internal constructor(
     /** How far the player is behind its live edge (its live window, polled by the overlay; null: unknown). */
     fun onBehindLive(ms: Long?) {
         WatchingNow.shared.behindLive(watchOwner, ms)
+    }
+
+    /** The viewer paused (true) or resumed the game playing (#739): while paused, every score in the player hides. */
+    fun onPaused(paused: Boolean) {
+        WatchingNow.shared.paused(watchOwner, paused)
     }
 
     /** "Scores ahead? +15 s" (Q18, #85): one more press for the source playing; its new seconds, or null. */
@@ -1621,7 +1646,7 @@ class SportsLiveZapViewModel internal constructor(
      * score open; null without one or under Scores Off.
      */
     private fun strictGame(current: PanelLineup, item: SportsLiveItem): ScoreSnapshot? {
-        if (current.mode == ScoresMode.OFF) return null
+        if (current.shownMode == ScoresMode.OFF) return null
         val snapshot = current.boardScores[item.streamKey] ?: liveScores.scores.value[item.streamKey]
         // A tennis match (#160) has a score but no Game page.
         return ScoreChips.matchedEvent(item, snapshot)?.takeIf { it.individual == null }
@@ -1659,7 +1684,7 @@ class SportsLiveZapViewModel internal constructor(
         val replay = item.kind == com.nuvio.tv.domain.model.SportsLiveKind.REPLAY
         return SportsLiveGameRequest(
             event,
-            revealed = !replay && (current?.mode == ScoresMode.SHOW || item.streamKey in current?.revealed.orEmpty()),
+            revealed = !replay && (current?.shownMode == ScoresMode.SHOW || item.streamKey in current?.revealed.orEmpty()),
             spoilerSafe = replay,
             homeFirst = sportsLiveGameHomeFirst(item, event),
             card = item,
@@ -1765,7 +1790,10 @@ internal const val FULL_TIME_PENDING_MS = 60_000L
 private data class PanelLineup(
     val list: PanelList,
     val rows: List<ZapPanelRow>,
+    /** The real Scores setting: status logic only. */
     val mode: ScoresMode,
+    /** What is drawn ([ScoreWatch.playerMode]): draw code only. */
+    val shownMode: ScoresMode,
     val boardScores: Map<String, ScoreSnapshot>,
     val ended: Map<String, EndedGame>,
     val revealed: Set<String>,

@@ -263,6 +263,20 @@ class SportsLiveAlertEngineTest {
     }
 
     @Test
+    fun `now_playing_chip_hidden_while_behind - toasts with a score wait out a viewer behind live, the kickoff does not`() {
+        val on = SportsLiveAlertSettings()
+        val score = SportsLiveAlert.ScoreChange(card, live(10, 11), ScoreSide.AWAY)
+        val fullTime = SportsLiveAlert.FullTime(card, final(101, 99), namesOnly = false)
+        val crunch = SportsLiveAlert.Crunch(card, live(10, 11), io.mockk.mockk(relaxed = true), namesOnly = false)
+        val kickoff = SportsLiveAlert.Kickoff(card, null)
+        assertEquals(null, SportsLiveAlertEngine.stillShowable(score, ScoresMode.SHOW, on, scoresBehind = true))
+        assertEquals(null, SportsLiveAlertEngine.stillShowable(fullTime, ScoresMode.SHOW, on, scoresBehind = true))
+        assertEquals(null, SportsLiveAlertEngine.stillShowable(crunch, ScoresMode.SHOW, on, scoresBehind = true))
+        assertEquals(kickoff, SportsLiveAlertEngine.stillShowable(kickoff, ScoresMode.SHOW, on, scoresBehind = true))
+        assertEquals(score, SportsLiveAlertEngine.stillShowable(score, ScoresMode.SHOW, on, scoresBehind = false))
+    }
+
+    @Test
     fun `a queued toast is checked against the Scores setting and switches before it shows`() {
         val score = SportsLiveAlert.ScoreChange(card, live(10, 11), ScoreSide.AWAY)
         val fullTime = SportsLiveAlert.FullTime(card, final(101, 99), namesOnly = false)
