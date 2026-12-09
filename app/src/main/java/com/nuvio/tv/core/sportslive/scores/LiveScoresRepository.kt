@@ -202,6 +202,15 @@ class LiveScoresRepository internal constructor(
      */
     val watchedScores: StateFlow<Map<String, ScoreSnapshot>> = watchedOutput.asStateFlow()
 
+    /**
+     * #1049: whether [eventId] is being watched while the viewer is behind live ([ScoreWatch.behindOnWatched]), for its Game
+     * page. From the playing cards' last match ([watchedLocked]'s source), never [watchedScores]: those are dropped while no
+     * screen collects [scores] (the mini player under the Game page).
+     */
+    fun behindWatched(eventId: String): Flow<Boolean> =
+        combine(watching.state, lastMatched) { sessions, matched -> ScoreWatch.behindOnWatched(sessions.values, matched, eventId) }
+            .distinctUntilChanged()
+
     private val holdOutput = MutableStateFlow<Long?>(null)
 
     /**
@@ -389,7 +398,7 @@ class LiveScoresRepository internal constructor(
      * collects [scores], so [withheldResults] keeps holding a game being watched (the mini player under a Game page).
      * Read for the hold only, never served. Guarded by [lock].
      */
-    private val lastMatched = HashMap<String, ScoreSnapshot>()
+    private val lastMatched = MutableStateFlow<Map<String, ScoreSnapshot>>(emptyMap())
     /** The keys of [raw] matched as piggyback cards (#206), for [attachments]. */
     private var piggybackKeys: Set<String> = emptySet()
 
@@ -1236,7 +1245,7 @@ class LiveScoresRepository internal constructor(
      */
     private fun watchedLocked(): Set<String> {
         val sessions = playing
-        return if (sessions.isEmpty()) emptySet() else ScoreWatch.watchedEvents(sessions, lastMatched)
+        return if (sessions.isEmpty()) emptySet() else ScoreWatch.watchedEvents(sessions, lastMatched.value)
     }
 
     /**
@@ -1604,10 +1613,8 @@ class LiveScoresRepository internal constructor(
         piggybackKeys = piggybacks.mapNotNullTo(HashSet()) { entry -> entry.card.key.takeIf { it in matched } }
         keptShown = if (kept.isEmpty()) emptyMap() else keptLocked(matched, nowMs)
         val playingKeys = playing.flatMapTo(HashSet()) { it.cardKeys }
-        lastMatched.keys.retainAll(playingKeys)
         // #1031 D: a kept score drawn counts as matched (the matcher accepted it), so a card playing from it is held too.
-        keptShown.forEach { (key, keptCard) -> lastMatched[key] = keptCard.snapshot }
-        lastMatched.putAll(matched)
+        lastMatched.value = lastMatched.value.filterKeys { it in playingKeys } + keptShown.mapValues { (_, keptCard) -> keptCard.snapshot } + matched
         matchedStates.value = matched.values.associate { it.eventId to it.state }
         unmatchedOutput.value = unmatchedKeys.toSet()
         awaitingOutput.value = awaiting

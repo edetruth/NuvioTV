@@ -302,6 +302,7 @@ fun SportsLiveGameScreen(
             reminded = remindCard?.let { reminders.isReminded(it) } ?: remindEvent?.let { reminders.isReminded(it) } ?: false,
             // A replay's or a saved game's page (#151): "Reveal result".
             revealResult = state.spoilerProtected || state.spoilerSafe,
+            revealBehind = state.revealsBehindLive,
             onAction = { action ->
                 when (action) {
                     GameAction.WATCH -> liveCard?.let { playViewModel.play(it) }
@@ -692,6 +693,8 @@ private fun GameActionRow(
     onAction: (GameAction) -> Unit,
     onMore: () -> Unit,
     revealResult: Boolean = false,
+    /** #1049: scores hold because the viewer is behind live: Reveal says so. */
+    revealBehind: Boolean = false,
     /** Up from the row: a header team with a Team page (BUG12); null stays put. */
     upFocus: FocusRequester? = null
 ) {
@@ -726,7 +729,11 @@ private fun GameActionRow(
                             GameAction.WATCH -> R.string.sports_live_watch
                             GameAction.REMIND -> if (reminded) R.string.sports_live_cancel_reminder else R.string.sports_live_remind_me
                             GameAction.REPLAY -> R.string.sports_live_game_watch_replay
-                            GameAction.REVEAL -> if (revealResult) R.string.sports_live_game_reveal_result else R.string.sports_live_game_reveal
+                            GameAction.REVEAL -> when {
+                                revealBehind -> R.string.sports_live_game_reveal_behind
+                                revealResult -> R.string.sports_live_game_reveal_result
+                                else -> R.string.sports_live_game_reveal
+                            }
                         }
                     ),
                     style = SportsLiveTokens.style(SportsLiveTokens.Type.Button),

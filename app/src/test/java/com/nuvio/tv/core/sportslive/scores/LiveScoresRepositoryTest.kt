@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1838,6 +1839,32 @@ class LiveScoresRepositoryTest {
         runCurrent()
         assertTrue(repo.withheldResults(listOf(pacers.eventId), settings.value).isEmpty())
         assertTrue(results.heldFinals(listOf(final)).isEmpty())
+        repo.untrack(SECTION)
+    }
+
+    @Test
+    fun `the watched game's Game page stays behind live when no screen collects the live scores (1049)`() = runTest {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48, "Q3 4:00"))) }
+        val repo = repository("2026-11-15T19:00:00Z")
+        val looking = collect(repo)
+        watching.watch("mini", setOf(pacersCard.streamKey), "addon-a")
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        // The Game page opens over the mini player: the screen under it stops collecting, and nothing else does.
+        looking.cancel()
+        runCurrent()
+        assertTrue(repo.watchedScores.value.isEmpty())
+        val behind = repo.behindWatched(pacers.eventId)
+        assertFalse(behind.first())
+        watching.paused("mini", true)
+        assertTrue(behind.first())
+        assertFalse(repo.behindWatched("other-game").first())
+        // Back at live, then watching stopped: not behind.
+        watching.paused("mini", false)
+        assertFalse(behind.first())
+        watching.paused("mini", true)
+        watching.stop("mini")
+        assertFalse(behind.first())
         repo.untrack(SECTION)
     }
 
