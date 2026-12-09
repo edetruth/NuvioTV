@@ -56,6 +56,9 @@ class WatchingNow {
     /** Whether a viewer is behind live in any player now ([ScoreWatch.anyBehind]): the one answer for every score in the player (#739). */
     val scoresBehind: Flow<Boolean> get() = state.map { ScoreWatch.anyBehind(it.values) }.distinctUntilChanged()
 
+    /** [scoresBehind] now: what an end card is drawn with when raised, in step with the pause that came just before it (#1083). */
+    val behindNow: Boolean get() = ScoreWatch.anyBehind(sessions.value.values)
+
     fun stop(owner: String) {
         sessions.update { if (owner in it) it - owner else it }
     }

@@ -77,7 +77,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import com.nuvio.tv.core.sportslive.scores.ScoreChipStrings
+import com.nuvio.tv.core.sportslive.scores.ScoreWatch
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.scores.WatchingNow
 import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.GameInfoKeyAction
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveGameInfoKeys
@@ -246,6 +248,8 @@ fun SportsLiveDualScreen(
     // pane counts as focused for Hide until focused.
     val scores by scoresViewModel.scores.collectAsStateWithLifecycle()
     val scoresMode by scoresViewModel.mode.collectAsStateWithLifecycle()
+    // #1082: an ended pane's card draws in the player's mode: no final score while a viewer is behind live.
+    val scoresBehind by WatchingNow.shared.scoresBehind.collectAsStateWithLifecycle(initialValue = WatchingNow.shared.behindNow)
     val revealed by scoresViewModel.revealed.collectAsStateWithLifecycle()
     // The open picker's games are scored too (live.23 TV test): its rows show their logos and scores.
     val paneItems = remember(dual.left.item, dual.right.item, pairPicker) { listOf(dual.left.item, dual.right.item) + pairPicker.orEmpty() }
@@ -529,7 +533,7 @@ fun SportsLiveDualScreen(
             if (layoutReady) Side.entries.forEach { side ->
                 val tile = DualGeometry.tile(side, dual.layout, maxWidth, maxHeight)
                 // An ended pane's card reads the game's latest final (live.23 TV test: it said Game over only).
-                val pane = dual.pane(side).withLatestEndScore(scores[dual.pane(side).item.streamKey], scoresMode)
+                val pane = dual.pane(side).withLatestEndScore(scores[dual.pane(side).item.streamKey], scoresMode?.let { ScoreWatch.playerMode(it, scoresBehind) })
                 DualPaneView(
                     pane = pane,
                     handoff = handoffFrame?.takeIf { dualShowsHandoffFrame(it.atMs, handoffKey, pane, System.currentTimeMillis()) }?.image,

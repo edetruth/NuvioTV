@@ -47,6 +47,48 @@ class SportsLiveBehindLiveGuardTest {
     }
 
     @Test
+    fun `1079 the overlay holds a pending end card behind live and the stopped card draws in the player mode`() {
+        val overlay = src("ui/screens/player/SportsLiveZapOverlay.kt")
+        assertTrue(Regex("""val endShown = [^\n]*!endCardHeld""").containsMatchIn(overlay))
+    }
+
+    /** The arguments of each call [call] matches in [text], up to its closing parenthesis. */
+    private fun callArgs(text: String, call: Regex): List<String> = call.findAll(text).map { match ->
+        var depth = 1
+        var at = match.range.last + 1
+        while (depth > 0) {
+            when (text[at]) { '(' -> depth++; ')' -> depth-- }
+            at++
+        }
+        text.substring(match.range.last + 1, at - 1)
+    }.toList()
+
+    @Test
+    fun `1082 1083 every end card is drawn in the player's mode, Box score only under a known mode`() {
+        val playerMode = "ScoreWatch.playerMode("
+        var built = 0
+        File("src/main/java").walkTopDown().filter { it.extension == "kt" }.forEach { file ->
+            val text = file.readText()
+            callArgs(text, Regex("""(?<![\w.])SportsLiveEndCard\(""")).filterNot { it.trimStart().startsWith("val ") }.forEach { args ->
+                built++
+                val mode = Regex("""\bmode = ([^\n]*)""").find(args)?.groupValues?.get(1)?.trimEnd(',', ' ')
+                assertTrue("${file.name}: an end card without its mode: $args", mode != null)
+                // Through the player's mode, inline or through a val that is.
+                val drawn = mode!!.contains(playerMode) ||
+                    Regex("""val ${Regex.escape(mode)} = [^\n]*${Regex.escape(playerMode)}""").containsMatchIn(text)
+                assertTrue("${file.name}: an end card drawn with the raw Scores mode ($mode)", drawn)
+                val boxScore = Regex("""\bboxScore = ([^\n]*)""").find(args)!!.groupValues[1]
+                assertTrue("${file.name}: Box score under an unknown mode ($boxScore)", boxScore.startsWith("false") || boxScore.contains("$mode != null"))
+            }
+            // A card redrawn with the latest score keeps the player's mode (its declaration aside).
+            callArgs(text, Regex("""(?<!fun DualPane)\.withLatestEndScore\(""")).forEach { args ->
+                assertTrue("${file.name}: an end card redrawn with the raw Scores mode: $args", args.contains(playerMode))
+            }
+        }
+        assertTrue("the full player's and the dual panes' end cards", built >= 2)
+    }
+
+    @Test
     fun `all three players report a pause and the alerts drop score toasts behind live`() {
         assertTrue(src("ui/screens/player/SportsLiveZapOverlay.kt").contains("onPaused = viewModel::onPaused"))
         assertTrue(src("ui/screens/sportslive/dual/DualPlayers.kt").contains("onPaused(item, !player.playWhenReady)"))

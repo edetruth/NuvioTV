@@ -13,7 +13,9 @@ import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.SportsLiveTriedGames
 import com.nuvio.tv.core.sportslive.scores.EspnFixtures
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreWatch
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.scores.WatchingNow
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveEndCard
@@ -49,6 +51,7 @@ class DualEndCardScoreTest {
     @After
     fun tearDown() {
         SportsLiveTriedGames.shared.clear()
+        Side.entries.forEach { WatchingNow.shared.stop(dualWatchOwner(it)) }
     }
 
     private fun title(card: SportsLiveEndCard?) = SportsLiveGameEnd.title(card!!.item, card.snapshot, card.mode, strings)
@@ -82,6 +85,33 @@ class DualEndCardScoreTest {
         val right = viewModel.state.value!!.right
         assertEquals(PaneStatus.Ended, right.status)
         assertEquals(final, title(right.end))
+    }
+
+    @Test
+    fun `1082 a pane that ends while a viewer is behind live reads Game over, its final once back at live`() = runTest(mainDispatcherRule.dispatcher) {
+        val viewModel = SportsLiveDualViewModel(
+            resolve = { item -> dualStream(item.id) },
+            endedKeys = { emptySet() },
+            session = SportsLiveDualSession(other, game, listOf(other, game), null, SportsLiveTab.LIVE_NOW),
+            recoveryBudget = SportsLiveRecoveryBudget(),
+            gameWatch = SportsLiveGameWatch(SportsLiveEndedGames()),
+            endActions = flowOf(SportsLiveGameEndAction.MOVE),
+            scoresModes = flowOf(ScoresMode.SHOW),
+            scoreOf = { item -> palace.takeIf { item == game } }
+        )
+        runCurrent()
+        viewModel.onFirstFrame(other)
+        viewModel.onFirstFrame(game)
+        // The right pane is paused when its stream stops.
+        viewModel.onPaused(game, true)
+        viewModel.onUnhealthy(game, SportsLiveStreamHealth.Problem.UNEXPECTED_END)
+        val right = viewModel.state.value!!.right
+        assertEquals(PaneStatus.Ended, right.status)
+        assertEquals("Game over", title(right.end))
+        // The screen redraws the card with the player's mode: still Game over behind live, the final once back.
+        assertEquals("Game over", title(right.withLatestEndScore(palace, ScoreWatch.playerMode(ScoresMode.SHOW, WatchingNow.shared.behindNow)).end))
+        viewModel.onPaused(game, false)
+        assertEquals(final, title(right.withLatestEndScore(palace, ScoreWatch.playerMode(ScoresMode.SHOW, WatchingNow.shared.behindNow)).end))
     }
 
     @Test
