@@ -1,0 +1,37 @@
+name: flk stress (temporary)
+on:
+  push:
+    branches: ['ci/l35-flk-stress']
+permissions:
+  contents: read
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ['3717e976b', '37da7a502']
+        load: ['0', '1']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Dummy local properties
+        run: |
+          touch local.properties local.dev.properties
+          if [ -f native/usenet/scripts/fetch_prebuilts.py ]; then python3 native/usenet/scripts/fetch_prebuilts.py; fi
+      - name: Loop the two tests 10 times
+        run: |
+          if [ "${{ matrix.load }}" = "1" ]; then for i in 1 2 3 4; do (yes > /dev/null &) ; done; fi
+          for i in $(seq 1 10); do
+            ./gradlew :app:testFullDebugUnitTest --rerun --tests '*TraktLibraryServiceDiskCacheTest' --tests '*PlaybackAvailabilityViewModelTest' --console=plain --continue > run.log 2>&1 || true
+            echo "RUN $i ref=${{ matrix.ref }} load=${{ matrix.load }}: $(grep -E ' FAILED$' run.log | sed 's/^ *//' | tr '\n' ';') $(grep -E 'tests completed|BUILD' run.log | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
