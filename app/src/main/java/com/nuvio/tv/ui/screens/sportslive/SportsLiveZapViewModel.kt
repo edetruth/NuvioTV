@@ -987,6 +987,7 @@ class SportsLiveZapViewModel internal constructor(
     private var endEventId: String? = null
 
     // #1125: a stopped card was raised: the last word for this game, also once the viewer closed it.
+    // #1131: set as the stopped raise is asked for, so a final card still being built ahead of it never shows.
     private var endStopped = false
 
     init {
@@ -1086,6 +1087,12 @@ class SportsLiveZapViewModel internal constructor(
         // #1079 #1085: behind live as the game ends, read before waiting for the lock (a raise queued behind another
         // waits through its look-up, and a stopped player may clear its pause meanwhile).
         val behindAtEnd = WatchingNow.shared.behindNow
+        // #1131: the stopped card is the last word from the moment it is asked for: a final still being built ahead of it
+        // may have missed a pause that started and cleared while it waited, so it never shows.
+        if (streamStopped) {
+            if (endStopped) return
+            endStopped = true
+        }
         raiseEndLock.withLock { raiseEndLocked(reason, streamStopped, eventId, behindAtEnd) }
     }
 
@@ -1096,7 +1103,7 @@ class SportsLiveZapViewModel internal constructor(
         val shown = _endCard.value
         // #1085 #1125: a stopped card is the last word for this game: a final arriving later never replaces it, nor
         // raises a card of its own once the viewer closed it (it may have been built behind live).
-        if (endStopped) return
+        if (endStopped && !streamStopped) return
         if (!streamStopped) {
             if (eventId != null && (endEventId == eventId || SportsLiveFullTimeAnnouncements.isAnnounced(eventId))) return
             endEventId = eventId
@@ -1137,7 +1144,8 @@ class SportsLiveZapViewModel internal constructor(
         val card = SportsLiveEndCard(
             item = item,
             reason = reason,
-            eventId = eventId ?: shown?.eventId,
+            // #1131: a stopped card that won over a final still being built carries its event (claimed once shown).
+            eventId = eventId ?: shown?.eventId ?: endEventId,
             snapshot = snapshot,
             mode = drawnMode,
             next = next,
@@ -1148,9 +1156,10 @@ class SportsLiveZapViewModel internal constructor(
             countdown = move == SportsLiveEndMove.COUNTDOWN,
             stillWatching = move == SportsLiveEndMove.STILL_WATCHING
         )
+        // #1131: a stopped raise asked for while this final card was being built wins: this one never shows.
+        if (endStopped && !streamStopped) return
         // A new card (or its stopped form) is claimed and timed afresh once on screen.
         endClaimed = false
-        if (streamStopped) endStopped = true
         _endCard.value = card
         endJob?.cancel()
         countdown.cancel()
