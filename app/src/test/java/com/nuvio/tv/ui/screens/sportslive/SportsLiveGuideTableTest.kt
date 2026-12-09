@@ -222,8 +222,12 @@ class SportsLiveGuideTableTest {
         assertEquals(scored, memory.stable(scored, matched = true, nowMs = 0L))
         // Paused 30 s later: the fresh, scoreless row, never the held one.
         assertEquals(hiddenRow, memory.stable(hiddenRow, matched = false, nowMs = 30_000L, hidden = true))
-        // Without the hide (a missed poll at live) the hold is unchanged.
-        assertEquals(scored.firstNames, memory.stable(hiddenRow, matched = false, nowMs = 40_000L).firstNames)
+        // Back at live, a missed poll (or the panel still built paused) never brings back the reading from before the pause.
+        assertEquals(hiddenRow, memory.stable(hiddenRow, matched = false, nowMs = 40_000L))
+        // Without a hide (a missed poll at live) the hold is unchanged.
+        val atLive = GuideRowMemory(holdMs = 120_000L)
+        atLive.stable(scored, matched = true, nowMs = 0L)
+        assertEquals(scored.firstNames, atLive.stable(hiddenRow, matched = false, nowMs = 40_000L).firstNames)
     }
 
     @Test
