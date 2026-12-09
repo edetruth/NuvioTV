@@ -118,7 +118,8 @@ end card, waiting, starting, pause screen; the others wait and return. Dual scre
 - **End card behind live** (#1079 #1085, `SportsLiveEndCard.drawnIn/drawnBehind`, one rule for the full player and the
   dual panes): a card built while the viewer was behind live (paused or > 10 s back) has no score and no Box score for
   good, also once the pause clears; a card built at live is drawn as the viewer is now: no score and no Box score while
-  behind live, back once at live (a pending one waits, `endCardHeld`). Raises are serialized; a stopped card is never
+  behind live, back once at live (a pending one waits, `endCardHeld`). Raises are serialized; "built behind" = behind as
+  the end arrives, when its raise gets its turn, or as the card is made (any read). A stopped card is never
   replaced by a final arriving later.
 - **No automatic nuvio:// page** (#721, `SportsLiveAutoStart.mayAutoStart`): no automatic pick for Sports & Live content
   (zap, readiness, race, failover, the Stream screen's autoplay and fallback, next episode, an expired link's

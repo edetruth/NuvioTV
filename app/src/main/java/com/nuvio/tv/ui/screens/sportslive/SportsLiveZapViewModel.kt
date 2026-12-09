@@ -1079,14 +1079,17 @@ class SportsLiveZapViewModel internal constructor(
      * (a stream stopping afterwards still turns the card into its stopped form); never for one the alerts
      * already announced while the stream plays.
      */
-    private suspend fun raiseEnd(reason: GameEndReason, streamStopped: Boolean, eventId: String?) = raiseEndLock.withLock {
-        raiseEndLocked(reason, streamStopped, eventId)
+    private suspend fun raiseEnd(reason: GameEndReason, streamStopped: Boolean, eventId: String?) {
+        // #1079 #1085: behind live as the game ends, read before waiting for the lock (a raise queued behind another
+        // waits through its look-up, and a stopped player may clear its pause meanwhile).
+        val behindAtEnd = WatchingNow.shared.behindNow
+        raiseEndLock.withLock { raiseEndLocked(reason, streamStopped, eventId, behindAtEnd) }
     }
 
-    private suspend fun raiseEndLocked(reason: GameEndReason, streamStopped: Boolean, eventId: String?) {
+    private suspend fun raiseEndLocked(reason: GameEndReason, streamStopped: Boolean, eventId: String?, behindAtEnd: Boolean) {
         val item = nowPlaying ?: return
-        // #1079: behind live as the game ends, read before any suspension (a stopped player may clear its pause meanwhile).
-        val behind = WatchingNow.shared.behindNow
+        // The OR rule: behind as the game ended, once this raise has its turn, or as the card is made (below).
+        val behind = behindAtEnd || WatchingNow.shared.behindNow
         val shown = _endCard.value
         // #1085: a stopped card is the last word for this game: a final arriving later never replaces it.
         if (shown?.streamStopped == true) return
