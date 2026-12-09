@@ -159,6 +159,43 @@ class SportsLiveZapSessionTest {
     }
 
     @Test
+    fun `a parked session comes back only for its own game and only once`() {
+        val first = session(listOf(item("a"), item("b")), index = 0)
+        SportsLiveZapSessions.start(first)
+        SportsLiveZapSessions.park(first)
+        SportsLiveZapSessions.update(first.next())
+
+        SportsLiveZapSessions.restoreFor("a")
+        assertEquals("a", SportsLiveZapSessions.current()?.current?.id)
+
+        SportsLiveZapSessions.update(first.next())
+        SportsLiveZapSessions.restoreFor("a")
+        assertEquals("b", SportsLiveZapSessions.current()?.current?.id)
+    }
+
+    @Test
+    fun `a parked session is dropped by another game resuming, a clear and a new start`() {
+        val first = session(listOf(item("a"), item("b")), index = 0)
+        SportsLiveZapSessions.start(first)
+        SportsLiveZapSessions.park(first)
+        SportsLiveZapSessions.update(first.next())
+        SportsLiveZapSessions.restoreFor("b")
+        SportsLiveZapSessions.restoreFor("a")
+        assertEquals("b", SportsLiveZapSessions.current()?.current?.id)
+
+        SportsLiveZapSessions.park(first)
+        SportsLiveZapSessions.clear()
+        SportsLiveZapSessions.start(first.next())
+        SportsLiveZapSessions.restoreFor("a")
+        assertEquals("b", SportsLiveZapSessions.current()?.current?.id)
+
+        SportsLiveZapSessions.park(first)
+        SportsLiveZapSessions.start(first.next())
+        SportsLiveZapSessions.restoreFor("a")
+        assertEquals("b", SportsLiveZapSessions.current()?.current?.id)
+    }
+
+    @Test
     fun `step skips a merged game only when every source has ended`() {
         val merged = item("b").copy(alternates = listOf(item("b2", addonId = "other")))
         val start = session(listOf(item("a"), merged, item("c")), 0)

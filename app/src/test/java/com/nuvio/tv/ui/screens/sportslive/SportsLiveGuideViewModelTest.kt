@@ -282,7 +282,7 @@ class SportsLiveGuideViewModelTest {
         }
 
     @Test
-    fun `Choose stream on another game row still opens that game's Stream screen`() =
+    fun `Choose stream on another game row opens that game's Stream screen over the player`() =
         runPanelTest(mainDispatcherRule.dispatcher) {
             val viewModel = guideViewModel(guide = true)
             runCurrent()
@@ -292,11 +292,47 @@ class SportsLiveGuideViewModelTest {
             backgroundScope.launch { viewModel.events.toList(events) }
             viewModel.openPanel()
             runCurrent()
-            viewModel.onPanelChooseStream(other)
+            viewModel.onPanelChooseStream(other, wasPlaying = true)
             runCurrent()
             assertEquals(0, sourcesOpened)
             assertEquals(1, events.size)
-            assertTrue(events.single() is SportsLiveZapEvent.Navigate)
+            val target = (events.single() as SportsLiveZapEvent.Navigate).target
+            assertEquals(other.id, target.item.id)
+            // 830: the player stays under the picker (Back returns to it) and resumes there.
+            assertTrue(target.keepPlayer)
+            assertTrue(viewModel.consumeResumeOnReturn())
+        }
+
+    @Test
+    fun `Back from another game's picker without a pick returns to the game that was playing with its session`() =
+        runPanelTest(mainDispatcherRule.dispatcher) {
+            val viewModel = guideViewModel(guide = true)
+            runCurrent()
+            viewModel.openPanel()
+            runCurrent()
+            viewModel.onPanelChooseStream(other, wasPlaying = true)
+            runCurrent()
+            // The picker's pick needs the session on the other game ...
+            assertEquals(other.id, SportsLiveZapSessions.current()?.current?.id)
+            // ... but the player coming back is on the game that was playing, still with its session.
+            SportsLiveZapSessions.restoreFor(playing.id)
+            assertEquals(playing.id, SportsLiveZapSessions.activeFor(playing.id)?.current?.id)
+        }
+
+    @Test
+    fun `after a pick on the other game the new player keeps its session and the old one is not brought back`() =
+        runPanelTest(mainDispatcherRule.dispatcher) {
+            val viewModel = guideViewModel(guide = true)
+            runCurrent()
+            viewModel.openPanel()
+            runCurrent()
+            viewModel.onPanelChooseStream(other, wasPlaying = true)
+            runCurrent()
+            // The pick opens the other game's player, which resumes on its own content.
+            SportsLiveZapSessions.restoreFor(other.id)
+            assertEquals(other.id, SportsLiveZapSessions.activeFor(other.id)?.current?.id)
+            SportsLiveZapSessions.restoreFor(playing.id)
+            assertEquals(other.id, SportsLiveZapSessions.current()?.current?.id)
         }
 
     private val playing = item("a", now - HOUR)

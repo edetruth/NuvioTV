@@ -436,7 +436,7 @@ internal fun BoxScope.SportsLiveZapOverlay(
             onChooseStream = if (shown.chooseStream) {
                 {
                     menu = null
-                    viewModel.onPanelChooseStream(item)
+                    viewModel.onPanelChooseStream(item, wasPlaying = isPlaying())
                 }
             } else {
                 null

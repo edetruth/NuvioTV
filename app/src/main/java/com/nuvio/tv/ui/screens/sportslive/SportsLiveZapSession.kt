@@ -249,7 +249,34 @@ internal object SportsLiveZapSessions {
     @Volatile
     private var zapArrivalPending = false
 
+    /**
+     * #830: the session of the game playing while another game's Stream screen is open over its player (Choose stream
+     * on another panel row). The pick needs the session on the other game; Back without a pick brings this one back
+     * ([restoreFor]).
+     */
+    @Volatile
+    private var parked: SportsLiveZapSession? = null
+
+    fun park(previous: SportsLiveZapSession) {
+        parked = previous
+    }
+
+    /**
+     * The player for [contentId] is on screen again. A parked session of that game comes back (Back from the picker with
+     * nothing picked); a player of any other game ends the parking: the pick went through, so the old game is gone.
+     */
+    fun restoreFor(contentId: String?) {
+        val back = parked ?: return
+        parked = null
+        if (contentId != null && back.current.id == contentId) {
+            session = back
+        } else {
+            SportsLiveExtraSources.clear(back.current.id)
+        }
+    }
+
     fun start(session: SportsLiveZapSession) {
+        parked = null
         this.session = session
         // J7: the panel's "Just watched" line reads the games played this app session.
         com.nuvio.tv.core.sportslive.SportsLiveJustWatched.shared.played(session.current)
@@ -308,6 +335,7 @@ internal object SportsLiveZapSessions {
 
     fun clear() {
         session = null
+        parked = null
         zapArrivalPending = false
     }
 }
