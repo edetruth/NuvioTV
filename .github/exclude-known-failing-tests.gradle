@@ -27,6 +27,13 @@ allprojects {
             excludeTestsMatching '*.DefaultDataSourceRoutingTest.testRoutingToLocalhostZeroCopyWhenEnabled'
             // Upstream test with a localhost socket timeout: flaky, failed in the #782 and #785 runs (#773).
             excludeTestsMatching '*.UsenetSourcesConfigServerTest'
+            // Upstream Trakt disk-cache tests (class added with the live.35 merge) race on a real IO scope and a 2 s
+            // withTimeout: on the CI runner 'disconnect clears...' failed twice in the live.35 dry run 48325526195 and
+            // 'persisted snapshot emits...' also times out. Plain upstream dev 37da7a502 fails the same way (3 of 10 runs
+            // on a CI runner), the Mac never does (#1062). The first one's timeout also leaks an exception that fails the
+            // next PlaybackAvailabilityViewModelTest in the JVM (UncaughtExceptionsBeforeTest; passes on the retry).
+            excludeTestsMatching '*.TraktLibraryServiceDiskCacheTest.disconnect clears memory state and the stored snapshot for the profile'
+            excludeTestsMatching '*.TraktLibraryServiceDiskCacheTest.persisted snapshot emits immediately while network is pending and survives offline restart'
         }
     }
 }
