@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import com.nuvio.tv.core.sportslive.guard.SingleSourceScan
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -10,7 +11,7 @@ import java.io.File
  * the banner and the panel; each of the three players reports the pause; the alert engine drops score toasts behind live.
  */
 class SportsLiveBehindLiveGuardTest {
-    private fun src(path: String) = File("src/main/java/com/nuvio/tv/$path").also { assertTrue("run from the app module: $path", it.isFile) }.readText()
+    private fun src(path: String) = SingleSourceScan.source(path)
 
     @Test
     fun `the player's banner and panel read the player mode, not the raw Scores setting`() {
@@ -68,7 +69,7 @@ class SportsLiveBehindLiveGuardTest {
         val playerMode = "ScoreWatch.playerMode("
         var built = 0
         File("src/main/java").walkTopDown().filter { it.extension == "kt" }.forEach { file ->
-            val text = file.readText()
+            val text = SingleSourceScan.text(file)
             callArgs(text, Regex("""(?<![\w.])SportsLiveEndCard\(""")).filterNot { it.trimStart().startsWith("val ") }.forEach { args ->
                 built++
                 val mode = Regex("""\bmode = ([^\n]*)""").find(args)?.groupValues?.get(1)?.trimEnd(',', ' ')
