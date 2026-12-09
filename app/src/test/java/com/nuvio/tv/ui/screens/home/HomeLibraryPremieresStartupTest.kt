@@ -213,6 +213,11 @@ class HomeLibraryPremieresStartupTest {
             simklSyncRepository = mockk(relaxed = true),
             simklRewatchWriter = mockk(relaxed = true),
             serverCatalog = mockk(relaxed = true),
+            sportsLiveRepository = mockk(relaxed = true) {
+                every { claimedCatalogKeys } returns flowOf(emptySet())
+                every { liveNow(any()) } returns flowOf(emptyList())
+                every { enabled } returns flowOf(false)
+            },
             calendarRepository = calendarRepository,
             trailerPlayerPool = mockk(relaxed = true),
             backgroundTrailerController = mockk(relaxed = true)
