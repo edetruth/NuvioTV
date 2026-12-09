@@ -328,6 +328,7 @@
     <string name="sports_live_game_reveal">Reveal score</string>
     <!-- Spoiler protection (#151). -->
     <string name="sports_live_game_reveal_result">Reveal result</string>
+    <string name="sports_live_game_reveal_behind">You\'re behind live: reveal anyway</string>
     <string name="sports_live_watch_later">Watch later (no spoilers)</string>
     <string name="sports_live_watch_later_toast">Saved for later: %1$s</string>
     <string name="sports_live_watch_later_toast_line">Hidden for 7 days. Undo it with Reveal result</string>

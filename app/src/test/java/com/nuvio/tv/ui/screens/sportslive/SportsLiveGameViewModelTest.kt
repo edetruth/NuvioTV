@@ -60,7 +60,10 @@ class SportsLiveGameViewModelTest {
 
     private val reports = mutableListOf<String>()
 
-    private fun TestScope.viewModel(request: SportsLiveGameRequest?) = SportsLiveGameViewModel(
+    /** #1049: whether this game is being watched while the viewer is behind live (paused or more than 10 s). */
+    private val behindWatched = MutableStateFlow(false)
+
+    private fun TestScope.viewModel(request: SportsLiveGameRequest?, behind: kotlinx.coroutines.flow.Flow<Boolean> = behindWatched) = SportsLiveGameViewModel(
         request = request,
         loadSummary = { league: EspnLeague, id: String ->
             requests += "${league.path}/$id"
@@ -77,7 +80,8 @@ class SportsLiveGameViewModelTest {
             requests += "off ${league.path}/$id"
             nextLoad()
         },
-        report = { reports += it }
+        report = { reports += it },
+        behindWatched = { behind }
     ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
 
     @Test
@@ -1086,5 +1090,92 @@ class SportsLiveGameViewModelTest {
         vm.retry()
         runCurrent()
         assertEquals(1, requests.size)
+    }
+
+    private fun TestScope.livePage(mode: ScoresMode = ScoresMode.SHOW): SportsLiveGameViewModel {
+        settings.value = ScoreSettings(mode = mode)
+        nextLoad = { GameSummaryLoad.Loaded(liveNba(), final = false) }
+        val vm = viewModel(SportsLiveGameRequest(liveEvent(), revealed = mode == ScoresMode.SHOW))
+        vm.setVisible(true)
+        advanceTimeBy(60_000); runCurrent()
+        return vm
+    }
+
+    @Test
+    fun `1049 the watched game's page hides its score while paused or behind live and shows it back at live`() = runTest(mainDispatcherRule.dispatcher) {
+        val vm = livePage()
+        assertTrue(vm.uiState.value.showsScore)
+        // Paused, or more than 10 s behind (the player's one rule): the in-play header holds its score.
+        behindWatched.value = true; runCurrent()
+        assertFalse(vm.uiState.value.showsScore)
+        assertTrue(vm.uiState.value.sections.none { it != GameSection.PREVIEW })
+        // Resume and catch up to live: it shows again, with no Reveal.
+        behindWatched.value = false; runCurrent()
+        assertTrue(vm.uiState.value.showsScore)
+        vm.setVisible(false); runCurrent()
+    }
+
+    @Test
+    fun `1049 Reveal pressed while behind shows the score, until the viewer is behind again`() = runTest(mainDispatcherRule.dispatcher) {
+        val vm = livePage()
+        behindWatched.value = true; runCurrent()
+        assertFalse(vm.uiState.value.showsScore)
+        vm.reveal(); runCurrent()
+        assertTrue(vm.uiState.value.showsScore)
+        // Back at live: the normal rule. Behind again: hidden again, the earlier Reveal does not carry over.
+        behindWatched.value = false; runCurrent()
+        assertTrue(vm.uiState.value.showsScore)
+        behindWatched.value = true; runCurrent()
+        assertFalse(vm.uiState.value.showsScore)
+        vm.setVisible(false); runCurrent()
+    }
+
+    @Test
+    fun `1049 a Reveal pressed at live does not outlast a later pause`() = runTest(mainDispatcherRule.dispatcher) {
+        val vm = livePage(ScoresMode.HIDE_UNTIL_FOCUSED)
+        assertFalse(vm.uiState.value.showsScore)
+        vm.reveal(); runCurrent()
+        assertTrue(vm.uiState.value.showsScore)
+        behindWatched.value = true; runCurrent()
+        assertFalse(vm.uiState.value.showsScore)
+        vm.setVisible(false); runCurrent()
+    }
+
+    @Test
+    fun `1049 a game not being watched is never held, whatever Scores says`() = runTest(mainDispatcherRule.dispatcher) {
+        val vm = livePage()
+        // behindWatched is per game: false for a page whose game is not on a player.
+        assertFalse(vm.uiState.value.behindLive)
+        assertTrue(vm.uiState.value.showsScore)
+        vm.setVisible(false); runCurrent()
+    }
+
+    @Test
+    fun `1049 B2 the page is not settled before it knows whether the viewer is behind live`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW)
+        nextLoad = { GameSummaryLoad.Loaded(liveNba(), final = false) }
+        val behind = kotlinx.coroutines.flow.MutableSharedFlow<Boolean>()
+        val vm = viewModel(SportsLiveGameRequest(liveEvent(), revealed = true), behind)
+        vm.setVisible(true)
+        advanceTimeBy(60_000); runCurrent()
+        // Settings and the held-final gate have answered; the players not yet: nothing of the score shows.
+        assertFalse(vm.uiState.value.settled)
+        assertFalse(vm.uiState.value.showsScore)
+        behind.emit(true); runCurrent()
+        assertTrue(vm.uiState.value.settled)
+        assertFalse(vm.uiState.value.showsScore)
+        behind.emit(false); runCurrent()
+        assertTrue(vm.uiState.value.showsScore)
+        vm.setVisible(false); runCurrent()
+    }
+
+    @Test
+    fun `1049 B3 a protected or spoiler-safe page behind live keeps its Reveal result label`() {
+        val behind = SportsLiveGameUiState(behindLive = true)
+        assertTrue(behind.revealsBehindLive)
+        // Its Reveal ends the protection for good, so it never reads as a peek until back at live.
+        assertFalse(behind.copy(spoilerProtected = true).revealsBehindLive)
+        assertFalse(behind.copy(spoilerSafe = true).revealsBehindLive)
+        assertFalse(SportsLiveGameUiState().revealsBehindLive)
     }
 }

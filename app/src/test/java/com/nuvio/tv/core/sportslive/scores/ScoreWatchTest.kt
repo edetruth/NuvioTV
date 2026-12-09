@@ -185,4 +185,20 @@ class ScoreWatchTest {
             ScoreWatch.delayMs(0L, false, listOf(playing(behind = 5_000L, paused = true)), emptyMap())
         )
     }
+
+    @Test
+    fun `1049 the game page hides only the game being watched, while paused or more than 10 s behind`() {
+        val event = AlertFixtures.live(54, 50)
+        val scores = mapOf("card" to event)
+        fun behind(s: WatchingNow.Session, id: String = event.eventId) = ScoreWatch.behindOnWatched(listOf(s), scores, id)
+        assertTrue(behind(WatchingNow.Session(setOf("card"), "a", paused = true)))
+        assertTrue(behind(session(10_000L + 1_000L)))
+        // 10 s exactly, back at live, and a lag that cannot be measured: shown.
+        assertFalse(behind(session(10_000L)))
+        assertFalse(behind(session(0L)))
+        assertFalse(behind(session(null)))
+        // Another game on the page: not the watched one, so nothing hides.
+        assertFalse(behind(session(60_000L), id = "another-game"))
+        assertFalse(ScoreWatch.behindOnWatched(emptyList(), scores, event.eventId))
+    }
 }

@@ -173,8 +173,19 @@ data class SportsLiveGameUiState(
      * #651: Reveal was pressed on this page. A held final waits for it, never for the Reveal or Scores Show state the page
      * was opened with ([revealed] starts from the opener's, [SportsLiveGameRequest.revealed]).
      */
-    val revealedHere: Boolean = false
+    val revealedHere: Boolean = false,
+    /** #1049: the game is being watched and the viewer is behind live: nothing of the result shows (as in the player). */
+    val behindLive: Boolean = false,
+    /** #1049: Reveal was pressed while behind ("You're behind live: reveal anyway"): shows until back at live. */
+    val revealedBehind: Boolean = false
 ) {
+    /**
+     * #1049 B3: Reveal reads "You're behind live: reveal anyway" (shown until back at live). Never on a spoiler-protected or
+     * spoiler-safe page: its Reveal ends the protection for good, so it keeps saying "Reveal result".
+     */
+    val revealsBehindLive: Boolean
+        get() = behindLive && !spoilerProtected && !spoilerSafe
+
     /**
      * The header's red dot and clock (#524, plan §1.6: the Game page's label is the list's label for a game the truth pass
      * judges): red only while the summary has the game in play and, under the ESPN-first list, the pass serves it in play
@@ -202,7 +213,7 @@ data class SportsLiveGameUiState(
                 SpoilerSurface.GAME, spoilerSafe = spoilerSafe,
                 spoilerProtected = spoilerProtected || HeldFinal.hides(heldBack, revealedHere = revealedHere)
             )
-        ).showsScore
+        ).showsScore && (!behindLive || revealedBehind)
 
     /** The summary as the page may show it: while the score is hidden the Preview has no form or head-to-head results (H5). */
     val shownSummary: GameSummary?
@@ -282,7 +293,9 @@ class SportsLiveGameViewModel internal constructor(
     /** #646: when the opened game's final is due by the held-final gate ([ResultsRepository.heldFinalDue]); null: not held. */
     private val heldFinalDue: suspend (ScoreSnapshot) -> Long? = { null },
     /** #846: opened before the card has an ESPN game: [request] is null and the page shows [pending]. */
-    internal val pending: SportsLivePendingPreview? = null
+    internal val pending: SportsLivePendingPreview? = null,
+    /** #1049: this game is being watched while the viewer is behind live (paused or more than 10 s): its score is held. */
+    behindWatched: (String) -> Flow<Boolean> = { flowOf(false) }
 ) : ViewModel() {
 
     @Inject
@@ -320,7 +333,8 @@ class SportsLiveGameViewModel internal constructor(
         heldFinals = results::heldFinals,
         delayOf = liveScores::currentDelayMs,
         heldFinalDue = results::heldFinalDue,
-        pending = SportsLiveGameRequests.takePending()
+        pending = SportsLiveGameRequests.takePending(),
+        behindWatched = liveScores::behindWatched
     )
 
     private val ranks = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -351,7 +365,12 @@ class SportsLiveGameViewModel internal constructor(
         /** #651: Reveal pressed on this page ([SportsLiveGameUiState.revealedHere]). */
         val revealedHere: Boolean = false,
         /** #764: the held-final gate said the final shown on a page opened not final is not held ([finalHeldOnPage]). */
-        val finalCleared: Boolean = false
+        val finalCleared: Boolean = false,
+        /** #1049: behind live on this game now, and a Reveal pressed while so (it ends with the lag, never outlasts it). */
+        val behind: Boolean = false,
+        val revealedBehind: Boolean = false,
+        /** #1049 B2: [behind] has been read once; the page is not settled before, so it never flashes a score on open. */
+        val behindChecked: Boolean = false
     )
 
     /**
@@ -397,9 +416,11 @@ class SportsLiveGameViewModel internal constructor(
             openedOnSection = request?.section != null,
             spoilerProtected = event != null && protection.protects(event),
             // Not before the held-final gate has answered: a held final never flashes (#632 B1).
-            settled = page.mode != null && page.heldChecked,
+            settled = page.mode != null && page.heldChecked && page.behindChecked,
             heldBack = page.heldBack || finalHeldOnPage(page),
             revealedHere = page.revealedHere,
+            behindLive = page.behind,
+            revealedBehind = page.revealedBehind,
             retrying = page.retrying,
             replayFoldersHidden = sportsLiveReplayFolderHides(page.mode, protection),
             truthStatus = snapshot?.let { built ->
@@ -444,6 +465,10 @@ class SportsLiveGameViewModel internal constructor(
     init {
         val event = request?.event
         if (event != null) {
+            // #1049: derived from the players now; a Reveal pressed while behind ends with the lag.
+            viewModelScope.launch {
+                behindWatched(event.eventId).collect { behind -> page.update { it.copy(behind = behind, revealedBehind = it.revealedBehind && behind, behindChecked = true) } }
+            }
             // #632 B1: a just-ended final (opened from a Team page's held row, Results, a card) waits out the score delay
             // as on every other surface, then shows.
             viewModelScope.launch {
@@ -582,7 +607,7 @@ class SportsLiveGameViewModel internal constructor(
 
     /** Reveal: score and stats show; under Scores Off this is when the first request is made. */
     fun reveal() {
-        page.update { it.copy(revealedHere = true) }
+        page.update { it.copy(revealedHere = true, revealedBehind = it.behind) }
         revealRequested.value = true
         val event = request?.event ?: return
         if (uiState.value.spoilerProtected) viewModelScope.launch { endProtection(event) }
