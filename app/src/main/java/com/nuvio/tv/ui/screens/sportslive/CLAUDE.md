@@ -5,7 +5,7 @@ How to use this note (live.36, #1105):
 2. Search by name (`grep -rn "Symbol" app/src/main`), then read only that signature; do not read whole files.
 3. In your plan/issue comment name the row you reuse (REUSE FIRST, tasks/live20-agent-rules.md).
 4. New or moved piece: add or fix its row in THIS change (the verifier checks, like specs/). Behaviour lives in specs/sports-live/*.md.
-5. Guard test "none yet" = nothing stops a copy; review by hand. Core rules: `core/sportslive/CLAUDE.md`. Paths below are under `ui/screens/sportslive/`.
+5. Guard test "none yet" = nothing stops a copy; review by hand. `SportsLiveSingleSourceGuardTest NN` = the numbered guard test (allow-lists name the issue that removes each known copy; test 16 checks this note against the code). Core rules: `core/sportslive/CLAUDE.md`. Paths below are under `ui/screens/sportslive/`.
 
 ## Status, links and truth in views
 | Piece | file:symbol | Use it for | Never | Guard test |
@@ -27,9 +27,9 @@ How to use this note (live.36, #1105):
 ## Spoilers, reveal and replay gate in views
 | Piece | file:symbol | Use it for | Never | Guard test |
 |---|---|---|---|---|
-| Replay gate | `SportsLiveReplayGate.kt:SportsLiveReplayGate.hides/hidesForAnyProfile` (`sportsLiveExcluded` in `SportsLiveReplayExclude.kt`) | hide a replay whose result the profile hides, outside the section | own title test in Search/Library/Home | none yet |
+| Replay gate | `SportsLiveReplayGate.kt:SportsLiveReplayGate.hides/hidesForAnyProfile` (`sportsLiveExcluded` in `SportsLiveReplayExclude.kt`) | hide a replay whose result the profile hides, outside the section | own title test in Search/Library/Home | SportsLiveSingleSourceGuardTest 04 |
 | Player mask | `SportsLiveExtraSources.kt:isMaskedInPlayer/masked` | the mask the player opened with; others read the gate | read the gate in the player or the mask elsewhere | SportsLivePlayerMaskGuardTest |
-| Reveal-gated load | `SportsLiveRevealGate.kt:revealGatedLoad` | Game, Team, Player card pages load only when allowed | load a page before the gate | none yet |
+| Reveal-gated load | `SportsLiveRevealGate.kt:revealGatedLoad` | Game, Team, Player card pages load only when allowed | load a page before the gate | SportsLiveSingleSourceGuardTest 05 |
 | Behind live (player) | `core ScoreWatch.isBehind/playerMode` via the player view model | scores while behind live | raw Scores setting in `SportsLive*ViewModel` | SportsLiveBehindLiveGuardTest |
 | Held final | `core HeldFinal.hides` via results and page models | finals held by the delay | show ESPN finals unheld | SportsLiveHeldFinalGuardTest |
 | Score block | `SportsLiveScoreDetails.kt`, `SportsLiveScoreboard.kt`, `SportsLiveScores.kt` | scoreline and "Score hidden" | draw a score without the gate | none yet |
@@ -39,20 +39,20 @@ How to use this note (live.36, #1105):
 ## Time and day bucketing, agenda
 | Piece | file:symbol | Use it for | Never | Guard test |
 |---|---|---|---|---|
-| Agenda days/times | `SportsLiveAgendaView.kt:gameDayText/agendaTimeText/replayTimeText`, `SportsLiveAgenda.kt:AgendaDay` | day names and start times shown to users | inline `DateTimeFormatter` + `systemDefault()` in a screen | none yet |
-| Panel start label | `SportsLivePanelLine.kt:panelStartLabel` | the player panel's start text | a second time formatter | none yet |
+| Agenda days/times | `SportsLiveAgendaView.kt:gameDayText/agendaTimeText/replayTimeText`, `SportsLiveAgenda.kt:AgendaDay` | day names and start times shown to users | inline `DateTimeFormatter` + `systemDefault()` in a screen | SportsLiveSingleSourceGuardTest 08 |
+| Panel start label | `SportsLivePanelLine.kt:panelStartLabel` | the player panel's start text | a second time formatter | SportsLiveSingleSourceGuardTest 08 |
 | Day (core) | `core GameDay.of` | the day a game is listed under | local day maths per screen | none yet |
 | Compute threads | `SportsLiveCompute.kt` | heavy rebuilds off the UI thread | `Dispatchers.Default` for list builds | none yet |
 
 ## Shared UI building blocks
 | Piece | file:symbol | Use it for | Never | Guard test |
 |---|---|---|---|---|
-| Tokens | `theme/SportsLiveTokens.kt:SportsLiveTokens` (Colors, Type, Size) | colours, type scale, sizes | literal sp/dp/colours; `labelSmall` (10 sp) | SportsLiveTypeFloorGuardTest |
-| Focus language | `theme/SportsLiveFocus.kt:SportsLiveFocus.ring/focusedFill`, `SportsLiveButton` | the one focus ring, lift, button | a custom focus border | none yet |
+| Tokens | `theme/SportsLiveTokens.kt:SportsLiveTokens` (Colors, Type, Size) | colours, type scale, sizes | literal sp/dp/colours; `labelSmall` (10 sp) | SportsLiveTypeFloorGuardTest; SportsLiveSingleSourceGuardTest 13 |
+| Focus language | `theme/SportsLiveFocus.kt:SportsLiveFocus.ring/focusedFill`, `SportsLiveButton` | the one focus ring, lift, button | a custom focus border | SportsLiveSingleSourceGuardTest 13 |
 | Cards | `SportsLiveCards.kt:SportsLiveListCard/SportsLiveDetailsPane` | list card and details pane | a second list card | SportsLiveMethodSizeGuardTest (size only) |
 | Page parts | `SportsLivePageParts.kt:SportsLivePageSurface/Row/Heading/Message` | Game, Team, Player pages' rows | own focusable page row | none yet |
 | State / skeleton | `SportsLiveStateCard.kt:SportsLiveStateCard/SportsLiveSkeletonRows`, `SportsLiveEmptyStates.kt` | loading, empty and error states | ad hoc empty text | none yet |
-| Toast | `SportsLiveToastHost.kt:SportsLiveToastCard/SportsLiveToastHost` | the one toast card | a second toast surface | none yet |
+| Toast | `SportsLiveToastHost.kt:SportsLiveToastCard/SportsLiveToastHost` | the one toast card | a second toast surface | SportsLiveSingleSourceGuardTest 14 |
 | Alert surfaces | `SportsLiveAlertSurfaces.kt`, `SportsLiveAlertsHost.kt` | where alert cards act; key dispatch | alert UI inside a screen | none yet |
 | Chips / filter | `SportsLiveChips.kt:SportsLiveChipOk`, `SportsLiveFilterControl.kt` | filter chip OK behaviour | own chip OK rule | none yet |
 | Column / list focus | `SportsLiveColumnFocus.kt`, `SportsLiveListFocus.kt:sportsLiveListEntryKey/sportsLiveKeepFocused`, `SportsLiveWholeInView.kt` | focus landing, scroll-into-view | `requestFocus` ad hoc | none yet |
@@ -62,4 +62,4 @@ How to use this note (live.36, #1105):
 | Sport labels | `SportsLiveSportLabels.kt` | My sports names in picker and chips | own sport display names | none yet |
 | Safe area / debug | `SportsLiveSafeAreaFrame.kt`, `SportsLiveDebugProbe.kt` | debug-only overlays | ship them in release | SportsLiveDebugFlagGuardTest |
 | Routes | `SportsLiveRoutes.kt`, `SportsLiveRouteGrace.kt` | route names, "unavailable" redirect | route strings typed inline | none yet |
-| Test fakes (ui) | `src/test/.../ui/screens/sportslive/PanelTestSupport.kt` | player panel test setup | copy it into a new test | none yet |
+| Test fakes (ui) | `src/test/.../ui/screens/sportslive/PanelTestSupport.kt` | player panel test setup | copy it into a new test | SportsLiveSingleSourceGuardTest 15 |
