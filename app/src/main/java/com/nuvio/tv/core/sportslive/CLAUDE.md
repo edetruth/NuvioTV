@@ -57,6 +57,7 @@ How to use this note (live.36, #1105):
 | Card to ESPN game | `scores/ScoreMatcher.kt:ScoreMatcher` (`isStrongSide`) | match a listing to an ESPN event | match by title text in a view | none yet |
 | Matched events | `SportsLiveMatchedEvents.kt:SportsLiveMatchedEvents` | copies matched to one event merge | merge by addon title | none yet |
 | Team names | `SportsLiveTeams.kt:SportsLiveTeams` (parse, normalise, matches, canonicalise, follows*) | sides of a game, "is this my team" | `split(" vs ")` or own lowercasing | SportsLiveSingleSourceGuardTest 10 |
+| Title cleanup switch | `SportsLiveTitleCleanup.kt:TITLE_CLEANUP_V2` (+ `on`), `SportsLiveTitleNoise.kt:clean`, `scores/ScoreMatcher.kt:leagueHeadingTeam` | live.36 title cleanup (glued date, heading before a game, league heading for lists and merge) | read a league heading or a title date in another reader | none yet |
 | Team aliases | `SportsLiveTeamAliases.kt:SportsLiveTeamAliases` | abbreviations to one team | a one-off alias for one game | none yet |
 | Team identity | `identify/TeamIdentityRules.kt:nameKey/agree/hintSport`, `identify/TeamIdentifier.kt` | name keys, when two sides agree | new name-key function | SportsLiveSingleSourceGuardTest 10 |
 | Sport kind / tags | `SportsLiveSportKind.kt`, `SportsLiveInferredSport.kt:infer`, `SportsLiveTags.kt:short/sportWord`, `SportsLiveLeagueTags.kt` | sport of a row and its short tag | tag text built in a screen | none yet |
