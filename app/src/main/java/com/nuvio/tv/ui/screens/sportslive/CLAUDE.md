@@ -34,7 +34,7 @@ How to use this note (live.36, #1105):
 | Held final | `core HeldFinal.hides` via results and page models | finals held by the delay | show ESPN finals unheld | SportsLiveHeldFinalGuardTest |
 | Score block | `SportsLiveScoreDetails.kt`, `SportsLiveScoreboard.kt`, `SportsLiveScores.kt` | scoreline and "Score hidden" | draw a score without the gate | none yet |
 | Hidden tags | `SportsLiveTags` (core) via rows | score-derived tags only where the score shows | a tag from a raw score | none yet (tests Live35HiddenTagsTest) |
-| Matchday seam | `matchday/*`, `MatchdayStatus.kt` | Matchday look in own files, one score feed | raw score reads in Matchday | MatchdaySeamTest |
+| Matchday seam | `matchday/*`, `matchday/MatchdayStatus.kt` | Matchday look in own files, one score feed | raw score reads in Matchday | MatchdaySeamTest |
 
 ## Time and day bucketing, agenda
 | Piece | file:symbol | Use it for | Never | Guard test |

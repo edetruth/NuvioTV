@@ -48,7 +48,7 @@ How to use this note (live.36, #1105):
 | Catch up | `scores/CatchUp.kt:CatchUp.select`, `CatchUpRepository` | followed-team finals with a strict replay | show a score on a Catch up card | none yet |
 | Delayed values | `scores/DelayedValues.kt` | delayed derived values (tags, alerts) | read live values for derived tags | none yet |
 | Score cadence | `scores/ScoreCadence.kt:ScoreCadence` | how often a feed is polled, backoff | fixed poll intervals | none yet |
-| Feed repositories | `scores/LiveScoresRepository.kt`, `ResultsRepository.kt`, `GameSummaryRepository.kt` | the only readers of ESPN feeds | call `EspnScoreProvider` from a screen | none yet |
+| Feed repositories | `scores/LiveScoresRepository.kt`, `scores/ResultsRepository.kt`, `scores/GameSummaryRepository.kt` | the only readers of ESPN feeds | call `EspnScoreProvider` from a screen | none yet |
 | Score alerts | `alerts/ScoreAlertCadence.kt:ScoreAlertCadence.observe` | when a score or close-finish alert fires | alert from a raw score | none yet |
 
 ## Matching, names, time, days
@@ -77,4 +77,4 @@ How to use this note (live.36, #1105):
 | Reminders | `alerts/GameReminders.kt` | Remind me and opt-outs | a second reminder store | none yet |
 | Debug flag | `BuildConfig.IS_DEBUG_BUILD` | fork debug behaviour | `BuildConfig.DEBUG` in fork files | SportsLiveDebugFlagGuardTest |
 | Strings | `values/strings_sports_live.xml` | all Nuvio Live strings | edit upstream `strings.xml` | ForkStringsGuardTest |
-| Test fakes (core) | `src/test/.../sportslive/SportsLiveLinkFixtures.kt`, `alerts/AlertFixtures.kt`, `identify/TeamLookupFixtures.kt` | link, alert, team-lookup test data | copy a fake into a new test | SportsLiveSingleSourceGuardTest 15 |
+| Test fakes (core) | `SportsLiveLinkFixtures`, `AlertFixtures`, `TeamLookupFixtures` (under `src/test`) | link, alert, team-lookup test data | copy a fake into a new test | SportsLiveSingleSourceGuardTest 15 |
