@@ -273,7 +273,7 @@ internal fun SportsLiveGuideTable(
             nowRow?.let { row ->
                 val board = boardOf(state, row)
                 val fresh = rememberGuideRow(board, ready = null, nowPlaying = true, suffix = suffixes[row.item.streamKey])
-                GuideNowPlaying(memory.stable(fresh, row.matched, System.currentTimeMillis()), board.art, nowSelected)
+                GuideNowPlaying(memory.stable(fresh, row.matched, System.currentTimeMillis(), hidden = scoresHidden), board.art, nowSelected)
             }
         }
         // The table: five rows under the video, the selected one ringed.
@@ -306,7 +306,7 @@ internal fun SportsLiveGuideTable(
                             isNew = line.row.isNew,
                             suffix = suffixes[line.key]
                         )
-                        val row = memory.stable(fresh, line.row.matched, System.currentTimeMillis())
+                        val row = memory.stable(fresh, line.row.matched, System.currentTimeMillis(), hidden = scoresHidden)
                         // J7: the game played before this one says so in its tag column.
                         val shown = if (line.justWatched) row.copy(tag = stringResource(R.string.sports_live_just_watched_tag)) else row
                         GuideTableRow(shown, board.art, selected)

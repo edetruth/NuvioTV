@@ -212,6 +212,21 @@ class SportsLiveGuideTableTest {
     }
 
     @Test
+    fun `1077 behind live a row never gets its held ESPN reading back, the score with it`() {
+        // TV (#1077): paused, the rows are built with no ESPN match (Never show), so the memory brought back the reading
+        // from before the pause, score and clock included, under "Score hidden while you're behind live".
+        val memory = GuideRowMemory(holdMs = 120_000L)
+        val scored = guideRowOf(live, strings, kickoff = null, tag = "NBA")
+        val cardArt = GameArt(GameArtTeam("Air Force", "Air Force", null), GameArtTeam("UTEP", "UTEP", null), null, null, false)
+        val hiddenRow = guideRowOf(live.copy(chip = null, art = cardArt), strings, kickoff = null, tag = "NBA")
+        assertEquals(scored, memory.stable(scored, matched = true, nowMs = 0L))
+        // Paused 30 s later: the fresh, scoreless row, never the held one.
+        assertEquals(hiddenRow, memory.stable(hiddenRow, matched = false, nowMs = 30_000L, hidden = true))
+        // Without the hide (a missed poll at live) the hold is unchanged.
+        assertEquals(scored.firstNames, memory.stable(hiddenRow, matched = false, nowMs = 40_000L).firstNames)
+    }
+
+    @Test
     fun `a row keeps ESPN's reading while its match is briefly missing, then the fresh one, and a new match wins at once`() {
         val memory = GuideRowMemory(holdMs = 120_000L)
         val espnArt = GameArt(
