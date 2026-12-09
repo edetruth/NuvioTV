@@ -19,6 +19,7 @@ import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.core.sportslive.scores.ProtectedGame
 import com.nuvio.tv.core.sportslive.SportsLiveTriedGames
 import com.nuvio.tv.core.sportslive.SportsLiveWorkingLinks
+import com.nuvio.tv.domain.model.ClaimedCatalog
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
@@ -30,8 +31,11 @@ import com.nuvio.tv.domain.repository.SportsLiveRepository
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -100,7 +104,8 @@ class SportsLiveZapViewModelTest {
         readiness: SportsLiveGameReadiness = SportsLiveGameReadiness.shared,
         stillWatching: SportsLiveStillWatching = SportsLiveStillWatching(),
         report: (String) -> Unit = {},
-        recentLinks: Boolean = false
+        recentLinks: Boolean = false,
+        claimedCatalogs: Flow<List<ClaimedCatalog>>? = null
     ): SportsLiveZapViewModel {
         SportsLiveZapSessions.start(
             SportsLiveZapSession.of(listOf(playing) + others, playing.streamKey, SportsLiveTab.LIVE_NOW, null, returnToHomeOnBack = false)!!
@@ -114,6 +119,7 @@ class SportsLiveZapViewModelTest {
         val repo = mockk<SportsLiveRepository>(relaxed = true)
         every { repo.endedKeys } returns MutableStateFlow(emptySet())
         every { repo.hasRecentLinks(any()) } returns recentLinks
+        claimedCatalogs?.let { every { repo.claimedCatalogs } returns it }
         val liveScores = mockk<LiveScoresRepository>(relaxed = true)
         every { liveScores.scores } returns scores
         every { liveScores.mode } returns flowOf(mode)
@@ -371,6 +377,32 @@ class SportsLiveZapViewModelTest {
             // No dispatch between the pause and the stop: the card reads the pause itself, not a flow still catching up.
             viewModel.onPaused(true)
             watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            val card = viewModel.endCard.value!!
+            assertEquals(ScoresMode.OFF, card.mode)
+            assertFalse(card.boxScore)
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
+    fun `1079 the viewer resuming while the stopped card is being built keeps the card behind live`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val watch = SportsLiveGameWatch()
+        // No other game: the card looks up the next one to start, which suspends until the gate opens.
+        val gate = CompletableDeferred<Unit>()
+        val catalogs = flow<List<ClaimedCatalog>> { gate.await(); emit(emptyList()) }
+        val viewModel = fullTimeViewModel(MutableStateFlow(mapOf(pacers.streamKey to inPlay)), ScoresMode.SHOW, pacers, emptyList(), watch = watch, claimedCatalogs = catalogs)
+        try {
+            runCurrent()
+            viewModel.onPaused(true)
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            // The stopped player clears its pause while the card is still being built.
+            assertNull(viewModel.endCard.value)
+            viewModel.onPaused(false)
+            gate.complete(Unit)
             runCurrent()
             val card = viewModel.endCard.value!!
             assertEquals(ScoresMode.OFF, card.mode)
