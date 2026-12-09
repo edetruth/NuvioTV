@@ -1,0 +1,171 @@
+package com.nuvio.tv.core.sportslive.scores
+
+import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.SportsLiveTitleCleanup
+import com.nuvio.tv.core.sportslive.SportsLiveTitleNoise
+import com.nuvio.tv.core.sportslive.TeamPair
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.ZoneOffset
+
+/**
+ * live.36 T1 (#682, #984 step 2, #1094): the title cleanup behind [SportsLiveTitleCleanup.TITLE_CLEANUP_V2], on feed-lab
+ * shapes (redacted to team names). Each class has its ON reading, its OFF reading (= live.35) and must-not-change rows.
+ */
+class TitleCleanupV2Test {
+
+    private fun <T> v2(on: Boolean = true, block: () -> T): T {
+        val was = SportsLiveTitleCleanup.on
+        SportsLiveTitleCleanup.on = on
+        try {
+            return block()
+        } finally {
+            SportsLiveTitleCleanup.on = was
+        }
+    }
+
+    private val start = "2026-12-08T00:30:00Z"
+    private fun ms(iso: String) = Instant.parse(iso).toEpochMilli()
+
+    private fun team(id: String, display: String, short: String? = null, location: String? = null) = ScoreTeam(
+        id = id, abbreviation = null, displayName = display, shortDisplayName = short, name = null, location = location,
+        logo = null, score = null, linescores = emptyList()
+    )
+
+    private fun event(id: String, league: EspnLeague, home: ScoreTeam, away: ScoreTeam, at: String = start) = ScoreSnapshot(
+        eventId = id, league = league, startMs = ms(at), state = ScoreState.IN, clockText = null, isFinal = false,
+        home = home, away = away
+    )
+
+    private fun unknown(id: String, home: ScoreTeam, away: ScoreTeam, at: String = start) = ScoreSnapshot(
+        eventId = id, league = EspnLeagueMap.SOCCER_ALL, leagueSlug = "all", leagueName = null, startMs = ms(at),
+        state = ScoreState.IN, clockText = null, isFinal = false, home = home, away = away
+    )
+
+    private fun match(title: String, events: List<ScoreSnapshot>): String? {
+        val teams = SportsLiveTeams.parse(title) ?: return null
+        return ScoreMatcher(zone = { ZoneOffset.UTC }).match(ScoreCard("$title@$start", teams, ms(start), hasTimeOfDay = true), events, ms(start))?.eventId
+    }
+
+    private val cbb = EspnLeague("basketball", "mens-college-basketball")
+
+    @Test
+    fun `the switch ships off`() {
+        assertFalse(SportsLiveTitleCleanup.TITLE_CLEANUP_V2)
+    }
+
+    // C1: a date and time glued to the end of a title (#984 step 2, nightly 2026-12-07).
+
+    @Test
+    fun `a glued date and time comes off the second side`() {
+        v2 {
+            assertEquals(TeamPair("Incarnate Word", "McNeese"), SportsLiveTeams.parse("⏱️ Incarnate Word vs McNeese Dec 07 7:30PM ET"))
+            assertEquals("MICHIGAN STATE", SportsLiveTeams.parse("⏱️ IOWA vs MICHIGAN STATE OCT 19 7:00 PM ET")?.away)
+            // A zone word before the date stays (it may be a side: "UK" for Kentucky).
+            assertEquals("TAMWORTH UK", SportsLiveTeams.parse("HARTLEPOOL vs TAMWORTH UK SAT 27 SEP 3:00PM ET")?.away)
+        }
+        v2(on = false) {
+            assertNotEquals("McNeese", SportsLiveTeams.parse("⏱️ Incarnate Word vs McNeese Dec 07 7:30PM ET")?.away)
+        }
+    }
+
+    @Test
+    fun `a club number, a zone-named side or a bare clock never comes off`() {
+        v2 {
+            assertEquals("Racing 92 vs Toulouse", SportsLiveTitleNoise.withoutGluedDateTail("Racing 92 vs Toulouse"))
+            assertEquals("Toulouse vs Racing 92", SportsLiveTitleNoise.withoutGluedDateTail("Toulouse vs Racing 92 Dec 07 7PM"))
+            assertEquals("Schalke vs Hertha 03", SportsLiveTitleNoise.withoutGluedDateTail("Schalke vs Hertha 03 Sep 27 7:00PM"))
+            assertEquals("Louisville vs UK", SportsLiveTitleNoise.withoutGluedDateTail("Louisville vs UK Dec 07 7:00PM ET"))
+            assertEquals("Dream vs Sun 7:00PM", SportsLiveTitleNoise.withoutGluedDateTail("Dream vs Sun 7:00PM"))
+            assertEquals("Hannover 96 vs Bremen", SportsLiveTitleNoise.withoutGluedDateTail("Hannover 96 vs Bremen"))
+            assertEquals("Boston", SportsLiveTeams.parse("Sutton vs Boston 27 SEP 3:00PM")?.away)
+        }
+    }
+
+    @Test
+    fun `a dated college card matches its ESPN game only with the switch on`() {
+        val game = event("g1", cbb, team("1", "McNeese Cowboys", "McNeese", "McNeese"), team("2", "Incarnate Word Cardinals", "Incarnate Word", "Incarnate Word"))
+        val title = "⏱️ Incarnate Word vs McNeese Dec 07 7:30PM ET"
+        assertEquals("g1", v2 { match(title, listOf(game)) })
+        assertNull(v2(on = false) { match(title, listOf(game)) })
+    }
+
+    // C2: a heading written as the first side of a whole game.
+
+    @Test
+    fun `a heading before a whole game is no side`() {
+        v2 {
+            assertEquals(TeamPair("Mali", "Senegal"), SportsLiveTeams.parse("⏱️ Quarterfinal vs Mali vs. Senegal"))
+            assertEquals(TeamPair("Galatasaray", "Aston Villa"), SportsLiveTeams.parse("📺 Fútbol UEFA Champions League vs Galatasaray vs. Aston Villa"))
+            assertEquals("Canada", SportsLiveTeams.parse("📺 2026 Davis Cup Tennis vs Quarterfinal: Czechia vs. Canada")?.away)
+            assertEquals("BYU", SportsLiveTeams.parse("📺 College Basketball vs Maui Invitational: Washington vs. BYU")?.away)
+            assertEquals(TeamPair("Gulf Giants", "MI Emirates"), SportsLiveTeams.parse("International League T20 Cricket vs Gulf Giants vs. MI Emirates"))
+        }
+        v2(on = false) { assertEquals("Quarterfinal", SportsLiveTeams.parse("⏱️ Quarterfinal vs Mali vs. Senegal")?.home) }
+    }
+
+    @Test
+    fun `several games in one row, doubles, repeated games and squad headings read as before`() {
+        for (title in listOf(
+            "⏱️ DAL vs SEA VGK vs. LA", "⏱️ H Heliövaara H Patten vs M Arnaldi vs J Struff",
+            "⏱️ Pau vs Stade Francais (Pau vs Stade Francais)", "UEFA Youth League vs Real Madrid vs. Barcelona",
+            "📺 D+ FR 04| NCAA Women's Basketball vs James Madison vs. George Mason", "Arsenal vs Chelsea", "ATP 250 vs Stockholm Open"
+        )) {
+            assertEquals(title, v2(on = false) { SportsLiveTeams.parse(title) }, v2 { SportsLiveTeams.parse(title) })
+        }
+    }
+
+    @Test
+    fun `a youth heading before a game never takes the senior game`() {
+        val senior = unknown("s1", team("86", "Real Madrid", "Real Madrid"), team("83", "Barcelona", "Barcelona"))
+        assertNull(v2 { match("UEFA Youth League vs Real Madrid vs. Barcelona", listOf(senior)) })
+        val mali = team("10", "Mali", "Mali")
+        val senegal = team("11", "Senegal", "Senegal")
+        assertEquals("q1", v2 { match("⏱️ Quarterfinal vs Mali vs. Senegal", listOf(unknown("q1", mali, senegal))) })
+    }
+
+    // C3: a league heading read by the team lists and the copy merge (#682 report 53).
+
+    private fun listed(id: String, name: String, short: String) =
+        DirectoryTeam(id, name, short, null, null, null, "https://example.invalid/$id.png")
+
+    private val eng1 = EspnLeague("soccer", "eng.1")
+
+    private fun directory() = TeamDirectory().apply {
+        put(eng1, listOf(listed("388", "Coventry City", "Coventry"), listed("373", "Ipswich Town", "Ipswich"),
+            listed("362", "Aston Villa", "Aston Villa"), listed("363", "Chelsea", "Chelsea")), 0L)
+        put(EspnLeague("basketball", "nba"), listOf(listed("1", "Coventry Kings", "Coventry"), listed("2", "Ipswich Owls", "Ipswich")), 0L)
+    }
+
+    @Test
+    fun `a no-sport headed card gets its sport from the team lists only with the switch on`() {
+        assertEquals(listOf(eng1), v2 { directory().leaguesHolding("VALIOLIIGA COVENTRY", "IPSWICH") })
+        assertTrue(v2(on = false) { directory().leaguesHolding("VALIOLIIGA COVENTRY", "IPSWICH") }.isEmpty())
+    }
+
+    @Test
+    fun `the switch adds nothing for a squad or a numbered league heading`() {
+        for ((side, other) in listOf("ENGLISH PREMIER LEAGUE 2 ASTON VILLA" to "Aston Villa", "UEFA Youth League Real Madrid" to "Real Madrid")) {
+            assertEquals(side, v2(on = false) { SportsLiveTeams.mergeMatch(side, other) }, v2 { SportsLiveTeams.mergeMatch(side, other) })
+        }
+        assertEquals(
+            v2(on = false) { directory().leaguesHolding("ENGLISH PREMIER LEAGUE 2 ASTON VILLA", "CHELSEA") },
+            v2 { directory().leaguesHolding("ENGLISH PREMIER LEAGUE 2 ASTON VILLA", "CHELSEA") }
+        )
+        assertNull(ScoreMatcher.leagueHeadingTeam("ENGLISH PREMIER LEAGUE 2 ASTON VILLA"))
+    }
+
+    @Test
+    fun `a headed copy merges with the plain copy only with the switch on`() {
+        assertNotEquals(SportsLiveTeams.MergeMatch.NONE, v2 { SportsLiveTeams.mergeMatch("BUNDESLIIGA BAYERN MUNCHEN", "FC Bayern Munchen") })
+        assertNotEquals(SportsLiveTeams.MergeMatch.NONE, v2 { SportsLiveTeams.mergeMatch("VALIOLIIGA COVENTRY", "Coventry City") })
+        assertEquals(SportsLiveTeams.MergeMatch.NONE, v2(on = false) { SportsLiveTeams.mergeMatch("VALIOLIIGA COVENTRY", "Coventry City") })
+        // Two different clubs stay apart behind the heading.
+        assertEquals(SportsLiveTeams.MergeMatch.NONE, v2 { SportsLiveTeams.mergeMatch("VALIOLIIGA COVENTRY", "Ipswich Town") })
+    }
+}
