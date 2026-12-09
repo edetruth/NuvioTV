@@ -18,8 +18,8 @@ sealed interface ScoreChip {
     data class Status(val text: String?) : ScoreChip
 
     /**
-     * Hide until focused, before the reveal: "Score hidden". The same for a scheduled, live or finished
-     * game (no live dot), so the chip never tells whether a game has started or ended.
+     * Hide until focused, before the reveal: "Score hidden". The same for a live or finished game (no live dot), so
+     * the chip never tells whether a game is still in play or has ended. A not-started game has no chip (#1076).
      */
     data object Hidden : ScoreChip
 }
@@ -79,9 +79,10 @@ object ScoreChips {
         if (!spoilers.mayLoad) return null
         val firstIsHome = firstIsHome(item, snapshot) ?: return null
         val score = scoreOf(snapshot, firstIsHome)
-        // Hidden: one chip for scheduled, live and finished games alike, whatever the feed has yet; a spoiler-protected
-        // game (#151) whatever the setting, and a focus never reveals it.
-        if (!spoilers.showsScore) return ScoreChip.Hidden
+        // Hidden: one chip for live and finished games alike, whatever the feed has yet; a spoiler-protected game (#151)
+        // whatever the setting, and a focus never reveals it. #1076: a not-started game has no score to hide, so no chip
+        // (its start time shows, as under Show), also when protected.
+        if (!spoilers.showsScore) return if (snapshot.state == ScoreState.PRE) null else ScoreChip.Hidden
         return when (snapshot.state) {
             ScoreState.OFF -> ScoreChip.Status(snapshot.clockText?.takeIf { it.isNotBlank() })
             ScoreState.IN -> when {

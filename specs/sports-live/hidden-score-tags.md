@@ -51,6 +51,7 @@ same row model), the close-finish alert card, Settings > Sports & Live > Close-g
 - Show behaviour unchanged.
 
 # Decisions
+* A not-started game has no score, so it has no "Score hidden" chip and its tags follow the start time (owner 2026-12-08, #1076)
 * Score-derived tags follow the score's own chip rule; close-finish alerts Show only (2026-12-08, #1032)
 
 # Related specs

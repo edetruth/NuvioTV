@@ -95,15 +95,20 @@ class ScoreChipsTest {
     }
 
     @Test
-    fun `the hidden chip is the same for scheduled, live and finished games`() {
+    fun `the hidden chip is the same for live and finished games and a scheduled game has none`() {
         val scheduled = pacers.copy(state = ScoreState.PRE, isFinal = false, clockText = "7:00 PM", home = pacers.home.copy(score = null), away = pacers.away.copy(score = null))
         // A live game whose score is still held back by the delay hides the same way.
         val withheld = scheduled.copy(state = ScoreState.IN, clockText = null)
-        val chips = listOf(scheduled, withheld, live(pacers, "Q3 4:12", 88, 80), pacers)
+        val chips = listOf(withheld, live(pacers, "Q3 4:12", 88, 80), pacers)
             .map { ScoreChips.of(item("76ers vs Pacers"), it, ScoresMode.HIDE_UNTIL_FOCUSED, false) }
-        assertEquals(List(4) { ScoreChip.Hidden }, chips)
-        // Revealed, a scheduled game still has no chip.
+        assertEquals(List(3) { ScoreChip.Hidden }, chips)
+        // #1076: a not-started game has no score to hide, so no chip and its surface shows the start time (as under Show).
+        assertNull(ScoreChips.of(item("76ers vs Pacers"), scheduled, ScoresMode.HIDE_UNTIL_FOCUSED, false))
         assertNull(ScoreChips.of(item("76ers vs Pacers"), scheduled, ScoresMode.HIDE_UNTIL_FOCUSED, true))
+        assertNull(ScoreChips.of(item("76ers vs Pacers"), scheduled.copy(spoilerProtected = true), ScoresMode.HIDE_UNTIL_FOCUSED, false))
+        assertNull(ScoreChips.of(item("76ers vs Pacers"), scheduled, ScoresMode.SHOW, false))
+        // The state after the transition: the same game once it starts hides again.
+        assertEquals(ScoreChip.Hidden, ScoreChips.of(item("76ers vs Pacers"), scheduled.copy(state = ScoreState.IN), ScoresMode.HIDE_UNTIL_FOCUSED, false))
     }
 
     @Test
