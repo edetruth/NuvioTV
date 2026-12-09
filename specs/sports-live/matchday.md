@@ -18,6 +18,9 @@ sources:
   - resource: issue:#989
   - resource: issue:#998
   - resource: issue:#1002
+  - resource: issue:#1012
+  - resource: issue:#1013
+  - resource: issue:#1058
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveMatchdayFace.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/matchday/MatchdayScreen.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/matchday/MatchdayFocus.kt
@@ -51,7 +54,7 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   Cancelled; #986), never a score. Games that ended or were called off before the screen showed them are not shown.
 - Channels and other streams are never on the stage or in a shelf (#330). Followed teams come first through Classic's order;
   with no followed team there is no empty shelf and no gate (#333).
-- **A live game with no score and no clock** never reads a bare LIVE (#1027): while our mini player (or dual pane) plays it, its score
+- **A live game with no score and no clock** never reads a bare LIVE (#1027): while our mini player plays it, its score
   and clock are withheld on purpose (the picture runs behind) and the card says "▶ Watching"; any other live game without them says
   "No score yet". Both end by themselves when the player closes or the score arrives.
 - **Card words**: a card is narrow, so its status word and detail stack (word on the first line, "Started 8:55 PM", clock or
@@ -84,14 +87,15 @@ The look draws Classic until the stored choice is read and says Matchday (also a
 - OK on a card plays it (a mini player's own game goes back full screen); on a card that reads Ended it plays nothing and shows the toast "Ended" (#998 F5; Probably ended and called-off cards still play as in Classic). Back from the player: focus returns to the card left, else
   the nearest one still listed (`sportsLiveKeyAfterRemoval`), else the stage. After 90 s the board is refused first (Loading), and focus waits for the games.
 - Until the first key press every board lays out afresh (a cold open whose ESPN answer comes late still gets its stage, #986), but
-  only for 8 s after the first games are drawn; a viewer who presses nothing then gets the same hold, so nothing moves under
+  only for 8 s after the first games are drawn (not while the screen is empty: games arriving later are laid out afresh with a stage, #1013); a viewer who presses nothing then gets the same hold, so nothing moves under
   someone just looking (#1002). Only keys that move, pick or leave count as the first press: volume and mute do not (#998 F3).
   With no key pressed, focus follows its game when the layout moves it (a card ESPN confirms late becomes the stage; #998 F1).
   From then on the layout is held: cards never move under focus, a tier change changes the badge in place, and a game the layout
   does not have (new, or one that only now got a card) is not drawn: it is counted in `N new` (with the games the board holds back),
-  so a shelf's count never grows on its own. OK on `N new` lays out afresh with every game (#1028).
+  so a shelf's count never grows on its own. OK on `N new` lays out afresh with every game, once: the board's rows when it has new ones (its own bump also lays out the withheld games), else only the withheld games (#1028, #1058 F1).
 - OK on `N new` (or Try again) removes the focused button: focus goes to the stage, else the first card, once the new layout is
-  there (#998 F2, #1002). The remembered card is forgotten when another profile opens (#998 F7).
+  there (#998 F2, #1002); Try again from loading ends the redo on the first card drawn, and on the Offline card (also No add-ons,
+  nothing at all) focus stays on the state's button (#1012). The remembered card is forgotten when another profile opens (#998 F7).
 - Back from Full guide: one press returns to Matchday (the guide's own list Back, which only moved to its tab row, no longer comes
   first; #1002), and focus rests on its button. The mini player takes the corner (no docking slot).
 

@@ -165,6 +165,22 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `clock-only status shows the clock`() {
+        val bare = row(snapshot = inPlay).copy(chip = ScoreChip.Live(clock = "67'", score = null))
+        val shown = matchdayStatusOf(MatchdayGame(bare, MatchdayTier.LIVE), strings, "Ended", null, NOW, watching = "Watching")
+        assertEquals("LIVE", shown.word)
+        assertTrue("clock: ${shown.detail}", shown.detail?.contains("67'") == true)
+        assertFalse(shown.detail == "Watching")
+    }
+
+    @Test
+    fun `Score hidden wins over Watching`() {
+        val hidden = row(snapshot = inPlay, mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val shown = matchdayStatusOf(MatchdayGame(hidden, MatchdayTier.LIVE), strings, "Ended", null, NOW, watching = "Watching")
+        assertEquals(MatchdayStatus("LIVE", "Score hidden", score = null, live = true), shown)
+    }
+
+    @Test
     fun `back from the player the stage reads watching then the score once the player closes (1027)`() {
         val bare = row(snapshot = inPlay).copy(chip = ScoreChip.Live(clock = null, score = null))
         val game = MatchdayGame(bare, MatchdayTier.LIVE)

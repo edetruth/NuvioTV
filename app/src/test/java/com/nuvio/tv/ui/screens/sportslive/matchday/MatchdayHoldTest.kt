@@ -180,6 +180,26 @@ class MatchdayHoldTest {
     }
 
     @Test
+    fun `hold timer does not start on an empty layout`() {
+        assertFalse(matchdayColdOpenArmed(null))
+        assertFalse(matchdayColdOpenArmed(matchdayLayoutOf(null, emptyList(), 0, stamp)))
+        assertTrue(matchdayColdOpenArmed(matchdayLayoutOf(null, listOf(game("A", live)), 0, stamp)))
+    }
+
+    @Test
+    fun `N new with only pending reflows once`() {
+        assertEquals(MatchdayShowNew.PENDING_ONLY, matchdayShowNewOf(boardRows = 0, pending = 2))
+    }
+
+    @Test
+    fun `N new with board and pending reflows once`() {
+        // The board's own bump lays everything out afresh, pending games included: applying them as well would reflow twice.
+        assertEquals(MatchdayShowNew.BOARD_ROWS, matchdayShowNewOf(boardRows = 1, pending = 2))
+        assertEquals(MatchdayShowNew.BOARD_ROWS, matchdayShowNewOf(boardRows = 3, pending = 0))
+        assertEquals(MatchdayShowNew.NONE, matchdayShowNewOf(boardRows = 0, pending = 0))
+    }
+
+    @Test
     fun `the cold open window is a few seconds`() {
         assertTrue(MATCHDAY_COLD_OPEN_MS in 3_000L..15_000L)
     }

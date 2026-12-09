@@ -288,8 +288,30 @@ class MatchdayFocusTest {
         }
         assertEquals(
             MatchdayFocus.None,
-            matchdayFocusOf(MatchdayScreenState.UNREACHABLE, null, MatchdayFocusMemory(), true, true, false, refocus = true)
+            matchdayFocusOf(MatchdayScreenState.GAMES, null, MatchdayFocusMemory(), true, true, false, refocus = true)
         )
+    }
+
+    // ---- #1012: Try again on a state card, and when a redo of focus ends
+
+    @Test
+    fun `matchdayFocusOf UNREACHABLE refocus gives StateButton`() {
+        val empty = layout()
+        for (state in listOf(MatchdayScreenState.UNREACHABLE, MatchdayScreenState.NO_ADDONS, MatchdayScreenState.NOTHING_AT_ALL)) {
+            assertEquals("$state", MatchdayFocus.StateButton, matchdayFocusOf(state, empty, MatchdayFocusMemory(), true, true, false, refocus = true))
+            assertEquals("$state", MatchdayFocus.StateButton, matchdayFocusOf(state, null, MatchdayFocusMemory(), true, true, false, refocus = true))
+        }
+    }
+
+    @Test
+    fun `a redo of focus ends on the first reflow or at once for Try again from loading`() {
+        // N new at epoch 3 with 0 presses: nothing yet, then a later board or an applied press ends it.
+        val at = MatchdayReflow(epoch = 3, applied = 0)
+        assertEquals(false, matchdayRefocusDone(at, MatchdayReflow(3, 0)))
+        assertEquals(true, matchdayRefocusDone(at, MatchdayReflow(4, 0)))
+        assertEquals(true, matchdayRefocusDone(at, MatchdayReflow(3, 1)))
+        // Try again from slow loading: the epoch never moves, so the first card to take focus ends it (no 3 s yank).
+        assertEquals(true, matchdayRefocusDone(null, MatchdayReflow(0, 0)))
     }
 
     @Test
