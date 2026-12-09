@@ -30,7 +30,7 @@ import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
 import com.nuvio.tv.ui.screens.sportslive.TeamLogoSlot
 import com.nuvio.tv.ui.screens.sportslive.rememberTeamLogoPair
-import com.nuvio.tv.ui.screens.sportslive.rowTagText
+import com.nuvio.tv.ui.screens.sportslive.boardTagText
 import com.nuvio.tv.ui.screens.sportslive.singleLineTitle
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveFocus
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
@@ -58,15 +58,17 @@ internal fun MatchdayCard(
     status: MatchdayStatus,
     onClick: () -> Unit,
     onFocus: (focused: Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shelfName: String? = null
 ) {
     val sides = sidesOf(game)
     val logos = rememberTeamLogoPair(game.row.art)?.takeUnless { it.failed }
     val shape = SportsLiveTokens.Radius.RowShape
+    val head = matchdayCardHead(status, shelfName, matchdayCardTagText(game.row))
     MatchdaySurface(onClick, onFocus, shape, if (status.live) Colors.LiveRow else Colors.Row, modifier.width(MatchdayCardWidth).height(MatchdayCardHeight)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
             // A card is narrow: the word and its detail stack, so neither is cut off (#1002, as #745).
-            MatchdayStatusLine(status, stacked = true, tag = matchdayCardTagText(game.row))
+            MatchdayStatusLine(head.status, stacked = true, tag = head.tag)
             val tennis = matchdayTennisOf(game)
             val names = sides.names
             if (names == null) {
@@ -120,8 +122,8 @@ internal fun MatchdayStage(
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    game.row.art?.league?.let {
-                        Text(it.uppercase(), style = SportsLiveTokens.style(SportsLiveTokens.Type.LeagueTag), color = Colors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    matchdayCardTagText(game.row)?.let {
+                        Text(it, style = SportsLiveTokens.style(SportsLiveTokens.Type.LeagueTag), color = Colors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     MatchdayStatusLine(status)
                 }
@@ -275,6 +277,6 @@ private fun MatchdaySurface(
     )
 }
 
-/** [row]'s small league or sport tag, as Classic words it ([matchdayCardTag]); null when none is known. */
+/** [row]'s small tag, Classic's own ([boardTagText], as [matchdayCardTag] words it); null when none is known. */
 @Composable
-private fun matchdayCardTagText(row: ScoreboardRow): String? = rowTagText(row).takeIf { it.isNotBlank() }
+private fun matchdayCardTagText(row: ScoreboardRow): String? = boardTagText(row).takeIf { it.isNotBlank() }

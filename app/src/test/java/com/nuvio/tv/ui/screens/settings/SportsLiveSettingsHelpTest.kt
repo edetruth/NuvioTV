@@ -220,7 +220,9 @@ class SportsLiveSettingsHelpTest {
         assertEquals(SCORES_OFF, SCORE_DELAY.offReason(scoresOff))
         assertEquals(SCORES_OFF, FULL_TIME_ALERTS.offReason(scoresOff))
         assertEquals(SCORES_OFF, CATCH_UP_ROW.offReason(scoresOff))
-        assertEquals(SCORES_NOT_SHOW, SCORE_ALERTS.offReason(scoresOff))
+        // #1058 F5: both alert rows name the same rule: "Never show" under Off (the next test: "not Show" under Hide).
+        assertEquals(SCORES_OFF, SCORE_ALERTS.offReason(scoresOff))
+        assertEquals(SCORE_ALERTS.offReason(scoresOff), CLOSE_GAME_ALERTS.offReason(scoresOff))
         assertEquals(SCORES, SCORES_OFF.cause)
     }
 

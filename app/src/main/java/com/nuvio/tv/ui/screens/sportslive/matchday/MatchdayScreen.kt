@@ -64,7 +64,9 @@ import com.nuvio.tv.ui.screens.sportslive.SportsLiveEmptyKind
 import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayHost
 import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayViewModel
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveScoresViewModel
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveRemindersViewModel
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveStateAction
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveReminderAction
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveStateCard
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveViewModel
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveZapTarget
@@ -102,10 +104,12 @@ internal fun MatchdayScreen(
     startOnFullGuide: Boolean = false,
     viewModel: SportsLiveViewModel = hiltViewModel(),
     playViewModel: SportsLivePlayViewModel = hiltViewModel(),
-    scoresViewModel: SportsLiveScoresViewModel = hiltViewModel()
+    scoresViewModel: SportsLiveScoresViewModel = hiltViewModel(),
+    remindersViewModel: SportsLiveRemindersViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.screenState.collectAsStateWithLifecycle()
     val profileId by viewModel.activeProfileId.collectAsStateWithLifecycle(initialValue = null)
+    val reminders by remindersViewModel.state.collectAsStateWithLifecycle()
 
     // Contract 1 and trap 7: no docking slot here, so the mini player takes the corner.
     val miniSection = remember { Any() }
@@ -222,8 +226,9 @@ internal fun MatchdayScreen(
     val layout = remember(hub, epoch, feed.spoilerStamp, held, profileId, applied) {
         holder.update(hub, epoch, feed.spoilerStamp, held, profileId, applied)
     }
-    LaunchedEffect(layout != null) {
-        if (layout == null || coldOpenOver) return@LaunchedEffect
+    val coldOpenArmed = matchdayColdOpenArmed(layout)
+    LaunchedEffect(coldOpenArmed) {
+        if (!coldOpenArmed || coldOpenOver) return@LaunchedEffect
         delay(MATCHDAY_COLD_OPEN_MS)
         coldOpenOver = true
     }
@@ -241,11 +246,13 @@ internal fun MatchdayScreen(
     memory.forProfile(profileId)
     var settled by remember { mutableStateOf(false) }
     // #998 F2: OK on "N new" or "Try again" removes the focused button; focus then goes to the stage, else the first card.
-    // [refocusEpoch]: the board epoch at the press (-1: any), the redo ends once a card took focus on a later one; never for long.
+    // [refocusAt]: the reflow at the press (null: any), the redo ends once a card took focus after a later one; never for long.
     var refocus by remember { mutableStateOf(false) }
-    var refocusEpoch by remember { mutableStateOf(-1) }
-    val startRefocus: () -> Unit = {
-        refocusEpoch = epoch
+    var refocusAt by remember { mutableStateOf<MatchdayReflow?>(null) }
+    val reflow = MatchdayReflow(epoch, applied)
+    // [fromLoading]: nothing reflows after Try again there, the first card to draw ends the redo (#1012).
+    val startRefocus: (Boolean) -> Unit = { fromLoading ->
+        refocusAt = reflow.takeUnless { fromLoading }
         refocus = true
     }
     LaunchedEffect(refocus) {
@@ -259,17 +266,20 @@ internal fun MatchdayScreen(
     val cardRequesters = remember { HashMap<String, FocusRequester>() }
     val columnState = remember { LazyListState() }
     val rowStates = remember { HashMap<MatchdayTier, LazyListState>() }
-    LaunchedEffect(target, epoch) {
+    LaunchedEffect(target, epoch, applied) {
         when (target) {
             MatchdayFocus.None -> Unit
             MatchdayFocus.FullGuide ->
                 if (focusWhenDrawn(fullGuideRequester) && (startOnFullGuide || !loading)) settled = true
-            MatchdayFocus.StateButton -> if (focusWhenDrawn(stateRequester)) settled = true
+            MatchdayFocus.StateButton -> if (focusWhenDrawn(stateRequester)) {
+                settled = true
+                refocus = false
+            }
             is MatchdayFocus.Card -> {
                 layout?.let { revealCard(it, target.key, state == MatchdayScreenState.NOTHING_LIVE, columnState, rowStates) }
                 if (focusWhenDrawn(cardRequesters.getOrPut(target.key) { FocusRequester() })) {
                     settled = true
-                    if (refocus && epoch != refocusEpoch) refocus = false
+                    if (refocus && matchdayRefocusDone(refocusAt, reflow)) refocus = false
                 }
             }
         }
@@ -307,9 +317,13 @@ internal fun MatchdayScreen(
             liveCount = layout?.liveCount ?: 0,
             newRows = uiState.newLiveRows + (layout?.pending ?: 0),
             onShowNew = {
-                startRefocus()
-                applied++
-                viewModel.showNewRows()
+                startRefocus(false)
+                // #1058 F1: one reflow per press; the board's bump also lays out the games the held layout withheld.
+                when (matchdayShowNewOf(uiState.newLiveRows, layout?.pending ?: 0)) {
+                    MatchdayShowNew.BOARD_ROWS -> viewModel.showNewRows()
+                    MatchdayShowNew.PENDING_ONLY -> applied++
+                    MatchdayShowNew.NONE -> Unit
+                }
             },
             onFullGuide = onFullGuide?.let { { openGuide(null, false) } },
             fullGuideModifier = Modifier.focusRequester(fullGuideRequester)
@@ -324,13 +338,16 @@ internal fun MatchdayScreen(
             )
             MatchdayScreenState.LOADING, MatchdayScreenState.LOADING_SLOW ->
                 MatchdayLoading(slow = state == MatchdayScreenState.LOADING_SLOW, onRetry = {
-                    startRefocus()
+                    startRefocus(true)
                     viewModel.refresh()
                 })
             MatchdayScreenState.UNREACHABLE -> SportsLiveStateCard(
                 title = stringResource(R.string.sports_live_state_unreachable),
                 line = stringResource(R.string.sports_live_state_unreachable_line),
-                primary = SportsLiveStateAction(stringResource(R.string.sports_live_state_try_again), viewModel::refresh),
+                primary = SportsLiveStateAction(stringResource(R.string.sports_live_state_try_again), {
+                    startRefocus(true)
+                    viewModel.refresh()
+                }),
                 secondary = SportsLiveStateAction(stringResource(R.string.sports_live_state_sources), onOpenAddons),
                 problem = true,
                 primaryModifier = stateModifier
@@ -351,7 +368,8 @@ internal fun MatchdayScreen(
                     } else {
                         seeUpcoming
                     },
-                    secondary = seeUpcoming.takeIf { moreLive != null },
+                    // #995: as Classic's card, Remind me for the next game when there are no streams to offer first.
+                    secondary = if (moreLive != null) seeUpcoming else sportsLiveReminderAction(next, nowMs, reminders, remindersViewModel::toggle),
                     primaryModifier = stateModifier
                 )
             }
@@ -517,16 +535,18 @@ private fun MatchdayBody(
     val nowMs = System.currentTimeMillis()
     // #1027: the game our mini player plays has its score and clock withheld on purpose; its card says so (Classic's "Watching").
     val watchingWord = stringResource(R.string.sports_live_row_watching)
-    val miniPlaying by SportsLiveMiniPlayers.controller.state.collectAsState()
+    val miniPlaying by SportsLiveMiniPlayers.controller.state.collectAsStateWithLifecycle()
     val statusOf: (MatchdayGame) -> MatchdayStatus = { game ->
         val row = game.row
         val kickoff = (row.art?.let { art -> art.startMs?.takeIf { art.hasTimeOfDay } } ?: row.item.startMs?.takeIf { row.item.startHasTimeOfDay })
             ?.let { agendaTimeText(it) }
         matchdayStatusOf(game, strings, endedWord, kickoff, nowMs, watchingWord.takeIf { isWatching(game, (miniPlaying as? SportsLiveMiniState.Playing)?.item) })
     }
-    // #1002 (#998 F5): OK on a game that ended says so (the app's toast), it does not try to play.
+    // #1002 (#998 F5, #1057 F3 F4): OK on a game that ended or was called off says its word (the app's toast), it does not try to
+    // play; the game our mini player plays goes back full screen first, whatever its card reads.
     val openGame: (MatchdayGame) -> Unit = { game ->
-        if (matchdayOkOf(game) == MatchdayOk.PLAY) play(game.row.item) else SportsLiveToasts.show(SportsLiveToastKind.INFO, endedWord)
+        val playingNow = isWatching(game, (miniPlaying as? SportsLiveMiniState.Playing)?.item)
+        if (matchdayOkOf(game, playingNow) == MatchdayOk.PLAY) play(game.row.item) else SportsLiveToasts.show(SportsLiveToastKind.INFO, statusOf(game).word)
     }
     val focusOf: (MatchdayGame, Boolean) -> Unit = { game, focused ->
         if (focused) {
@@ -574,7 +594,8 @@ private fun MatchdayBody(
                                 status = statusOf(game),
                                 onClick = { openGame(game) },
                                 onFocus = { focused -> focusOf(game, focused) },
-                                modifier = Modifier.focusRequester(cardRequesters.getOrPut(game.row.item.streamKey) { FocusRequester() })
+                                modifier = Modifier.focusRequester(cardRequesters.getOrPut(game.row.item.streamKey) { FocusRequester() }),
+                                shelfName = name
                             )
                         }
                     }

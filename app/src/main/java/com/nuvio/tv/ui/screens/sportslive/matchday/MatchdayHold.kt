@@ -44,6 +44,19 @@ internal val MatchdayLayout.liveCount: Int get() = games.count { it.tier == Matc
 /** Nothing to draw: no stage and no card (the hub's games may still hold ENDED ones that were never on screen). */
 internal val MatchdayLayout.isEmpty: Boolean get() = stage == null && shelves.isEmpty()
 
+/** The cold-open hold starts once games are on screen, not on an empty layout (#1013): later games lay out afresh. */
+internal fun matchdayColdOpenArmed(layout: MatchdayLayout?): Boolean = layout != null && !layout.isEmpty
+
+/** What "N new" does: the board's rows (its own bump lays out everything, pending included), else only the withheld games. */
+internal enum class MatchdayShowNew { BOARD_ROWS, PENDING_ONLY, NONE }
+
+/** One reflow per press (#1058 F1): [boardRows] new on Live now's board, [pending] withheld by the held layout. */
+internal fun matchdayShowNewOf(boardRows: Int, pending: Int): MatchdayShowNew = when {
+    boardRows > 0 -> MatchdayShowNew.BOARD_ROWS
+    pending > 0 -> MatchdayShowNew.PENDING_ONLY
+    else -> MatchdayShowNew.NONE
+}
+
 /** A held or double OK starts one play only: the first press in [gapMs] counts. */
 internal class MatchdayPlayGuard(private val gapMs: Long = 1_500L) {
     private var lastMs: Long? = null

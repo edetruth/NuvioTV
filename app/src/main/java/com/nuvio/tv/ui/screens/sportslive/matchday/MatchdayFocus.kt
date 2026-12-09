@@ -90,6 +90,9 @@ internal fun matchdayFocusOf(
 ): MatchdayFocus {
     if (refocus) {
         if (state == MatchdayScreenState.LOADING || state == MatchdayScreenState.LOADING_SLOW) return MatchdayFocus.None
+        // #1012: Try again on a state card goes with the card; its button is what is left to focus.
+        if (state == MatchdayScreenState.NO_ADDONS || state == MatchdayScreenState.UNREACHABLE || state == MatchdayScreenState.NOTHING_AT_ALL)
+            return MatchdayFocus.StateButton
         return layout?.games?.firstOrNull()?.let { MatchdayFocus.Card(it.row.item.streamKey) } ?: MatchdayFocus.None
     }
     if (keyPressed || settled) return MatchdayFocus.None
@@ -105,6 +108,15 @@ internal fun matchdayFocusOf(
         }
     }
 }
+
+/** The reflows a redo of focus waits for: the board's settle [epoch] and the "N new" presses laid out here ([applied]). */
+internal data class MatchdayReflow(val epoch: Int, val applied: Int)
+
+/**
+ * A redo of focus (after "N new", "Try again") ends once a card took focus after a reflow beyond [at], the one at the press;
+ * null [at] (Try again from loading, where nothing reflows) ends it on the first card (#1012, #1058 F1).
+ */
+internal fun matchdayRefocusDone(at: MatchdayReflow?, now: MatchdayReflow): Boolean = at == null || at != now
 
 /** Where a game's card is: the stage, or card [index] of shelf [shelf]. */
 internal sealed interface MatchdayPlace {

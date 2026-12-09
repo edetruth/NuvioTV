@@ -66,7 +66,9 @@ class MatchdaySeamTest {
             "matchdayScreenStateOf(", "matchdayFocusOf(", "activeProfileId", "profileId)"
         )
         assertEquals(emptyList<String>(), needed.filter { it !in screen })
-        assertTrue("plain hiltViewModel only", Regex("""hiltViewModel\(\)""").findAll(screen).count() == 3)
+        // #995: four shared view models since the Nothing live card offers Remind me as Classic's does (was three on purpose).
+        assertTrue("plain hiltViewModel only", Regex("""hiltViewModel\(\)""").findAll(screen).count() == 4)
+        assertTrue("Remind me from Classic's one helper", "sportsLiveReminderAction(" in screen && "remindersViewModel::toggle" in screen)
     }
 
     @Test

@@ -4,6 +4,8 @@ import com.nuvio.tv.core.sportslive.EndedGame
 import com.nuvio.tv.core.sportslive.EndedSignal
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.GameStatusStrings
+import com.nuvio.tv.core.sportslive.SportsLiveSportKind
+import com.nuvio.tv.core.sportslive.SportsLiveTags
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.EspnFixtures
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
@@ -25,6 +27,7 @@ import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.ui.screens.sportslive.GameIdentities
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoard
@@ -64,6 +67,12 @@ class MatchdayStatusTest {
         kind = SportsLiveKind.EVENTS, isLive = true, isChannel = false,
         startMs = START, sport = sport, startHasTimeOfDay = true, teams = SportsLiveTeams.parse(name)
     )
+
+    private val word: (SportsLiveSportKind) -> String = { it.name.lowercase().replaceFirstChar(Char::uppercase) }
+
+    // The card's and the stage's tag is Classic's boardTagText: the game identity's tag (#1057 F2).
+    private fun matchdayCardTag(row: ScoreboardRow, label: (SportsLiveSportKind) -> String, plain: SportsLiveSportKind?): String? =
+        GameIdentities.of(row, label, plain).tag.takeIf { it.isNotBlank() }
 
     private val pacers = item("Pacers @ 76ers", "Basketball")
 
@@ -165,6 +174,22 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `clock-only status shows the clock`() {
+        val bare = row(snapshot = inPlay).copy(chip = ScoreChip.Live(clock = "67'", score = null))
+        val shown = matchdayStatusOf(MatchdayGame(bare, MatchdayTier.LIVE), strings, "Ended", null, NOW, watching = "Watching")
+        assertEquals("LIVE", shown.word)
+        assertTrue("clock: ${shown.detail}", shown.detail?.contains("67'") == true)
+        assertFalse(shown.detail == "Watching")
+    }
+
+    @Test
+    fun `Score hidden wins over Watching`() {
+        val hidden = row(snapshot = inPlay, mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val shown = matchdayStatusOf(MatchdayGame(hidden, MatchdayTier.LIVE), strings, "Ended", null, NOW, watching = "Watching")
+        assertEquals(MatchdayStatus("LIVE", "Score hidden", score = null, live = true), shown)
+    }
+
+    @Test
     fun `back from the player the stage reads watching then the score once the player closes (1027)`() {
         val bare = row(snapshot = inPlay).copy(chip = ScoreChip.Live(clock = null, score = null))
         val game = MatchdayGame(bare, MatchdayTier.LIVE)
@@ -200,6 +225,33 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `start-minute card has no empty line`() {
+        // Starting soon past its start (a held layout keeps the card): the "in N min" line would be blank (#1029 item 3).
+        val past = row().copy(status = GameStatus.StartingSoon(NOW - 60_000, 0 to 1), startsIn = null)
+        val shown = status(past)
+        assertEquals(MatchdayStatus("Started 8:30 PM"), shown)
+        // Still ahead: the countdown shows, derived from the status's own start (a row built a minute ago is not trusted).
+        val ahead = row().copy(status = GameStatus.StartingSoon(NOW + 5 * 60_000, 0 to 9), startsIn = 0 to 9)
+        assertEquals(MatchdayStatus("8:30 PM", "in 5 min"), status(ahead))
+        // No known time of day: no invented start.
+        assertEquals(MatchdayStatus("No start time"), status(past, kickoff = null))
+    }
+
+    @Test
+    fun `probably-live card first line is the tag`() {
+        val shelf = "Probably live"
+        val plain = MatchdayStatus("Probably live", "Started 2:00 PM")
+        assertEquals(MatchdayCardHead(MatchdayStatus("NBA", "Started 2:00 PM"), null), matchdayCardHead(plain, shelf, "NBA"))
+        // No tag known: the words stay, so the card never loses its first line.
+        assertEquals(MatchdayCardHead(plain, null), matchdayCardHead(plain, shelf, null))
+        // A card in another shelf (held there after its game went probably live) keeps the words and the tag beside them.
+        assertEquals(MatchdayCardHead(plain, "NBA"), matchdayCardHead(plain, "Live now", "NBA"))
+        // Words other than the shelf's own (Delayed, a start time) are information, not a repeat.
+        val delayed = MatchdayStatus("Delayed")
+        assertEquals(MatchdayCardHead(delayed, "NBA"), matchdayCardHead(delayed, shelf, "NBA"))
+    }
+
+    @Test
     fun `a game that ended reads Ended with no score`() {
         assertEquals(MatchdayStatus("Ended"), status(row(snapshot = event)))
         val estimate = GameStatus.JustEnded(EndedGame(EndedSignal.ESTIMATE, NOW))
@@ -210,7 +262,11 @@ class MatchdayStatusTest {
     fun `OK on an ended game says Ended and every other game plays`() {
         val ended = row(snapshot = event)
         assertEquals(MatchdayTier.ENDED, matchdayTierOf(ended))
-        assertEquals(MatchdayOk.SAY_ENDED, matchdayOkOf(MatchdayGame(ended, MatchdayTier.ENDED)))
+        assertEquals(MatchdayOk.SAY_STATUS, matchdayOkOf(MatchdayGame(ended, MatchdayTier.ENDED)))
+        // A final with no ESPN match behind it (a non-estimate JustEnded) says so as well.
+        val justEnded = row().copy(status = GameStatus.JustEnded(EndedGame(EndedSignal.FINAL, NOW)))
+        assertEquals(MatchdayTier.ENDED, matchdayTierOf(justEnded))
+        assertEquals(MatchdayOk.SAY_STATUS, matchdayOkOf(MatchdayGame(justEnded, MatchdayTier.ENDED)))
         // A game only estimated to be over may still be on: OK plays it, as in Classic.
         val estimate = row().copy(status = GameStatus.JustEnded(EndedGame(EndedSignal.ESTIMATE, NOW)))
         assertEquals(MatchdayOk.PLAY, matchdayOkOf(MatchdayGame(estimate, matchdayTierOf(estimate))))
@@ -218,18 +274,41 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `OK on Called off shows the line`() {
+        // A game called off has nothing to play: OK says its word (Postponed, Cancelled), never a stream attempt (#1057 F4).
+        val called = row().copy(status = GameStatus.Postponed("Cancelled"))
+        val game = MatchdayGame(called, matchdayTierOf(called))
+        assertEquals(MatchdayTier.CALLED_OFF, game.tier)
+        assertEquals(MatchdayOk.SAY_STATUS, matchdayOkOf(game))
+        assertEquals("Cancelled", status(called).word)
+        // A delay that may resume is still a game that may come back: it plays as in Classic.
+        val delayed = row().copy(status = GameStatus.Postponed("Rain Delay", mayResume = true))
+        assertEquals(MatchdayOk.PLAY, matchdayOkOf(MatchdayGame(delayed, matchdayTierOf(delayed))))
+    }
+
+    @Test
+    fun `OK on Ended expands mini player playing it`() {
+        // The mini player plays this game and its card reads Ended (a held watched game): OK goes back to the player first (#1057 F3).
+        val ended = MatchdayGame(row(snapshot = event), MatchdayTier.ENDED)
+        assertEquals(MatchdayOk.SAY_STATUS, matchdayOkOf(ended, playingNow = false))
+        assertEquals(MatchdayOk.PLAY, matchdayOkOf(ended, playingNow = true))
+        val called = MatchdayGame(row().copy(status = GameStatus.Postponed("Cancelled")), MatchdayTier.CALLED_OFF)
+        assertEquals(MatchdayOk.PLAY, matchdayOkOf(called, playingNow = true))
+    }
+
+    @Test
     fun `a card tag is the league as Classic words it and never a round or a result`() {
-        assertEquals("NBA", matchdayCardTag(row(snapshot = inPlay), "Basketball", null))
+        assertEquals("NBA", matchdayCardTag(row(snapshot = inPlay), word, null))
         // Classic's rule for a card with no ESPN league: the sport's word, upper case.
-        assertEquals("BASKETBALL", matchdayCardTag(row(), "Basketball", "Basketball"))
-        assertNull(matchdayCardTag(row(item("Somebody vs Somebody", "other")), null, null))
+        assertEquals("BASKETBALL", matchdayCardTag(row(), word, SportsLiveSportKind.BASKETBALL))
+        assertNull(matchdayCardTag(row(item("Somebody vs Somebody", "other")), word, null))
     }
 
     @Test
     fun `a tag is the same under Hide and protection and a tennis round is never in it`() {
-        val shown = matchdayCardTag(row(snapshot = inPlay), "Basketball", null)
-        assertEquals(shown, matchdayCardTag(row(snapshot = inPlay, mode = ScoresMode.HIDE_UNTIL_FOCUSED), "Basketball", null))
-        assertEquals(shown, matchdayCardTag(row(snapshot = inPlay, protection = protect(inPlay)), "Basketball", null))
+        val shown = matchdayCardTag(row(snapshot = inPlay), word, null)
+        assertEquals(shown, matchdayCardTag(row(snapshot = inPlay, mode = ScoresMode.HIDE_UNTIL_FOCUSED), word, null))
+        assertEquals(shown, matchdayCardTag(row(snapshot = inPlay, protection = protect(inPlay)), word, null))
         val a = TennisPlayer("Carlos Alcaraz", false, listOf(TennisSet(6)), setsWon = 1)
         val b = TennisPlayer("Flavio Cobolli", false, listOf(TennisSet(3)))
         fun side(player: TennisPlayer, short: String) = ScoreTeam(
@@ -241,9 +320,19 @@ class MatchdayStatusTest {
             isFinal = false, home = side(a, "Alcaraz"), away = side(b, "Cobolli"),
             individual = TennisMatch("Final", listOf(a, b), TennisEnding.COMPLETED, live = true)
         )
-        val tag = matchdayCardTag(row(item("Carlos Alcaraz vs Flavio Cobolli", "Tennis"), match), "Tennis", "Tennis")
+        val tag = matchdayCardTag(row(item("Carlos Alcaraz vs Flavio Cobolli", "Tennis"), match), word, SportsLiveSportKind.TENNIS)
         assertEquals("ATP", tag)
         assertFalse(tag!!.contains("final", ignoreCase = true))
+    }
+
+    @Test
+    fun `card and stage tag equal boardTagText`() {
+        // boardTagText is GameIdentities.of(row).tag: the card and the stage read the same game identity as Classic's rows (#1057 F2).
+        val long = row(snapshot = inPlay).copy(leagueTag = "Indian Super League")
+        val classic = GameIdentities.of(long, word, null).tag
+        assertEquals(classic, matchdayCardTag(long, word, null))
+        // A long league comes shortened to the shared vocabulary (rowTagText kept all 19 letters and was cut at 72 dp).
+        assertTrue(classic, classic.isNotEmpty() && classic.length <= SportsLiveTags.MAX_CHARS)
     }
 
     @Test
