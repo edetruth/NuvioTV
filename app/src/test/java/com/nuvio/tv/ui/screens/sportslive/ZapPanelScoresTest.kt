@@ -527,6 +527,56 @@ class ZapPanelScoresTest {
     }
 
     @Test
+    fun `1077 paused or lagging behind live, Now playing and every row draw no score or clock, status unchanged`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        // Scores Show, the classic list: both games in play. Paused (#739 a) the panel draws as lagging does: no score anywhere.
+        val provider = object : ScoreProvider {
+            override suspend fun scoreboard(league: EspnLeague, date: LocalDate) = ScoreboardResult(
+                if (league == EspnLeagueMap.NBA) listOf(live(pacersEvent, "Q3 4:12", 88, 80), live(lakersEvent, "Q2 7:01", 50, 47)) else emptyList()
+            )
+        }
+        val scores = LiveScoresRepository(
+            provider = provider, settings = MutableStateFlow(ScoreSettings()), scope = backgroundScope,
+            now = { now + testScheduler.currentTime }, zone = { ZoneOffset.UTC }, jitter = { 0L },
+            espnStarts = SportsLiveEspnStarts()
+        )
+        val (viewModel, playing) = panelViewModel(scores, recentLinks = true)
+        val lakers = "Los Angeles Lakers at Phoenix Suns"
+        PanelTests.open(viewModel)
+        try {
+            runCurrent()
+            viewModel.onPlayerStarted(true)
+            runCurrent()
+            // Past the playing delay (at least a minute): the other game's score shows.
+            advanceTimeBy(3 * 60_000L); runCurrent()
+            fun state() = viewModel.panel.value!!
+            fun lakersRow() = state().rows.first { it.item.meta.name == lakers }
+            assertTrue(lakersRow().chip is ScoreChip.Live)
+            val status = lakersRow().status::class to lakersRow().group
+            fun assertNothingDrawn(case: String) {
+                assertTrue(case, viewModel.scoresHidden.value)
+                val panel = state()
+                assertEquals(case, status, lakersRow().status::class to lakersRow().group)
+                assertTrue(case, panel.rows.all { it.chip == null })
+                assertNull(case, panel.nowPlayingRow!!.chip)
+                assertEquals(case, playing.streamKey, panel.nowPlayingRow!!.item.streamKey)
+                assertTrue(case, panel.boards.values.all { it.board.chip == null && it.event == null && it.situation == null })
+            }
+            viewModel.onPaused(true)
+            runCurrent()
+            advanceTimeBy(5_000); runCurrent()
+            assertNothingDrawn("paused")
+            viewModel.onPaused(false)
+            viewModel.onBehindLive(60_000L)
+            runCurrent()
+            advanceTimeBy(5_000); runCurrent()
+            assertNothingDrawn("playing a minute behind live")
+        } finally {
+            viewModel.closePanel()
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
     fun `logos learned while the panel is open appear on its rows`() = runPanelTest(mainDispatcherRule.dispatcher) {
         val provider = object : ScoreProvider {
             override suspend fun scoreboard(league: EspnLeague, date: LocalDate) = ScoreboardResult(emptyList())

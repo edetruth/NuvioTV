@@ -178,14 +178,20 @@ internal const val GUIDE_MATCH_HOLD_MS = 2 * 60_000L
  * (names, score, status) stays while the match is missing, for up to [holdMs] since it was last seen; a new match
  * replaces it at once. Only how the row is drawn now (dimmed, New, Ready, your team) follows the fresh row. Kept for
  * the player's life, so reopening the guide does not flip either. Composition-thread use.
+ * #1077: while the player hides scores ([hidden], behind live #739) nothing is held and everything held is forgotten:
+ * a reading carries its score, so none from before a pause comes back after it either.
  */
 internal class GuideRowMemory(private val holdMs: Long = GUIDE_MATCH_HOLD_MS) {
     private class Seen(val row: GuideRow, val atMs: Long)
 
     private val seen = HashMap<String, Seen>()
 
-    /** [fresh] as drawn: itself when [matched] (and remembered), else the last matched reading still held, if any. */
-    fun stable(fresh: GuideRow, matched: Boolean, nowMs: Long): GuideRow {
+    /** [fresh] as drawn: itself when [matched] (and remembered) or [hidden], else the last matched reading still held, if any. */
+    fun stable(fresh: GuideRow, matched: Boolean, nowMs: Long, hidden: Boolean = false): GuideRow {
+        if (hidden) {
+            seen.clear()
+            return fresh
+        }
         if (matched) {
             seen[fresh.key] = Seen(fresh, nowMs)
             return fresh
