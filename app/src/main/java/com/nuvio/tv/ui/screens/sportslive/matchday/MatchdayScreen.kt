@@ -376,6 +376,7 @@ internal fun MatchdayScreen(
             MatchdayScreenState.NOTHING_LIVE, MatchdayScreenState.GAMES -> MatchdayBody(
                 layout = layout!!,
                 nothingLive = state == MatchdayScreenState.NOTHING_LIVE,
+                nowMs = nowMs,
                 play = play,
                 memory = memory,
                 lastFocusPlace = lastFocusPlace,
@@ -522,6 +523,7 @@ internal fun isWatching(game: MatchdayGame, playing: SportsLiveItem?): Boolean =
 private fun MatchdayBody(
     layout: MatchdayLayout,
     nothingLive: Boolean,
+    nowMs: Long,
     play: (SportsLiveItem) -> Unit,
     memory: MatchdayFocusMemory,
     lastFocusPlace: Array<MatchdayPlace?>,
@@ -532,7 +534,6 @@ private fun MatchdayBody(
 ) {
     val strings = rememberGameStatusStrings()
     val endedWord = stringResource(R.string.sports_live_matchday_ended)
-    val nowMs = System.currentTimeMillis()
     // #1027: the game our mini player plays has its score and clock withheld on purpose; its card says so (Classic's "Watching").
     val watchingWord = stringResource(R.string.sports_live_row_watching)
     val miniPlaying by SportsLiveMiniPlayers.controller.state.collectAsStateWithLifecycle()

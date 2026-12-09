@@ -227,7 +227,7 @@ class MatchdayStatusTest {
     @Test
     fun `start-minute card has no empty line`() {
         // Starting soon past its start (a held layout keeps the card): the "in N min" line would be blank (#1029 item 3).
-        val past = row().copy(status = GameStatus.StartingSoon(NOW - 60_000, 0 to 1), startsIn = null)
+        val past = row().copy(status = GameStatus.StartingSoon(NOW - 60_000, 0 to 1), startsIn = 0 to 1)
         val shown = status(past)
         assertEquals(MatchdayStatus("Started 8:30 PM"), shown)
         // Still ahead: the countdown shows, derived from the status's own start (a row built a minute ago is not trusted).

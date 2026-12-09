@@ -56,7 +56,7 @@ internal fun matchdayStatusOf(
  */
 private fun soonStatus(row: ScoreboardRow, strings: GameStatusStrings, kickoff: String?, nowMs: Long): MatchdayStatus {
     val status = row.status as? GameStatus.StartingSoon
-    val countdown = GameStatusText.countdown(status?.let { GameStatus.startsIn(it.startMs, nowMs) } ?: row.startsIn, strings)
+    val countdown = GameStatusText.countdown(if (status != null) GameStatus.startsIn(status.startMs, nowMs) else row.startsIn, strings)
     if (status != null && countdown == null && kickoff != null) return MatchdayStatus(String.format(strings.startedAt, kickoff))
     return MatchdayStatus(kickoff ?: strings.noStartTime, countdown)
 }
