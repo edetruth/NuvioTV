@@ -44,6 +44,7 @@ import com.nuvio.tv.ui.screens.settings.SportsLiveSettingsSection.STATUS
 import com.nuvio.tv.ui.screens.settings.SportsLiveSettingsSection.WHAT_I_FOLLOW
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -154,6 +155,28 @@ class SportsLiveSettingsSectionsTest {
             SportsLiveSetting.entries.toSet() - HOVER_PREVIEW,
             enabledIn(SportsLiveSettingsUiState(dataSaver = true))
         )
+    }
+
+    @Test
+    fun `Matchday on greys out only the Classic-only row`() {
+        assertEquals(
+            SportsLiveSetting.entries.toSet() - HOVER_PREVIEW,
+            enabledIn(SportsLiveSettingsUiState(matchdayOn = true))
+        )
+        assertEquals(listOf(HOVER_PREVIEW), SportsLiveSetting.entries.filter { it.isClassicOnly })
+    }
+
+    @Test
+    fun `Classic-only setting labelled while Matchday on and the value is kept`() {
+        val on = SportsLiveSettingsUiState(matchdayOn = true, hoverPreview = false)
+        assertEquals(SportsLiveOffReason.MATCHDAY_ON, HOVER_PREVIEW.offReason(on))
+        assertEquals(MATCHDAY, SportsLiveOffReason.MATCHDAY_ON.cause)
+        // Back to Classic: the row is usable again and holds the value it had.
+        val back = on.copy(matchdayOn = false)
+        assertNull(HOVER_PREVIEW.offReason(back))
+        assertFalse(back.hoverPreview)
+        // Data saver and Matchday together: Matchday is named, it is the one the user chose last.
+        assertEquals(SportsLiveOffReason.MATCHDAY_ON, HOVER_PREVIEW.offReason(on.copy(dataSaver = true)))
     }
 
     @Test

@@ -491,6 +491,23 @@ class SportsLiveSettingsViewModelTest {
     }
 
     @Test
+    fun `the state carries Matchday on, and Matchday keeps the hover value`() = runTest {
+        val viewModel = newViewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.matchdayOn)
+        viewModel.setHoverPreview(false)
+        viewModel.setSwitch(SportsLiveSetting.MATCHDAY, true)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.matchdayOn)
+        assertFalse(viewModel.uiState.value.hoverPreview)
+        viewModel.setSwitch(SportsLiveSetting.MATCHDAY, false)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.matchdayOn)
+        assertFalse(viewModel.uiState.value.hoverPreview)
+    }
+
+    @Test
     fun `in a release build the classic list switch is not offered and the logic stays classic`() = runTest {
         prefs.liveNowPreferenceVisible = false
         val viewModel = newViewModel()

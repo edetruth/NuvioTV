@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -51,6 +52,24 @@ object SportsLiveFocus {
     /** The focus ring on [shape]; [gap] leaves room between a filled control and its ring. */
     fun ring(shape: Shape, gap: Dp = 0.dp): Border =
         Border(border = BorderStroke(Focus.RingWidth, Colors.FocusWhite), inset = gap, shape = shape)
+
+    /**
+     * #94: the switch for the white focus ring (a hidden code switch, no Settings row). ON = every Sports & Live
+     * focus ring is the one white ring; OFF = the theme's own colour, as every build before. A one-line hotfix.
+     */
+    const val WHITE_RING = true
+
+    /** [WHITE_RING] unless a test sets it (and restores it); the app never sets it. Read on every call, never kept. */
+    @Volatile
+    @VisibleForTesting
+    internal var whiteRingOn: Boolean = WHITE_RING
+
+    /** #94: a list card's focus ring: the white ring, or [themeRing], the theme's own stroke, when the switch is OFF. */
+    fun listRing(shape: Shape, themeRing: BorderStroke): Border =
+        if (whiteRingOn) ring(shape) else Border(border = themeRing, shape = shape)
+
+    /** #94: the colour of a plain focus border (the mini player): white, or the theme's [themeColor] when the switch is OFF. */
+    fun ringColor(themeColor: Color): Color = if (whiteRingOn) Colors.FocusWhite else themeColor
 
     /** A resting outline on [shape]. */
     fun outline(shape: Shape, color: Color = Colors.Outline): Border =

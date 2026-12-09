@@ -32,6 +32,7 @@ import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.domain.repository.SportsLiveRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -85,7 +86,9 @@ data class SportsLiveSettingsUiState(
     /** Scores as the screen shows it (research item 5): the mode and "Hide scores for my teams only". */
     val scoresChoice: ScoresChoice = ScoresChoice(),
     /** "Hide my teams' results until I reveal" (M2): on until the profile sets it. */
-    val hideMyTeamsResults: Boolean = true
+    val hideMyTeamsResults: Boolean = true,
+    /** #339: Try Matchday is on (and offered) for this profile: Classic-only rows grey out, their values kept. */
+    val matchdayOn: Boolean = false
 )
 
 @HiltViewModel
@@ -119,7 +122,7 @@ class SportsLiveSettingsViewModel @Inject constructor(
         sportsLiveRepository.catalogStats
     ) { keys, stats -> stats.filterKeys { it in keys } }
 
-    val uiState: StateFlow<SportsLiveSettingsUiState> = combine(
+    private val storedState: Flow<SportsLiveSettingsUiState> = combine(
         addonRepository.getInstalledAddons(),
         combine(prefs.overrides, prefs.catalogOptions, combine(prefs.followedTeams, prefs.catchUpRow, combine(prefs.hideUnplayable, prefs.scoresChoice, prefs.hideMyTeamsResults, ::Triple), ::Triple), ::Triple),
         prefs.showSection,
@@ -152,7 +155,12 @@ class SportsLiveSettingsViewModel @Inject constructor(
             }
         }
         SportsLiveSettingsUiState(showSection, showHomeRow, hoverPreview, dataSaver, pipEnabled, catalogs, followedTeams, scores, mySports, openGame, catchUpRow, hideUnplayable, scoresChoice, hideMyTeamsResults)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SportsLiveSettingsUiState())
+    }
+
+    val uiState: StateFlow<SportsLiveSettingsUiState> =
+        combine(storedState, prefs.matchdayPreview) { state, matchday ->
+            state.copy(matchdayOn = com.nuvio.tv.core.sportslive.SportsLiveFace.MATCHDAY_PREVIEW && matchday)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SportsLiveSettingsUiState())
 
     /** A switch row of the screen (#72) set to [on], through the same setter (and pref key) as before. */
     internal fun setSwitch(setting: SportsLiveSetting, on: Boolean) {

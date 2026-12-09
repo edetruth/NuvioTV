@@ -13,6 +13,8 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/settings/SportsLiveSettingsViewModel.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/settings/SportsLiveMySportsScreen.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/settings/SportsLiveScoresStatus.kt
+  - resource: issue:#94
+  - resource: issue:#339
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLivePlayKeys.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/ScoreSettings.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/truth/SportsLiveTruthPorts.kt
@@ -70,6 +72,7 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
 - **Score delay**: a profile that never set it gets 60 s (addon streams run about a minute behind ESPN); the stored default
   of the setting object is 0. **Real-time scores** (opt-in) removes every delay, also while video plays; the game on screen
   never shows our score.
+- **Preview games on hover** is Classic view only: while Try Matchday is on its row reads "Preview games on hover (Classic view only)", is greyed (stays focusable, the help line says why) and keeps its stored value; turning Matchday off makes it usable again with the same value (#339).
 - **Never show** keeps no score data and checks only start times; the Results tab disappears and no Game stats entry is offered
   on Live now, Home or the panel, so a Game page (which shows its result on Reveal) is reached only from Team page and
   Standings rows ([Scores modes](/sports-live/scores-modes.md)).
@@ -98,6 +101,8 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
 * [Player panel](/sports-live/player-panel.md)
 
 # Decisions
+* 2026-12-09 #94 (owner, plan Q2): the white focus ring ships on every Sports & Live screen for every theme, behind a HIDDEN code switch (`SportsLiveFocus.WHITE_RING`, ON; owner 2026-12-09: no Settings row, no stored key); OFF restores the theme ring of live.35 (list cards, mini player). Matchday cards are always white (#1101).
+* 2026-12-09 #339: Classic-only rows (today only Preview games on hover) are labelled "Classic view only" and greyed while Matchday is on, values kept (#1101).
 * 2026-11-27 #626: the two college basketball leagues are named in full, "Men's college basketball" and "Women's college basketball" (ESPN's own naming), everywhere a league name shows (Settings league rows, scores status). One string table (`strings_sports_live.xml`, `myLeagueLabel`); long names ellipsize on one line instead of clipping. College football has no women's feed; there is no college hockey or other men's/women's league pair in My sports (women's soccer competitions already say Women's in their own names).
 * 2026-11-27 #626 style rule (user-approved names): (1) pickers and settings use league names as the league writes them, descriptive names in sentence case ("Men's college basketball"), one name per sport everywhere (American Football, Soccer); (2) chips are upper case, at most 10 characters, a name fans use, never truncated, else country or sport word (#217); (3) say gender when a men's and women's version exist (WORLD CUP / WOMEN'S WC); (4) no sponsor names, current official name, one spelling per brand (LALIGA). Changed: sport word Football to American Football; chips EFL CHAMP, SCOT PREM, WOMEN'S WC, ACL ELITE, EFL CUP, J1 LEAGUE, LALIGA (also LALIGA 2 unchanged); picker National teams, LPGA Tour, LALIGA.
 

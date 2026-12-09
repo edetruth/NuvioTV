@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.em
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveBold
+import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveFocus
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -697,7 +698,7 @@ fun SportsLiveMiniPlayerHost(
                     // The stage's media box: the same size, no shadow over the page; the ring when focused.
                     Modifier
                         .fillMaxSize()
-                        .border(2.dp, if (focused) NuvioTheme.colors.FocusRing else Color.Transparent, shape)
+                        .border(2.dp, if (focused) SportsLiveFocus.ringColor(NuvioTheme.colors.FocusRing) else Color.Transparent, shape)
                         .clip(shape)
                         .background(Color.Black)
                 } else {
@@ -705,7 +706,7 @@ fun SportsLiveMiniPlayerHost(
                         .aspectRatio(16f / 9f)
                         .shadow(elevation = 12.dp, shape = shape)
                         // The ring sits outside the video, which would cover it.
-                        .border(3.dp, if (focused) NuvioTheme.colors.FocusRing else Color.Transparent, shape)
+                        .border(3.dp, if (focused) SportsLiveFocus.ringColor(NuvioTheme.colors.FocusRing) else Color.Transparent, shape)
                         .padding(3.dp)
                         .clip(shape)
                         .background(Color.Black)
@@ -843,7 +844,7 @@ private fun PlayingChip(name: String, hint: String?, focused: Boolean) {
         modifier = Modifier
             .clip(shape)
             .background(SportsLiveTokens.Colors.SurfaceRaised)
-            .border(2.dp, if (focused) NuvioTheme.colors.FocusRing else SportsLiveTokens.Colors.Outline, shape)
+            .border(2.dp, if (focused) SportsLiveFocus.ringColor(NuvioTheme.colors.FocusRing) else SportsLiveTokens.Colors.Outline, shape)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Text(

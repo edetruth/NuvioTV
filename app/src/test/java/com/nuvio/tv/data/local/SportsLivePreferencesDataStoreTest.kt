@@ -233,6 +233,18 @@ class SportsLivePreferencesDataStoreTest {
     }
 
     @Test
+    fun `toggling Matchday keeps Classic values`() = runTest {
+        val store = SportsLivePreferencesDataStore(factory, profiles)
+        store.setHoverPreview(false)
+        store.setMatchdayPreview(true)
+        store.setMatchdayPreview(false)
+        store.setMatchdayPreview(true)
+        assertEquals(false, store.hoverPreview.first())
+        store.setMatchdayPreview(false)
+        assertEquals(false, store.hoverPreview.first())
+    }
+
+    @Test
     fun `setOverride round trips and null clears`() = runTest {
         val store = SportsLivePreferencesDataStore(factory, profiles)
         store.setOverride("a_sport_x", SportsLiveOverride.EXCLUDE)
