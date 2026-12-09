@@ -4,7 +4,7 @@ name: Nuvio Live sync and release
 # came in (or on a manual run), tests and builds a full-flavor release.
 # RELEASES ARE MANUAL ONLY: a scheduled run merges, tests and builds (APKs uploaded as an artifact) but
 # never commits, tags, pushes or publishes. Publishing needs a manual run with force_release=true
-# (and dry_run=false). dry_run=true builds and uploads the APKs and publishes nothing.
+# (and dry_run=false). dry_run=true always builds, signs and uploads the APKs (even with no new upstream commits) and publishes nothing (#1090).
 # Spec: docs/superpowers/specs/2026-11-16-fork-release-setup-design.md
 #
 # Secrets stay away from merged code (#1018): the `build` job runs Gradle and tests on freshly merged
@@ -70,6 +70,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       FORCE_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.force_release == true }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}
       # Manual runs only; passed through env, never expanded inside the script (#1098).
       UPSTREAM_PIN: ${{ github.event_name == 'workflow_dispatch' && inputs.upstream_ref || '' }}
 
@@ -147,7 +148,7 @@ jobs:
         env:
           NEW_COMMITS: ${{ steps.merge.outputs.new_commits }}
         run: |
-          if (( NEW_COMMITS > 0 )) || [[ "${FORCE_RELEASE}" == "true" ]]; then
+          if (( NEW_COMMITS > 0 )) || [[ "${FORCE_RELEASE}" == "true" ]] || [[ "${DRY_RUN}" == "true" ]]; then
             echo "release=true" >> "${GITHUB_OUTPUT}"
           else
             echo "release=false" >> "${GITHUB_OUTPUT}"
