@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sportslive.scores
 
 import com.nuvio.tv.core.sportslive.Memo
 import com.nuvio.tv.core.sportslive.SportsLiveSportInference
+import com.nuvio.tv.core.sportslive.SportsLiveTitleCleanup
 import com.nuvio.tv.core.sportslive.TeamPair
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.squareup.moshi.JsonClass
@@ -305,7 +306,7 @@ class TeamDirectory(
             noteRead(league.path)
             leagues[league.path]
         } ?: return null
-        return candidates(entry, league, cardSide).singleOrNull()?.let(entry.teams::get)
+        return candidates(entry, league, cardSide).singleOrNull()?.let(entry.teams::get) ?: resolveHeaded(entry, league, cardSide)
     }
 
     /** The indexes of [entry]'s teams (of [league]) whose names include [cardSide], as [resolve] reads them. */
@@ -395,6 +396,20 @@ class TeamDirectory(
             val b = resolve(league, second) ?: return@filter false
             a.id != b.id
         }
+    }
+
+    /**
+     * Behind [SportsLiveTitleCleanup] (live.36 T1, #682 report 53; review 682t1 B3: in [resolve], so every reader of the
+     * lists agrees) a side written after a known league
+     * heading ("BUNDESLIIGA BAYERN MUNCHEN") by its team ([ScoreMatcher.leagueHeadingTeam], with its guards), only in a
+     * league of the heading's own sport: a card with no sport then gets one from its teams, as a plain card does.
+     */
+    private fun resolveHeaded(entry: Entry, league: EspnLeague, side: String): DirectoryTeam? {
+        if (!SportsLiveTitleCleanup.on) return null
+        val heading = EspnLeagueIndex.leadingName(side)?.first ?: return null
+        if (heading.sport != league.sport) return null
+        val team = ScoreMatcher.leagueHeadingTeam(side) ?: return null
+        return candidates(entry, league, team).singleOrNull()?.let(entry.teams::get)
     }
 
     /**

@@ -23,6 +23,7 @@ object SportsLiveTitleNoise {
         text = withoutCatchUp(text)
         text = withoutKickOff(text)
         text = withoutDateTail(text)
+        if (SportsLiveTitleCleanup.on) text = withoutGluedDateTail(text)
         return text
     }
 
@@ -140,17 +141,64 @@ object SportsLiveTitleNoise {
     internal fun isDateTimeTail(tail: String): Boolean {
         val tokens = tail.split(' ', '\t').filter { it.isNotEmpty() }
         if (tokens.isEmpty() || tokens.none { token -> token.any(Char::isDigit) }) return false
-        return tokens.withIndex().all { (index, raw) ->
-            val comma = raw.endsWith(',')
-            val token = raw.trim('(', ')', ',', '.').lowercase()
-            when {
-                token.isEmpty() -> true
-                token in WEEKDAYS || token in MONTHS || token in ZONES -> true
-                // "Sun" the weekday only before a comma or a month ("Sun, Sep 11"; "Sun Sep 11").
-                token == "sun" -> comma || (tokens.getOrNull(index + 1)?.trim('(', ')', ',', '.')?.lowercase() ?: "") in MONTHS
-                NUMBER.matches(token) || CLOCK.matches(token) || NUMERIC_DATE.matches(token) -> true
-                else -> false
-            }
+        return tokens.indices.all { index -> isDateWord(tokens, index) }
+    }
+
+    // A date, time, weekday or zone word of [tokens] at [index], as [isDateTimeTail] reads a tail.
+    private fun isDateWord(tokens: List<String>, index: Int): Boolean {
+        val raw = tokens[index]
+        val token = bare(raw)
+        return when {
+            token.isEmpty() -> true
+            token in WEEKDAYS || token in MONTHS || token in ZONES -> true
+            // "Sun" the weekday only before a comma or a month ("Sun, Sep 11"; "Sun Sep 11").
+            token == "sun" -> raw.endsWith(',') || bare(tokens.getOrNull(index + 1) ?: "") in MONTHS
+            NUMBER.matches(token) || CLOCK.matches(token) || NUMERIC_DATE.matches(token) -> true
+            else -> false
         }
+    }
+
+    private fun bare(raw: String): String = raw.trim('(', ')', ',', '.').lowercase()
+
+    // Review 682t1 B2: a month word or a "Sun" with no comma at [index] that another month follows is a name, not the date
+    // ("Connecticut Sun Aug 15", "Smith vs May Nov 29"): one date has one month.
+    private fun isNameBeforeDate(tokens: List<String>, index: Int): Boolean {
+        val token = bare(tokens[index])
+        val nameLike = token in MONTHS || (token == "sun" && !tokens[index].endsWith(','))
+        return nameLike && (index + 1 until tokens.size).any { bare(tokens[it]) in MONTHS }
+    }
+
+    // A plain number at [index] that is no day of a date: a club's own number ("Racing 92", "Schalke 04 Sep 27"). A day is
+    // 1-31 written before its month with no day after the month ("27 SEP 3:00PM").
+    private fun isClubNumber(tokens: List<String>, index: Int): Boolean {
+        val token = bare(tokens[index])
+        if (token.isEmpty() || !token.all(Char::isDigit)) return false
+        val value = token.toIntOrNull() ?: return true
+        // A year ("2026 Dec 07") is part of the date.
+        if (token.length == 4 && value in 1900..2099) return false
+        if (value !in 1..31) return true
+        val month = bare(tokens.getOrNull(index + 1) ?: "")
+        val after = bare(tokens.getOrNull(index + 2) ?: "")
+        val dayAfterMonth = after.isNotEmpty() && after.length <= 2 && after.all(Char::isDigit)
+        return month !in MONTHS || dayAfterMonth
+    }
+
+    /**
+     * live.36 T1 (#984 step 2, [SportsLiveTitleCleanup]): [text] without a date and time glued to its end with no "@" or
+     * "at" ("Lamar vs VCU Dec 07 7:00PM ET", "IOWA vs MICHIGAN STATE OCT 19 7:00 PM ET"): the longest run of date/time
+     * words at the end, only when it holds a clock AND a month or a weekday, so a club's number ("Racing 92", "Hannover
+     * 96") or a bare clock is never cut. The run never begins with a zone word, so a side named by one ("UK" for
+     * Kentucky) stays.
+     */
+    internal fun withoutGluedDateTail(text: String): String {
+        if (text.none(Char::isDigit)) return text
+        val tokens = text.trimEnd().split(' ', '	')
+        var start = tokens.size
+        while (start > 0 && isDateWord(tokens, start - 1)) start--
+        while (start < tokens.size && bare(tokens[start]).let { it.isEmpty() || it in ZONES || isClubNumber(tokens, start) || isNameBeforeDate(tokens, start) }) start++
+        if (start == 0 || start == tokens.size) return text
+        val run = tokens.subList(start, tokens.size).map(::bare)
+        if (run.none { CLOCK.matches(it) } || run.none { it in MONTHS || it in WEEKDAYS || it == "sun" }) return text
+        return tokens.subList(0, start).joinToString(" ").trimEnd().ifEmpty { text }
     }
 }

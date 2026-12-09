@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sportslive.nightly
 
 import com.nuvio.tv.core.sportslive.SportsLiveDupes
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
+import com.nuvio.tv.core.sportslive.SportsLiveTitleCleanup
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ScoreCard
 import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
@@ -28,10 +29,23 @@ class DuplicateReplayRun {
         val series = System.getenv(ENV_SERIES)?.takeIf { it.isNotBlank() }
         val out = System.getenv(ENV_OUT)?.takeIf { it.isNotBlank() }
         assumeTrue("duplicate replay: $ENV_SERIES and $ENV_OUT unset", series != null && out != null)
+        dump(series!!, out!!)
+        // live.36 T1 (#1094): the same series again with the title cleanup switched on, for the OFF / ON diff.
+        val v2Out = System.getenv(ENV_V2_OUT)?.takeIf { it.isNotBlank() } ?: return
+        val was = SportsLiveTitleCleanup.on
+        SportsLiveTitleCleanup.on = true
+        try {
+            dump(series, v2Out)
+        } finally {
+            SportsLiveTitleCleanup.on = was
+        }
+    }
+
+    private fun dump(series: String, out: String) {
         val titles = HashMap<String, String>()
         val events = HashMap<String, String>()
-        File(out!!).bufferedWriter(Charsets.UTF_8).use { writer ->
-            for (path in series!!.split(',').map(String::trim).filter(String::isNotEmpty)) {
+        File(out).bufferedWriter(Charsets.UTF_8).use { writer ->
+            for (path in series.split(',').map(String::trim).filter(String::isNotEmpty)) {
                 val name = File(path).nameWithoutExtension
                 val parsed = NightlySeriesFormat.parse(File(path).readText(Charsets.UTF_8))
                 val matcher = ScoreMatcher({ parsed.zone })
@@ -89,6 +103,7 @@ class DuplicateReplayRun {
         const val SEP = " || "
         const val ENV_SERIES = "NUVIO_REPLAY_SERIES"
         const val ENV_OUT = "NUVIO_REPLAY_OUT"
+        const val ENV_V2_OUT = "NUVIO_REPLAY_V2_OUT"
         const val WINDOW_MS = 3 * 60 * 60_000L
     }
 }

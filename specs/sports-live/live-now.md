@@ -191,6 +191,14 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   open). Refused: a women's or youth competition, a side with a squad marker anywhere, and what leaves only filler ("City",
   "Inter") or a word under three letters. A feed's own league name never routes a card to a feed. Copies then join as one
   row through the shared ESPN game.
+- **Title cleanup V2** (live.36 T1, #682 #984 #1094; switch `SportsLiveTitleCleanup.TITLE_CLEANUP_V2`, OFF = the reading
+  above, ships OFF until the replay diff is reviewed): (1) a date and time glued to the end of a title with no "@"/"at"
+  ("Lamar vs VCU Dec 07 7:00PM ET") is no part of the second side, only when the run has a clock and a month or weekday
+  (a club's number, a bare clock or a zone word that may be a side stays); (2) a heading written as the first side of a
+  whole game ("Quarterfinal vs A vs. B", "<league> vs A vs. B", "College Basketball vs A vs. B") is dropped and the game
+  after it read, never when the heading names a squad (women's, youth, reserves) and never for rows with several games
+  or doubles; (3) the league heading above is read also by the team lists (a card with no sport gets its sport from both
+  teams, only in a league of the heading's sport) and by the copy merge, with the same guards.
 - Rows settle: the visible list keeps its order while it is stable, new live rows are announced rather than inserted
   under the focus (`SportsLiveSettledRows`).
 - **Slow addons** (#657, folds #655): the first load shows its early list once most catalogs (3 in 4) or every addon but

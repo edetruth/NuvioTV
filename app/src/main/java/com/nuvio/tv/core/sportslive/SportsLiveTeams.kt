@@ -4,6 +4,7 @@ import androidx.annotation.VisibleForTesting
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueIndex
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
 import com.nuvio.tv.domain.model.FollowedTeam
 import com.nuvio.tv.domain.model.SportsLiveItem
 import java.text.Normalizer
@@ -84,6 +85,9 @@ object SportsLiveTeams {
             val dash = separator == DASH
             var firstText = name.substring(0, index)
             var secondText = name.substring(index + separator.length)
+            // live.36 T1 (#984): "Quarterfinal vs A vs. B", "<league> vs A vs. B": a heading written as the first side of a
+            // whole game is no side; the game after it is read.
+            if (SportsLiveTitleCleanup.on && !dash) gameAfterHeading(firstText, secondText, withCompetition)?.let { return it }
             if (!dash) {
                 // A tournament before the first side, or a stage after the second, is dropped.
                 firstText = firstText.substringAfterLast(DASH)
@@ -106,6 +110,29 @@ object SportsLiveTeams {
             }
         }
         return null
+    }
+
+    /**
+     * live.36 T1 ([SportsLiveTitleCleanup]): the game written after [heading] ("Fútbol UEFA Champions League vs
+     * Galatasaray vs. Aston Villa": Galatasaray, Aston Villa) when [rest] reads as a whole game itself and [heading] is
+     * no team: no team-like word ([isTeamLike]: "Quarterfinal", "... League", "2026 Davis Cup Tennis"), an ESPN league
+     * name, or a sport word at its end ("College Basketball"). Null otherwise, so several games in one row ("DAL vs SEA
+     * VGK vs. LA") and doubles rows keep today's reading. A heading that names a squad (women's, youth, reserves) gives
+     * none either: its game would read as the senior one (unsure, so no game, as before).
+     */
+    private fun gameAfterHeading(heading: String, rest: String, withCompetition: Boolean): Triple<String, String, Boolean>? {
+        if (VERSUS.find(rest) == null) return null
+        val text = withoutLivePrefix(heading).trim()
+        if (text.isEmpty() || SportsLiveSquad.ofCompetition(text) != null) return null
+        // Review 682t1 B1: a women's or youth league by its name ("Liga F", "Premier League 2": the under-21 league), or
+        // any small number in the heading, may be a squad the words do not say: no game, as before.
+        if (text.split(' ').any { it.isNotEmpty() && it.length <= 2 && it.all(Char::isDigit) }) return null
+        val league = EspnLeagueIndex.find(text) ?: EspnLeagueIndex.leadingName(text)?.first
+        if (league != null && ScoreMatcher.isSquadLeague(league)) return null
+        val lastWord = text.substringAfterLast(' ')
+        val isHeading = !isTeamLike(text) || EspnLeagueIndex.leadingName(text) != null || SportsLiveSportKind.isPlainSportWord(lastWord)
+        if (!isHeading) return null
+        return parseWritten(rest, withCompetition)
     }
 
     /**
@@ -249,6 +276,17 @@ object SportsLiveTeams {
      * City" are [NONE][MergeMatch.NONE]. Not for My Teams: a followed "Adelaide 36ers" must not star every "Adelaide".
      */
     fun mergeMatch(a: String, b: String): MergeMatch {
+        val plain = mergeMatchAsWritten(a, b)
+        if (plain != MergeMatch.NONE || !SportsLiveTitleCleanup.on) return plain
+        // live.36 T1 (#682 report 53): a side written after a known league heading ("BUNDESLIIGA BAYERN MUNCHEN") is also
+        // read as its team, as the score matcher reads it (same guards: no squad, no women's or youth league).
+        val x = ScoreMatcher.leagueHeadingTeam(a)
+        val y = ScoreMatcher.leagueHeadingTeam(b)
+        if (x == null && y == null) return plain
+        return mergeMatchAsWritten(x ?: a, y ?: b)
+    }
+
+    private fun mergeMatchAsWritten(a: String, b: String): MergeMatch {
         val x = mergeForms(a)
         val y = mergeForms(b)
         if (x.words.isEmpty() || y.words.isEmpty() || x.qualifier != y.qualifier) return MergeMatch.NONE
