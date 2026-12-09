@@ -165,6 +165,31 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `back from the player the stage reads watching then the score once the player closes (1027)`() {
+        val bare = row(snapshot = inPlay).copy(chip = ScoreChip.Live(clock = null, score = null))
+        val game = MatchdayGame(bare, MatchdayTier.LIVE)
+        val other = MatchdayGame(row(item("Lakers @ Celtics", "Basketball"), inPlay), MatchdayTier.LIVE)
+        // The mini player plays this game: the withheld score says why. Another game's card does not.
+        assertTrue(isWatching(game, pacers))
+        assertFalse(isWatching(other, pacers))
+        assertFalse(isWatching(game, null))
+        fun word(g: MatchdayGame, playing: SportsLiveItem?) =
+            matchdayStatusOf(g, strings, "Ended", null, NOW, watching = "Watching".takeIf { isWatching(g, playing) })
+        assertEquals("Watching", word(game, pacers).detail)
+        // The same game after the mini player closes, read again from the current state: no stale wording, its score is back.
+        val back = MatchdayGame(row(snapshot = inPlay), MatchdayTier.LIVE)
+        val after = word(back, null)
+        assertNotNull(after.score)
+        assertEquals("4:12 · Q3", after.detail)
+    }
+
+    @Test
+    fun `a watched game that ended meanwhile says Ended, never Watching (1027)`() {
+        val ended = MatchdayGame(row(snapshot = inPlay), MatchdayTier.ENDED)
+        assertEquals(MatchdayStatus("Ended"), matchdayStatusOf(ended, strings, "Ended", null, NOW, watching = "Watching"))
+    }
+
+    @Test
     fun `a delay reads its own word and a game to come its start`() {
         val delayed = GameStatus.Postponed("Rain Delay", mayResume = true)
         assertEquals(MatchdayStatus("Delayed"), status(row().copy(status = delayed)))
