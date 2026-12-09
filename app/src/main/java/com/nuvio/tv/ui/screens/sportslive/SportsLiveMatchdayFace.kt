@@ -7,12 +7,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.nuvio.tv.ui.navigation.Screen
 import com.nuvio.tv.ui.navigation.SportsLiveClassicFace
 import com.nuvio.tv.ui.navigation.openSportsLivePlay
 import com.nuvio.tv.ui.navigation.openSportsLiveTarget
 import com.nuvio.tv.ui.screens.sportslive.matchday.MatchdayScreen
+import com.nuvio.tv.ui.screens.sportslive.matchday.matchdayGuideBackLeaves
 
 /**
  * The Matchday look of the section (#321): the Live Now poster stage and shelves ([MatchdayScreen], M3, #262), and today's
@@ -33,15 +36,25 @@ import com.nuvio.tv.ui.screens.sportslive.matchday.MatchdayScreen
  *    check Back from the player on the TV.
  */
 @Composable
-internal fun SportsLiveMatchdayFace(navController: NavHostController) {
+internal fun SportsLiveMatchdayFace(
+    navController: NavHostController,
+    viewModel: SportsLiveViewModel = hiltViewModel(),
+    resultsViewModel: SportsLiveResultsViewModel = hiltViewModel()
+) {
     // Kept across the player: Back from a game started in the guide lands in the guide again.
     var fullGuide by rememberSaveable { mutableStateOf(false) }
     var backFromGuide by remember { mutableStateOf(false) }
+    // Back leaves the guide only when it has no sub-view of its own open (More live, channel browse, narrowed Results): its own
+    // handler closes that first (#1011). Decided by matchdayGuideBackLeaves from the shown tab's state.
+    val guideState by viewModel.screenState.collectAsStateWithLifecycle()
+    val channelBrowse by viewModel.channelBrowse.collectAsStateWithLifecycle()
+    val results by resultsViewModel.uiState.collectAsStateWithLifecycle()
+    val leaves = matchdayGuideBackLeaves(guideState.selectedTab, guideState.moreLiveOpen, channelBrowse != null, results.jump != null)
     if (fullGuide) {
         SportsLiveClassicFace(navController)
         // Registered after the guide's own handlers, so it wins: Back from the guide returns here in one press. Without this the
         // guide's list took Back first and only moved focus to its tab row, so Matchday needed a second press (#1002).
-        BackHandler {
+        BackHandler(enabled = leaves) {
             backFromGuide = true
             fullGuide = false
         }
