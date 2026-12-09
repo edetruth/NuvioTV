@@ -307,7 +307,8 @@ class SpoilerCallSitesTest {
         for (mode in modes + listOf<ScoresMode?>(null)) for (revealed in bools) for (protected in bools) for (state in ScoreState.entries) {
             val snapshot = inState(state).copy(spoilerProtected = protected)
             val label = "$mode revealed=$revealed protected=$protected $state"
-            val spoils = state == ScoreState.PRE || state == ScoreState.IN || state == ScoreState.POST
+            // #1076: a not-started game (PRE) has no score to hide, so no chip (its start time shows) in every mode.
+            val spoils = state == ScoreState.IN || state == ScoreState.POST
             val expected = when {
                 mode == null || mode == ScoresMode.OFF -> "none"
                 spoils && (protected || (mode == ScoresMode.HIDE_UNTIL_FOCUSED && !revealed)) -> "hidden"
