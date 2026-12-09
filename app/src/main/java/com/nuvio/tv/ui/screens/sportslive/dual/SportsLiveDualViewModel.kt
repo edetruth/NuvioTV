@@ -705,7 +705,7 @@ class SportsLiveDualViewModel internal constructor(
      * ([SportsLiveEndCountdown.move]); otherwise the card waits for OK, or asks "Are you still watching?" when the
      * guard holds the move back. The other pane is never touched.
      */
-    private fun endPane(side: Side, item: SportsLiveItem, reason: GameEndReason) {
+    private fun endPane(side: Side, item: SportsLiveItem, reason: GameEndReason, behindAtEnd: Boolean = false) {
         val state = _state.value ?: return
         jobs.remove(side)?.cancel()
         settle(item)
@@ -739,7 +739,8 @@ class SportsLiveDualViewModel internal constructor(
             eventId = null,
             snapshot = scoreOf(item) ?: gameWatch?.snapshot(item.id),
             // #1082: drawn in the player's mode, so a pane that ends while a viewer is behind live has no final score.
-            mode = scoresMode?.let { ScoreWatch.playerMode(it, WatchingNow.shared.behindNow) },
+            // #1132: the OR rule: behind as the failure came in (before a look-up) or now.
+            mode = scoresMode?.let { ScoreWatch.playerMode(it, behindAtEnd || WatchingNow.shared.behindNow) },
             next = next,
             upcoming = null,
             boxScore = false,
@@ -828,6 +829,8 @@ class SportsLiveDualViewModel internal constructor(
     private fun switchLink(side: Side, item: SportsLiveItem) {
         jobs.remove(side)?.cancel()
         dispatch(DualAction.Reconnecting(item))
+        // #1132: behind live as the link failed, read before the look-up (the pause may clear meanwhile).
+        val behindAtEnd = WatchingNow.shared.behindNow
         jobs[side] = viewModelScope.launch {
             val next = recoveryLookup(item, tried[item.streamKey].orEmpty().toSet())
             if (next == null) {
@@ -836,7 +839,7 @@ class SportsLiveDualViewModel internal constructor(
                 val reason = gameWatch?.failureIsEnd(item.id, item, ladderExhausted = true)
                 if (side != null && reason != null) {
                     jobs.remove(side)
-                    endPane(side, item, reason)
+                    endPane(side, item, reason, behindAtEnd)
                 } else {
                     dispatch(DualAction.Exhausted(item))
                 }
