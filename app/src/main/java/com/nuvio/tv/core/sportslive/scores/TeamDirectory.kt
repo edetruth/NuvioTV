@@ -340,7 +340,8 @@ class TeamDirectory(
             leagues[league.path]
         }
         if (entry == null) emptySet() else cityVariants(side).flatMapTo(HashSet()) { variant ->
-            candidates(entry, league, variant).map { entry.teams[it].id }
+            // #1130: a side written after a league heading names its team here too, as in [resolve].
+            candidates(entry, league, variant).ifEmpty { headedCandidates(entry, league, variant) }.map { entry.teams[it].id }
         }
     }
 
@@ -404,12 +405,17 @@ class TeamDirectory(
      * heading ("BUNDESLIIGA BAYERN MUNCHEN") by its team ([ScoreMatcher.leagueHeadingTeam], with its guards), only in a
      * league of the heading's own sport: a card with no sport then gets one from its teams, as a plain card does.
      */
-    private fun resolveHeaded(entry: Entry, league: EspnLeague, side: String): DirectoryTeam? {
-        if (!SportsLiveTitleCleanup.on) return null
-        val heading = EspnLeagueIndex.leadingName(side)?.first ?: return null
-        if (heading.sport != league.sport) return null
-        val team = ScoreMatcher.leagueHeadingTeam(side) ?: return null
-        return candidates(entry, league, team).singleOrNull()?.let(entry.teams::get)
+    private fun resolveHeaded(entry: Entry, league: EspnLeague, side: String): DirectoryTeam? =
+        headedCandidates(entry, league, side).singleOrNull()?.let(entry.teams::get)
+
+    // The indexes of [entry]'s teams that [side]'s team after its league heading names, as [resolveHeaded] reads them
+    // (#1130: [teamIdsNaming] reads the same); empty with the switch off.
+    private fun headedCandidates(entry: Entry, league: EspnLeague, side: String): List<Int> {
+        if (!SportsLiveTitleCleanup.on) return emptyList()
+        val heading = EspnLeagueIndex.leadingName(side)?.first ?: return emptyList()
+        if (heading.sport != league.sport) return emptyList()
+        val team = ScoreMatcher.leagueHeadingTeam(side) ?: return emptyList()
+        return candidates(entry, league, team)
     }
 
     /**

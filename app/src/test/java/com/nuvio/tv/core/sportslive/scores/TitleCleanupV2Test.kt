@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive.scores
 
+import com.nuvio.tv.core.sportslive.SportsLiveSquad
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.SportsLiveTitleCleanup
 import com.nuvio.tv.core.sportslive.SportsLiveTitleNoise
@@ -55,8 +56,8 @@ class TitleCleanupV2Test {
     private val cbb = EspnLeague("basketball", "mens-college-basketball")
 
     @Test
-    fun `the switch ships off`() {
-        assertFalse(SportsLiveTitleCleanup.TITLE_CLEANUP_V2)
+    fun `the switch ships on`() {
+        assertTrue(SportsLiveTitleCleanup.TITLE_CLEANUP_V2)
     }
 
     // C1: a date and time glued to the end of a title (#984 step 2, nightly 2026-12-07).
@@ -199,5 +200,49 @@ class TitleCleanupV2Test {
             assertNull(dir.resolve(EspnLeague("basketball", "nba"), "VALIOLIIGA COVENTRY"))
         }
         assertNull(v2(on = false) { directory().resolve(eng1, "VALIOLIIGA COVENTRY") })
+    }
+
+    // #1130 (fix-check of review 682t1, cases on the issue): A teamIdsNaming reads the heading, B the squad-league branch
+    // of the heading reader, C "Sun" before a month stays (data: 0 titles, fail closed), D a month-named side.
+
+    @Test
+    fun `1130 A - the ids reader reads a league heading as every other list reader`() {
+        v2 {
+            val dir = directory()
+            assertEquals(setOf("388"), dir.teamIdsNaming(eng1, "COVENTRY"))
+            assertEquals(dir.teamIdsNaming(eng1, "COVENTRY"), dir.teamIdsNaming(eng1, "VALIOLIIGA COVENTRY"))
+            assertTrue(dir.teamIdsNaming(eng1, "VALIOLIIGA BRENTFORD").isEmpty())
+            assertTrue(dir.teamIdsNaming(EspnLeague("basketball", "nba"), "VALIOLIIGA COVENTRY").isEmpty())
+        }
+        assertTrue(v2(on = false) { directory().teamIdsNaming(eng1, "VALIOLIIGA COVENTRY") }.isEmpty())
+    }
+
+    @Test
+    fun `1130 B - a women's league heading the squad words do not name gives no game`() {
+        // Only the league index knows these as women's leagues: the squad words read none.
+        assertNull(SportsLiveSquad.ofCompetition("Premiere Ligue"))
+        assertNull(SportsLiveSquad.ofCompetition("Copa de la Reina"))
+        for (title in listOf("Premiere Ligue vs PSG vs. Lyon", "Copa de la Reina vs Barcelona vs. Real Madrid")) {
+            assertEquals(title, v2(on = false) { SportsLiveTeams.parse(title) }, v2 { SportsLiveTeams.parse(title) })
+        }
+        val senior = unknown("s1", team("160", "Paris Saint-Germain", "PSG"), team("167", "Lyon", "Lyon"))
+        assertNull(v2 { match("Premiere Ligue vs PSG vs. Lyon", listOf(senior)) })
+    }
+
+    @Test
+    fun `1130 C - Sun before a month stays on the side`() {
+        v2 {
+            assertEquals("Arsenal vs Chelsea Sun", SportsLiveTitleNoise.withoutGluedDateTail("Arsenal vs Chelsea Sun Aug 15 7:00PM ET"))
+            assertEquals("Arsenal vs Chelsea", SportsLiveTitleNoise.withoutGluedDateTail("Arsenal vs Chelsea Sun, Aug 15 7:00PM ET"))
+        }
+    }
+
+    @Test
+    fun `1130 D - a month-named side before a weekday or a numeric date stays`() {
+        v2 {
+            assertEquals("Smith vs May", SportsLiveTitleNoise.withoutGluedDateTail("Smith vs May Sat 7:00PM ET"))
+            assertEquals("Smith vs May 11/29 7:00PM ET", SportsLiveTitleNoise.withoutGluedDateTail("Smith vs May 11/29 7:00PM ET"))
+            assertEquals("Lamar vs VCU", SportsLiveTitleNoise.withoutGluedDateTail("Lamar vs VCU Dec 07 7:00PM ET"))
+        }
     }
 }

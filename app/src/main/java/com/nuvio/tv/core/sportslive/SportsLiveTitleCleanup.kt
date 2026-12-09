@@ -12,7 +12,7 @@ import androidx.annotation.VisibleForTesting
  * Read on every call, never kept: no reader holds a copy that could disagree with another.
  */
 object SportsLiveTitleCleanup {
-    const val TITLE_CLEANUP_V2 = false
+    const val TITLE_CLEANUP_V2 = true
 
     /** [TITLE_CLEANUP_V2] unless a test or the replay harness sets it (and restores it); the app never sets it. */
     @Volatile

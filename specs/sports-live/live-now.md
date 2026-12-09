@@ -192,7 +192,7 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   "Inter") or a word under three letters. A feed's own league name never routes a card to a feed. Copies then join as one
   row through the shared ESPN game.
 - **Title cleanup V2** (live.36 T1, #682 #984 #1094; switch `SportsLiveTitleCleanup.TITLE_CLEANUP_V2`, OFF = the reading
-  above, ships OFF until the replay diff is reviewed): (1) a date and time glued to the end of a title with no "@"/"at"
+  above; ON since live.36, owner 2026-12-09, after a clean replay: 0 wrong / 0 lost / 0 moved): (1) a date and time glued to the end of a title with no "@"/"at"
   ("Lamar vs VCU Dec 07 7:00PM ET") is no part of the second side, only when the run has a clock and a month or weekday
   (a club's number, a bare clock or a zone word that may be a side stays); (2) a heading written as the first side of a
   whole game ("Quarterfinal vs A vs. B", "<league> vs A vs. B", "College Basketball vs A vs. B") is dropped and the game
