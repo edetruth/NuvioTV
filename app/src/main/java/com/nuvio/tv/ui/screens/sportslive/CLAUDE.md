@@ -31,6 +31,7 @@ How to use this note (live.36, #1105):
 | Player mask | `SportsLiveExtraSources.kt:isMaskedInPlayer/masked` | the mask the player opened with; others read the gate | read the gate in the player or the mask elsewhere | SportsLivePlayerMaskGuardTest |
 | Reveal-gated load | `SportsLiveRevealGate.kt:revealGatedLoad` | Game, Team, Player card pages load only when allowed | load a page before the gate | SportsLiveSingleSourceGuardTest 05 |
 | Behind live (player) | `core ScoreWatch.isBehind/playerMode` via the player view model | scores while behind live | raw Scores setting in `SportsLive*ViewModel` | SportsLiveBehindLiveGuardTest |
+| End card as drawn | `SportsLiveEndCard.kt:drawnIn/drawnBehind` (the OR rule, #1085) | full player and dual pane end card score + Box score at read | draw or act on the stored card's `mode`/`boxScore` | SportsLiveBehindLiveGuardTest |
 | Held final | `core HeldFinal.hides` via results and page models | finals held by the delay | show ESPN finals unheld | SportsLiveHeldFinalGuardTest |
 | Score block | `SportsLiveScoreDetails.kt`, `SportsLiveScoreboard.kt`, `SportsLiveScores.kt` | scoreline and "Score hidden" | draw a score without the gate | none yet |
 | Hidden tags | `SportsLiveTags` (core) via rows | score-derived tags only where the score shows | a tag from a raw score | none yet (tests Live35HiddenTagsTest) |

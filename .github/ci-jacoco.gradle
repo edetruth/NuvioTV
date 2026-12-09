@@ -1,0 +1,15 @@
+// Gradle init script, CI only (#1128): JaCoCo coverage of the unit tests, as a REPORT (never a gate).
+// Used by .github/workflows/sports-live-tests.yml; `:app:sportsLiveCoverageXml` writes the XML for the sportslive packages,
+// .github/scripts/changed-lines-coverage.py turns it into "x% of the changed sportslive lines are covered".
+allprojects {
+    plugins.withId('com.android.application') {
+        pluginManager.apply(org.gradle.testing.jacoco.plugins.JacocoPlugin)
+        extensions.getByName('android').buildTypes.all { it.enableUnitTestCoverage = true }
+        tasks.register('sportsLiveCoverageXml', JacocoReport) {
+            executionData.from(fileTree(layout.buildDirectory) { include 'outputs/unit_test_code_coverage/**/*.exec' })
+            classDirectories.from(fileTree(layout.buildDirectory.dir('tmp/kotlin-classes/fullRelease')) { include '**/sportslive/**' })
+            sourceDirectories.from(file('src/main/java'))
+            reports { xml.required.set(true); html.required.set(false) }
+        }
+    }
+}

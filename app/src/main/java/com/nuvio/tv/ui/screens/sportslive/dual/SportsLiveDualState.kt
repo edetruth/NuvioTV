@@ -5,6 +5,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveEndCard
+import com.nuvio.tv.ui.screens.sportslive.drawnIn
 import com.nuvio.tv.domain.model.Stream
 
 enum class Side {
@@ -290,7 +291,8 @@ sealed interface DualAction {
 internal fun DualPane.withLatestEndScore(snapshot: ScoreSnapshot?, mode: ScoresMode?): DualPane {
     val card = end ?: return this
     val latest = ScoreChips.matchedEvent(card.item, snapshot) ?: card.snapshot
-    val latestMode = mode ?: card.mode
-    if (latest == card.snapshot && latestMode == card.mode) return this
-    return copy(end = card.copy(snapshot = latest, mode = latestMode))
+    // #1085: the OR rule ([drawnIn]): a card built behind live (Off) never gains its final, also when the pane's pause clears.
+    val drawn = card.drawnIn(mode)
+    if (latest == card.snapshot && drawn === card) return this
+    return copy(end = drawn.copy(snapshot = latest))
 }

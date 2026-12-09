@@ -47,7 +47,9 @@ Back and Hold OK have their own rules here (the generic Hold OK sheet is never o
   otherwise ([Scores modes](/sports-live/scores-modes.md)).
 - **Pane cards** over a pane: link starting (Try next link / Sources / Back), "Couldn't play" (choose a stream), device-limit
   card, and an **end card** when a game ends (the score only under Show; "Game over" under Hide, Off or a protected game),
-  offering "Up next".
+  offering "Up next". Behind live (any pane paused or > 10 s back) the strip, the end card and the pair picker draw the
+  player's mode: no score (the picker's status words stay as under the setting); an end card raised behind live stays
+  "Game over" (#1085, the OR rule; see [Player cards](/sports-live/player-cards.md)).
 - **Keys hint** (three keys: left-right, OK, Hold OK): on the profile's first few dual screen entries only.
 
 # Actions
