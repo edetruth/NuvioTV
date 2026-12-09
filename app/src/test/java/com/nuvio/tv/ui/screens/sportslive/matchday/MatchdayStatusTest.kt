@@ -386,6 +386,39 @@ class MatchdayStatusTest {
         assertNull(matchdayTennisOf(game(row(snapshot = inPlay))))
     }
 
+    @Test
+    fun `live tennis with sets and no chip score has no No-score-yet line`() {
+        val a = TennisPlayer("Carlos Alcaraz", false, listOf(TennisSet(6), TennisSet(2)), setsWon = 1)
+        val b = TennisPlayer("Flavio Cobolli", false, listOf(TennisSet(3), TennisSet(1)))
+        fun side(player: TennisPlayer, short: String) = ScoreTeam(
+            id = null, abbreviation = null, displayName = player.name, shortDisplayName = short, name = short, location = null,
+            logo = null, score = player.setsWon, linescores = player.sets.map { it.games }
+        )
+        val match = ScoreSnapshot(
+            eventId = "tennis-live:3", league = EspnLeagueMap.ATP, startMs = START, state = ScoreState.IN, clockText = "2nd",
+            isFinal = false, home = side(a, "Alcaraz"), away = side(b, "Cobolli"),
+            individual = TennisMatch("Semifinal", listOf(a, b), TennisEnding.COMPLETED, live = true)
+        )
+        val tennis = row(item("Carlos Alcaraz vs Flavio Cobolli", "Tennis"), match)
+        assertNotNull(tennis.tennis)
+        // The chip carries no score and no clock, yet the set columns are drawn: the line must not say why there is no score over them.
+        val noChip = status(tennis.copy(chip = null))
+        assertTrue(noChip.live)
+        assertNull(noChip.detail)
+        // A game that is not tennis and has no score still says why.
+        assertEquals(strings.listedLive, status(row(snapshot = inPlay).copy(chip = null)).detail)
+    }
+
+    @Test
+    fun `a card grows with the font scale and five sets use the compact digits`() {
+        assertEquals(104f, matchdayScaledHeight(MatchdayCardHeight, 1f).value, 0.01f)
+        assertEquals(104f, matchdayScaledHeight(MatchdayCardHeight, 0.85f).value, 0.01f)
+        assertEquals(135.2f, matchdayScaledHeight(MatchdayCardHeight, 1.3f).value, 0.01f)
+        assertEquals(195f, matchdayScaledHeight(MatchdayStageHeight, 1.3f).value, 0.01f)
+        assertFalse(matchdaySetsCompact(3))
+        assertTrue(matchdaySetsCompact(5))
+    }
+
     private companion object {
         const val NOW = 1_800_000_000_000L
         const val START = NOW - 3_600_000L
