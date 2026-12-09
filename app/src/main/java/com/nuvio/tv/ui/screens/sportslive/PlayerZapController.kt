@@ -183,6 +183,8 @@ class PlayerZapController(
         val base = session(contentId)?.let(::ordered) ?: return null
         val moved = base.pickFromPanel(item, panelItems) ?: return null
         job?.cancel()
+        // 830: the picker opens over this player; Back without a pick restores this session.
+        SportsLiveZapSessions.park(base)
         SportsLiveZapSessions.update(moved)
         return moved
     }
