@@ -1,39 +1,40 @@
 // Gradle init script: known failing or flaky upstream tests, left out of the fork's full unit suite.
 // Used by the release gate (.github/workflows/live-sync-release.yml) and locally by tools/full-suite.sh.
 // Exclude a method rather than its class where possible, so the class's healthy tests still run.
-// Review monthly instead of letting the list grow.
+// Review monthly instead of letting the list grow. Every exclude line ends with `// #issue, owner: <role>, review-by: YYYY-MM-DD`;
+// `python -I tools/test-diff-lint.py --check-excludes` (verifier, every merge) fails on a missing or passed date (#1128).
 allprojects {
     tasks.withType(Test).configureEach {
         filter {
             // Both tests need Trakt credentials in local.properties.
-            excludeTestsMatching '*.TraktAuthServiceTest'
+            excludeTestsMatching '*.TraktAuthServiceTest' // #455, owner: verifier, review-by: 2027-01-08
             // Upstream streaming-cache concurrency test: random and threaded, flaky under load.
-            excludeTestsMatching '*.ParallelRangeChunkLeaseTest'
+            excludeTestsMatching '*.ParallelRangeChunkLeaseTest' // #455, owner: verifier, review-by: 2027-01-08
             // Fails on upstream dev: a title stays in the strip after the field is cleared.
-            excludeTestsMatching '*.SearchViewModelSuggestionsTest.clearing the field retires the suggestions and the submitted query'
+            excludeTestsMatching '*.SearchViewModelSuggestionsTest.clearing the field retires the suggestions and the submitted query' // #455, owner: verifier, review-by: 2027-01-08
             // Builds its dates from the wall clock in the system zone: fails in the evening (after 18:00 Central).
-            excludeTestsMatching '*.ContinueWatchingAiringRulesTest.watchableEpisodes excludes future mid-season episodes so checkmark can apply'
+            excludeTestsMatching '*.ContinueWatchingAiringRulesTest.watchableEpisodes excludes future mid-season episodes so checkmark can apply' // #455, owner: verifier, review-by: 2027-01-08
             // Upstream Home test on real time (focus debounce + 400 ms under runBlocking): failed on the CI runner
             // in the live.19 release run 44753833516, passed locally. Re-check monthly.
-            excludeTestsMatching '*.HomeEnrichmentRepositoryBoundaryTest.a real repository transport failure is retried and then resolves'
+            excludeTestsMatching '*.HomeEnrichmentRepositoryBoundaryTest.a real repository transport failure is retried and then resolves' // #455, owner: verifier, review-by: 2027-01-08
             // A benchmark that only prints and never asserts (about 1.2 s).
-            excludeTestsMatching '*.NuvioExoPlayerPerformanceHelperTest.benchmark*'
+            excludeTestsMatching '*.NuvioExoPlayerPerformanceHelperTest.benchmark*' // #455, owner: verifier, review-by: 2027-01-08
             // Upstream aeddda7f4 (live.31 merge): android.icu MeasureFormat is a null stub in JVM unit tests (#455).
-            excludeTestsMatching '*.HeroMetadataFormatterTest.formats hours and minutes'
-            excludeTestsMatching '*.HeroMetadataFormatterTest.drops the minute part when a runtime is whole hours'
+            excludeTestsMatching '*.HeroMetadataFormatterTest.formats hours and minutes' // #455, owner: verifier, review-by: 2027-01-08
+            excludeTestsMatching '*.HeroMetadataFormatterTest.drops the minute part when a runtime is whole hours' // #455, owner: verifier, review-by: 2027-01-08
             // Upstream tests open a localhost socket with no connect/read timeout and hang the whole run (0% CPU,
             // jstack in Net.connect0) on the Mac and CI; we do not change upstream test code (#773, #455).
-            excludeTestsMatching '*.LocalhostZeroCopyDataSourceTest'
-            excludeTestsMatching '*.DefaultDataSourceRoutingTest.testRoutingToLocalhostZeroCopyWhenEnabled'
+            excludeTestsMatching '*.LocalhostZeroCopyDataSourceTest' // #773, owner: verifier, review-by: 2027-01-08
+            excludeTestsMatching '*.DefaultDataSourceRoutingTest.testRoutingToLocalhostZeroCopyWhenEnabled' // #773, owner: verifier, review-by: 2027-01-08
             // Upstream test with a localhost socket timeout: flaky, failed in the #782 and #785 runs (#773).
-            excludeTestsMatching '*.UsenetSourcesConfigServerTest'
+            excludeTestsMatching '*.UsenetSourcesConfigServerTest' // #773, owner: verifier, review-by: 2027-01-08
             // Upstream Trakt disk-cache tests (class added with the live.35 merge) race on a real IO scope and a 2 s
             // withTimeout: on the CI runner 'disconnect clears...' failed twice in the live.35 dry run 48325526195 and
             // 'persisted snapshot emits...' also times out. Plain upstream dev 37da7a502 fails the same way (3 of 10 runs
             // on a CI runner), the Mac never does (#1062). The first one's timeout also leaks an exception that fails the
             // next PlaybackAvailabilityViewModelTest in the JVM (UncaughtExceptionsBeforeTest; passes on the retry).
-            excludeTestsMatching '*.TraktLibraryServiceDiskCacheTest.disconnect clears memory state and the stored snapshot for the profile'
-            excludeTestsMatching '*.TraktLibraryServiceDiskCacheTest.persisted snapshot emits immediately while network is pending and survives offline restart'
+            excludeTestsMatching '*.TraktLibraryServiceDiskCacheTest.disconnect clears memory state and the stored snapshot for the profile' // #1062, owner: verifier, review-by: 2027-01-08
+            excludeTestsMatching '*.TraktLibraryServiceDiskCacheTest.persisted snapshot emits immediately while network is pending and survives offline restart' // #1062, owner: verifier, review-by: 2027-01-08
         }
     }
 }
