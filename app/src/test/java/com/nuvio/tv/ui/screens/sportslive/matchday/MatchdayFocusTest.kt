@@ -10,6 +10,7 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
+import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardGroup
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.SpoilerStamp
@@ -327,6 +328,43 @@ class MatchdayFocusTest {
         assertEquals(MatchdayFocus.Card(k("A")), focus(MatchdayScreenState.GAMES, shown, memory))
     }
 
+    // ---- #1011 #1102 (M10a): Back inside the full guide undoes its own sub-view first, then leaves
+
+    @Test
+    fun `Back closes the guide's own sub-view first and then leaves the guide`() {
+        // More live on Live now, a channel browse on Channels, a narrowed Results list: each is closed by its own Back first.
+        assertEquals(false, matchdayGuideBackLeaves(SportsLiveTab.LIVE_NOW, moreLiveOpen = true, channelBrowseOpen = false, resultsNarrowed = false))
+        assertEquals(false, matchdayGuideBackLeaves(SportsLiveTab.CHANNELS, moreLiveOpen = false, channelBrowseOpen = true, resultsNarrowed = false))
+        assertEquals(false, matchdayGuideBackLeaves(SportsLiveTab.RESULTS, moreLiveOpen = false, channelBrowseOpen = false, resultsNarrowed = true))
+        // Closed: the next Back leaves.
+        for (tab in SportsLiveTab.values()) {
+            assertEquals("$tab", true, matchdayGuideBackLeaves(tab, moreLiveOpen = false, channelBrowseOpen = false, resultsNarrowed = false))
+        }
+    }
+
+    @Test
+    fun `a sub-view flag left set on another tab does not hold Back in the guide`() {
+        // #1102: the flag is state of a tab that is not shown, there is no view to close: Back leaves.
+        assertEquals(true, matchdayGuideBackLeaves(SportsLiveTab.UPCOMING, moreLiveOpen = true, channelBrowseOpen = true, resultsNarrowed = true))
+        assertEquals(true, matchdayGuideBackLeaves(SportsLiveTab.REPLAYS, moreLiveOpen = true, channelBrowseOpen = true, resultsNarrowed = true))
+        assertEquals(true, matchdayGuideBackLeaves(SportsLiveTab.LIVE_NOW, moreLiveOpen = false, channelBrowseOpen = true, resultsNarrowed = true))
+        assertEquals(true, matchdayGuideBackLeaves(SportsLiveTab.CHANNELS, moreLiveOpen = true, channelBrowseOpen = false, resultsNarrowed = true))
+    }
+
+    @Test
+    fun `every screen state has a first focus on a button or a card`() {
+        val games = layout("a" to live)
+        val none = layout()
+        for (state in listOf(MatchdayScreenState.NO_ADDONS, MatchdayScreenState.UNREACHABLE, MatchdayScreenState.NOTHING_AT_ALL)) {
+            assertEquals("$state", MatchdayFocus.StateButton, matchdayFocusOf(state, none, MatchdayFocusMemory(), false, false, false))
+        }
+        for (state in listOf(MatchdayScreenState.LOADING, MatchdayScreenState.LOADING_SLOW)) {
+            assertEquals("$state", MatchdayFocus.FullGuide, matchdayFocusOf(state, null, MatchdayFocusMemory(), false, false, false))
+        }
+        for (state in listOf(MatchdayScreenState.GAMES, MatchdayScreenState.NOTHING_LIVE)) {
+            assertEquals("$state", MatchdayFocus.Card(k("a")), matchdayFocusOf(state, games, MatchdayFocusMemory(), false, false, false))
+        }
+    }
 
     private companion object {
         const val NOW = 1_700_000_000_000L

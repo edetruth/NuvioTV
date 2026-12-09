@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive.matchday
 
+import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveKeyAfterRemoval
 import kotlinx.coroutines.delay
 
@@ -147,3 +148,16 @@ internal suspend fun matchdayWatchSlowLoading(loading: Boolean, setSlow: (Boolea
     delay(MATCHDAY_SLOW_LOADING_MS)
     setSlow(true)
 }
+
+/**
+ * Back inside the Full guide (#1011, #1102): true when this Back leaves the guide for Matchday, false while the guide still has a
+ * sub-view of its own to close (More live, a channel browse, a narrowed Results list), which its own Back handler then does.
+ * Read from the state of the tab that is shown: a flag left set on another tab has no view to close.
+ */
+internal fun matchdayGuideBackLeaves(tab: SportsLiveTab, moreLiveOpen: Boolean, channelBrowseOpen: Boolean, resultsNarrowed: Boolean): Boolean =
+    when (tab) {
+        SportsLiveTab.LIVE_NOW -> !moreLiveOpen
+        SportsLiveTab.CHANNELS -> !channelBrowseOpen
+        SportsLiveTab.RESULTS -> !resultsNarrowed
+        SportsLiveTab.UPCOMING, SportsLiveTab.REPLAYS -> true
+    }
