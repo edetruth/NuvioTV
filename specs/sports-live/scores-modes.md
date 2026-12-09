@@ -58,7 +58,7 @@ Results, Upcoming cards, Game page, Team page, the player panel and banner, aler
 | Mode | Score / result | Data loaded | Statuses shown |
 |---|---|---|---|
 | Show (default) | everywhere, except spoiler-safe games (opened from Catch up / a replay, "my teams" protection) until Reveal | polled as normal | LIVE with clock, Final/FT, Postponed |
-| Hide until I reveal | a card reads "Score hidden"; a focused row reveals after a dwell or via Reveal, per surface (matrix below); Home never reveals | polled as for Show | same words, scores masked |
+| Hide until I reveal | a game in play or over reads "Score hidden", a not-started game its start time (no chip, as under Show; #1076); a focused row reveals after a dwell or via Reveal, per surface (matrix below); Home never reveals | polled as for Show | same words, scores masked |
 | Off (Never show) | never on a card, row, chip or Home; only a page's Reveal loads a result (Game, Team, Player card); the Results tab is not shown at all | no score feed; only start times, see Rules | "started" (red LIVE), "Postponed", "Cancelled" (delays and suspensions are dropped) |
 
 Option "Hide scores for my teams only" is stored as Show plus the "my teams" switch (nothing else changes in storage).
@@ -233,6 +233,7 @@ event (Team page rows, Standings rows).
   `SportsLiveHeldFinalGuardTest`.
 
 # Decisions
+- Under Hide until I reveal a not-started game (state PRE, also a delay before play, also a protected one) shows its start time, not "Score hidden", on every surface: `ScoreChips.of` gives it no chip, the one place the chip rule lives (owner 2026-12-08, #1076)
 - Under the classic list too, an untimed listing no score source confirms ends: past its sport's cap from its first sighting it is an Other stream, never LIVE (rules in live-now.md; 2026-12-04, #808)
 - A card with no start takes ESPN's final of today when it is the pair's sole meeting that day on every loaded board, over the feed budget or not (one narrow exception to #719's "an inferred-sport card with no time of day takes no game") (2026-12-02, #751)
 - A card whose sport is not stated may take a game within ±3 h when it is the pair's only ESPN meeting that day in any sport on every loaded board; a slate not loaded keeps ±45 min (owner 2026-12-02, #749)
