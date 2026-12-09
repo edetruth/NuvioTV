@@ -602,6 +602,99 @@ class SportsLiveZapViewModelTest {
         }
     }
 
+    /** #1131: the final card's look-up waits on [finalGate]; the stopped card's (armed later with [Gates.holdStop]) on [stopGate]. */
+    private class Gates {
+        val finalGate = CompletableDeferred<Unit>()
+        val stopGate = CompletableDeferred<Unit>()
+        var holdFinal = false
+        var holdStop = false
+        val catalogs = flow<List<ClaimedCatalog>> {
+            if (holdFinal) {
+                holdFinal = false
+                finalGate.await()
+            } else if (holdStop) {
+                holdStop = false
+                stopGate.await()
+            }
+            emit(emptyList())
+        }
+    }
+
+    @Test
+    fun `1131 C1 a final card built while a stopped card waits behind it shows no score, also once the pause cleared`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val watch = SportsLiveGameWatch()
+        val gates = Gates()
+        val scores = MutableStateFlow(mapOf(pacers.streamKey to inPlay))
+        val viewModel = fullTimeViewModel(scores, ScoresMode.SHOW, pacers, emptyList(), watch = watch, claimedCatalogs = gates.catalogs)
+        try {
+            runCurrent()
+            // At live: the final card is raised and holds the build.
+            gates.holdFinal = true
+            scores.value = mapOf(pacers.streamKey to final)
+            runCurrent()
+            assertFalse(gates.holdFinal)
+            assertNull(viewModel.endCard.value)
+            // Paused as the stream stops; the stopped player clears its pause while the final card still builds.
+            viewModel.onPaused(true)
+            runCurrent()
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            viewModel.onPaused(false)
+            runCurrent()
+            assertNull(viewModel.endCard.value)
+            // The final card's build ends while the stopped card's still waits: no scored card in between.
+            gates.holdStop = true
+            gates.finalGate.complete(Unit)
+            runCurrent()
+            assertFalse(gates.holdStop)
+            assertNull(viewModel.endCard.value)
+            assertNull(viewModel.endBoxScore())
+            gates.stopGate.complete(Unit)
+            runCurrent()
+            val card = viewModel.endCard.value!!
+            assertTrue(card.streamStopped)
+            assertEquals(ScoresMode.OFF, card.mode)
+            assertFalse(card.boxScore)
+            assertNull(viewModel.endBoxScore())
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
+    fun `1131 C2 at live a stopped card queued behind the final card is the only card, with the final and its event`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val watch = SportsLiveGameWatch()
+        val gates = Gates()
+        val scores = MutableStateFlow(mapOf(pacers.streamKey to inPlay))
+        val viewModel = fullTimeViewModel(scores, ScoresMode.SHOW, pacers, emptyList(), watch = watch, claimedCatalogs = gates.catalogs)
+        try {
+            runCurrent()
+            gates.holdFinal = true
+            scores.value = mapOf(pacers.streamKey to final)
+            runCurrent()
+            assertFalse(gates.holdFinal)
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            gates.holdStop = true
+            gates.finalGate.complete(Unit)
+            runCurrent()
+            assertFalse(gates.holdStop)
+            assertNull(viewModel.endCard.value)
+            gates.stopGate.complete(Unit)
+            runCurrent()
+            val card = viewModel.endCard.value!!
+            assertTrue(card.streamStopped)
+            assertEquals(ScoresMode.SHOW, card.mode)
+            assertTrue(card.boxScore)
+            // It carries the final's event, so showing it claims the full-time announcement as the final card would have.
+            assertTrue(card.eventId != null)
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
     @Test
     fun `1125 a stopped card built behind live and dismissed is not followed by a scored final card`() = runPanelTest(mainDispatcherRule.dispatcher) {
         val pacers = game("Indiana Pacers at Philadelphia 76ers")
