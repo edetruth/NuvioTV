@@ -390,6 +390,31 @@ class SportsLiveZapViewModelTest {
     }
 
     @Test
+    fun `1079 the viewer pausing while the stopped card is being built hides its score`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val watch = SportsLiveGameWatch()
+        // No other game: the card looks up the next one to start, which suspends until the gate opens.
+        val gate = CompletableDeferred<Unit>()
+        val catalogs = flow<List<ClaimedCatalog>> { gate.await(); emit(emptyList()) }
+        val viewModel = fullTimeViewModel(MutableStateFlow(mapOf(pacers.streamKey to inPlay)), ScoresMode.SHOW, pacers, emptyList(), watch = watch, claimedCatalogs = catalogs)
+        try {
+            runCurrent()
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            // Live as the game ends; the viewer pauses while the card is still being built.
+            assertNull(viewModel.endCard.value)
+            viewModel.onPaused(true)
+            gate.complete(Unit)
+            runCurrent()
+            val card = viewModel.endCard.value!!
+            assertEquals(ScoresMode.OFF, card.mode)
+            assertFalse(card.boxScore)
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
     fun `1079 the viewer resuming while the stopped card is being built keeps the card behind live`() = runPanelTest(mainDispatcherRule.dispatcher) {
         val pacers = game("Indiana Pacers at Philadelphia 76ers")
         val watch = SportsLiveGameWatch()
