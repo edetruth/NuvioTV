@@ -2,6 +2,7 @@ package com.nuvio.tv.data.repository
 
 import android.content.Context
 import com.nuvio.tv.R
+import com.nuvio.tv.core.tracking.LibraryMembershipLookup
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.core.trakt.traktBestBackdropUrl
 import com.nuvio.tv.core.trakt.traktBestLogoUrl
@@ -62,6 +63,7 @@ class TraktLibraryService @Inject constructor(
     private val snapshotState = MutableStateFlow(Snapshot())
     private val refreshingState = MutableStateFlow(false)
     private val refreshMutex = Mutex()
+    @Volatile
     private var lastRefreshMs: Long = 0L
 
     private val cacheTtlMs = 60_000L
@@ -81,14 +83,24 @@ class TraktLibraryService @Inject constructor(
         return snapshotState
             .map { it.listTabs }
             .distinctUntilChanged()
-            .onStart { ensureFresh() }
+            .onStart { ensureFreshAsync() }
     }
 
     fun observeAllItems(): Flow<List<LibraryEntry>> {
         return snapshotState
             .map { it.allEntries }
             .distinctUntilChanged()
-            .onStart { ensureFresh() }
+            .onStart { ensureFreshAsync() }
+    }
+
+    fun observeMembershipLookup(): Flow<LibraryMembershipLookup> {
+        return snapshotState
+            .map { snapshot ->
+                LibraryMembershipLookup { itemId, itemType ->
+                    snapshot.membershipByContent[contentKey(itemId = itemId, itemType = itemType)].orEmpty().isNotEmpty()
+                }
+            }
+            .onStart { ensureFreshAsync() }
     }
 
     fun observeMembership(itemId: String, itemType: String): Flow<Set<String>> {
@@ -96,7 +108,7 @@ class TraktLibraryService @Inject constructor(
         return snapshotState
             .map { snapshot -> snapshot.membershipByContent[key].orEmpty() }
             .distinctUntilChanged()
-            .onStart { ensureFresh() }
+            .onStart { ensureFreshAsync() }
     }
 
     fun observeIsRefreshing(): Flow<Boolean> {
@@ -309,6 +321,13 @@ class TraktLibraryService @Inject constructor(
             lastRefreshMs = 0L
         }
     }
+    private fun ensureFreshAsync() {
+        if (refreshingState.value) return
+        val now = System.currentTimeMillis()
+        if (now - lastRefreshMs <= cacheTtlMs && snapshotState.value.updatedAtMs > 0L) return
+        scope.launch { ensureFresh() }
+    }
+
     suspend fun ensureFresh() {
         refresh(force = false)
     }

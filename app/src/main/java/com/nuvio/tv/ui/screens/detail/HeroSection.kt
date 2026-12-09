@@ -81,7 +81,7 @@ import com.nuvio.tv.ui.components.MDBListRatingsRow
 import com.nuvio.tv.ui.components.SynopsisDescription
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
@@ -283,7 +283,7 @@ fun HeroContentSection(
                         // Sports & Live S6 (#426): no Add to Library on a hidden replay.
                         if (com.nuvio.tv.ui.screens.sportslive.sportsLiveOffersLibrary(meta.id, isInLibrary)) {
                         ActionIconButton(
-                            icon = if (isInLibrary) Icons.Default.Check else null,
+                            icon = if (isInLibrary) Icons.Default.Bookmark else null,
                             painter = if (!isInLibrary) {
                                 libraryAddPainter
                             } else {
