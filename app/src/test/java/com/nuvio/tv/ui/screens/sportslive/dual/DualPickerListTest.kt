@@ -244,6 +244,15 @@ class DualPickerListTest {
     }
 
     @Test
+    fun `1085 behind live the Dual screen's picker draws no score or close-game badge, its status as under Show`() {
+        val behind = dualPickerBoards(listOf(game, channel), mapOf(game.streamKey to live), ScoresMode.SHOW, emptySet(), now, drawn = ScoresMode.OFF)
+            .getValue(game.streamKey)
+        assertFalse(behind.chip is ScoreChip.Live)
+        assertFalse(behind.closeGame)
+        assertEquals(boards(ScoresMode.SHOW).getValue(game.streamKey).group, behind.group)
+    }
+
+    @Test
     fun `a protected game stays hidden under Show and once focused`() {
         val board = boards(ScoresMode.SHOW, revealed = setOf(game.streamKey), snapshot = live.copy(spoilerProtected = true))
             .getValue(game.streamKey)

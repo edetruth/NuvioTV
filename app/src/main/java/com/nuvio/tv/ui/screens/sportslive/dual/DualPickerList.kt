@@ -136,9 +136,11 @@ internal fun dualPickerRows(
     revealed: Set<String>,
     nowMs: Long,
     /** live.29 step 7b: each row's status from the truth pass (ESPN-first list); empty under the classic list. */
-    truth: Map<String, GameStatus> = emptyMap()
+    truth: Map<String, GameStatus> = emptyMap(),
+    /** #1085: what is drawn (the player's mode in the Dual screen): scores only; [mode] for status words. */
+    drawn: ScoresMode? = mode
 ): Map<String, ZapPanelRow> =
-    groupPanelRows(candidates, scores, mode, revealed, nowMs, truth = truth).associateBy { it.item.streamKey }
+    groupPanelRows(candidates, scores, mode, revealed, nowMs, truth = truth, shown = drawn).associateBy { it.item.streamKey }
 
 /**
  * The picker's rows drawn as Live Now draws them ([panelBoards], the in-player panel's own path): tag, logos, names,
@@ -157,10 +159,12 @@ internal fun dualPickerBoards(
      * row's status then comes from Live now's one producer ([SportsLiveTruthLiveNow.rows]), so a game reads the same in the
      * picker as on Live now, Home and the panel (#496), and an unconfirmed game draws no score of its own.
      */
-    truth: TruthSnapshot? = null
+    truth: TruthSnapshot? = null,
+    /** #1085: what is drawn (the player's mode in the Dual screen, Off while behind live): scores only; [mode] for status words. */
+    drawn: ScoresMode? = mode
 ): Map<String, ScoreboardRow> {
     val statuses = truth?.let { SportsLiveTruthLiveNow.rows(candidates, it, scores, nowMs).statuses }.orEmpty()
     val shownScores = if (truth == null) scores else sportsLiveTruthScores(scores, statuses)
-    return panelBoards(dualPickerRows(candidates, shownScores, mode, revealed, nowMs, statuses).values.toList(), shownScores, mode, revealed, nowMs)
+    return panelBoards(dualPickerRows(candidates, shownScores, mode, revealed, nowMs, statuses, drawn).values.toList(), shownScores, mode, revealed, nowMs, shown = drawn)
         .associate { it.board.item.streamKey to it.board }
 }

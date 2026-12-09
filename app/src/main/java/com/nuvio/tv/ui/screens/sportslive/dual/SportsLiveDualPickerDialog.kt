@@ -199,7 +199,9 @@ internal fun rememberDualPickerBoards(
     revealed: Set<String>,
     nowMs: Long,
     /** As the dialog's: only what it lists is drawn ([dualPickerShownItems]), never every channel. */
-    channelPicks: SportsLiveChannelPicks = SportsLiveChannelPicks.NONE
+    channelPicks: SportsLiveChannelPicks = SportsLiveChannelPicks.NONE,
+    /** #1085: what is drawn (the player's mode, Off while behind live): scores only; [mode] (the real setting) for status words. */
+    drawn: ScoresMode? = mode
 ): Map<String, ScoreboardRow> {
     val clockMs = dualPickerClockMs(nowMs)
     val shown = remember(candidates, channelPicks) { dualPickerShownItems(candidates, channelPicks) }
@@ -214,13 +216,13 @@ internal fun rememberDualPickerBoards(
     }
     val readTruth: () -> TruthSnapshot? = { truthSnapshot?.let { truthViewModel.at(it, System.currentTimeMillis()) } }
     val built = remember(shown) {
-        mutableStateOf(DualPickerBoardsKey(scores, mode, revealed, clockMs, truthSnapshot) to dualPickerBoards(shown, scores, mode, revealed, clockMs, readTruth()))
+        mutableStateOf(DualPickerBoardsKey(scores, mode, revealed, clockMs, truthSnapshot, drawn) to dualPickerBoards(shown, scores, mode, revealed, clockMs, readTruth(), drawn))
     }
-    val key = DualPickerBoardsKey(scores, mode, revealed, clockMs, truthSnapshot)
+    val key = DualPickerBoardsKey(scores, mode, revealed, clockMs, truthSnapshot, drawn)
     LaunchedEffect(shown, key) {
         if (built.value.first == key) return@LaunchedEffect
         val truth = readTruth()
-        val boards = withContext(SportsLiveCompute.dispatcher) { dualPickerBoards(shown, scores, mode, revealed, clockMs, truth) }
+        val boards = withContext(SportsLiveCompute.dispatcher) { dualPickerBoards(shown, scores, mode, revealed, clockMs, truth, drawn) }
         built.value = key to boards
     }
     return built.value.second
@@ -232,7 +234,9 @@ private data class DualPickerBoardsKey(
     val revealed: Set<String>,
     val clockMs: Long,
     /** live.29 step 7b: the truth snapshot as built (null: classic); a new one builds the rows again. */
-    val truth: TruthSnapshot? = null
+    val truth: TruthSnapshot? = null,
+    /** #1085: the drawn (player's) mode as built. */
+    val drawn: ScoresMode? = mode
 )
 
 /** A row whose game is over (it ended while the picker was open): kept in place, and OK on it starts nothing. */
