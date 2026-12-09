@@ -33,6 +33,11 @@ on:
         required: false
         type: boolean
         default: false
+      upstream_ref:
+        description: "Merge exactly this upstream commit (full 40-char sha) instead of the current upstream dev; empty = today's behaviour (#1098)"
+        required: false
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -65,6 +70,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       FORCE_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.force_release == true }}
+      # Manual runs only; passed through env, never expanded inside the script (#1098).
+      UPSTREAM_PIN: ${{ github.event_name == 'workflow_dispatch' && inputs.upstream_ref || '' }}
 
     steps:
       - name: Check out live
@@ -97,8 +104,17 @@ jobs:
         id: merge
         run: |
           git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
-          git fetch --no-tags upstream "${UPSTREAM_BRANCH}"
-          upstream_ref="upstream/${UPSTREAM_BRANCH}"
+          if [[ -n "${UPSTREAM_PIN}" ]]; then
+            # A release ships exactly what was tested: merge the pinned upstream commit, not whatever dev is now.
+            [[ "${UPSTREAM_PIN}" =~ ^[0-9a-f]{40}$ ]] \
+              || { echo "upstream_ref must be a full 40-character commit sha" >&2; exit 1; }
+            git fetch --no-tags upstream "${UPSTREAM_BRANCH}" "${UPSTREAM_PIN}"
+            upstream_ref="$(git rev-parse --verify "${UPSTREAM_PIN}^{commit}")"
+            echo "Pinned upstream commit: ${upstream_ref}" >> "${GITHUB_STEP_SUMMARY}"
+          else
+            git fetch --no-tags upstream "${UPSTREAM_BRANCH}"
+            upstream_ref="upstream/${UPSTREAM_BRANCH}"
+          fi
 
           before_merge="$(git rev-parse HEAD)"
           echo "before_merge=${before_merge}" >> "${GITHUB_OUTPUT}"
