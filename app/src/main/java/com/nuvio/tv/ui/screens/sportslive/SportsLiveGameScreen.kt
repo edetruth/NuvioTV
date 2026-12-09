@@ -302,7 +302,7 @@ fun SportsLiveGameScreen(
             reminded = remindCard?.let { reminders.isReminded(it) } ?: remindEvent?.let { reminders.isReminded(it) } ?: false,
             // A replay's or a saved game's page (#151): "Reveal result".
             revealResult = state.spoilerProtected || state.spoilerSafe,
-            revealBehind = state.behindLive,
+            revealBehind = state.revealsBehindLive,
             onAction = { action ->
                 when (action) {
                     GameAction.WATCH -> liveCard?.let { playViewModel.play(it) }

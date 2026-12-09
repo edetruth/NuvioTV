@@ -63,7 +63,7 @@ class SportsLiveGameViewModelTest {
     /** #1049: whether this game is being watched while the viewer is behind live (paused or more than 10 s). */
     private val behindWatched = MutableStateFlow(false)
 
-    private fun TestScope.viewModel(request: SportsLiveGameRequest?) = SportsLiveGameViewModel(
+    private fun TestScope.viewModel(request: SportsLiveGameRequest?, behind: kotlinx.coroutines.flow.Flow<Boolean> = behindWatched) = SportsLiveGameViewModel(
         request = request,
         loadSummary = { league: EspnLeague, id: String ->
             requests += "${league.path}/$id"
@@ -81,7 +81,7 @@ class SportsLiveGameViewModelTest {
             nextLoad()
         },
         report = { reports += it },
-        behindWatched = { behindWatched }
+        behindWatched = { behind }
     ).also { vm -> backgroundScope.launch { vm.uiState.collect {} } }
 
     @Test
@@ -1148,5 +1148,34 @@ class SportsLiveGameViewModelTest {
         assertFalse(vm.uiState.value.behindLive)
         assertTrue(vm.uiState.value.showsScore)
         vm.setVisible(false); runCurrent()
+    }
+
+    @Test
+    fun `1049 B2 the page is not settled before it knows whether the viewer is behind live`() = runTest(mainDispatcherRule.dispatcher) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW)
+        nextLoad = { GameSummaryLoad.Loaded(liveNba(), final = false) }
+        val behind = kotlinx.coroutines.flow.MutableSharedFlow<Boolean>()
+        val vm = viewModel(SportsLiveGameRequest(liveEvent(), revealed = true), behind)
+        vm.setVisible(true)
+        advanceTimeBy(60_000); runCurrent()
+        // Settings and the held-final gate have answered; the players not yet: nothing of the score shows.
+        assertFalse(vm.uiState.value.settled)
+        assertFalse(vm.uiState.value.showsScore)
+        behind.emit(true); runCurrent()
+        assertTrue(vm.uiState.value.settled)
+        assertFalse(vm.uiState.value.showsScore)
+        behind.emit(false); runCurrent()
+        assertTrue(vm.uiState.value.showsScore)
+        vm.setVisible(false); runCurrent()
+    }
+
+    @Test
+    fun `1049 B3 a protected or spoiler-safe page behind live keeps its Reveal result label`() {
+        val behind = SportsLiveGameUiState(behindLive = true)
+        assertTrue(behind.revealsBehindLive)
+        // Its Reveal ends the protection for good, so it never reads as a peek until back at live.
+        assertFalse(behind.copy(spoilerProtected = true).revealsBehindLive)
+        assertFalse(behind.copy(spoilerSafe = true).revealsBehindLive)
+        assertFalse(SportsLiveGameUiState().revealsBehindLive)
     }
 }

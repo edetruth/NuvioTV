@@ -180,6 +180,13 @@ data class SportsLiveGameUiState(
     val revealedBehind: Boolean = false
 ) {
     /**
+     * #1049 B3: Reveal reads "You're behind live: reveal anyway" (shown until back at live). Never on a spoiler-protected or
+     * spoiler-safe page: its Reveal ends the protection for good, so it keeps saying "Reveal result".
+     */
+    val revealsBehindLive: Boolean
+        get() = behindLive && !spoilerProtected && !spoilerSafe
+
+    /**
      * The header's red dot and clock (#524, plan §1.6: the Game page's label is the list's label for a game the truth pass
      * judges): red only while the summary has the game in play and, under the ESPN-first list, the pass serves it in play
      * too. A game the list reads Probably live or Checking shows its clock in grey, never a red dot the list does not show.
@@ -361,7 +368,9 @@ class SportsLiveGameViewModel internal constructor(
         val finalCleared: Boolean = false,
         /** #1049: behind live on this game now, and a Reveal pressed while so (it ends with the lag, never outlasts it). */
         val behind: Boolean = false,
-        val revealedBehind: Boolean = false
+        val revealedBehind: Boolean = false,
+        /** #1049 B2: [behind] has been read once; the page is not settled before, so it never flashes a score on open. */
+        val behindChecked: Boolean = false
     )
 
     /**
@@ -407,7 +416,7 @@ class SportsLiveGameViewModel internal constructor(
             openedOnSection = request?.section != null,
             spoilerProtected = event != null && protection.protects(event),
             // Not before the held-final gate has answered: a held final never flashes (#632 B1).
-            settled = page.mode != null && page.heldChecked,
+            settled = page.mode != null && page.heldChecked && page.behindChecked,
             heldBack = page.heldBack || finalHeldOnPage(page),
             revealedHere = page.revealedHere,
             behindLive = page.behind,
@@ -458,7 +467,7 @@ class SportsLiveGameViewModel internal constructor(
         if (event != null) {
             // #1049: derived from the players now; a Reveal pressed while behind ends with the lag.
             viewModelScope.launch {
-                behindWatched(event.eventId).collect { behind -> page.update { it.copy(behind = behind, revealedBehind = it.revealedBehind && behind) } }
+                behindWatched(event.eventId).collect { behind -> page.update { it.copy(behind = behind, revealedBehind = it.revealedBehind && behind, behindChecked = true) } }
             }
             // #632 B1: a just-ended final (opened from a Team page's held row, Results, a card) waits out the score delay
             // as on every other surface, then shows.
