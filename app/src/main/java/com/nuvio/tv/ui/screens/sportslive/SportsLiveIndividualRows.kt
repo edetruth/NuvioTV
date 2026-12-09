@@ -30,7 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.tv.material3.Border
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
@@ -46,6 +45,8 @@ import com.nuvio.tv.core.sportslive.scores.TennisEnding
 import com.nuvio.tv.core.sportslive.scores.TennisMatch
 import com.nuvio.tv.core.sportslive.scores.TennisPlayer
 import com.nuvio.tv.ui.components.LightweightCard
+import com.nuvio.tv.ui.screens.sportslive.theme.LocalSportsLiveWhiteRing
+import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveFocus
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 /**
@@ -85,7 +86,7 @@ internal fun IndividualResultCard(
             .onFocusChanged { if (it.isFocused) onFocus() },
         shape = shape,
         containerColor = NuvioTheme.colors.BackgroundCard,
-        focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape)
+        focusedBorder = SportsLiveFocus.listRing(LocalSportsLiveWhiteRing.current, shape, NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),

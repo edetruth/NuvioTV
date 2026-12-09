@@ -458,7 +458,8 @@ class SportsLiveSettingsViewModelTest {
             SportsLiveSetting.MY_TEAMS_SPOILERS to "sports_live_my_teams_spoilers",
             SportsLiveSetting.MY_TEAMS_RESULTS to "sports_live_my_teams_results_hidden",
             SportsLiveSetting.REAL_TIME_SCORES to "sports_live_real_time_scores",
-            SportsLiveSetting.MATCHDAY to "sports_live_matchday_preview"
+            SportsLiveSetting.MATCHDAY to "sports_live_matchday_preview",
+            SportsLiveSetting.WHITE_FOCUS_RING to "sports_live_white_focus_ring"
         )
         keys.forEach { (setting, key) ->
             for (on in listOf(false, true)) {
@@ -488,6 +489,26 @@ class SportsLiveSettingsViewModelTest {
         assertEquals(mapOf("sports_live_matchday_preview" to true), after - before.keys)
         assertEquals(before, after - "sports_live_matchday_preview")
         assertTrue(viewModel.matchdayPreview.value)
+    }
+
+    @Test
+    fun `the state carries Matchday on and the white ring, and Matchday keeps the hover value`() = runTest {
+        val viewModel = newViewModel()
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.matchdayOn)
+        assertTrue(viewModel.uiState.value.whiteFocusRing)
+        viewModel.setHoverPreview(false)
+        viewModel.setSwitch(SportsLiveSetting.WHITE_FOCUS_RING, false)
+        viewModel.setSwitch(SportsLiveSetting.MATCHDAY, true)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.matchdayOn)
+        assertFalse(viewModel.uiState.value.whiteFocusRing)
+        assertFalse(viewModel.uiState.value.hoverPreview)
+        viewModel.setSwitch(SportsLiveSetting.MATCHDAY, false)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.matchdayOn)
+        assertFalse(viewModel.uiState.value.hoverPreview)
     }
 
     @Test

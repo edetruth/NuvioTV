@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.navigation
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidedValue
@@ -31,6 +32,8 @@ import com.nuvio.tv.ui.screens.home.SportsLiveHomeNav
 import com.nuvio.tv.ui.screens.player.PlayerViewModel
 import com.nuvio.tv.ui.screens.settings.SportsLiveMySportsScreen
 import com.nuvio.tv.ui.screens.sportslive.HighlightStep
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveViewModel
+import com.nuvio.tv.ui.screens.sportslive.theme.LocalSportsLiveWhiteRing
 import com.nuvio.tv.ui.screens.sportslive.LocalOpenSportsLiveGame
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveExtraSources
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveFreshOpen
@@ -438,7 +441,12 @@ internal fun NavHostController.openSportsLiveTarget(target: SportsLiveZapTarget)
 /** Today's Sports & Live screen, unchanged: drawn for the Classic look (#321) and behind Matchday's Full guide. */
 @Composable
 internal fun SportsLiveClassicFace(navController: NavHostController) {
+    // #94: one switch for every list card's focus ring below.
+    val viewModel = hiltViewModel<SportsLiveViewModel>()
+    val whiteRing by viewModel.whiteFocusRing.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalSportsLiveWhiteRing provides whiteRing) {
     SportsLiveScreen(
+        viewModel = viewModel,
         onPlay = navController::openSportsLivePlay,
         onPlayTarget = navController::openSportsLiveTarget,
         onOpenDetail = { item ->
@@ -456,6 +464,7 @@ internal fun SportsLiveClassicFace(navController: NavHostController) {
         onOpenGame = { navController.navigate(Screen.SportsLiveGame.route) },
         onOpenTeam = { navController.navigate(Screen.SportsLiveTeam.route) }
     )
+    }
 }
 
 /** The section's pushed pages: Game, Team, player card, My sports, team search, first-run setup, dual screen. */

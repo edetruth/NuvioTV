@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -52,6 +53,16 @@ object SportsLiveFocus {
     fun ring(shape: Shape, gap: Dp = 0.dp): Border =
         Border(border = BorderStroke(Focus.RingWidth, Colors.FocusWhite), inset = gap, shape = shape)
 
+    /**
+     * #94: a list card's focus ring. [white] (the "White focus ring" switch, on by default) draws the one white ring
+     * of the focus language; off keeps [themeRing], the theme's own stroke, as every build before did.
+     */
+    fun listRing(white: Boolean, shape: Shape, themeRing: BorderStroke): Border =
+        if (white) ring(shape) else Border(border = themeRing, shape = shape)
+
+    /** #94: the colour of a plain focus border (the mini player): white, or the theme's [themeColor] when the switch is off. */
+    fun ringColor(white: Boolean, themeColor: Color): Color = if (white) Colors.FocusWhite else themeColor
+
     /** A resting outline on [shape]. */
     fun outline(shape: Shape, color: Color = Colors.Outline): Border =
         Border(border = BorderStroke(1.dp, color), shape = shape)
@@ -63,6 +74,9 @@ object SportsLiveFocus {
     /** The selected-state fill of a filter option: tinted, never white (#93). */
     val selectedFill: Color get() = Colors.SelectedTint
 }
+
+/** #94: whether the section draws its focus ring white (the "White focus ring" switch); provided once above the section. */
+val LocalSportsLiveWhiteRing = compositionLocalOf { true }
 
 /** A button's role (#93): the one main action, or the outlined rest. */
 enum class SportsLiveButtonRole { PRIMARY, SECONDARY }

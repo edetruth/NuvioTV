@@ -242,6 +242,18 @@ class SportsLiveSettingsHelpTest {
     }
 
     @Test
+    fun `Matchday names itself for hover preview and names it as switched off`() {
+        val on = SportsLiveSettingsUiState(matchdayOn = true)
+        assertEquals(SportsLiveOffReason.MATCHDAY_ON, HOVER_PREVIEW.offReason(on))
+        assertEquals(listOf(HOVER_PREVIEW), sportsLiveSwitchedOffBy(MATCHDAY, on, matchdayAvailable = true))
+        assertEquals(emptyList<SportsLiveSetting>(), sportsLiveSwitchedOffBy(MATCHDAY, SportsLiveSettingsUiState(), matchdayAvailable = true))
+        assertEquals(
+            SportsLiveHelp(HOVER_PREVIEW.help, offReason = SportsLiveOffReason.MATCHDAY_ON),
+            sportsLiveHelpFor(row(HOVER_PREVIEW), on)
+        )
+    }
+
+    @Test
     fun `data saver names itself for hover preview`() {
         assertEquals(DATA_SAVER_ON, HOVER_PREVIEW.offReason(SportsLiveSettingsUiState(dataSaver = true)))
         assertEquals(DATA_SAVER, DATA_SAVER_ON.cause)

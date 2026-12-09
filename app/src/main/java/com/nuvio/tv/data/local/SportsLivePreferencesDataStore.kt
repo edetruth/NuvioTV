@@ -94,6 +94,8 @@ class SportsLivePreferencesDataStore @Inject constructor(
     private val showSectionKey = booleanPreferencesKey("sports_live_show_section")
     private val showHomeRowKey = booleanPreferencesKey("sports_live_show_home_row")
     private val hoverPreviewKey = booleanPreferencesKey("sports_live_hover_preview")
+    // #94: the white focus ring on Sports & Live; per profile, this TV only, not synced. Absent = on.
+    private val whiteFocusRingKey = booleanPreferencesKey("sports_live_white_focus_ring")
     private val dataSaverKey = booleanPreferencesKey("sports_live_data_saver")
     // live.21 B2: the in-player guide, side panel or the new bottom table (beta, two squeezes); this TV only, not synced.
     private val guideStyleKey = stringPreferencesKey("sports_live_guide_style")
@@ -181,6 +183,11 @@ class SportsLivePreferencesDataStore @Inject constructor(
     /** Whether resting on a Live now or Channels card previews it, muted, in the details pane. */
     val hoverPreview: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { it[hoverPreviewKey] ?: true }
+    }
+
+    /** #94: the Sports & Live focus ring is white on every theme; off keeps the theme's own colour. */
+    val whiteFocusRing: Flow<Boolean> = profileManager.activeProfileId.flatMapLatest { pid ->
+        factory.get(pid, FEATURE).data.map { it[whiteFocusRingKey] ?: true }
     }
 
     /**
@@ -782,6 +789,10 @@ class SportsLivePreferencesDataStore @Inject constructor(
 
     suspend fun setHoverPreview(v: Boolean) {
         store().edit { it[hoverPreviewKey] = v }
+    }
+
+    suspend fun setWhiteFocusRing(v: Boolean) {
+        store().edit { it[whiteFocusRingKey] = v }
     }
 
     suspend fun setDataSaver(v: Boolean) {

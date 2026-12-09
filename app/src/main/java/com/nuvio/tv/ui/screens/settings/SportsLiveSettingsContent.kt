@@ -238,7 +238,9 @@ internal fun SportsLiveSettingsContent(
     // One setting's row: switches write through viewModel.setSwitch, pickers through the dialogs below.
     val settingRow: @Composable (SportsLiveSetting, Modifier, () -> Unit) -> Unit = { setting, modifier, onFocused ->
         val enabled = setting.offReason(state, pipSupported) == null
-        val title = stringResource(setting.title)
+        val title = stringResource(setting.title).let {
+            if (setting.isClassicOnly && state.matchdayOn) stringResource(R.string.sports_live_setting_classic_only_title, it) else it
+        }
         if (setting.isSwitch) {
             val stored = when (setting) {
                 SportsLiveSetting.REMIND_MY_TEAMS -> alerts.remindMyTeams
@@ -254,6 +256,7 @@ internal fun SportsLiveSettingsContent(
                 SportsLiveSetting.REAL_TIME_SCORES -> state.scores.realTime
                 SportsLiveSetting.HOVER_PREVIEW -> state.hoverPreview
                 SportsLiveSetting.MATCHDAY -> matchdayPreview
+                SportsLiveSetting.WHITE_FOCUS_RING -> state.whiteFocusRing
                 SportsLiveSetting.CLASSIC_LIVE_NOW -> classicLiveNow
                 else -> state.dataSaver
             }

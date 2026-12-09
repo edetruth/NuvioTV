@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveBadge
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveButton
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveButtonRole
+import com.nuvio.tv.ui.screens.sportslive.theme.LocalSportsLiveWhiteRing
+import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveFocus
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
@@ -48,7 +50,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Border
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -188,7 +189,7 @@ internal fun SportsLiveListCard(
             },
         shape = shape,
         containerColor = if (selected) NuvioTheme.colors.SurfaceVariant else NuvioTheme.colors.BackgroundCard,
-        focusedBorder = Border(border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = shape)
+        focusedBorder = SportsLiveFocus.listRing(LocalSportsLiveWhiteRing.current, shape, NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs))
     ) {
         Row(
             modifier = Modifier.padding(NuvioTheme.spacing.sm),

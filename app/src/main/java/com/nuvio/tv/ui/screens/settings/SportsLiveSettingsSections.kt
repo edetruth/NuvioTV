@@ -75,6 +75,8 @@ internal enum class SportsLiveSetting(
     DATA_SAVER(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_data_saver, R.string.sports_live_setting_data_saver_subtitle),
     /** "Real-time scores" (live.20 Q18, #85): opt-in, every score delay off, also while video plays. */
     REAL_TIME_SCORES(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_real_time_scores, R.string.sports_live_setting_real_time_scores_help),
+    /** "White focus ring" (#94): on (the default) the Sports & Live focus ring is white on every theme; off keeps the theme's colour. */
+    WHITE_FOCUS_RING(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_white_ring, R.string.sports_live_setting_white_ring_help),
     /**
      * "Try Matchday (preview)" (#321): a switch, per profile on this TV, never synced. Listed only where
      * [sportsLiveSettingsItems] is told it is available (SportsLiveFace.MATCHDAY_PREVIEW; off in every build until M3).
@@ -107,13 +109,18 @@ internal enum class SportsLiveSetting(
             SCORE_ALERTS, CLOSE_GAME_ALERTS -> section && scores == ScoresMode.SHOW
             // Scores Off means no score data at all, and the row needs the section's Home row: off with either.
             CATCH_UP_ROW -> section && state.showHomeRow && scores != ScoresMode.OFF
-            HOVER_PREVIEW -> section && !state.dataSaver
+            // #339: Classic's hover preview is not drawn by Matchday; its stored value is kept, only the row greys out.
+            HOVER_PREVIEW -> section && !state.dataSaver && !state.matchdayOn
             // The device's own picture-in-picture support is checked by the screen on top of this.
             MY_SPORTS, SCORES, OPEN_GAME, GAME_END, HIDE_UNPLAYABLE, PICTURE_IN_PICTURE, HOME_ROW, REMIND_MY_TEAMS, REMINDED_TEAMS,
             TIP_OFF, OK_ON_LIVE,
-            SCORES_STATUS, DATA_SAVER, REAL_TIME_SCORES, CATALOGS, GUIDE_TABLE, MATCHDAY, CLASSIC_LIVE_NOW -> section
+            SCORES_STATUS, DATA_SAVER, REAL_TIME_SCORES, CATALOGS, GUIDE_TABLE, MATCHDAY, CLASSIC_LIVE_NOW, WHITE_FOCUS_RING -> section
         }
     }
+
+    /** Classic view only (#339): rows Matchday does not draw; while Matchday is on they carry that label and grey out. */
+    val isClassicOnly: Boolean
+        get() = this == HOVER_PREVIEW
 
     /** True for the rows OK switches On / Off; the rest open a picker, a page or run an action. */
     val isSwitch: Boolean
@@ -122,7 +129,7 @@ internal enum class SportsLiveSetting(
     private companion object {
         val SWITCHES = setOf(
             REMIND_MY_TEAMS, FULL_TIME_ALERTS, CLOSE_GAME_ALERTS, HIDE_UNPLAYABLE, PICTURE_IN_PICTURE, SHOW_SECTION, HOME_ROW,
-            CATCH_UP_ROW, HOVER_PREVIEW, DATA_SAVER, MY_TEAMS_SPOILERS, MY_TEAMS_RESULTS, REAL_TIME_SCORES, MATCHDAY, CLASSIC_LIVE_NOW
+            CATCH_UP_ROW, HOVER_PREVIEW, DATA_SAVER, MY_TEAMS_SPOILERS, MY_TEAMS_RESULTS, REAL_TIME_SCORES, MATCHDAY, CLASSIC_LIVE_NOW, WHITE_FOCUS_RING
         )
     }
 }
@@ -137,6 +144,8 @@ internal enum class SportsLiveOffReason(val cause: SportsLiveSetting?, @StringRe
     SCORES_NOT_SHOW(SportsLiveSetting.SCORES, R.string.sports_live_off_scores_not_show),
     HOME_ROW_OFF(SportsLiveSetting.HOME_ROW, R.string.sports_live_off_home_row),
     DATA_SAVER_ON(SportsLiveSetting.DATA_SAVER, R.string.sports_live_off_data_saver),
+    /** #339: a Classic-only row while Matchday is on. */
+    MATCHDAY_ON(SportsLiveSetting.MATCHDAY, R.string.sports_live_off_matchday),
     PIP_UNSUPPORTED(null, R.string.sports_live_off_pip_unsupported)
 }
 
@@ -158,7 +167,7 @@ internal fun SportsLiveSetting.offReason(state: SportsLiveSettingsUiState, pipSu
             if (state.scores.mode == ScoresMode.OFF) SportsLiveOffReason.SCORES_OFF else SportsLiveOffReason.SCORES_NOT_SHOW
         SportsLiveSetting.CATCH_UP_ROW ->
             if (!state.showHomeRow) SportsLiveOffReason.HOME_ROW_OFF else SportsLiveOffReason.SCORES_OFF
-        SportsLiveSetting.HOVER_PREVIEW -> SportsLiveOffReason.DATA_SAVER_ON
+        SportsLiveSetting.HOVER_PREVIEW -> if (state.matchdayOn) SportsLiveOffReason.MATCHDAY_ON else SportsLiveOffReason.DATA_SAVER_ON
         // Every other row only needs the section, handled above.
         else -> SportsLiveOffReason.SECTION_HIDDEN
     }

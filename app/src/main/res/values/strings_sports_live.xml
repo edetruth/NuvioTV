@@ -10,6 +10,10 @@
     <string name="sports_live_setting_data_saver">Data saver</string>
     <string name="sports_live_setting_real_time_scores">Real-time scores</string>
     <string name="sports_live_setting_guide_table">In-player guide</string>
+    <string name="sports_live_setting_white_ring">White focus ring</string>
+    <string name="sports_live_setting_white_ring_help">The highlight on Sports &amp; Live is white on every theme, so it never looks like a live or followed colour. Off uses your theme\'s colour. This profile, on this TV only</string>
+    <string name="sports_live_setting_classic_only_title">%1$s (Classic view only)</string>
+    <string name="sports_live_off_matchday">Classic view only. Off while Try Matchday is on, your choice is kept. Turn Try Matchday off under More to use it.</string>
     <string name="sports_live_setting_matchday">Try Matchday (preview)</string>
     <string name="sports_live_setting_matchday_help">A new look for Live Now. Turn off to go back to the Classic screen. This profile, on this TV only</string>
     <string name="sports_live_setting_classic_list">Live Now: classic list</string>
