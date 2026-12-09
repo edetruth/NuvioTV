@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.sportslive.scores
 
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.SportsLiveTitleCleanup
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
@@ -186,7 +187,14 @@ class ScoreMatcherLeadingLeagueTest {
         val directory = TeamDirectory().apply {
             put(EspnLeague("soccer", "eng.1"), listOf(listed("388", "Coventry City", "Coventry"), listed("373", "Ipswich Town", "Ipswich")), 0L)
         }
-        assertTrue(directory.leaguesHolding("VALIOLIIGA COVENTRY", "IPSWICH").isEmpty())
+        // The OFF reading (live.35) is pinned with the switch driven OFF; the ON reading is TitleCleanupV2Test's.
+        val was = SportsLiveTitleCleanup.on
+        SportsLiveTitleCleanup.on = false
+        try {
+            assertTrue(directory.leaguesHolding("VALIOLIIGA COVENTRY", "IPSWICH").isEmpty())
+        } finally {
+            SportsLiveTitleCleanup.on = was
+        }
         assertEquals(listOf(EspnLeague("soccer", "eng.1")), directory.leaguesHolding("Coventry", "Ipswich"))
     }
 
