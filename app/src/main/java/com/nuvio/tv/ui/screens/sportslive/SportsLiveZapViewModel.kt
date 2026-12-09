@@ -1076,6 +1076,8 @@ class SportsLiveZapViewModel internal constructor(
      */
     private suspend fun raiseEnd(reason: GameEndReason, streamStopped: Boolean, eventId: String?) {
         val item = nowPlaying ?: return
+        // #1079: behind live as the game ends, read before any suspension (a stopped player may clear its pause meanwhile).
+        val behind = WatchingNow.shared.behindNow
         val shown = _endCard.value
         if (!streamStopped) {
             if (eventId != null && (endEventId == eventId || SportsLiveFullTimeAnnouncements.isAnnounced(eventId))) return
@@ -1113,8 +1115,8 @@ class SportsLiveZapViewModel internal constructor(
             action, next, hasSound = true, isMine = isMine, isReady = isReady, mayAutoMove = stillWatching.mayAutoMove()
         )
         // #1079: drawn in the player's mode, so a card raised behind live (the stream stopped meanwhile) has no score or Box score.
-        // #1083: the pause read now (not the flow catching up); no Box score while the mode is not known yet.
-        val drawnMode = nowMode?.let { ScoreWatch.playerMode(it, WatchingNow.shared.behindNow) }
+        // #1083: the pause read at the end (not the flow catching up); no Box score while the mode is not known yet.
+        val drawnMode = nowMode?.let { ScoreWatch.playerMode(it, behind) }
         val card = SportsLiveEndCard(
             item = item,
             reason = reason,
