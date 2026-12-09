@@ -1,0 +1,84 @@
+name: Sports & Live unit tests (pilot)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or sha to test
+        required: true
+        default: feature/sports-live-section
+  push:
+    branches: ['ci/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sports-live-tests-${{ github.event.inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || github.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false  # default only writes cache on the default branch
+
+      - name: Dummy local properties and CI signing (no secrets)
+        run: |
+          touch local.properties local.dev.properties
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ci-debug.jks" -storepass android -alias androiddebugkey \
+            -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/ci-debug.jks"
+            echo "NUVIO_RELEASE_KEY_ALIAS=androiddebugkey"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=android"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=android"
+          } >> "$GITHUB_ENV"
+
+      - name: Fetch Usenet prebuilts (build input)
+        run: |
+          if [ -f native/usenet/scripts/fetch_prebuilts.py ]; then
+            python3 native/usenet/scripts/fetch_prebuilts.py
+          fi
+
+      - name: Run full fullDebug unit-test suite
+        run: ./gradlew :app:testFullReleaseUnitTest :app:assembleFullRelease --init-script .github/exclude-known-failing-tests.gradle --init-script .github/ci-test-retry.gradle --console=plain --continue -PunitTestForks=3 -Dorg.gradle.jvmargs=-Xmx4g -Pkotlin.compiler.execution.strategy=in-process
+
+      - name: Summary
+        if: always()
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, re
+          t = f = s = 0
+          bad = []
+          for p in glob.glob('app/build/test-results/testFullReleaseUnitTest/*.xml'):
+              x = open(p, encoding='utf-8').read(4000)
+              m = re.search(r'tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', x)
+              if m:
+                  t += int(m[1]); s += int(m[2]); n = int(m[3]) + int(m[4]); f += n
+                  if n: bad.append(p.split('/')[-1][5:-4])
+          print(f"TESTS run={t} failed={f} skipped={s}")
+          for b in bad: print("FAILED SUITE:", b)
+          PY
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: |
+            app/build/reports/tests/testFullReleaseUnitTest
+            app/build/test-results/testFullReleaseUnitTest
+          retention-days: 7
