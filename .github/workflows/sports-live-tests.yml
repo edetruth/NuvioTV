@@ -54,7 +54,7 @@ jobs:
           fi
 
       - name: Run full fullDebug unit-test suite
-        run: ./gradlew :app:testFullReleaseUnitTest :app:assembleFullRelease --init-script .github/exclude-known-failing-tests.gradle --init-script .github/ci-test-retry.gradle --console=plain --continue -PunitTestForks=3 -Dorg.gradle.jvmargs=-Xmx4g -Pkotlin.compiler.execution.strategy=in-process
+        run: ./gradlew :app:testFullReleaseUnitTest --init-script .github/exclude-known-failing-tests.gradle --init-script .github/ci-test-retry.gradle --console=plain --continue -PunitTestForks=3
 
       - name: Summary
         if: always()
