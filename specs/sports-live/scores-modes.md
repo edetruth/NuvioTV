@@ -163,7 +163,7 @@ event (Team page rows, Standings rows).
   outage state. An untimed row's first sighting is kept per profile across restarts
   (`sportslive/lists/<profile>.untimed`).
 - Show / Hide delay: Score delay choices 0, 15, 30, 60, 90 s; a profile that never set it gets 60 s (addon streams run
-  about a minute behind ESPN); "Real-time scores" (opt-in) has no delay even while video plays.
+  about a minute behind ESPN); "Real-time scores" (opt-in) has no delay even while video plays. The Game page of the game being watched holds its score while the viewer is behind live (paused or more than 10 s), by the player's rule (#1049, game-page.md).
 - Under Off: Score delay, full-time and close-game alerts, my-teams switches and the Catch up row are disabled with the
   reason "Off because Scores is set to Never show"; score alerts need Show.
 - **ESPN unreachable** (`LiveScoresRepository.espnUnreachable`: every league a card routes to has its latest request failed):

@@ -124,6 +124,13 @@ object ScoreWatch {
     /** Any player behind live: every score shown in the player is hidden meanwhile (simple rule: when unsure, hide). */
     fun anyBehind(playing: Collection<WatchingNow.Session>): Boolean = playing.any(::isBehind)
 
+    /**
+     * #1049 (owner 2026-12-08): the Game page of [eventId] holds its score and clock while that game is being watched and
+     * the viewer is behind live ([anyBehind], the player's one rule). Games not on a player are never held.
+     */
+    fun behindOnWatched(playing: Collection<WatchingNow.Session>, scores: Map<String, ScoreSnapshot>, eventId: String): Boolean =
+        anyBehind(playing) && eventId in watchedEvents(playing, scores)
+
     /** The Scores setting as the player's own surfaces read it: Never show while the viewer is [behind] live (#739). */
     fun playerMode(mode: ScoresMode, behind: Boolean): ScoresMode = if (behind) ScoresMode.OFF else mode
 

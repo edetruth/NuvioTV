@@ -202,6 +202,11 @@ class LiveScoresRepository internal constructor(
      */
     val watchedScores: StateFlow<Map<String, ScoreSnapshot>> = watchedOutput.asStateFlow()
 
+    /** #1049: whether [eventId] is being watched while the viewer is behind live ([ScoreWatch.behindOnWatched]), for its Game page. */
+    fun behindWatched(eventId: String): Flow<Boolean> =
+        combine(watching.state, watchedScores) { sessions, watched -> ScoreWatch.behindOnWatched(sessions.values, watched, eventId) }
+            .distinctUntilChanged()
+
     private val holdOutput = MutableStateFlow<Long?>(null)
 
     /**
