@@ -192,7 +192,7 @@ class MetaRepositoryImpl @Inject constructor(
                 Log.w(
                     TAG,
                     "Addon unresolved (not installed, disabled, or URL not matched), " +
-                        "requesting as-is url=$addonBaseUrl type=$requestedType id=$id"
+                        "requesting as-is url=${LogRedact.url(addonBaseUrl)} type=$requestedType id=$id"
                 )
             } else {
                 Log.w(
