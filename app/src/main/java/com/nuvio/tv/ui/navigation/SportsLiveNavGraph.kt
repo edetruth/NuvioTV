@@ -150,6 +150,13 @@ fun sportsLiveTargetRoute(target: SportsLiveZapTarget): String =
 internal fun navigateToSportsLiveZapTarget(navController: NavHostController, target: SportsLiveZapTarget) {
     val playerRoute = sportsLivePlayerRoute(target)
     val route = playerRoute ?: streamRouteFor(target.item, target.returnToHomeOnBack, target.manualSelection)
+    if (target.keepPlayer && playerRoute == null) {
+        // 830: the picker opens over the playing game's player, as the Game page does; Back returns to it.
+        navController.navigate(route)
+        navController.currentBackStackEntry?.savedStateHandle?.set(SPORTS_LIVE_ZAP_HOP, true)
+        navController.currentBackStackEntry?.savedStateHandle?.set(SPORTS_LIVE_ZAP_OVER_PLAYER, true)
+        return
+    }
     val popUpToRoute = if (navController.previousIsStreamScreen()) Screen.Stream.route else Screen.Player.route
     navController.navigate(route) {
         popUpTo(popUpToRoute) { inclusive = true }
@@ -195,6 +202,9 @@ private fun openSportsLiveDualFromPlayer(navController: NavHostController, root:
 /** Saved state flag of a Stream screen opened by a Sports & Live zap. */
 private const val SPORTS_LIVE_ZAP_HOP = "sportsLiveZapHop"
 
+/** Saved state flag of a Stream screen opened over the player that plays (#830): a pick replaces that player too. */
+private const val SPORTS_LIVE_ZAP_OVER_PLAYER = "sportsLiveZapOverPlayer"
+
 /**
  * Back to anything but the player's own Stream screen ends a Sports & Live zap session, and drops
  * the other addons' streams registered for the player's content.
@@ -239,7 +249,10 @@ private fun startSportsLiveMiniPlayerOnBack(contentId: String?, player: PlayerVi
  */
 internal fun NavOptionsBuilder.sportsLiveZapHop(streamSavedState: SavedStateHandle) {
     val zapHop = streamSavedState.get<Boolean>(SPORTS_LIVE_ZAP_HOP) == true
-    if (zapHop) popUpTo(Screen.Stream.route) { inclusive = true }
+    if (!zapHop) return
+    // Over the player (#830): pop this Stream screen and the player under it; else the hop's own screen only.
+    val overPlayer = streamSavedState.get<Boolean>(SPORTS_LIVE_ZAP_OVER_PLAYER) == true
+    popUpTo(if (overPlayer) Screen.Player.route else Screen.Stream.route) { inclusive = true }
 }
 
 /** The composition locals NuvioNavHost provides for Sports & Live. */

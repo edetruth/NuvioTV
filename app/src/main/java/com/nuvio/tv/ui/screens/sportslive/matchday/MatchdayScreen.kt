@@ -495,9 +495,9 @@ private fun MatchdayHeader(
     }
 }
 
-/** [game] is the one the mini player plays (or another addon's copy of it). */
-private fun isWatching(game: MatchdayGame, mini: SportsLiveMiniState): Boolean =
-    mini is SportsLiveMiniState.Playing && SportsLivePlayingGame.isSameGame(game.row.item, mini.item)
+/** [game] is the one the mini player plays (or another addon's copy of it); [playing] is the mini player's game, null when it plays none. */
+internal fun isWatching(game: MatchdayGame, playing: SportsLiveItem?): Boolean =
+    playing != null && SportsLivePlayingGame.isSameGame(game.row.item, playing)
 
 /** The stage and the shelves; every card has its own requester (by key) so focus can return to it. */
 @Composable
@@ -522,7 +522,7 @@ private fun MatchdayBody(
         val row = game.row
         val kickoff = (row.art?.let { art -> art.startMs?.takeIf { art.hasTimeOfDay } } ?: row.item.startMs?.takeIf { row.item.startHasTimeOfDay })
             ?.let { agendaTimeText(it) }
-        matchdayStatusOf(game, strings, endedWord, kickoff, nowMs, watchingWord.takeIf { isWatching(game, miniPlaying) })
+        matchdayStatusOf(game, strings, endedWord, kickoff, nowMs, watchingWord.takeIf { isWatching(game, (miniPlaying as? SportsLiveMiniState.Playing)?.item) })
     }
     // #1002 (#998 F5): OK on a game that ended says so (the app's toast), it does not try to play.
     val openGame: (MatchdayGame) -> Unit = { game ->

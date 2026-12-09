@@ -143,6 +143,8 @@ data class SportsLiveZapTarget(
     val autoPicked: Boolean = false,
     /** "Choose stream" (#140): the item's Stream screen opens to pick from, with no autoplay. */
     val manualSelection: Boolean = false,
+    /** 830: the Stream screen opens over the player that plays now (Back returns to it); a pick replaces both. */
+    val keepPlayer: Boolean = false,
     /** Live now's Resume (#148): the player starts at the live edge, never at a saved position. */
     val liveEdge: Boolean = false,
     /**
@@ -1697,7 +1699,7 @@ class SportsLiveZapViewModel internal constructor(
      * Choose stream on [item] in the panel (#140): the panel closes. On the game playing it opens the player's own Sources
      * panel over the video (#818: Back closes it, the game plays on); on another game it opens that game's Stream screen.
      */
-    fun onPanelChooseStream(item: SportsLiveItem) {
+    fun onPanelChooseStream(item: SportsLiveItem, wasPlaying: Boolean = false) {
         val items = panel.value?.allItems.orEmpty()
         closePanel()
         val sources = openSources
@@ -1706,11 +1708,14 @@ class SportsLiveZapViewModel internal constructor(
             return
         }
         val moved = controller.chooseStream(contentId, item, items) ?: return
-        if (contentId != item.id) SportsLiveExtraSources.clear(contentId)
+        // 830 (owner (c)): the game playing stays (its extra sources too) under the picker; Back returns to it.
+        onGameOpened(wasPlaying)
         SportsLiveExtraSources.register(item.id, item)
         _events.trySend(
             SportsLiveZapEvent.Navigate(
-                SportsLiveZapTarget(item, playback = null, returnToHomeOnBack = moved.returnToHomeOnBack, manualSelection = true)
+                SportsLiveZapTarget(
+                    item, playback = null, returnToHomeOnBack = moved.returnToHomeOnBack, manualSelection = true, keepPlayer = true
+                )
             )
         )
     }
@@ -1743,6 +1748,9 @@ class SportsLiveZapViewModel internal constructor(
 
     /** True once after [onGameOpened] over a playing game: the player should play again now. */
     fun consumeResumeOnReturn(): Boolean = resumeOnReturn.also { resumeOnReturn = false }
+
+    /** The player is on screen again (Back from another game's picker, #830): the game playing gets its session back. */
+    fun onPlayerShownAgain() = SportsLiveZapSessions.restoreFor(contentId)
 
     /** Follow (or unfollow) [target]'s team from the panel's Hold OK menu (#140, #134). */
     fun onPanelToggleFollow(target: FollowTarget) {

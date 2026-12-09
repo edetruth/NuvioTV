@@ -35,4 +35,14 @@ class SportsLiveFaceTest {
         assertEquals(SportsLiveFace.CLASSIC, SportsLiveFace.drawnFor(SportsLiveFace.CLASSIC))
         assertEquals(SportsLiveFace.MATCHDAY, SportsLiveFace.drawnFor(SportsLiveFace.MATCHDAY))
     }
+
+    @Test
+    fun `every stored choice and availability draws a look at once and only a stored Matchday choice draws Matchday`() {
+        // #994 pinned across the whole chain (read, unread, profile switch back to unread): never a blank first frame.
+        for (available in listOf(true, false)) for (stored in listOf<Boolean?>(null, true, false)) {
+            val drawn = SportsLiveFace.drawnFor(SportsLiveFace.of(stored, available))
+            val expected = if (available && stored == true) SportsLiveFace.MATCHDAY else SportsLiveFace.CLASSIC
+            assertEquals("stored=$stored available=$available", expected, drawn)
+        }
+    }
 }

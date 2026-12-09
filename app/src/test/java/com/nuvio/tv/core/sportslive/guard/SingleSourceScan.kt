@@ -14,8 +14,11 @@ import java.io.File
 internal object SingleSourceScan {
     val main = File("src/main/java/com/nuvio/tv")
 
+    /** A source file's text with LF line ends: a Windows CRLF checkout and a Linux one scan the same (#1064). */
+    fun text(file: File): String = file.readText().replace("\r\n", "\n")
+
     fun source(relPath: String): String =
-        File(main, relPath).also { assertTrue("run from the app module: $relPath", it.isFile) }.readText()
+        text(File(main, relPath).also { assertTrue("run from the app module: $relPath", it.isFile) })
 
     /** Main files under [roots] (a root is a folder or a file-name prefix), minus [exempt] prefixes, as (relative path, code lines). */
     fun code(roots: List<String>, exempt: List<String> = emptyList()): List<Pair<String, List<String>>> {
