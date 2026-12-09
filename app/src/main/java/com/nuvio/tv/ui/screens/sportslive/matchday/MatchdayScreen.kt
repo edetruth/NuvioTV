@@ -64,7 +64,9 @@ import com.nuvio.tv.ui.screens.sportslive.SportsLiveEmptyKind
 import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayHost
 import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayViewModel
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveScoresViewModel
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveRemindersViewModel
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveStateAction
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveReminderAction
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveStateCard
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveViewModel
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveZapTarget
@@ -102,10 +104,12 @@ internal fun MatchdayScreen(
     startOnFullGuide: Boolean = false,
     viewModel: SportsLiveViewModel = hiltViewModel(),
     playViewModel: SportsLivePlayViewModel = hiltViewModel(),
-    scoresViewModel: SportsLiveScoresViewModel = hiltViewModel()
+    scoresViewModel: SportsLiveScoresViewModel = hiltViewModel(),
+    remindersViewModel: SportsLiveRemindersViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.screenState.collectAsStateWithLifecycle()
     val profileId by viewModel.activeProfileId.collectAsStateWithLifecycle(initialValue = null)
+    val reminders by remindersViewModel.state.collectAsStateWithLifecycle()
 
     // Contract 1 and trap 7: no docking slot here, so the mini player takes the corner.
     val miniSection = remember { Any() }
@@ -364,7 +368,8 @@ internal fun MatchdayScreen(
                     } else {
                         seeUpcoming
                     },
-                    secondary = seeUpcoming.takeIf { moreLive != null },
+                    // #995: as Classic's card, Remind me for the next game when there are no streams to offer first.
+                    secondary = if (moreLive != null) seeUpcoming else sportsLiveReminderAction(next, nowMs, reminders, remindersViewModel::toggle),
                     primaryModifier = stateModifier
                 )
             }
@@ -537,9 +542,11 @@ private fun MatchdayBody(
             ?.let { agendaTimeText(it) }
         matchdayStatusOf(game, strings, endedWord, kickoff, nowMs, watchingWord.takeIf { isWatching(game, (miniPlaying as? SportsLiveMiniState.Playing)?.item) })
     }
-    // #1002 (#998 F5): OK on a game that ended says so (the app's toast), it does not try to play.
+    // #1002 (#998 F5, #1057 F3 F4): OK on a game that ended or was called off says its word (the app's toast), it does not try to
+    // play; the game our mini player plays goes back full screen first, whatever its card reads.
     val openGame: (MatchdayGame) -> Unit = { game ->
-        if (matchdayOkOf(game) == MatchdayOk.PLAY) play(game.row.item) else SportsLiveToasts.show(SportsLiveToastKind.INFO, endedWord)
+        val playingNow = isWatching(game, (miniPlaying as? SportsLiveMiniState.Playing)?.item)
+        if (matchdayOkOf(game, playingNow) == MatchdayOk.PLAY) play(game.row.item) else SportsLiveToasts.show(SportsLiveToastKind.INFO, statusOf(game).word)
     }
     val focusOf: (MatchdayGame, Boolean) -> Unit = { game, focused ->
         if (focused) {

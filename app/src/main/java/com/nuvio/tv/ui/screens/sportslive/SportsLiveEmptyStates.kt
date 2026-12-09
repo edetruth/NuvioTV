@@ -110,6 +110,23 @@ internal fun sportsLiveEmptyState(state: SportsLiveUiState, nowMs: Long): Sports
     }
 }
 
+/** "Remind me" / "Cancel reminder" for [next], the game the empty card names; null when it cannot be reminded (Matchday's card too, #995). */
+@Composable
+internal fun sportsLiveReminderAction(
+    next: SportsLiveItem?,
+    nowMs: Long,
+    reminders: RemindersState,
+    onToggleReminder: (SportsLiveItem) -> Unit
+): SportsLiveStateAction? {
+    if (next == null || !GameReminders.canRemind(next, nowMs)) return null
+    val reminded = reminders.isReminded(next)
+    return SportsLiveStateAction(
+        stringResource(if (reminded) R.string.sports_live_cancel_reminder else R.string.sports_live_remind_me),
+        { onToggleReminder(next) },
+        bell = true
+    )
+}
+
 /**
  * The empty tab's card ([sportsLiveEmptyState]). [onSelectTab] / [onShowAll] / [onRetry] / [onOpenAddons] are its
  * next steps.
@@ -147,7 +164,6 @@ internal fun SportsLiveEmptyCard(
         )
         SportsLiveEmptyKind.NOTHING_LIVE -> {
             val next = empty.next
-            val remindable = next != null && GameReminders.canRemind(next, nowMs)
             // #703 F1: live streams that sit in More live come first; the reminder gives way (it stays when there are none).
             val moreLiveLabel = empty.moreLive.takeIf { it.isNotEmpty() }?.let {
                 stringResource(
@@ -161,18 +177,7 @@ internal fun SportsLiveEmptyCard(
                 line = next?.let { stringResource(R.string.sports_live_state_next, it.displayName, agendaTimeText(it.startMs ?: nowMs)) }
                     ?: stringResource(R.string.sports_live_state_nothing_live_line),
                 primary = if (moreLiveLabel != null) SportsLiveStateAction(moreLiveLabel, onShowAll) else seeUpcoming,
-                secondary = if (moreLiveLabel != null) {
-                    seeUpcoming
-                } else if (next != null && remindable) {
-                    val reminded = reminders.isReminded(next)
-                    SportsLiveStateAction(
-                        stringResource(if (reminded) R.string.sports_live_cancel_reminder else R.string.sports_live_remind_me),
-                        { onToggleReminder(next) },
-                        bell = true
-                    )
-                } else {
-                    null
-                },
+                secondary = if (moreLiveLabel != null) seeUpcoming else sportsLiveReminderAction(next, nowMs, reminders, onToggleReminder),
                 modifier = modifier,
                 primaryModifier = primaryModifier
             )

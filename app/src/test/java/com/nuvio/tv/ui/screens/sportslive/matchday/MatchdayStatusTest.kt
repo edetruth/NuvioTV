@@ -262,11 +262,38 @@ class MatchdayStatusTest {
     fun `OK on an ended game says Ended and every other game plays`() {
         val ended = row(snapshot = event)
         assertEquals(MatchdayTier.ENDED, matchdayTierOf(ended))
-        assertEquals(MatchdayOk.SAY_ENDED, matchdayOkOf(MatchdayGame(ended, MatchdayTier.ENDED)))
+        assertEquals(MatchdayOk.SAY_STATUS, matchdayOkOf(MatchdayGame(ended, MatchdayTier.ENDED)))
+        // A final with no ESPN match behind it (a non-estimate JustEnded) says so as well.
+        val justEnded = row().copy(status = GameStatus.JustEnded(EndedGame(EndedSignal.FINAL, NOW)))
+        assertEquals(MatchdayTier.ENDED, matchdayTierOf(justEnded))
+        assertEquals(MatchdayOk.SAY_STATUS, matchdayOkOf(MatchdayGame(justEnded, MatchdayTier.ENDED)))
         // A game only estimated to be over may still be on: OK plays it, as in Classic.
         val estimate = row().copy(status = GameStatus.JustEnded(EndedGame(EndedSignal.ESTIMATE, NOW)))
         assertEquals(MatchdayOk.PLAY, matchdayOkOf(MatchdayGame(estimate, matchdayTierOf(estimate))))
         for (live in listOf(row(snapshot = inPlay), row())) assertEquals(MatchdayOk.PLAY, matchdayOkOf(MatchdayGame(live, matchdayTierOf(live))))
+    }
+
+    @Test
+    fun `OK on Called off shows the line`() {
+        // A game called off has nothing to play: OK says its word (Postponed, Cancelled), never a stream attempt (#1057 F4).
+        val called = row().copy(status = GameStatus.Postponed("Cancelled"))
+        val game = MatchdayGame(called, matchdayTierOf(called))
+        assertEquals(MatchdayTier.CALLED_OFF, game.tier)
+        assertEquals(MatchdayOk.SAY_STATUS, matchdayOkOf(game))
+        assertEquals("Cancelled", status(called).word)
+        // A delay that may resume is still a game that may come back: it plays as in Classic.
+        val delayed = row().copy(status = GameStatus.Postponed("Rain Delay", mayResume = true))
+        assertEquals(MatchdayOk.PLAY, matchdayOkOf(MatchdayGame(delayed, matchdayTierOf(delayed))))
+    }
+
+    @Test
+    fun `OK on Ended expands mini player playing it`() {
+        // The mini player plays this game and its card reads Ended (a held watched game): OK goes back to the player first (#1057 F3).
+        val ended = MatchdayGame(row(snapshot = event), MatchdayTier.ENDED)
+        assertEquals(MatchdayOk.SAY_STATUS, matchdayOkOf(ended, playingNow = false))
+        assertEquals(MatchdayOk.PLAY, matchdayOkOf(ended, playingNow = true))
+        val called = MatchdayGame(row().copy(status = GameStatus.Postponed("Cancelled")), MatchdayTier.CALLED_OFF)
+        assertEquals(MatchdayOk.PLAY, matchdayOkOf(called, playingNow = true))
     }
 
     @Test

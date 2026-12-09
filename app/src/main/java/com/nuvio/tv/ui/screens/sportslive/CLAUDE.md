@@ -52,7 +52,7 @@ How to use this note (live.36, #1105):
 | Focus language | `theme/SportsLiveFocus.kt:SportsLiveFocus.ring/focusedFill`, `SportsLiveButton` | the one focus ring, lift, button | a custom focus border | SportsLiveSingleSourceGuardTest 13 |
 | Cards | `SportsLiveCards.kt:SportsLiveListCard/SportsLiveDetailsPane` | list card and details pane | a second list card | SportsLiveMethodSizeGuardTest (size only) |
 | Page parts | `SportsLivePageParts.kt:SportsLivePageSurface/Row/Heading/Message` | Game, Team, Player pages' rows | own focusable page row | none yet |
-| State / skeleton | `SportsLiveStateCard.kt:SportsLiveStateCard/SportsLiveSkeletonRows`, `SportsLiveEmptyStates.kt` | loading, empty and error states | ad hoc empty text | none yet |
+| State / skeleton | `SportsLiveStateCard.kt:SportsLiveStateCard/SportsLiveSkeletonRows`, `SportsLiveEmptyStates.kt` (`sportsLiveReminderAction`: Remind me on the empty card, Classic and Matchday) | loading, empty and error states | ad hoc empty text | none yet |
 | Toast | `SportsLiveToastHost.kt:SportsLiveToastCard/SportsLiveToastHost` | the one toast card | a second toast surface | SportsLiveSingleSourceGuardTest 14 |
 | Alert surfaces | `SportsLiveAlertSurfaces.kt`, `SportsLiveAlertsHost.kt` | where alert cards act; key dispatch | alert UI inside a screen | none yet |
 | Chips / filter | `SportsLiveChips.kt:SportsLiveChipOk`, `SportsLiveFilterControl.kt` | filter chip OK behaviour | own chip OK rule | none yet |

@@ -77,16 +77,16 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
 | Loading over 10 s | Adds "Still loading" and Try again (one timer) | stays |
 | No add-ons | Classic's card: title, line, Open add-ons | its button |
 | Offline, all sources failed | Classic's card: Try again, Sources | Try again |
-| Nothing at all | Classic's "Nothing live right now" card (next game, More live or See Upcoming); its buttons open Full guide on that view | its button |
+| Nothing at all | Classic's "Nothing live right now" card (next game, More live or See Upcoming, and Remind me when no stream is offered first); its buttons open Full guide on that view | its button |
 | Nothing live, some starting soon | No stage, "Nothing live right now", Starting soon. Said only while no game on screen is live or may be live, by each game's own tier: a held game that went live keeps its shelf but the line goes (#997) | first card |
 | Scores off | Nothing confirmed: no stage, no `LIVE N`; games under Probably live. "Nothing live" is not said over games that may be live | first card |
 | Scores hide | LIVE badge, "Score hidden", no clock | as Classic: resting on a card reveals |
 | Profile or Scores changed | Loading until a matching board exists; another profile drops the held layout (#990) | as Loading |
-The look draws Classic until the stored choice is read and says Matchday (also across a profile switch): never a blank first frame (#994). First run: the setup gate runs before this screen. The Remind me button of Classic's empty card is not here (it is in Full guide).
+The look draws Classic until the stored choice is read and says Matchday (also across a profile switch): never a blank first frame (#994). First run: the setup gate runs before this screen. The empty card offers Remind me for the next game as Classic's does (#995; the screen uses a fourth shared view model, `SportsLiveRemindersViewModel`, `MatchdaySeamTest` counts four on purpose).
 
 # Focus entry and return
 - First focus: the stage, else the first card, else the state's button. Never moves after a key press (a card never takes focus from the user).
-- OK on a card plays it (a mini player's own game goes back full screen); on a card that reads Ended it plays nothing and shows the toast "Ended" (#998 F5; Probably ended and called-off cards still play as in Classic). Back from the player: focus returns to the card left, else
+- OK on a card plays it (a mini player's own game goes back full screen); on a card that reads Ended or called off (Postponed, Cancelled) it plays nothing and shows the toast with that word (#998 F5, #1057 F4; Probably ended and a delay that may resume still play as in Classic); the game our mini player plays goes back full screen first, whatever its card reads (#1057 F3). Back from the player: focus returns to the card left, else
   the nearest one still listed (`sportsLiveKeyAfterRemoval`), else the stage. After 90 s the board is refused first (Loading), and focus waits for the games.
 - Until the first key press every board lays out afresh (a cold open whose ESPN answer comes late still gets its stage, #986), but
   only for 8 s after the first games are drawn (not while the screen is empty: games arriving later are laid out afresh with a stage, #1013); a viewer who presses nothing then gets the same hold, so nothing moves under
