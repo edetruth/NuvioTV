@@ -986,6 +986,9 @@ class SportsLiveZapViewModel internal constructor(
     // The ESPN event a card was raised for: one card per game per player.
     private var endEventId: String? = null
 
+    // #1125: a stopped card was raised: the last word for this game, also once the viewer closed it.
+    private var endStopped = false
+
     init {
         if (arrival.value != null) {
             viewModelScope.launch {
@@ -1091,8 +1094,9 @@ class SportsLiveZapViewModel internal constructor(
         // The OR rule: behind as the game ended, once this raise has its turn, or as the card is made (below).
         val behind = behindAtEnd || WatchingNow.shared.behindNow
         val shown = _endCard.value
-        // #1085: a stopped card is the last word for this game: a final arriving later never replaces it.
-        if (shown?.streamStopped == true) return
+        // #1085 #1125: a stopped card is the last word for this game: a final arriving later never replaces it, nor
+        // raises a card of its own once the viewer closed it (it may have been built behind live).
+        if (endStopped) return
         if (!streamStopped) {
             if (eventId != null && (endEventId == eventId || SportsLiveFullTimeAnnouncements.isAnnounced(eventId))) return
             endEventId = eventId
@@ -1146,6 +1150,7 @@ class SportsLiveZapViewModel internal constructor(
         )
         // A new card (or its stopped form) is claimed and timed afresh once on screen.
         endClaimed = false
+        if (streamStopped) endStopped = true
         _endCard.value = card
         endJob?.cancel()
         countdown.cancel()
