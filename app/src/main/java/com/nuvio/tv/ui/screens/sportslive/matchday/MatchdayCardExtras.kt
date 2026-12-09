@@ -1,8 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive.matchday
 
 import com.nuvio.tv.core.sportslive.GameStatus
-import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
-import com.nuvio.tv.ui.screens.sportslive.rowTagOf
 
 /** What OK does on a card (#1002, #998 F5): play, or say that the game ended. */
 internal enum class MatchdayOk { PLAY, SAY_ENDED }
@@ -14,10 +12,12 @@ internal enum class MatchdayOk { PLAY, SAY_ENDED }
 internal fun matchdayOkOf(game: MatchdayGame): MatchdayOk =
     if (game.tier == MatchdayTier.ENDED && (game.row.status as? GameStatus.JustEnded)?.estimate != true) MatchdayOk.SAY_ENDED else MatchdayOk.PLAY
 
+/** A card's first line [status] and the small [tag] beside it (null: none). */
+internal data class MatchdayCardHead(val status: MatchdayStatus, val tag: String?)
+
 /**
- * A card's small league or sport tag (#1002): Classic's own ([rowTagOf]: ESPN's league, the card's sport, else the sport its
- * text tells), so the two looks never disagree. It names a competition only, never a round, stage or result, and does not
- * depend on the Scores mode; null when none is known.
+ * A card whose first line only repeats its shelf's title ("Probably live" under Probably live) says its [tag] there instead: the
+ * league or sport tells more (#1029 item 4, #1002). Without a tag the words stay; other words are information, never a repeat.
  */
-internal fun matchdayCardTag(row: ScoreboardRow, sportLabel: String?, plainLabel: String?): String? =
-    rowTagOf(row, sportLabel, plainLabel).takeIf { it.isNotBlank() }
+internal fun matchdayCardHead(status: MatchdayStatus, shelfName: String?, tag: String?): MatchdayCardHead =
+    if (tag != null && shelfName != null && status.word == shelfName) MatchdayCardHead(status.copy(word = tag), null) else MatchdayCardHead(status, tag)

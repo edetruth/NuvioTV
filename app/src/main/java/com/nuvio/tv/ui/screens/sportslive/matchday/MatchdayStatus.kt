@@ -42,14 +42,23 @@ internal fun matchdayStatusOf(
             status is GameStatus.Checking || row.awaitingScore -> MatchdayStatus(startText(row, strings, nowMs) ?: strings.checkingScore)
             else -> MatchdayStatus(strings.probablyLive, startText(row, strings, nowMs) ?: strings.noStartTime)
         }
-        MatchdayTier.SOON ->
-            if (delay != null) MatchdayStatus(delay, kickoff)
-            else MatchdayStatus(kickoff ?: strings.noStartTime, GameStatusText.countdown(row.startsIn, strings))
+        MatchdayTier.SOON -> if (delay != null) MatchdayStatus(delay, kickoff) else soonStatus(row, strings, kickoff, nowMs)
         MatchdayTier.ENDED ->
             MatchdayStatus(if ((status as? GameStatus.JustEnded)?.estimate == true) strings.probablyEnded else ended)
         // #986: a game called off keeps its card, with ESPN's word (never a score, never LIVE).
         MatchdayTier.CALLED_OFF, MatchdayTier.OUT -> MatchdayStatus(delay ?: strings.postponed)
     }
+}
+
+/**
+ * A game still to come: its start and the countdown, read from the status's own start now (a row is not rebuilt each minute).
+ * Past its start a held layout keeps the card; "Started 8:30 PM" says so in place of a blank "in N min" line (#1029).
+ */
+private fun soonStatus(row: ScoreboardRow, strings: GameStatusStrings, kickoff: String?, nowMs: Long): MatchdayStatus {
+    val status = row.status as? GameStatus.StartingSoon
+    val countdown = GameStatusText.countdown(status?.let { GameStatus.startsIn(it.startMs, nowMs) } ?: row.startsIn, strings)
+    if (status != null && countdown == null && kickoff != null) return MatchdayStatus(String.format(strings.startedAt, kickoff))
+    return MatchdayStatus(kickoff ?: strings.noStartTime, countdown)
 }
 
 /**

@@ -587,7 +587,8 @@ private fun MatchdayBody(
                                 status = statusOf(game),
                                 onClick = { openGame(game) },
                                 onFocus = { focused -> focusOf(game, focused) },
-                                modifier = Modifier.focusRequester(cardRequesters.getOrPut(game.row.item.streamKey) { FocusRequester() })
+                                modifier = Modifier.focusRequester(cardRequesters.getOrPut(game.row.item.streamKey) { FocusRequester() }),
+                                shelfName = name
                             )
                         }
                     }

@@ -21,6 +21,8 @@ sources:
   - resource: issue:#1012
   - resource: issue:#1013
   - resource: issue:#1058
+  - resource: issue:#1029
+  - resource: issue:#1057
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveMatchdayFace.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/matchday/MatchdayScreen.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/matchday/MatchdayFocus.kt
@@ -58,12 +60,12 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   and clock are withheld on purpose (the picture runs behind) and the card says "▶ Watching"; any other live game without them says
   "No score yet". Both end by themselves when the player closes or the score arrives.
 - **Card words**: a card is narrow, so its status word and detail stack (word on the first line, "Started 8:55 PM", clock or
-  countdown under it) and neither is cut off (#1002; the stage, which is wide, keeps them on one line). A confirmed live tennis match
+  countdown under it) and neither is cut off (#1002; the stage, which is wide, keeps them on one line). A Starting soon card past its start (a held layout keeps it) reads "Started 8:30 PM" with no blank countdown line (#1029). A confirmed live tennis match
   shows its set columns in place of the score (games per set, the set in play bold, a dot before the server), on the card and
   on the stage; none when Scores are hidden or the game is protected, and never for a game that is not confirmed live (#989).
 - **League tag** (#1002): a small muted tag on the status word's line, right aligned (max 72 dp, one line, ellipsis), Classic's own word 
-  (`rowTagOf`: ESPN's league, the card's sport, else the sport its text tells; a live tennis match its tour). It names a competition only,
-  never a round, stage or result, so it is the same under Hide and for a protected game. The stage already shows the league. Names are never
+  (`boardTagText`, the game identity's tag in the shared short vocabulary: ESPN's league, the card's sport, else the sport its text tells; a live tennis match its tour) on the cards and on the stage alike (#1057 F2). A card under Probably live says its tag in place of the words "Probably live", which the shelf title already says; no tag: the words stay (#1029). It names a competition only,
+  never a round, stage or result, so it is the same under Hide and for a protected game. Names are never
   shortened to fit it: the word and the tag give way first.
 - **Long shelf**: a shelf with more than 4 cards says its count after its name ("Probably live · 7"), so the user knows how far it
   runs (#1002; the spec was silent, the choice is on the issue).
