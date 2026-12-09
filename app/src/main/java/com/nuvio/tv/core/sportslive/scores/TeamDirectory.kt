@@ -306,7 +306,7 @@ class TeamDirectory(
             noteRead(league.path)
             leagues[league.path]
         } ?: return null
-        return candidates(entry, league, cardSide).singleOrNull()?.let(entry.teams::get)
+        return candidates(entry, league, cardSide).singleOrNull()?.let(entry.teams::get) ?: resolveHeaded(entry, league, cardSide)
     }
 
     /** The indexes of [entry]'s teams (of [league]) whose names include [cardSide], as [resolve] reads them. */
@@ -392,23 +392,24 @@ class TeamDirectory(
     private val holding = Memo<Triple<String, String, Long>, List<EspnLeague>>(HOLDING_MEMO) { (first, second, _) ->
         val loaded = synchronized(this) { leagues.keys.toList() }.mapNotNull(::leagueOf)
         loaded.filter { league ->
-            val a = resolveHeaded(league, first) ?: return@filter false
-            val b = resolveHeaded(league, second) ?: return@filter false
+            val a = resolve(league, first) ?: return@filter false
+            val b = resolve(league, second) ?: return@filter false
             a.id != b.id
         }
     }
 
     /**
-     * [resolve], and behind [SportsLiveTitleCleanup] (live.36 T1, #682 report 53) a side written after a known league
+     * Behind [SportsLiveTitleCleanup] (live.36 T1, #682 report 53; review 682t1 B3: in [resolve], so every reader of the
+     * lists agrees) a side written after a known league
      * heading ("BUNDESLIIGA BAYERN MUNCHEN") by its team ([ScoreMatcher.leagueHeadingTeam], with its guards), only in a
      * league of the heading's own sport: a card with no sport then gets one from its teams, as a plain card does.
      */
-    private fun resolveHeaded(league: EspnLeague, side: String): DirectoryTeam? {
-        resolve(league, side)?.let { return it }
+    private fun resolveHeaded(entry: Entry, league: EspnLeague, side: String): DirectoryTeam? {
         if (!SportsLiveTitleCleanup.on) return null
         val heading = EspnLeagueIndex.leadingName(side)?.first ?: return null
         if (heading.sport != league.sport) return null
-        return ScoreMatcher.leagueHeadingTeam(side)?.let { resolve(league, it) }
+        val team = ScoreMatcher.leagueHeadingTeam(side) ?: return null
+        return candidates(entry, league, team).singleOrNull()?.let(entry.teams::get)
     }
 
     /**

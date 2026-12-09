@@ -1160,6 +1160,9 @@ class ScoreMatcher(
             return event.leagueName == null && event.league.league == "all"
         }
 
+        /** A women's or youth / reserve league (live.36 T1: its heading never stands for a senior game). */
+        internal fun isSquadLeague(league: EspnLeague): Boolean = EspnLeagueIndex.isWomen(league) || slugQualifier(league.league) != null
+
         private fun slugQualifier(slug: String): String? = when {
             WOMEN_SLUG.containsMatchIn(slug) -> "w"
             // UEFA Youth League ("uefa.youth", "uefa.youth_league") is an under-19 competition.

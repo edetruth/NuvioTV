@@ -168,4 +168,36 @@ class TitleCleanupV2Test {
         // Two different clubs stay apart behind the heading.
         assertEquals(SportsLiveTeams.MergeMatch.NONE, v2 { SportsLiveTeams.mergeMatch("VALIOLIIGA COVENTRY", "Ipswich Town") })
     }
+
+    // Review 682t1 (Gemini, checked): B1 squad leagues by name, B2 names before a glued date, B3 every list reader agrees.
+
+    @Test
+    fun `review B1 - a women's, youth or numbered league heading gives no game`() {
+        for (title in listOf("Premier League 2 vs Arsenal vs. Chelsea", "UEFA Youth League vs Real Madrid vs. Barcelona")) {
+            assertEquals(title, v2(on = false) { SportsLiveTeams.parse(title) }, v2 { SportsLiveTeams.parse(title) })
+        }
+        val senior = unknown("s1", team("359", "Arsenal", "Arsenal"), team("363", "Chelsea", "Chelsea"))
+        assertNull(v2 { match("Premier League 2 vs Arsenal vs. Chelsea", listOf(senior)) })
+    }
+
+    @Test
+    fun `review B2 - a name before a glued date keeps its month or Sun word`() {
+        v2 {
+            assertEquals("New York Liberty vs Connecticut Sun", SportsLiveTitleNoise.withoutGluedDateTail("New York Liberty vs Connecticut Sun Aug 15 7:00PM ET"))
+            assertEquals("Smith vs May", SportsLiveTitleNoise.withoutGluedDateTail("Smith vs May Nov 29 8:00PM ET"))
+            assertEquals("Storm vs Sun", SportsLiveTitleNoise.withoutGluedDateTail("Storm vs Sun Sun, Aug 15 7:00PM"))
+            assertEquals("Team A vs Team B", SportsLiveTitleNoise.withoutGluedDateTail("Team A vs Team B 2026 Dec 07 7:00PM ET"))
+        }
+    }
+
+    @Test
+    fun `review B3 - every reader of the lists reads the heading alike`() {
+        v2 {
+            val dir = directory()
+            assertEquals(dir.resolve(eng1, "COVENTRY")?.id, dir.resolve(eng1, "VALIOLIIGA COVENTRY")?.id)
+            assertTrue(dir.holdsAny("VALIOLIIGA COVENTRY", listOf(eng1)))
+            assertNull(dir.resolve(EspnLeague("basketball", "nba"), "VALIOLIIGA COVENTRY"))
+        }
+        assertNull(v2(on = false) { directory().resolve(eng1, "VALIOLIIGA COVENTRY") })
+    }
 }

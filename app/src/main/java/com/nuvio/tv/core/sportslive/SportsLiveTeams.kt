@@ -124,6 +124,11 @@ object SportsLiveTeams {
         if (VERSUS.find(rest) == null) return null
         val text = withoutLivePrefix(heading).trim()
         if (text.isEmpty() || SportsLiveSquad.ofCompetition(text) != null) return null
+        // Review 682t1 B1: a women's or youth league by its name ("Liga F", "Premier League 2": the under-21 league), or
+        // any small number in the heading, may be a squad the words do not say: no game, as before.
+        if (text.split(' ').any { it.isNotEmpty() && it.length <= 2 && it.all(Char::isDigit) }) return null
+        val league = EspnLeagueIndex.find(text) ?: EspnLeagueIndex.leadingName(text)?.first
+        if (league != null && ScoreMatcher.isSquadLeague(league)) return null
         val lastWord = text.substringAfterLast(' ')
         val isHeading = !isTeamLike(text) || EspnLeagueIndex.leadingName(text) != null || SportsLiveSportKind.isPlainSportWord(lastWord)
         if (!isHeading) return null

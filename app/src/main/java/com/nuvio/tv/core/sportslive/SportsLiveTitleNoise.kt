@@ -160,12 +160,23 @@ object SportsLiveTitleNoise {
 
     private fun bare(raw: String): String = raw.trim('(', ')', ',', '.').lowercase()
 
+    // Review 682t1 B2: a month word or a "Sun" with no comma at [index] that another month follows is a name, not the date
+    // ("Connecticut Sun Aug 15", "Smith vs May Nov 29"): one date has one month.
+    private fun isNameBeforeDate(tokens: List<String>, index: Int): Boolean {
+        val token = bare(tokens[index])
+        val nameLike = token in MONTHS || (token == "sun" && !tokens[index].endsWith(','))
+        return nameLike && (index + 1 until tokens.size).any { bare(tokens[it]) in MONTHS }
+    }
+
     // A plain number at [index] that is no day of a date: a club's own number ("Racing 92", "Schalke 04 Sep 27"). A day is
     // 1-31 written before its month with no day after the month ("27 SEP 3:00PM").
     private fun isClubNumber(tokens: List<String>, index: Int): Boolean {
         val token = bare(tokens[index])
         if (token.isEmpty() || !token.all(Char::isDigit)) return false
-        if (token.toIntOrNull()?.takeIf { it in 1..31 } == null) return true
+        val value = token.toIntOrNull() ?: return true
+        // A year ("2026 Dec 07") is part of the date.
+        if (token.length == 4 && value in 1900..2099) return false
+        if (value !in 1..31) return true
         val month = bare(tokens.getOrNull(index + 1) ?: "")
         val after = bare(tokens.getOrNull(index + 2) ?: "")
         val dayAfterMonth = after.isNotEmpty() && after.length <= 2 && after.all(Char::isDigit)
@@ -180,10 +191,11 @@ object SportsLiveTitleNoise {
      * Kentucky) stays.
      */
     internal fun withoutGluedDateTail(text: String): String {
-        val tokens = text.trimEnd().split(' ')
+        if (text.none(Char::isDigit)) return text
+        val tokens = text.trimEnd().split(' ', '	')
         var start = tokens.size
         while (start > 0 && isDateWord(tokens, start - 1)) start--
-        while (start < tokens.size && bare(tokens[start]).let { it.isEmpty() || it in ZONES || isClubNumber(tokens, start) }) start++
+        while (start < tokens.size && bare(tokens[start]).let { it.isEmpty() || it in ZONES || isClubNumber(tokens, start) || isNameBeforeDate(tokens, start) }) start++
         if (start == 0 || start == tokens.size) return text
         val run = tokens.subList(start, tokens.size).map(::bare)
         if (run.none { CLOCK.matches(it) } || run.none { it in MONTHS || it in WEEKDAYS || it == "sun" }) return text
