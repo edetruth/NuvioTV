@@ -428,6 +428,12 @@ class SportsLiveDualViewModel internal constructor(
     /** The links each pane game's recoveries have given up on (#138), by stream key. */
     private val tried = mutableMapOf<String, MutableSet<String>>()
 
+    /**
+     * Pane games (by stream key) whose viewer was behind live as a recovery step began (#1132, #1137): their end card
+     * is drawn without the final score until the pane shows a frame again, however many steps the recovery takes.
+     */
+    private val behindInRecovery = mutableSetOf<String>()
+
     /** Pane games (by stream key) whose starting link had a request fail: a shorter start-up time (#138). */
     private val startRequestFailed = mutableSetOf<String>()
 
@@ -675,6 +681,7 @@ class SportsLiveDualViewModel internal constructor(
         val startFailure = pane.status == PaneStatus.Loading &&
             (problem == SportsLiveStreamHealth.Problem.NO_START || problem == SportsLiveStreamHealth.Problem.DEAD_LINK)
         if (pane.status != PaneStatus.Playing && !pane.reconnecting && !startFailure) return
+        holdIfBehind(item)
         linkFailed(item, stream, problem)
         SportsLiveWorkingLinks.linkKey(stream.getStreamUrl())?.let { tried.getOrPut(item.streamKey) { mutableSetOf() } += it }
         val ladder = ladders.getOrPut(item.streamKey) { SportsLiveRecoveryLadder(recoveryBudget, workingLinks.nowMs) }
@@ -705,7 +712,7 @@ class SportsLiveDualViewModel internal constructor(
      * ([SportsLiveEndCountdown.move]); otherwise the card waits for OK, or asks "Are you still watching?" when the
      * guard holds the move back. The other pane is never touched.
      */
-    private fun endPane(side: Side, item: SportsLiveItem, reason: GameEndReason, behindAtEnd: Boolean = false) {
+    private fun endPane(side: Side, item: SportsLiveItem, reason: GameEndReason) {
         val state = _state.value ?: return
         jobs.remove(side)?.cancel()
         settle(item)
@@ -739,8 +746,8 @@ class SportsLiveDualViewModel internal constructor(
             eventId = null,
             snapshot = scoreOf(item) ?: gameWatch?.snapshot(item.id),
             // #1082: drawn in the player's mode, so a pane that ends while a viewer is behind live has no final score.
-            // #1132: the OR rule: behind as the failure came in (before a look-up) or now.
-            mode = scoresMode?.let { ScoreWatch.playerMode(it, behindAtEnd || WatchingNow.shared.behindNow) },
+            // #1132, #1137: the OR rule: behind as any step of the pane's recovery began (before a look-up) or now.
+            mode = scoresMode?.let { ScoreWatch.playerMode(it, item.streamKey in behindInRecovery || WatchingNow.shared.behindNow) },
             next = next,
             upcoming = null,
             boxScore = false,
@@ -750,6 +757,7 @@ class SportsLiveDualViewModel internal constructor(
             stillWatching = move == SportsLiveEndMove.STILL_WATCHING
         )
         dispatch(DualAction.Ended(item, card))
+        behindInRecovery -= item.streamKey
         if (countdown) {
             jobs[side] = viewModelScope.launch {
                 delay(SportsLiveEndCountdown.DURATION_MS)
@@ -822,7 +830,10 @@ class SportsLiveDualViewModel internal constructor(
     /** [item]'s pane stream moves again: a recovery is over (#138). */
     fun onMoving(item: SportsLiveItem) {
         val pane = _state.value?.let { state -> state.sideOf(item)?.let(state::pane) } ?: return
-        if (pane.reconnecting) dispatch(DualAction.Recovered(item))
+        if (pane.reconnecting) {
+            behindInRecovery -= item.streamKey
+            dispatch(DualAction.Recovered(item))
+        }
     }
 
     /** The next link for [item]'s pane (#138), already-found links first; the choices when none is left. */
@@ -830,7 +841,7 @@ class SportsLiveDualViewModel internal constructor(
         jobs.remove(side)?.cancel()
         dispatch(DualAction.Reconnecting(item))
         // #1132: behind live as the link failed, read before the look-up (the pause may clear meanwhile).
-        val behindAtEnd = WatchingNow.shared.behindNow
+        holdIfBehind(item)
         jobs[side] = viewModelScope.launch {
             val next = recoveryLookup(item, tried[item.streamKey].orEmpty().toSet())
             if (next == null) {
@@ -839,7 +850,7 @@ class SportsLiveDualViewModel internal constructor(
                 val reason = gameWatch?.failureIsEnd(item.id, item, ladderExhausted = true)
                 if (side != null && reason != null) {
                     jobs.remove(side)
-                    endPane(side, item, reason, behindAtEnd)
+                    endPane(side, item, reason)
                 } else {
                     dispatch(DualAction.Exhausted(item))
                 }
@@ -912,6 +923,12 @@ class SportsLiveDualViewModel internal constructor(
     private fun forgetRecovery(item: SportsLiveItem) {
         ladders.remove(item.streamKey)
         tried.remove(item.streamKey)
+        behindInRecovery.remove(item.streamKey)
+    }
+
+    /** A recovery step of [item]'s pane begins: a viewer behind live now keeps its end card scoreless ([behindInRecovery]). */
+    private fun holdIfBehind(item: SportsLiveItem) {
+        if (WatchingNow.shared.behindNow) behindInRecovery += item.streamKey
     }
 
     /**
@@ -972,6 +989,8 @@ class SportsLiveDualViewModel internal constructor(
         val side = _state.value?.sideOf(item) ?: return
         if (stream != null && !sameLink(_state.value?.pane(side)?.stream, stream)) return
         startRequestFailed -= item.streamKey
+        // The pane shows a frame again: a recovery begun behind live no longer holds its end card (#1137).
+        behindInRecovery -= item.streamKey
         // The link plays: its "didn't work" mark clears in the stream lists (#156).
         SportsLiveLinkMarks.shared.played(item.streamKey, (stream ?: _state.value?.pane(side)?.stream)?.getStreamUrl())
         dispatch(DualAction.FirstFrame(item))
