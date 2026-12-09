@@ -56,8 +56,8 @@ class TitleCleanupV2Test {
     private val cbb = EspnLeague("basketball", "mens-college-basketball")
 
     @Test
-    fun `the switch ships off`() {
-        assertFalse(SportsLiveTitleCleanup.TITLE_CLEANUP_V2)
+    fun `the switch ships on`() {
+        assertTrue(SportsLiveTitleCleanup.TITLE_CLEANUP_V2)
     }
 
     // C1: a date and time glued to the end of a title (#984 step 2, nightly 2026-12-07).
