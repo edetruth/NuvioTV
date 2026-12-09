@@ -3,7 +3,7 @@
 // .github/scripts/changed-lines-coverage.py turns it into "x% of the changed sportslive lines are covered".
 allprojects {
     plugins.withId('com.android.application') {
-        apply plugin: 'jacoco'
+        pluginManager.apply(org.gradle.testing.jacoco.plugins.JacocoPlugin)
         extensions.getByName('android').buildTypes.all { it.enableUnitTestCoverage = true }
         tasks.register('sportsLiveCoverageXml', JacocoReport) {
             executionData.from(fileTree(layout.buildDirectory) { include 'outputs/unit_test_code_coverage/**/*.exec' })
