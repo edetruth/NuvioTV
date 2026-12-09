@@ -161,11 +161,15 @@ object SportsLiveTitleNoise {
     private fun bare(raw: String): String = raw.trim('(', ')', ',', '.').lowercase()
 
     // Review 682t1 B2: a month word or a "Sun" with no comma at [index] that another month follows is a name, not the date
-    // ("Connecticut Sun Aug 15", "Smith vs May Nov 29"): one date has one month.
+    // ("Connecticut Sun Aug 15", "Smith vs May Nov 29"): one date has one month. #1130: a month word that a weekday or a
+    // numeric date follows is a name too ("Smith vs May Sat 7:00PM"): a date writes neither after its month.
     private fun isNameBeforeDate(tokens: List<String>, index: Int): Boolean {
         val token = bare(tokens[index])
         val nameLike = token in MONTHS || (token == "sun" && !tokens[index].endsWith(','))
-        return nameLike && (index + 1 until tokens.size).any { bare(tokens[it]) in MONTHS }
+        if (!nameLike) return false
+        val next = bare(tokens.getOrNull(index + 1) ?: "")
+        if (token in MONTHS && (next in WEEKDAYS || next == "sun" || NUMERIC_DATE.matches(next))) return true
+        return (index + 1 until tokens.size).any { bare(tokens[it]) in MONTHS }
     }
 
     // A plain number at [index] that is no day of a date: a club's own number ("Racing 92", "Schalke 04 Sep 27"). A day is
