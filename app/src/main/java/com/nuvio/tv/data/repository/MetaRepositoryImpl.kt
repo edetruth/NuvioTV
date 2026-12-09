@@ -2,6 +2,7 @@ package com.nuvio.tv.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.nuvio.tv.core.LogRedact
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.data.mapper.toDomain
 import com.nuvio.tv.data.mapper.toEpisodeSchedule
@@ -226,7 +227,7 @@ class MetaRepositoryImpl @Inject constructor(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "getMeta failed for $url: ${e.message}")
+                    Log.w(TAG, "getMeta failed for ${LogRedact.url(url)}: ${LogRedact.text(e.message)}")
                     null
                 } finally {
                     inFlightMeta.remove(cacheKey)
@@ -392,7 +393,7 @@ class MetaRepositoryImpl @Inject constructor(
                         }
 
                         val url = buildMetaUrl(addon.baseUrl, candidateType, id)
-                        Log.d(TAG, "Trying meta addonId=${addon.id} addonName=${addon.name} type=$candidateType id=$id url=$url")
+                        Log.d(TAG, "Trying meta addonId=${addon.id} addonName=${addon.name} type=$candidateType id=$id url=${LogRedact.url(url)}")
                         loopAddonNames += addon.displayName
                         attempted++
                         try {
@@ -405,7 +406,7 @@ class MetaRepositoryImpl @Inject constructor(
                                     val cached = CachedMeta(meta, System.currentTimeMillis() + ttlMs)
                                     metaCache[addonMetaCacheKey(addon.baseUrl, candidateType, id)] = cached
                                     if (isSeries && !meta.hasNumberedEpisodes()) {
-                                        Log.d(TAG, "Meta has no episodes, trying next addon addonId=${addon.id} type=$candidateType id=$id")
+                                        Log.d(TAG, "Meta has no episodes, trying next addon type=$candidateType id=$id")
                                         if (metaWithoutEpisodes == null) metaWithoutEpisodes = cached
                                         addonsWithoutEpisodes += normalizedAddonKey(addon.baseUrl)
                                         continue
@@ -528,7 +529,7 @@ class MetaRepositoryImpl @Inject constructor(
         val url = buildMetaUrl(addon.baseUrl, candidateType, id)
         Log.d(
             TAG,
-            "Trying primary meta addonId=${addon.id} addonName=${addon.name} type=$candidateType id=$id url=$url"
+            "Trying primary meta addonId=${addon.id} addonName=${addon.name} type=$candidateType id=$id url=${LogRedact.url(url)}"
         )
 
         val deferred = inFlightPrimaryMeta.getOrPut(cacheKey) {
@@ -549,7 +550,7 @@ class MetaRepositoryImpl @Inject constructor(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "Primary meta fetch failed for $url: ${e.message}")
+                    Log.w(TAG, "Primary meta fetch failed for ${LogRedact.url(url)}: ${LogRedact.text(e.message)}")
                     null
                 } finally {
                     inFlightPrimaryMeta.remove(cacheKey)
