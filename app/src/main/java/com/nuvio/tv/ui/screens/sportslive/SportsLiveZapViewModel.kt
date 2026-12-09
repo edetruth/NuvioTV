@@ -1113,7 +1113,8 @@ class SportsLiveZapViewModel internal constructor(
             action, next, hasSound = true, isMine = isMine, isReady = isReady, mayAutoMove = stillWatching.mayAutoMove()
         )
         // #1079: drawn in the player's mode, so a card raised behind live (the stream stopped meanwhile) has no score or Box score.
-        val drawnMode = nowMode?.let { ScoreWatch.playerMode(it, scoresHidden.value) }
+        // #1083: the pause read now (not the flow catching up); no Box score while the mode is not known yet.
+        val drawnMode = nowMode?.let { ScoreWatch.playerMode(it, WatchingNow.shared.behindNow) }
         val card = SportsLiveEndCard(
             item = item,
             reason = reason,
@@ -1122,7 +1123,7 @@ class SportsLiveZapViewModel internal constructor(
             mode = drawnMode,
             next = next,
             upcoming = upcoming,
-            boxScore = drawnMode != ScoresMode.OFF && snapshot != null,
+            boxScore = drawnMode != null && drawnMode != ScoresMode.OFF && snapshot != null,
             streamStopped = streamStopped,
             toastOnly = action == SportsLiveGameEndAction.STAY && !streamStopped,
             countdown = move == SportsLiveEndMove.COUNTDOWN,

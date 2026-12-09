@@ -16,6 +16,7 @@ import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthOver
 import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreWatch
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.WatchingNow
 import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
@@ -737,7 +738,8 @@ class SportsLiveDualViewModel internal constructor(
             reason = reason,
             eventId = null,
             snapshot = scoreOf(item) ?: gameWatch?.snapshot(item.id),
-            mode = scoresMode,
+            // #1082: drawn in the player's mode, so a pane that ends while a viewer is behind live has no final score.
+            mode = scoresMode?.let { ScoreWatch.playerMode(it, WatchingNow.shared.behindNow) },
             next = next,
             upcoming = null,
             boxScore = false,

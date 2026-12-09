@@ -348,6 +348,39 @@ class SportsLiveZapViewModelTest {
     }
 
     @Test
+    fun `1083 a stopped card raised before the player's Scores mode is known offers no Box score`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val watch = SportsLiveGameWatch()
+        // The player never started: the Scores mode was never read.
+        val viewModel = fullTimeViewModel(MutableStateFlow(mapOf(pacers.streamKey to final)), ScoresMode.SHOW, pacers, emptyList(), started = false, watch = watch)
+        runCurrent()
+        watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+        runCurrent()
+        val card = viewModel.endCard.value!!
+        assertNull(card.mode)
+        assertFalse(card.boxScore)
+    }
+
+    @Test
+    fun `1083 the stream stopping in the same moment the viewer pauses draws the card behind live`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val watch = SportsLiveGameWatch()
+        val viewModel = fullTimeViewModel(MutableStateFlow(mapOf(pacers.streamKey to inPlay)), ScoresMode.SHOW, pacers, emptyList(), watch = watch)
+        try {
+            runCurrent()
+            // No dispatch between the pause and the stop: the card reads the pause itself, not a flow still catching up.
+            viewModel.onPaused(true)
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            val card = viewModel.endCard.value!!
+            assertEquals(ScoresMode.OFF, card.mode)
+            assertFalse(card.boxScore)
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
     fun `1048 paused under Never show the footer does not claim the scores are hidden`() = runPanelTest(mainDispatcherRule.dispatcher) {
         val pacers = game("Indiana Pacers at Philadelphia 76ers")
         val viewModel = fullTimeViewModel(MutableStateFlow(mapOf(pacers.streamKey to inPlay)), ScoresMode.OFF, pacers, emptyList())
