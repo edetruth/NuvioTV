@@ -250,6 +250,8 @@ fun SportsLiveDualScreen(
     val scoresMode by scoresViewModel.mode.collectAsStateWithLifecycle()
     // #1082: an ended pane's card draws in the player's mode: no final score while a viewer is behind live.
     val scoresBehind by WatchingNow.shared.scoresBehind.collectAsStateWithLifecycle(initialValue = WatchingNow.shared.behindNow)
+    // #1085: what the panes draw (end card, score strip, the pair picker's scores): the player's mode, Off while behind live.
+    val drawnMode = scoresMode?.let { ScoreWatch.playerMode(it, scoresBehind) }
     val revealed by scoresViewModel.revealed.collectAsStateWithLifecycle()
     // The open picker's games are scored too (live.23 TV test): its rows show their logos and scores.
     val paneItems = remember(dual.left.item, dual.right.item, pairPicker) { listOf(dual.left.item, dual.right.item) + pairPicker.orEmpty() }
@@ -549,8 +551,8 @@ fun SportsLiveDualScreen(
                     strip = run {
                         val snapshot = scores[pane.item.streamKey]
                         val paneRevealed = pane.item.streamKey in revealed
-                        remember(pane.item, snapshot, scoresMode, paneRevealed, sportWord) {
-                            DualScoreStrip.of(pane.item, snapshot, scoresMode, paneRevealed, sportWord)
+                        remember(pane.item, snapshot, drawnMode, paneRevealed, sportWord) {
+                            DualScoreStrip.of(pane.item, snapshot, drawnMode, paneRevealed, sportWord)
                         }
                     },
                     chipStrings = chipStrings,
@@ -658,7 +660,7 @@ fun SportsLiveDualScreen(
         SportsLiveDualPickerDialog(
             candidates = candidates,
             // Each row as Live now draws it, under the one spoiler gate (live.26, #222).
-            boards = rememberDualPickerBoards(candidates, scores, scoresMode, revealed, nowMs, channelPicks),
+            boards = rememberDualPickerBoards(candidates, scores, scoresMode, revealed, nowMs, channelPicks, drawn = drawnMode),
             onPick = viewModel::pickPair,
             onDismiss = viewModel::closePairPicker,
             onFocus = { row -> scoresViewModel.onCardFocus(row, SportsLiveTab.LIVE_NOW) },

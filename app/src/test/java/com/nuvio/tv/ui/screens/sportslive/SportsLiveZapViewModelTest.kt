@@ -441,6 +441,163 @@ class SportsLiveZapViewModelTest {
     }
 
     @Test
+    fun `1085 a stopped card raised at live offers no Box score once the viewer is behind live, again once back`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val watch = SportsLiveGameWatch()
+        val viewModel = fullTimeViewModel(MutableStateFlow(mapOf(pacers.streamKey to final)), ScoresMode.SHOW, pacers, emptyList(), watch = watch)
+        try {
+            runCurrent()
+            viewModel.dismissEndCard()
+            // At live as the stream stops: the card has the final and Box score.
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            assertTrue(viewModel.endCard.value!!.boxScore)
+            // The viewer rewinds 30 s before pressing anything: no Box score (no final score page) meanwhile.
+            viewModel.onBehindLive(30_000L)
+            assertNull(viewModel.endBoxScore())
+            assertTrue(viewModel.endCard.value != null)
+            // Back at live: offered again.
+            viewModel.onBehindLive(0L)
+            assertTrue(viewModel.endBoxScore() != null)
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
+    fun `1085 a final arriving after the stream stopped never replaces the stopped card`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val watch = SportsLiveGameWatch()
+        val scores = MutableStateFlow(mapOf(pacers.streamKey to inPlay))
+        val viewModel = fullTimeViewModel(scores, ScoresMode.SHOW, pacers, emptyList(), watch = watch)
+        try {
+            runCurrent()
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            assertTrue(viewModel.endCard.value!!.streamStopped)
+            scores.value = mapOf(pacers.streamKey to final)
+            runCurrent()
+            assertTrue(viewModel.endCard.value!!.streamStopped)
+            // No pending drop: the stopped card stays until the viewer acts.
+            advanceTimeBy(FULL_TIME_PENDING_MS + 1)
+            assertTrue(viewModel.endCard.value!!.streamStopped)
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
+    fun `1085 the stream stopping while the final card is being built ends on the stopped card`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val watch = SportsLiveGameWatch()
+        // Only the final card's look-up of the next game to start waits on the gate; the stopped card's does not.
+        val gate = CompletableDeferred<Unit>()
+        var holdNext = false
+        val catalogs = flow<List<ClaimedCatalog>> {
+            if (holdNext) {
+                holdNext = false
+                gate.await()
+            }
+            emit(emptyList())
+        }
+        val scores = MutableStateFlow(mapOf(pacers.streamKey to inPlay))
+        val viewModel = fullTimeViewModel(scores, ScoresMode.SHOW, pacers, emptyList(), watch = watch, claimedCatalogs = catalogs)
+        try {
+            runCurrent()
+            holdNext = true
+            scores.value = mapOf(pacers.streamKey to final)
+            runCurrent()
+            assertNull(viewModel.endCard.value)
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            gate.complete(Unit)
+            runCurrent()
+            assertTrue(viewModel.endCard.value!!.streamStopped)
+            advanceTimeBy(FULL_TIME_PENDING_MS + 1)
+            assertTrue(viewModel.endCard.value!!.streamStopped)
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
+    fun `1085 a stopped card queued behind the final card keeps the pause it ended under`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val watch = SportsLiveGameWatch()
+        // Only the final card's look-up of the next game to start waits on the gate; the stopped card's does not.
+        val gate = CompletableDeferred<Unit>()
+        var holdNext = false
+        val catalogs = flow<List<ClaimedCatalog>> {
+            if (holdNext) {
+                holdNext = false
+                gate.await()
+            }
+            emit(emptyList())
+        }
+        val scores = MutableStateFlow(mapOf(pacers.streamKey to inPlay))
+        val viewModel = fullTimeViewModel(scores, ScoresMode.SHOW, pacers, emptyList(), watch = watch, claimedCatalogs = catalogs)
+        try {
+            runCurrent()
+            viewModel.onPaused(true)
+            holdNext = true
+            scores.value = mapOf(pacers.streamKey to final)
+            runCurrent()
+            assertNull(viewModel.endCard.value)
+            // Behind live as the stream stops; the stopped player clears its pause while the final card still holds the build.
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            viewModel.onPaused(false)
+            gate.complete(Unit)
+            runCurrent()
+            val card = viewModel.endCard.value!!
+            assertTrue(card.streamStopped)
+            assertEquals(ScoresMode.OFF, card.mode)
+            assertFalse(card.boxScore)
+            assertNull(viewModel.endBoxScore())
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
+    fun `1085 a stopped card queued behind the final card hides the score when the viewer pauses meanwhile`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val watch = SportsLiveGameWatch()
+        // Only the final card's look-up of the next game to start waits on the gate; the stopped card's does not.
+        val gate = CompletableDeferred<Unit>()
+        var holdNext = false
+        val catalogs = flow<List<ClaimedCatalog>> {
+            if (holdNext) {
+                holdNext = false
+                gate.await()
+            }
+            emit(emptyList())
+        }
+        val scores = MutableStateFlow(mapOf(pacers.streamKey to inPlay))
+        val viewModel = fullTimeViewModel(scores, ScoresMode.SHOW, pacers, emptyList(), watch = watch, claimedCatalogs = catalogs)
+        try {
+            runCurrent()
+            holdNext = true
+            scores.value = mapOf(pacers.streamKey to final)
+            runCurrent()
+            assertNull(viewModel.endCard.value)
+            // At live as the stream stops; the viewer pauses while the final card still holds the build.
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            viewModel.onPaused(true)
+            gate.complete(Unit)
+            runCurrent()
+            val card = viewModel.endCard.value!!
+            assertTrue(card.streamStopped)
+            assertEquals(ScoresMode.OFF, card.mode)
+            assertFalse(card.boxScore)
+            assertNull(viewModel.endBoxScore())
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
     fun `1048 paused under Never show the footer does not claim the scores are hidden`() = runPanelTest(mainDispatcherRule.dispatcher) {
         val pacers = game("Indiana Pacers at Philadelphia 76ers")
         val viewModel = fullTimeViewModel(MutableStateFlow(mapOf(pacers.streamKey to inPlay)), ScoresMode.OFF, pacers, emptyList())

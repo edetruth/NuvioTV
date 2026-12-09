@@ -126,6 +126,8 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 /**
@@ -951,6 +953,9 @@ class SportsLiveZapViewModel internal constructor(
 
     private val _endCard = MutableStateFlow<SportsLiveEndCard?>(null)
 
+    // #1085: one raise at a time, so a final card still being built never overwrites the stopped card raised meanwhile.
+    private val raiseEndLock = Mutex()
+
     /**
      * The end-of-game card (#161), one end-of-game experience in place of the full-time toast (#60): raised
      * when ESPN's delayed view says the game playing is over, or when its stream stopped as the game ended
@@ -1075,15 +1080,22 @@ class SportsLiveZapViewModel internal constructor(
      * already announced while the stream plays.
      */
     private suspend fun raiseEnd(reason: GameEndReason, streamStopped: Boolean, eventId: String?) {
+        // #1079 #1085: behind live as the game ends, read before waiting for the lock (a raise queued behind another
+        // waits through its look-up, and a stopped player may clear its pause meanwhile).
+        val behindAtEnd = WatchingNow.shared.behindNow
+        raiseEndLock.withLock { raiseEndLocked(reason, streamStopped, eventId, behindAtEnd) }
+    }
+
+    private suspend fun raiseEndLocked(reason: GameEndReason, streamStopped: Boolean, eventId: String?, behindAtEnd: Boolean) {
         val item = nowPlaying ?: return
-        // #1079: behind live as the game ends, read before any suspension (a stopped player may clear its pause meanwhile).
-        val behind = WatchingNow.shared.behindNow
+        // The OR rule: behind as the game ended, once this raise has its turn, or as the card is made (below).
+        val behind = behindAtEnd || WatchingNow.shared.behindNow
         val shown = _endCard.value
+        // #1085: a stopped card is the last word for this game: a final arriving later never replaces it.
+        if (shown?.streamStopped == true) return
         if (!streamStopped) {
             if (eventId != null && (endEventId == eventId || SportsLiveFullTimeAnnouncements.isAnnounced(eventId))) return
             endEventId = eventId
-        } else if (shown?.streamStopped == true) {
-            return
         }
         val session = controller.session(contentId)
         val lineupItems = lineup.value?.rows?.map { it.item } ?: session?.items.orEmpty()
@@ -1229,7 +1241,8 @@ class SportsLiveZapViewModel internal constructor(
 
     /** Box score on the card: the Game page on its Box Score tab (#145). Null without a strict ESPN match. */
     internal fun endBoxScore(): SportsLiveGameRequest? {
-        val card = _endCard.value ?: return null
+        // #1085: as drawn now: no Box score (a final score page) while the viewer is behind live.
+        val card = _endCard.value?.drawnBehind(WatchingNow.shared.behindNow) ?: return null
         val event = card.snapshot?.takeIf { card.boxScore } ?: return null
         dismissEndCard()
         return SportsLiveGameRequest(

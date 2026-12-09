@@ -52,6 +52,19 @@ class SportsLiveBehindLiveGuardTest {
         assertTrue(Regex("""val endShown = [^\n]*!endCardHeld""").containsMatchIn(overlay))
     }
 
+    @Test
+    fun `1085 the end card is drawn as the viewer is now and the Dual strip and picker draw the player's mode`() {
+        val overlay = src("ui/screens/player/SportsLiveZapOverlay.kt")
+        assertTrue(overlay.contains("endCard?.drawnBehind(playerBehind)?.let { card ->"))
+        val dual = src("ui/screens/sportslive/dual/SportsLiveDualScreen.kt")
+        assertTrue(dual.contains("val drawnMode = scoresMode?.let { ScoreWatch.playerMode(it, scoresBehind) }"))
+        assertTrue(dual.contains("DualScoreStrip.of(pane.item, snapshot, drawnMode,"))
+        callArgs(dual, Regex("""rememberDualPickerBoards\(""")).forEach { args ->
+            assertTrue("the Dual picker draws the raw Scores mode: $args", args.contains("drawn = drawnMode"))
+        }
+        assertTrue(src("ui/screens/sportslive/SportsLiveZapViewModel.kt").contains("_endCard.value?.drawnBehind(WatchingNow.shared.behindNow)"))
+    }
+
     /** The arguments of each call [call] matches in [text], up to its closing parenthesis. */
     private fun callArgs(text: String, call: Regex): List<String> = call.findAll(text).map { match ->
         var depth = 1

@@ -109,6 +109,8 @@ import com.nuvio.tv.ui.screens.sportslive.SportsLiveZapViewModel
 import com.nuvio.tv.ui.screens.sportslive.PanelGuideEntry
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveEndAction
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveEndCardView
+import com.nuvio.tv.ui.screens.sportslive.drawnBehind
+import com.nuvio.tv.core.sportslive.scores.WatchingNow
 import com.nuvio.tv.core.sportslive.SportsLiveReadyMark
 import com.nuvio.tv.ui.screens.sportslive.TeamLogoSlot
 import com.nuvio.tv.ui.screens.sportslive.rememberTeamLogoPair
@@ -224,8 +226,10 @@ internal fun BoxScope.SportsLiveZapOverlay(
         if (endWasShown && !endShown && endCard?.toastOnly != true) runCatching { playerFocusRequester.requestFocus() }
         endWasShown = endShown && endCard?.toastOnly != true
     }
+    // #1085: drawn as the viewer is now: a card built at live shows no score or Box score while behind live.
+    val playerBehind by WatchingNow.shared.scoresBehind.collectAsState(initial = WatchingNow.shared.behindNow)
     if (endShown) {
-        endCard?.let { card ->
+        endCard?.drawnBehind(playerBehind)?.let { card ->
             // The dimmed backdrop: the last frame stays, the card reads over it.
             if (!card.toastOnly && card.streamStopped) {
                 Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).zIndex(2.9f))

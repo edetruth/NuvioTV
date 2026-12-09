@@ -35,6 +35,7 @@ import com.nuvio.tv.core.sportslive.GameEndStrings
 import com.nuvio.tv.core.sportslive.SportsLiveGameEnd
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreWatch
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
@@ -67,6 +68,20 @@ data class SportsLiveEndCard(
     /** It would have moved by itself, but nobody pressed a key for long: "Are you still watching?" (SportsLiveStillWatching). */
     val stillWatching: Boolean = false
 )
+
+/**
+ * #1085, the OR rule (#1079): the card as drawn now in the player's mode [drawnMode] (null: its own). A card built with no
+ * score (Off, or behind live as it was raised) never gains one; any other is drawn in [drawnMode], and Box score goes with
+ * the score. The stored card keeps what it was built with: every read derives, so back at live it shows as built.
+ */
+fun SportsLiveEndCard.drawnIn(drawnMode: ScoresMode?): SportsLiveEndCard {
+    val now = if (mode == ScoresMode.OFF) ScoresMode.OFF else drawnMode ?: mode
+    if (now == mode) return this
+    return copy(mode = now, boxScore = boxScore && now != null && now != ScoresMode.OFF)
+}
+
+/** [drawnIn] the player's mode while the viewer is [behind] live (or not) now ([ScoreWatch.playerMode]). */
+fun SportsLiveEndCard.drawnBehind(behind: Boolean): SportsLiveEndCard = drawnIn(mode?.let { ScoreWatch.playerMode(it, behind) })
 
 /** The card's buttons, in the order shown; the first one takes focus. */
 enum class SportsLiveEndAction { WATCH_NEXT, REMIND, BACK_TO_LIVE_NOW, BOX_SCORE, STAY }

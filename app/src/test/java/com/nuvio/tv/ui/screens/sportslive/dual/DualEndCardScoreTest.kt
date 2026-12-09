@@ -19,6 +19,8 @@ import com.nuvio.tv.core.sportslive.scores.WatchingNow
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveEndCard
+import com.nuvio.tv.ui.screens.sportslive.drawnBehind
+import com.nuvio.tv.ui.screens.sportslive.drawnIn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runCurrent
@@ -88,7 +90,7 @@ class DualEndCardScoreTest {
     }
 
     @Test
-    fun `1082 a pane that ends while a viewer is behind live reads Game over, its final once back at live`() = runTest(mainDispatcherRule.dispatcher) {
+    fun `1082 a pane that ends while a viewer is behind live reads Game over, also once its pause is cleared`() = runTest(mainDispatcherRule.dispatcher) {
         val viewModel = SportsLiveDualViewModel(
             resolve = { item -> dualStream(item.id) },
             endedKeys = { emptySet() },
@@ -108,10 +110,42 @@ class DualEndCardScoreTest {
         val right = viewModel.state.value!!.right
         assertEquals(PaneStatus.Ended, right.status)
         assertEquals("Game over", title(right.end))
-        // The screen redraws the card with the player's mode: still Game over behind live, the final once back.
+        // The screen redraws the card with the player's mode: still Game over behind live.
         assertEquals("Game over", title(right.withLatestEndScore(palace, ScoreWatch.playerMode(ScoresMode.SHOW, WatchingNow.shared.behindNow)).end))
+        // #1085, the OR rule: the stopped pane never plays to live again, so its pause clearing (a swap re-keys its session)
+        // shows no final.
         viewModel.onPaused(game, false)
-        assertEquals(final, title(right.withLatestEndScore(palace, ScoreWatch.playerMode(ScoresMode.SHOW, WatchingNow.shared.behindNow)).end))
+        assertEquals("Game over", title(right.withLatestEndScore(palace, ScoreWatch.playerMode(ScoresMode.SHOW, WatchingNow.shared.behindNow)).end))
+        viewModel.swap()
+        val swapped = viewModel.state.value!!.pane(Side.LEFT)
+        assertEquals(PaneStatus.Ended, swapped.status)
+        assertEquals("Game over", title(swapped.withLatestEndScore(palace, ScoreWatch.playerMode(ScoresMode.SHOW, WatchingNow.shared.behindNow)).end))
+    }
+
+    @Test
+    fun `1085 a pane card built at live loses its final while a viewer is behind live, and gets it back at live`() {
+        val atLive = endedPane(palace, ScoresMode.SHOW)
+        assertEquals("Game over", title(atLive.withLatestEndScore(palace, ScoreWatch.playerMode(ScoresMode.SHOW, behind = true)).end))
+        assertEquals(final, title(atLive.withLatestEndScore(palace, ScoreWatch.playerMode(ScoresMode.SHOW, behind = false)).end))
+    }
+
+    @Test
+    fun `1085 the OR rule per Scores mode, behind or not, Box score with the score only`() {
+        val withBox = endedPane(palace, ScoresMode.SHOW).end!!.copy(boxScore = true)
+        // Built with a score: drawn in the player's mode now; the stored card is untouched.
+        assertSame(withBox, withBox.drawnBehind(false))
+        withBox.drawnBehind(true).let { assertEquals(ScoresMode.OFF, it.mode); assertEquals(false, it.boxScore) }
+        endedPane(palace, ScoresMode.HIDE_UNTIL_FOCUSED).end!!.let { hide ->
+            assertEquals(ScoresMode.OFF, hide.drawnBehind(true).mode)
+            assertSame(hide, hide.drawnBehind(false))
+        }
+        // Built with no score (Off, or behind live when raised): never gains one.
+        val off = endedPane(palace, ScoresMode.OFF).end!!
+        listOf(ScoresMode.SHOW, ScoresMode.HIDE_UNTIL_FOCUSED, null).forEach { assertSame(off, off.drawnIn(it)) }
+        // Mode never read: nothing to draw a score with, no Box score.
+        val unknown = endedPane(palace, null).end!!
+        assertSame(unknown, unknown.drawnBehind(true))
+        assertEquals(false, unknown.drawnIn(ScoresMode.OFF).boxScore)
     }
 
     @Test
