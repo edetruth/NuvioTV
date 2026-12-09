@@ -49,7 +49,7 @@ How to use this note (live.36, #1105):
 | Piece | file:symbol | Use it for | Never | Guard test |
 |---|---|---|---|---|
 | Tokens | `theme/SportsLiveTokens.kt:SportsLiveTokens` (Colors, Type, Size) | colours, type scale, sizes | literal sp/dp/colours; `labelSmall` (10 sp) | SportsLiveTypeFloorGuardTest; SportsLiveSingleSourceGuardTest 13 |
-| Focus language | `theme/SportsLiveFocus.kt:SportsLiveFocus.ring/focusedFill/listRing/ringColor`, `LocalSportsLiveWhiteRing`, `SportsLiveButton` | the one focus ring, lift, button; the White focus ring switch (#94) reaches list cards and the mini player through `listRing`/`ringColor` | a custom focus border, a theme ring read in a sports screen without the switch | SportsLiveSingleSourceGuardTest 13 |
+| Focus language | `theme/SportsLiveFocus.kt:SportsLiveFocus.ring/focusedFill/listRing/ringColor`, `SportsLiveFocus.WHITE_RING`, `SportsLiveButton` | the one focus ring, lift, button; the hidden white-ring code switch (#94, no Settings row) reaches list cards and the mini player through `listRing`/`ringColor` | a custom focus border, a theme ring read in a sports screen without `WHITE_RING` | SportsLiveSingleSourceGuardTest 13 |
 | Cards | `SportsLiveCards.kt:SportsLiveListCard/SportsLiveDetailsPane` | list card and details pane | a second list card | SportsLiveMethodSizeGuardTest (size only) |
 | Page parts | `SportsLivePageParts.kt:SportsLivePageSurface/Row/Heading/Message` | Game, Team, Player pages' rows | own focusable page row | none yet |
 | State / skeleton | `SportsLiveStateCard.kt:SportsLiveStateCard/SportsLiveSkeletonRows`, `SportsLiveEmptyStates.kt` | loading, empty and error states | ad hoc empty text | none yet |

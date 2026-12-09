@@ -129,8 +129,6 @@ class SportsLiveViewModel internal constructor(
     /** The hover preview's lookup for an item: a stream a light player can play as it is, or why not. */
     previewResolve: suspend (SportsLiveItem) -> SportsLivePreviewLookup = { SportsLivePreviewLookup.NotPreviewable },
     hoverPreviewEnabled: Flow<Boolean> = flowOf(false),
-    /** #94: the "White focus ring" switch, read by the section's cards. */
-    whiteFocusRingFlow: Flow<Boolean> = flowOf(true),
     /** The mini player plays: it takes priority, so no preview starts meanwhile. */
     miniPlayerActive: Flow<Boolean> = flowOf(false),
     /** The mini player's game (its card id) while it plays: never taken off Live now meanwhile (TV QA BUG7). */
@@ -262,7 +260,6 @@ class SportsLiveViewModel internal constructor(
         // The zap's pick, which joins the stream search the ended-games probe started on settle; a
         // cached resolve, else at most one resolve per game per window, never during a cool-down (C1).
         previewResolve = resolver::previewLookup,
-        whiteFocusRingFlow = prefs.whiteFocusRing,
         hoverPreviewEnabled = combine(prefs.hoverPreview, prefs.dataSaver) { hover, saver ->
             SportsLiveDataSaver.hoverPreviewAllowed(hover, saver)
         },
@@ -419,9 +416,6 @@ class SportsLiveViewModel internal constructor(
 
     /** The tab the user chose last, before its state is built (#551). */
     val chosenTab: StateFlow<SportsLiveTab> = chosenTabState
-
-    /** #94: whether the section's focus ring is white (the switch); on until the stored choice is read. */
-    val whiteFocusRing: StateFlow<Boolean> = whiteFocusRingFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     // The excitement badges (#43): what changed lately in each game (a lead change, a score).
     private val excitementHistory = ExcitementHistory()

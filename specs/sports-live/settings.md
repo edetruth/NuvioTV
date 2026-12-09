@@ -46,7 +46,7 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
 - **Setup**: **Run setup again**, shown only once first-run exists ([Setup](/sports-live/setup.md)).
 - **Status**: **Scores status** (is ESPN's data reaching the app; a failure shows since when).
 - **More** (collapsed each time the screen opens): **In-player guide** (Side panel / Table smooth, default / Table jump),
-  **Data saver**, **Real-time scores**, **White focus ring** (switch, On by default: the Sports & Live highlight is white on every theme; Off uses the theme's colour; this profile on this TV, not synced; #94), **Live Now: classic list** (switch, On by default; every build since Live Now
+  **Data saver**, **Real-time scores**, **Live Now: classic list** (switch, On by default; every build since Live Now
   reads the truth pass, live.29 step 6, #528), **Reset stream memory**, **Hidden** (titles hidden from Live Now; OK shows one again),
   **Catalogs** (only when there are any), **Report a problem** (opens the last report with its QR code, saving one first
   when there is none).
@@ -101,7 +101,7 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
 * [Player panel](/sports-live/player-panel.md)
 
 # Decisions
-* 2026-12-09 #94 (owner, plan Q2): the white focus ring ships on every Sports & Live screen for every theme, behind its own switch (**White focus ring**, More, On by default, per profile, not synced) so it can be turned off; Off restores the theme ring of live.35 (list cards, mini player). Matchday cards are always white (#1101).
+* 2026-12-09 #94 (owner, plan Q2): the white focus ring ships on every Sports & Live screen for every theme, behind a HIDDEN code switch (`SportsLiveFocus.WHITE_RING`, ON; owner 2026-12-09: no Settings row, no stored key); OFF restores the theme ring of live.35 (list cards, mini player). Matchday cards are always white (#1101).
 * 2026-12-09 #339: Classic-only rows (today only Preview games on hover) are labelled "Classic view only" and greyed while Matchday is on, values kept (#1101).
 * 2026-11-27 #626: the two college basketball leagues are named in full, "Men's college basketball" and "Women's college basketball" (ESPN's own naming), everywhere a league name shows (Settings league rows, scores status). One string table (`strings_sports_live.xml`, `myLeagueLabel`); long names ellipsize on one line instead of clipping. College football has no women's feed; there is no college hockey or other men's/women's league pair in My sports (women's soccer competitions already say Women's in their own names).
 * 2026-11-27 #626 style rule (user-approved names): (1) pickers and settings use league names as the league writes them, descriptive names in sentence case ("Men's college basketball"), one name per sport everywhere (American Football, Soccer); (2) chips are upper case, at most 10 characters, a name fans use, never truncated, else country or sport word (#217); (3) say gender when a men's and women's version exist (WORLD CUP / WOMEN'S WC); (4) no sponsor names, current official name, one spelling per brand (LALIGA). Changed: sport word Football to American Football; chips EFL CHAMP, SCOT PREM, WOMEN'S WC, ACL ELITE, EFL CUP, J1 LEAGUE, LALIGA (also LALIGA 2 unchanged); picker National teams, LPGA Tour, LALIGA.

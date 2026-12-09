@@ -127,10 +127,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -411,9 +409,6 @@ class SportsLiveMiniPlayerViewModel @Inject constructor(
 ) : ViewModel() {
     private val controller = SportsLiveMiniPlayers.controller
 
-    /** #94: the "White focus ring" switch; the mini player's ring follows it like the section's. */
-    val whiteFocusRing: StateFlow<Boolean> = prefs.whiteFocusRing.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-
     private val expander = SportsLiveMiniExpander(
         scope = viewModelScope,
         controller = controller,
@@ -494,7 +489,6 @@ fun SportsLiveMiniPlayerHost(
     val context = LocalContext.current
     val state by controller.state.collectAsStateWithLifecycle()
     val playing = state as? SportsLiveMiniState.Playing
-    val whiteRing by viewModel.whiteFocusRing.collectAsStateWithLifecycle()
     // Q18 (#85): the mini player's game is being watched too: no score or clock from us, the others' scores wait.
     androidx.compose.runtime.DisposableEffect(playing?.sessionId) {
         playing?.item?.let { item ->
@@ -704,7 +698,7 @@ fun SportsLiveMiniPlayerHost(
                     // The stage's media box: the same size, no shadow over the page; the ring when focused.
                     Modifier
                         .fillMaxSize()
-                        .border(2.dp, if (focused) SportsLiveFocus.ringColor(whiteRing, NuvioTheme.colors.FocusRing) else Color.Transparent, shape)
+                        .border(2.dp, if (focused) SportsLiveFocus.ringColor(NuvioTheme.colors.FocusRing) else Color.Transparent, shape)
                         .clip(shape)
                         .background(Color.Black)
                 } else {
@@ -712,7 +706,7 @@ fun SportsLiveMiniPlayerHost(
                         .aspectRatio(16f / 9f)
                         .shadow(elevation = 12.dp, shape = shape)
                         // The ring sits outside the video, which would cover it.
-                        .border(3.dp, if (focused) SportsLiveFocus.ringColor(whiteRing, NuvioTheme.colors.FocusRing) else Color.Transparent, shape)
+                        .border(3.dp, if (focused) SportsLiveFocus.ringColor(NuvioTheme.colors.FocusRing) else Color.Transparent, shape)
                         .padding(3.dp)
                         .clip(shape)
                         .background(Color.Black)
@@ -768,8 +762,7 @@ fun SportsLiveMiniPlayerHost(
                 PlayingChip(
                     name = chipName,
                     hint = stringResource(R.string.sports_live_mini_watching_ok_hint).takeIf { focused && hintShown },
-                    focused = focused,
-                    whiteRing = whiteRing
+                    focused = focused
                 )
             } else if (!inPip && !asHidden && stageSlot == null) {
                 MiniCaption(
@@ -845,13 +838,13 @@ private fun WatchingStrip(name: String, hint: String, modifier: Modifier = Modif
  * the ring and "OK full screen · Back stop" under it.
  */
 @Composable
-private fun PlayingChip(name: String, hint: String?, focused: Boolean, whiteRing: Boolean) {
+private fun PlayingChip(name: String, hint: String?, focused: Boolean) {
     val shape = RoundedCornerShape(NuvioTheme.radii.sm)
     Column(
         modifier = Modifier
             .clip(shape)
             .background(SportsLiveTokens.Colors.SurfaceRaised)
-            .border(2.dp, if (focused) SportsLiveFocus.ringColor(whiteRing, NuvioTheme.colors.FocusRing) else SportsLiveTokens.Colors.Outline, shape)
+            .border(2.dp, if (focused) SportsLiveFocus.ringColor(NuvioTheme.colors.FocusRing) else SportsLiveTokens.Colors.Outline, shape)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Text(

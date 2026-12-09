@@ -233,32 +233,15 @@ class SportsLivePreferencesDataStoreTest {
     }
 
     @Test
-    fun `white focus ring is on by default and round trips under its own key per profile`() = runTest {
-        val store = SportsLivePreferencesDataStore(factory, profiles)
-        assertTrue(store.whiteFocusRing.first())
-        store.setWhiteFocusRing(false)
-        assertEquals(false, store.whiteFocusRing.first())
-        assertEquals(false, profile1Store.data.first()[booleanPreferencesKey("sports_live_white_focus_ring")])
-        activeProfile.value = 2
-        assertTrue(store.whiteFocusRing.first())
-        activeProfile.value = 1
-        store.setWhiteFocusRing(true)
-        assertTrue(store.whiteFocusRing.first())
-    }
-
-    @Test
     fun `toggling Matchday keeps Classic values`() = runTest {
         val store = SportsLivePreferencesDataStore(factory, profiles)
         store.setHoverPreview(false)
-        store.setWhiteFocusRing(false)
         store.setMatchdayPreview(true)
         store.setMatchdayPreview(false)
         store.setMatchdayPreview(true)
         assertEquals(false, store.hoverPreview.first())
-        assertEquals(false, store.whiteFocusRing.first())
         store.setMatchdayPreview(false)
         assertEquals(false, store.hoverPreview.first())
-        assertEquals(false, store.whiteFocusRing.first())
     }
 
     @Test

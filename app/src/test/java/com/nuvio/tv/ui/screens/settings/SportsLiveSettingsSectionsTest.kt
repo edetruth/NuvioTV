@@ -7,7 +7,6 @@ import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.CATALOGS
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.CATCH_UP_ROW
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.CLASSIC_LIVE_NOW
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.MATCHDAY
-import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.WHITE_FOCUS_RING
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.DATA_SAVER
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.FULL_TIME_ALERTS
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.GAME_END
@@ -73,7 +72,7 @@ class SportsLiveSettingsSectionsTest {
                 HOME_AND_ROWS to listOf(SHOW_SECTION, HOME_ROW, CATCH_UP_ROW, HOVER_PREVIEW),
                 SETUP to listOf(RUN_SETUP),
                 STATUS to listOf(SCORES_STATUS),
-                MORE to listOf(GUIDE_TABLE, DATA_SAVER, REAL_TIME_SCORES, WHITE_FOCUS_RING, MATCHDAY, CLASSIC_LIVE_NOW, RESET_STREAM_MEMORY, HIDDEN, CATALOGS, REPORT_PROBLEM)
+                MORE to listOf(GUIDE_TABLE, DATA_SAVER, REAL_TIME_SCORES, MATCHDAY, CLASSIC_LIVE_NOW, RESET_STREAM_MEMORY, HIDDEN, CATALOGS, REPORT_PROBLEM)
             ),
             sportsLiveSettingsLayout()
         )
@@ -105,9 +104,7 @@ class SportsLiveSettingsSectionsTest {
                 // live.29 step 5 (#532).
                 CLASSIC_LIVE_NOW,
                 // #321.
-                MATCHDAY,
-                // #94.
-                WHITE_FOCUS_RING
+                MATCHDAY
             ),
             shown.toSet()
         )
@@ -180,15 +177,6 @@ class SportsLiveSettingsSectionsTest {
         assertFalse(back.hoverPreview)
         // Data saver and Matchday together: Matchday is named, it is the one the user chose last.
         assertEquals(SportsLiveOffReason.MATCHDAY_ON, HOVER_PREVIEW.offReason(on.copy(dataSaver = true)))
-    }
-
-    @Test
-    fun `white focus ring is a switch in More, on by default, usable whenever the section is shown`() {
-        assertTrue(WHITE_FOCUS_RING.isSwitch)
-        assertEquals(MORE, WHITE_FOCUS_RING.section)
-        assertTrue(SportsLiveSettingsUiState().whiteFocusRing)
-        assertTrue(WHITE_FOCUS_RING.isEnabled(SportsLiveSettingsUiState(matchdayOn = true)))
-        assertFalse(WHITE_FOCUS_RING.isEnabled(SportsLiveSettingsUiState(showSection = false)))
     }
 
     @Test

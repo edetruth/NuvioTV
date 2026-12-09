@@ -256,7 +256,6 @@ internal fun SportsLiveSettingsContent(
                 SportsLiveSetting.REAL_TIME_SCORES -> state.scores.realTime
                 SportsLiveSetting.HOVER_PREVIEW -> state.hoverPreview
                 SportsLiveSetting.MATCHDAY -> matchdayPreview
-                SportsLiveSetting.WHITE_FOCUS_RING -> state.whiteFocusRing
                 SportsLiveSetting.CLASSIC_LIVE_NOW -> classicLiveNow
                 else -> state.dataSaver
             }

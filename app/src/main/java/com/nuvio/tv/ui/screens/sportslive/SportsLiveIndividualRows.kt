@@ -45,7 +45,6 @@ import com.nuvio.tv.core.sportslive.scores.TennisEnding
 import com.nuvio.tv.core.sportslive.scores.TennisMatch
 import com.nuvio.tv.core.sportslive.scores.TennisPlayer
 import com.nuvio.tv.ui.components.LightweightCard
-import com.nuvio.tv.ui.screens.sportslive.theme.LocalSportsLiveWhiteRing
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveFocus
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -86,7 +85,7 @@ internal fun IndividualResultCard(
             .onFocusChanged { if (it.isFocused) onFocus() },
         shape = shape,
         containerColor = NuvioTheme.colors.BackgroundCard,
-        focusedBorder = SportsLiveFocus.listRing(LocalSportsLiveWhiteRing.current, shape, NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs))
+        focusedBorder = SportsLiveFocus.listRing(shape, NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),

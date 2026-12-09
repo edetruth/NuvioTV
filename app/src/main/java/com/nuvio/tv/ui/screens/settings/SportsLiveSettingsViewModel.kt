@@ -88,9 +88,7 @@ data class SportsLiveSettingsUiState(
     /** "Hide my teams' results until I reveal" (M2): on until the profile sets it. */
     val hideMyTeamsResults: Boolean = true,
     /** #339: Try Matchday is on (and offered) for this profile: Classic-only rows grey out, their values kept. */
-    val matchdayOn: Boolean = false,
-    /** #94: the Sports & Live focus ring is white on every theme. */
-    val whiteFocusRing: Boolean = true
+    val matchdayOn: Boolean = false
 )
 
 @HiltViewModel
@@ -160,8 +158,8 @@ class SportsLiveSettingsViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<SportsLiveSettingsUiState> =
-        combine(storedState, prefs.matchdayPreview, prefs.whiteFocusRing) { state, matchday, whiteRing ->
-            state.copy(matchdayOn = com.nuvio.tv.core.sportslive.SportsLiveFace.MATCHDAY_PREVIEW && matchday, whiteFocusRing = whiteRing)
+        combine(storedState, prefs.matchdayPreview) { state, matchday ->
+            state.copy(matchdayOn = com.nuvio.tv.core.sportslive.SportsLiveFace.MATCHDAY_PREVIEW && matchday)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SportsLiveSettingsUiState())
 
     /** A switch row of the screen (#72) set to [on], through the same setter (and pref key) as before. */
@@ -181,7 +179,6 @@ class SportsLiveSettingsViewModel @Inject constructor(
             SportsLiveSetting.REAL_TIME_SCORES -> viewModelScope.launch { prefs.setRealTimeScores(on) }
             SportsLiveSetting.MY_TEAMS_RESULTS -> viewModelScope.launch { prefs.setHideMyTeamsResults(on) }
             SportsLiveSetting.MATCHDAY -> viewModelScope.launch { prefs.setMatchdayPreview(on) }
-            SportsLiveSetting.WHITE_FOCUS_RING -> viewModelScope.launch { prefs.setWhiteFocusRing(on) }
             SportsLiveSetting.CLASSIC_LIVE_NOW -> viewModelScope.launch {
                 prefs.setLiveNowLogic(if (on) LiveNowLogic.CLASSIC else LiveNowLogic.ESPN_FIRST)
             }

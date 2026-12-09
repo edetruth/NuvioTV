@@ -33,7 +33,6 @@ import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.MY_TEAMS_RESULTS
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.REAL_TIME_SCORES
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.CLASSIC_LIVE_NOW
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.MATCHDAY
-import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.WHITE_FOCUS_RING
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.REPORT_PROBLEM
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.OPEN_GAME
 import com.nuvio.tv.ui.screens.settings.SportsLiveSetting.HIDE_UNPLAYABLE
@@ -98,10 +97,10 @@ class SportsLiveSettingsHelpTest {
         assertEquals(listOf(header(SETUP), row(RUN_SETUP), header(STATUS)), items.subList(items.indexOf(header(SETUP)), items.indexOf(header(STATUS)) + 1))
         assertEquals(
             listOf(
-                header(MORE), Item.MoreToggle, row(GUIDE_TABLE), row(DATA_SAVER), row(REAL_TIME_SCORES), row(WHITE_FOCUS_RING), row(CLASSIC_LIVE_NOW),
+                header(MORE), Item.MoreToggle, row(GUIDE_TABLE), row(DATA_SAVER), row(REAL_TIME_SCORES), row(CLASSIC_LIVE_NOW),
                 row(RESET_STREAM_MEMORY), row(HIDDEN), row(CATALOGS), row(REPORT_PROBLEM)
             ),
-            items.takeLast(11)
+            items.takeLast(10)
         )
     }
 
@@ -111,7 +110,7 @@ class SportsLiveSettingsHelpTest {
             moreExpanded = true, setupAvailable = false, pipSystemAvailable = false, catalogCount = 0, classicListAvailable = false
         )
         assertFalse(row(CLASSIC_LIVE_NOW) in hidden)
-        assertEquals(row(RESET_STREAM_MEMORY), hidden[hidden.indexOf(row(WHITE_FOCUS_RING)) + 1])
+        assertEquals(row(RESET_STREAM_MEMORY), hidden[hidden.indexOf(row(REAL_TIME_SCORES)) + 1])
         val shown = sportsLiveSettingsItems(moreExpanded = true, setupAvailable = false, pipSystemAvailable = false, catalogCount = 0)
         assertTrue(row(CLASSIC_LIVE_NOW) in shown)
         // Usable with the section shown, like the other More rows; a switch.
