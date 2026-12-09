@@ -122,7 +122,8 @@ end card, waiting, starting, pause screen; the others wait and return. Dual scre
   the end arrives, when its raise gets its turn, or as the card is made (any read). A stopped card is never
   replaced by a final arriving later, and once closed (Stay, Back) no final raises a card of its own (#1125); it wins
   from the moment it is asked for, so a final still being built ahead of it never shows (#1131). A dual pane reads
-  behind live before its next-link look-up too (#1132).
+  behind live before its next-link look-up too (#1132), and at every step of a recovery that takes several (reload, next
+  link, choices): behind at any step until the pane shows a frame again counts as built behind (#1137).
 - **No automatic nuvio:// page** (#721, `SportsLiveAutoStart.mayAutoStart`): no automatic pick for Sports & Live content
   (zap, readiness, race, failover, the Stream screen's autoplay and fallback, next episode, an expired link's
   refresh that finds no fresh copy) ever opens a nuvio:// page link; the origin is the Sports & Live mark set at every

@@ -136,7 +136,13 @@ class SportsLiveDualGameEndTest {
         }
 
     /** #1132: a pane past its game's end under ESPN-first whose link dies while the next-link look-up waits on [gate]. */
-    private fun lookupViewModel(gate: CompletableDeferred<Unit>): SportsLiveDualViewModel {
+    private fun lookupViewModel(
+        gate: CompletableDeferred<Unit>,
+        lookup: suspend () -> com.nuvio.tv.domain.model.Stream? = {
+            gate.await()
+            null
+        }
+    ): SportsLiveDualViewModel {
         val watch = SportsLiveGameWatch(SportsLiveEndedGames(), nowMs = { now })
         watch.truthNow = { com.nuvio.tv.core.sportslive.truth.TruthSnapshot.warming(now, 1) }
         return SportsLiveDualViewModel(
@@ -147,10 +153,7 @@ class SportsLiveDualGameEndTest {
             gameWatch = watch,
             endActions = flowOf(SportsLiveGameEndAction.ASK),
             scoresModes = flowOf(ScoresMode.SHOW),
-            recoveryLookup = { _, _ ->
-                gate.await()
-                null
-            }
+            recoveryLookup = { _, _ -> lookup() }
         )
     }
 
@@ -192,6 +195,91 @@ class SportsLiveDualGameEndTest {
                 viewModel.onUnhealthy(a, SportsLiveStreamHealth.Problem.DEAD_LINK)
                 runCurrent()
                 gate.complete(Unit)
+                runCurrent()
+                val left = viewModel.state.value!!.left
+                assertEquals(PaneStatus.Ended, left.status)
+                assertEquals(ScoresMode.SHOW, left.end!!.mode)
+            } finally {
+                Side.entries.forEach { WatchingNow.shared.stop(dualWatchOwner(it)) }
+            }
+        }
+
+    /** #1137: the look-ups of a recovery that takes more than one step: [links] in turn, then none. */
+    private fun ladderViewModel(vararg links: com.nuvio.tv.domain.model.Stream): SportsLiveDualViewModel {
+        val left = ArrayDeque(links.toList())
+        return lookupViewModel(CompletableDeferred(Unit)) { left.removeFirstOrNull() }
+    }
+
+    private fun assertGameOverAlsoAtLive(viewModel: SportsLiveDualViewModel) {
+        val left = viewModel.state.value!!.left
+        assertEquals(PaneStatus.Ended, left.status)
+        assertEquals(ScoresMode.OFF, left.end!!.mode)
+        // Redrawn at live by the screen: still no score.
+        assertEquals(ScoresMode.OFF, left.withLatestEndScore(null, ScoreWatch.playerMode(ScoresMode.SHOW, false)).end!!.mode)
+    }
+
+    @Test
+    fun `1137 M1 a pane paused as its link fails, reloaded, then dies with no next link ends on Game over`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val viewModel = ladderViewModel()
+            try {
+                runCurrent()
+                viewModel.playing()
+                viewModel.onPaused(a, true)
+                viewModel.onUnhealthy(a, SportsLiveStreamHealth.Problem.UNEXPECTED_END)
+                runCurrent()
+                // The same link loads again: no new frame yet.
+                assertTrue(viewModel.state.value!!.left.reconnecting)
+                assertEquals(PaneStatus.Playing, viewModel.state.value!!.left.status)
+                // The reload clears the pause; the link then dies and no next link is found.
+                viewModel.onPaused(a, false)
+                assertFalse(WatchingNow.shared.behindNow)
+                viewModel.onUnhealthy(a, SportsLiveStreamHealth.Problem.DEAD_LINK)
+                runCurrent()
+                assertGameOverAlsoAtLive(viewModel)
+            } finally {
+                Side.entries.forEach { WatchingNow.shared.stop(dualWatchOwner(it)) }
+            }
+        }
+
+    @Test
+    fun `1137 M2 a pane paused as its link dies, whose next link never starts and no third is found, ends on Game over`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val viewModel = ladderViewModel(dualStream("a2"))
+            try {
+                runCurrent()
+                viewModel.playing()
+                viewModel.onPaused(a, true)
+                viewModel.onUnhealthy(a, SportsLiveStreamHealth.Problem.DEAD_LINK)
+                runCurrent()
+                // Link 2 loads; the new link clears the pause before any frame.
+                assertEquals(dualStream("a2"), viewModel.state.value!!.left.stream)
+                assertEquals(PaneStatus.Loading, viewModel.state.value!!.left.status)
+                viewModel.onPaused(a, false)
+                assertFalse(WatchingNow.shared.behindNow)
+                viewModel.onUnhealthy(a, SportsLiveStreamHealth.Problem.NO_START)
+                runCurrent()
+                assertGameOverAlsoAtLive(viewModel)
+            } finally {
+                Side.entries.forEach { WatchingNow.shared.stop(dualWatchOwner(it)) }
+            }
+        }
+
+    @Test
+    fun `1137 M3 a pane whose next link plays at live before it dies too ends on its card in Show`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val viewModel = ladderViewModel(dualStream("a2"))
+            try {
+                runCurrent()
+                viewModel.playing()
+                viewModel.onPaused(a, true)
+                viewModel.onUnhealthy(a, SportsLiveStreamHealth.Problem.DEAD_LINK)
+                runCurrent()
+                viewModel.onPaused(a, false)
+                // Link 2 shows its first frame at live: the viewer is back at live.
+                viewModel.onFirstFrame(a, dualStream("a2"))
+                assertEquals(PaneStatus.Playing, viewModel.state.value!!.left.status)
+                viewModel.onUnhealthy(a, SportsLiveStreamHealth.Problem.DEAD_LINK)
                 runCurrent()
                 val left = viewModel.state.value!!.left
                 assertEquals(PaneStatus.Ended, left.status)
