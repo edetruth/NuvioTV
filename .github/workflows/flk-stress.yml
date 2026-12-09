@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: ['3717e976b', '37da7a502']
+        ref: ['3717e976b476ed4f60d6c51b192bbfe30c6e4ddf', '37da7a502ab86ed6a0122c316f831f5f02d7ab75']
         load: ['0', '1']
     steps:
       - uses: actions/checkout@v4
