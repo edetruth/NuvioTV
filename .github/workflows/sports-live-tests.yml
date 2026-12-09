@@ -13,22 +13,34 @@ on:
         default: false
   push:
     branches: ['ci/**']
+  # Seeds the Gradle cache under the default-branch scope (#1143): ci/* branches can only restore caches from their
+  # own branch or the default branch, and a schedule/dispatch runs on the default branch (the file must exist there).
+  schedule:
+    - cron: '23 4 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: sports-live-tests-${{ github.event.inputs.ref || github.ref }}
+  group: sports-live-tests-${{ github.event.inputs.ref || (github.event_name == 'schedule' && 'feature/sports-live-section') || github.ref }}
   cancel-in-progress: true
 
 jobs:
   unit-tests:
+    name: unit-tests (shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    env:
+      TEST_SHARDS: 3
+      TEST_SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.ref || github.ref }}
+          ref: ${{ github.event.inputs.ref || (github.event_name == 'schedule' && 'feature/sports-live-section') || github.ref }}
           fetch-depth: 0  # the coverage report diffs against the feature branch
 
       - uses: actions/setup-java@v4
@@ -38,7 +50,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: false  # default only writes cache on the default branch
+          # Only runs on the default branch (the scheduled/dispatched seed run) write the cache; ci/* runs restore it (#1143).
+          cache-read-only: ${{ github.ref != 'refs/heads/live' }}
 
       - name: Dummy local properties and CI signing (no secrets)
         run: |
@@ -59,7 +72,7 @@ jobs:
           fi
 
       - name: Run full fullDebug unit-test suite
-        run: ./gradlew :app:testFullReleaseUnitTest --init-script .github/exclude-known-failing-tests.gradle --init-script .github/ci-test-retry.gradle --init-script .github/ci-jacoco.gradle --console=plain --continue -PunitTestForks=3
+        run: ./gradlew :app:testFullReleaseUnitTest --init-script .github/exclude-known-failing-tests.gradle --init-script .github/ci-test-retry.gradle --init-script .github/ci-jacoco.gradle --init-script .github/ci-shard.gradle --console=plain --continue -PunitTestForks=3
 
       - name: Summary
         if: always()
@@ -78,16 +91,15 @@ jobs:
           for b in bad: print("FAILED SUITE:", b)
           PY
 
-      - name: Changed-lines coverage of sportslive (report only, never a gate; #1128)
+      - name: Coverage XML of this shard (merged and reported by the summary job; report only, never a gate; #1128)
         if: always()
         continue-on-error: true
         run: |
           ./gradlew :app:sportsLiveCoverageXml --init-script .github/ci-jacoco.gradle --console=plain
-          git fetch origin feature/sports-live-section --depth=200 || true
-          python3 .github/scripts/changed-lines-coverage.py origin/feature/sports-live-section app/build/reports/jacoco/sportsLiveCoverageXml/sportsLiveCoverageXml.xml | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p coverage && cp app/build/reports/jacoco/sportsLiveCoverageXml/sportsLiveCoverageXml.xml coverage/shard-${{ matrix.shard }}.xml
 
       - name: Excluded tests still run (counts only, non-blocking; dispatch with run_excluded)
-        if: github.event.inputs.run_excluded == 'true'
+        if: github.event.inputs.run_excluded == 'true' && matrix.shard == 0
         continue-on-error: true
         run: |
           args=(); while read -r p; do args+=(--tests "$p"); done < <(grep -o "excludeTestsMatching '[^']*'" .github/exclude-known-failing-tests.gradle | cut -d"'" -f2)
@@ -98,9 +110,47 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-report
+          name: test-report-${{ matrix.shard }}
           path: |
             app/build/reports/tests/testFullReleaseUnitTest
             app/build/test-results/testFullReleaseUnitTest
             app/build/reports/jacoco
           retention-days: 7
+      - name: Upload coverage XML
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.shard }}
+          path: coverage
+          if-no-files-found: ignore
+          retention-days: 7
+
+  summary:
+    name: unit-tests (all shards)
+    needs: unit-tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || (github.event_name == 'schedule' && 'feature/sports-live-section') || github.ref }}
+          fetch-depth: 0  # the coverage report diffs against the feature branch
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: coverage-*
+          path: coverage
+          merge-multiple: true
+
+      - name: Changed-lines coverage of sportslive, all shards merged (report only, never a gate; #1128)
+        continue-on-error: true
+        run: |
+          git fetch origin feature/sports-live-section --depth=200 || true
+          python3 .github/scripts/changed-lines-coverage.py origin/feature/sports-live-section coverage/*.xml | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail if any shard failed
+        run: |
+          echo "shards: ${{ needs.unit-tests.result }}"
+          test "${{ needs.unit-tests.result }}" = "success"

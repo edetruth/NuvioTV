@@ -1,0 +1,34 @@
+// Gradle init script, CI only (#1143): run one shard of the unit-test suite. TEST_SHARDS=3 TEST_SHARD=0..2.
+// Every test class (a top-level class in a file under src/test that has @Test) gets a stable shard from its
+// qualified name; this shard EXCLUDES the classes of the other shards. A class this scan does not see (tests only
+// inherited from a base class, odd declarations) is not excluded anywhere, so it runs in every shard: it can run
+// twice but never zero times. Combined with .github/exclude-known-failing-tests.gradle, which stays in force.
+def shards = (System.getenv('TEST_SHARDS') ?: '1') as int
+def shard = (System.getenv('TEST_SHARD') ?: '0') as int
+allprojects {
+    def testDir = file('src/test')
+    if (shards > 1 && testDir.directory) {
+        def pkgRe = ~/(?m)^package\s+([\w.]+)/
+        def clsRe = ~/(?m)^(?:(?:public|internal|private|abstract|open|final)\s+)*(?:class|object)\s+(\w+)/
+        def others = []
+        int mine = 0
+        testDir.eachFileRecurse { f ->
+            if (!(f.name.endsWith('.kt') || f.name.endsWith('.java'))) return
+            def text = f.getText('UTF-8')
+            if (!text.contains('@Test')) return
+            def pm = pkgRe.matcher(text)
+            def pkg = pm.find() ? pm.group(1) + '.' : ''
+            def cm = clsRe.matcher(text)
+            while (cm.find()) {
+                def fq = pkg + cm.group(1)
+                if (Math.abs(fq.hashCode() % shards) == shard) mine++ else others << fq
+            }
+        }
+        println "ci-shard ${shard + 1}/${shards} in ${path}: ${mine} classes here, ${others.size()} left to other shards"
+        tasks.withType(Test).configureEach {
+            filter {
+                others.each { excludeTestsMatching it; excludeTestsMatching it + '$*' }
+            }
+        }
+    }
+}
