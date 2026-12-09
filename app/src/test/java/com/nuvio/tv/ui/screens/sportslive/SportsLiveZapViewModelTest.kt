@@ -119,7 +119,10 @@ class SportsLiveZapViewModelTest {
         val repo = mockk<SportsLiveRepository>(relaxed = true)
         every { repo.endedKeys } returns MutableStateFlow(emptySet())
         every { repo.hasRecentLinks(any()) } returns recentLinks
-        claimedCatalogs?.let { every { repo.claimedCatalogs } returns it }
+        claimedCatalogs?.let {
+            every { repo.latest } returns MutableStateFlow(null)
+            every { repo.claimedCatalogs } returns it
+        }
         val liveScores = mockk<LiveScoresRepository>(relaxed = true)
         every { liveScores.scores } returns scores
         every { liveScores.mode } returns flowOf(mode)
