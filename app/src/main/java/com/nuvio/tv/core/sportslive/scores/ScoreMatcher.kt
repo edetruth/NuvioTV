@@ -7,6 +7,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.SportsLiveSquad
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.SportsLiveTitleCleanup
 import com.nuvio.tv.core.sportslive.TeamPair
 import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthConfig
 import com.nuvio.tv.domain.model.SportsLiveItem
@@ -842,7 +843,7 @@ class ScoreMatcher(
             val qualifier = SportsLiveSquad.union(own, if (headingCut > 0) SportsLiveSquad.ofCompetition(base.substring(0, headingCut)) else null)
             val team = withoutHeading(base)
             // #682: a competition written before the team ("Bundesliga Hertha BSC") is one more key of this one side.
-            val club = withoutLeague(team, base, qualifier)
+            val club = leagueHeadingTeam(name)
             val plain = setOfNotNull(
                 SportsLiveTeams.normalise(base), SportsLiveTeams.canonicalise(base),
                 SportsLiveTeams.normalise(team), SportsLiveTeams.canonicalise(team),
@@ -985,6 +986,19 @@ class ScoreMatcher(
             if (cut < 0) return base
             val team = base.substring(cut + 2).trim()
             return if (team.any(Char::isLetter)) team else base
+        }
+
+        /**
+         * #682: the team written after a known league heading on a card side ("BUNDESLIIGA BAYERN MUNCHEN": "BAYERN
+         * MUNCHEN"), with every guard of [withoutLeague] (a squad in the side or its ": " heading, a women's or youth
+         * league, a number after the league, filler); null when none. The one reading of a heading: the matcher's side
+         * keys, and behind [SportsLiveTitleCleanup] (live.36 T1) the team lists' league lookup and the copy merge.
+         */
+        fun leagueHeadingTeam(name: String): String? {
+            val (base, own) = splitQualifier(fold(name))
+            val headingCut = base.lastIndexOf(": ")
+            val qualifier = SportsLiveSquad.union(own, if (headingCut > 0) SportsLiveSquad.ofCompetition(base.substring(0, headingCut)) else null)
+            return withoutLeague(withoutHeading(base), base, qualifier)
         }
 
         /**
