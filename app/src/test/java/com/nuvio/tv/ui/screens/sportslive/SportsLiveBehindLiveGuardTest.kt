@@ -47,6 +47,16 @@ class SportsLiveBehindLiveGuardTest {
     }
 
     @Test
+    fun `1079 the overlay holds a pending end card behind live and the stopped card draws in the player mode`() {
+        val overlay = src("ui/screens/player/SportsLiveZapOverlay.kt")
+        assertTrue(Regex("""val endShown = [^
+]*!endCardHeld""").containsMatchIn(overlay))
+        val viewModel = src("ui/screens/sportslive/SportsLiveZapViewModel.kt")
+        assertTrue(viewModel.contains("val drawnMode = nowMode?.let { ScoreWatch.playerMode(it, scoresHidden.value) }"))
+        assertTrue(!viewModel.contains("mode = nowMode,") && !viewModel.contains("boxScore = nowMode"))
+    }
+
+    @Test
     fun `all three players report a pause and the alerts drop score toasts behind live`() {
         assertTrue(src("ui/screens/player/SportsLiveZapOverlay.kt").contains("onPaused = viewModel::onPaused"))
         assertTrue(src("ui/screens/sportslive/dual/DualPlayers.kt").contains("onPaused(item, !player.playWhenReady)"))

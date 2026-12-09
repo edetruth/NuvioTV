@@ -960,6 +960,14 @@ class SportsLiveZapViewModel internal constructor(
      * 10 s Up next countdown start. Under Stay, while the stream still plays, it is a toast only.
      */
     val endCard: StateFlow<SportsLiveEndCard?> = _endCard.asStateFlow()
+
+    /**
+     * #1079: an end card raised at live but not on screen yet (the controls or the panel were up) waits while the viewer is
+     * behind live ([scoresHidden]): it carries the score as it was drawn at live. Once back at live it shows as raised.
+     * A stopped card is drawn in the player's mode when raised ([raiseEnd]), so it never waits: the viewer can move on.
+     */
+    val endCardHeld: StateFlow<Boolean> = combine(_endCard, scoresHidden) { card, hidden -> hidden && card != null && !card.streamStopped }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     private var endJob: Job? = null
     private val countdown = SportsLiveEndCountdown()
 
@@ -1104,15 +1112,17 @@ class SportsLiveZapViewModel internal constructor(
         val move = SportsLiveEndCountdown.move(
             action, next, hasSound = true, isMine = isMine, isReady = isReady, mayAutoMove = stillWatching.mayAutoMove()
         )
+        // #1079: drawn in the player's mode, so a card raised behind live (the stream stopped meanwhile) has no score or Box score.
+        val drawnMode = nowMode?.let { ScoreWatch.playerMode(it, scoresHidden.value) }
         val card = SportsLiveEndCard(
             item = item,
             reason = reason,
             eventId = eventId ?: shown?.eventId,
             snapshot = snapshot,
-            mode = nowMode,
+            mode = drawnMode,
             next = next,
             upcoming = upcoming,
-            boxScore = nowMode != ScoresMode.OFF && snapshot != null,
+            boxScore = drawnMode != ScoresMode.OFF && snapshot != null,
             streamStopped = streamStopped,
             toastOnly = action == SportsLiveGameEndAction.STAY && !streamStopped,
             countdown = move == SportsLiveEndMove.COUNTDOWN,

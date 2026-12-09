@@ -282,6 +282,72 @@ class SportsLiveZapViewModelTest {
     }
 
     @Test
+    fun `1079 the stream stopping while paused raises the end card with no score and no Box score, Up next still works`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val hawks = game("Atlanta Hawks at San Antonio Spurs")
+        val scores = MutableStateFlow(mapOf(pacers.streamKey to inPlay))
+        val watch = SportsLiveGameWatch()
+        val viewModel = fullTimeViewModel(scores, ScoresMode.SHOW, pacers, listOf(hawks), watch = watch)
+        val events = mutableListOf<SportsLiveZapEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.collect { events += it } }
+        try {
+            runCurrent()
+            // Paused late in the game: the final arrives meanwhile, then the broadcast ends and the stream stops.
+            viewModel.onPaused(true)
+            runCurrent()
+            assertTrue(viewModel.scoresHidden.value)
+            scores.value = mapOf(pacers.streamKey to final)
+            runCurrent()
+            watch.reportEnd(pacers.id, GameEndReason.STREAM_ENDED)
+            runCurrent()
+            val card = viewModel.endCard.value!!
+            assertTrue(card.streamStopped)
+            assertEquals("Game over", SportsLiveGameEnd.title(card.item, card.snapshot, card.mode, END_STRINGS))
+            assertFalse(card.boxScore)
+            assertFalse(SportsLiveEndAction.BOX_SCORE in sportsLiveEndActions(card))
+            assertNull(viewModel.endBoxScore())
+            assertFalse(viewModel.endCardHeld.value)
+            // The viewer can still move on to the next game.
+            assertEquals(hawks, card.next)
+            viewModel.onEndCardVisible(true)
+            assertTrue(viewModel.endWatchNext())
+            advanceUntilIdle()
+            assertEquals(hawks, (events.single() as SportsLiveZapEvent.Navigate).target.item)
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
+    fun `1079 a final card raised at live but still pending is held while the viewer is behind live, shown once back`() = runPanelTest(mainDispatcherRule.dispatcher) {
+        val pacers = game("Indiana Pacers at Philadelphia 76ers")
+        val scores = MutableStateFlow(mapOf(pacers.streamKey to inPlay))
+        val viewModel = fullTimeViewModel(scores, ScoresMode.SHOW, pacers, emptyList())
+        try {
+            runCurrent()
+            // Raised at live while the controls are up: pending, not on screen yet.
+            scores.value = mapOf(pacers.streamKey to final)
+            runCurrent()
+            assertEquals(GameEndReason.FINAL, viewModel.endCard.value?.reason)
+            assertFalse(viewModel.endCardHeld.value)
+            // The viewer rewinds 30 s: the pending card (with its score) is held, not shown.
+            viewModel.onBehindLive(30_000L)
+            runCurrent()
+            assertTrue(viewModel.scoresHidden.value)
+            assertTrue(viewModel.endCardHeld.value)
+            // Back at live: shown again, with its score.
+            viewModel.onBehindLive(0L)
+            runCurrent()
+            assertFalse(viewModel.endCardHeld.value)
+            val card = viewModel.endCard.value!!
+            assertEquals("Final · Indiana Pacers 101–99 Philadelphia 76ers", SportsLiveGameEnd.title(card.item, card.snapshot, card.mode, END_STRINGS))
+            viewModel.dismissEndCard()
+        } finally {
+            viewModel.onPlayerStarted(false)
+        }
+    }
+
+    @Test
     fun `1048 paused under Never show the footer does not claim the scores are hidden`() = runPanelTest(mainDispatcherRule.dispatcher) {
         val pacers = game("Indiana Pacers at Philadelphia 76ers")
         val viewModel = fullTimeViewModel(MutableStateFlow(mapOf(pacers.streamKey to inPlay)), ScoresMode.OFF, pacers, emptyList())

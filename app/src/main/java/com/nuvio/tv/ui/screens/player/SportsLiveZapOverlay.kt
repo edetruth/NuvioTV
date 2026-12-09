@@ -209,7 +209,9 @@ internal fun BoxScope.SportsLiveZapOverlay(
     // The end-of-game card (#161, in place of #60's full-time toast): over the last frame while nothing else is up.
     val endCard by viewModel.endCard.collectAsState()
     val openGameFromEnd = LocalOpenSportsLiveGame.current
-    val endShown = endCard != null && banner == null && !panelOpen && !playerOverlayVisible &&
+    // #1079: a pending card raised at live waits while the viewer is behind live.
+    val endCardHeld by viewModel.endCardHeld.collectAsState()
+    val endShown = endCard != null && banner == null && !panelOpen && !playerOverlayVisible && !endCardHeld &&
         (endCard?.toastOnly == true || !endCardCovered)
     // Claimed, and its countdown started, only once on screen.
     DisposableEffect(endShown, viewModel) {
