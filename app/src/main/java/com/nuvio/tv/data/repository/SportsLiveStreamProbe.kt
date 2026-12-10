@@ -125,6 +125,8 @@ class SportsLiveStreamProbe @Inject constructor(
             try {
                 // #754 F4: the focused game's re-probe is background work that must not starve.
                 // A probe dropped from the queue (#109) changes nothing: the next focus probes again.
+                // #1175: a link check nobody is waiting on does not start while a player is up.
+                quietWork.awaitPlaybackIdle()
                 permits.run { record(item, search(item, forceRefresh, AddonPriorityRequest(AddonRequestPriority.BACKGROUND, essential = true))) }
             } finally {
                 inFlight.remove(key)
@@ -203,6 +205,7 @@ class SportsLiveStreamProbe @Inject constructor(
             synchronized(lock) {
                 if (entries[key] !== entry || !inFlight.add(key)) return@launch
             }
+            quietWork.awaitPlaybackIdle()
             val rechecked = try {
                 // Bypasses the stream session cache, which would replay the old empty answer. Essential (#782 F1): at a
                 // one-token add-on a plain background check is never sent and would spend one of its tries unanswered.
