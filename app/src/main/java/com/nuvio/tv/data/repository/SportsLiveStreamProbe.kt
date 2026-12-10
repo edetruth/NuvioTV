@@ -8,6 +8,7 @@ import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
 import com.nuvio.tv.core.sportslive.SportsLiveDropOldestGate
 import com.nuvio.tv.core.sportslive.SportsLiveNoticeEntries
+import com.nuvio.tv.core.sportslive.SportsLiveQuietWork
 import com.nuvio.tv.core.sportslive.SportsLiveSourceCooldown
 import com.nuvio.tv.domain.model.AddonStreams
 import com.nuvio.tv.domain.model.SportsLiveItem
@@ -16,7 +17,6 @@ import com.nuvio.tv.ui.screens.sportslive.SportsLiveResolveCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,7 +78,11 @@ class SportsLiveStreamProbe @Inject constructor(
     internal var cooldown: SportsLiveSourceCooldown = SportsLiveSourceCooldown.shared
 
     @VisibleForTesting
-    internal var dispatcher: CoroutineDispatcher = Dispatchers.IO
+    internal var dispatcher: CoroutineDispatcher = SportsLiveQuietWork.dispatcher
+
+    /** #1175: link checks are optional work; they wait while a player is up (the player's own checks use [recordResult]). */
+    @VisibleForTesting
+    internal var quietWork: SportsLiveQuietWork = SportsLiveQuietWork.shared
 
     /**
      * [rechecks]: background re-checks in a row that found the item still ended. [linksAtMs]: when a
