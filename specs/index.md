@@ -30,6 +30,7 @@ description: "Source of truth for what the Nuvio Live app (Sports & Live section
 * [Add-on request pacing](/sports-live/source-pacing.md) - stream requests paced per host by priority; a refused or unsent add-on is unknown, never "no links" (#754)
 * [Settings](/sports-live/settings.md) - Settings > Sports & Live: sections, rows, when a row is greyed out
 * [Setup](/sports-live/setup.md) - the five-step first-run setup
+* [Baseline profile](/sports-live/startup-profile.md) - fork-only ART profile rules that precompile the Sports & Live code (#1171)
 
 # Writing a spec
 

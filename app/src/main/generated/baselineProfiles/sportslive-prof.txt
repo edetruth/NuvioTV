@@ -1,0 +1,14 @@
+# Nuvio Live fork-only baseline profile rules for Sports & Live (#1171). Separate file so regenerating upstream's
+# baseline-prof.txt / startup-prof.txt (baselineprofile module) never touches it and upstream merges never conflict.
+# Wildcard rule shape taken from Nuvio One's livetv-prof.txt (GPL-3.0, same licence as this app); credit: Nuvio One.
+# L<class>; marks classes for compile, HSPL<class>;->**(**)** marks every method hot, startup and post-startup.
+Lcom/nuvio/tv/core/sportslive/**;
+HSPLcom/nuvio/tv/core/sportslive/**;->**(**)**
+Lcom/nuvio/tv/ui/screens/sportslive/**;
+HSPLcom/nuvio/tv/ui/screens/sportslive/**;->**(**)**
+Lcom/nuvio/tv/data/local/SportsLive*;
+HSPLcom/nuvio/tv/data/local/SportsLive*;->**(**)**
+Lcom/nuvio/tv/data/repository/SportsLive*;
+HSPLcom/nuvio/tv/data/repository/SportsLive*;->**(**)**
+Lcom/nuvio/tv/ui/screens/settings/Sports*;
+HSPLcom/nuvio/tv/ui/screens/settings/Sports*;->**(**)**
