@@ -165,6 +165,37 @@ fun sportsLiveKeyAfterRemoval(previousKeys: List<String>, currentKeys: List<Stri
         ?: currentKeys.first()
 }
 
+/** What a change of the listed cards (same tab and filter) does to the focused card ([sportsLiveListChange]). */
+internal sealed interface SportsLiveListChange {
+    /** The list is still being built: no change, the focused card and the list last shown stay. */
+    object Wait : SportsLiveListChange
+
+    /** The focused card (or none) stays. */
+    object Keep : SportsLiveListChange
+
+    /** The focused card is no longer listed: [key] takes its place (null: the list is empty). */
+    data class Move(val key: String?) : SportsLiveListChange
+}
+
+/**
+ * The focused card [focusedKey] after the list (same tab and filter) went from [shownKeys] to [keys]. A list still being
+ * built ([pending], `sportsLiveBoardPending`: back on Live now after more than 90 s the kept board is refused, #610, and
+ * the list lists nothing for the whole rebuild) is no change (#1226): read as every card removed, it cleared the card
+ * left, so Back put focus on the tab row and the stage on the first row. A card no longer listed hands over to the card
+ * a merge folded it into ([carrierOf], #785), else the nearest ([sportsLiveKeyAfterRemoval]).
+ */
+internal fun sportsLiveListChange(
+    shownKeys: List<String>,
+    keys: List<String>,
+    focusedKey: String?,
+    pending: Boolean,
+    carrierOf: (String) -> String? = { null }
+): SportsLiveListChange {
+    if (pending) return SportsLiveListChange.Wait
+    if (focusedKey == null || focusedKey in keys) return SportsLiveListChange.Keep
+    return SportsLiveListChange.Move(carrierOf(focusedKey) ?: sportsLiveKeyAfterRemoval(shownKeys, keys, focusedKey))
+}
+
 /**
  * M3: the row nearest where [goneId] was in [previousIds], among [currentIds]: the closest by distance, the one before
  * it first on a tie. Null when [goneId] was not in [previousIds] or none of its rows is listed.
