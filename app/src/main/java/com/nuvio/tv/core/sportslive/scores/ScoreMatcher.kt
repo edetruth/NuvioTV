@@ -1141,6 +1141,21 @@ class ScoreMatcher(
         }
 
         /**
+         * live.37 L1 (#787, #1073): [side] as a team and the competition written after it ("Sassuolo Coppa Italia": "Sassuolo",
+         * "Coppa Italia") when that competition is one of ESPN's leagues ([EspnLeagueIndex.trailingName]), the mirror of
+         * [withoutLeague]: nothing but a trailing league name comes off. Null for a women's or youth league, a side that names a
+         * squad ([SportsLiveSquad.ofCompetition], [SportsLiveSquad.SIDE_WORDS]), or no team left before it. The team is found by the
+         * lists like any name: a team none lists gets no crest. Behind [SportsLiveTitleCleanup].
+         */
+        fun withoutTrailingLeague(side: String): Triple<EspnLeague, String, String>? {
+            if (!SportsLiveTitleCleanup.on) return null
+            val found = EspnLeagueIndex.trailingName(side) ?: return null
+            if (isSquadLeague(found.first) || SportsLiveSquad.ofCompetition(side) != null) return null
+            if (SportsLiveTeams.normalise(found.second).split(' ').any { it in SportsLiveSquad.SIDE_WORDS }) return null
+            return found
+        }
+
+        /**
          * A [normalised] name of three words or more with one inner word fewer (nightly 2026-11-23: an addon's "Minnesota
          * Lynx Timberwolves" is "minnesota timberwolves"). The first and last words always stay, so a reserve, youth or
          * women's side told apart by its first or last word ("Jong Ajax", "Real Madrid Castilla", "Bayern Munich II")

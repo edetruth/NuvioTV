@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive
 
+import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
 import java.util.Locale
 
 /**
@@ -237,6 +238,11 @@ object SportsLiveDisplayText {
      * [side] ends in no known competition, or is nothing but one. Generic: a list of competitions, no addon.
      */
     fun competitionSuffix(side: String): Pair<String, String>? {
+        // live.37 L1 (#787, #1073): first a league of ESPN's index written after the team ("Sassuolo Coppa Italia", "Feyenoord
+        // UEFA Champions League Football"), data from the league list; then the fixed list below.
+        ScoreMatcher.withoutTrailingLeague(SPORT_AFTER_COMPETITION.replace(side, ""))?.let { (_, team, competition) ->
+            return trimSeparators(collapse(team)) to collapse(competition)
+        }
         val match = COMPETITION_SUFFIX.find(side) ?: return null
         val team = trimSeparators(collapse(side.substring(0, match.range.first))).takeIf { it.isNotEmpty() } ?: return null
         return team to collapse(match.groupValues[1])
@@ -277,6 +283,9 @@ object SportsLiveDisplayText {
             """(?:\s+(?:football|soccer|basketball))?[)\]]?\s*$""",
         RegexOption.IGNORE_CASE
     )
+
+    // The sport word an add-on writes after a competition ("... Champions League Football").
+    private val SPORT_AFTER_COMPETITION = Regex("""\s+(?:football|soccer|basketball)\s*$""", RegexOption.IGNORE_CASE)
 
     /** A bare sport word at the end of a side ("Chelsea Football", #210). */
     // #216: "NEW vs India Cricket" listed a team "India Cricket": the sport word after a national side is the sport ("Dubai Basketball", "Bath Rugby" are clubs: kept).
