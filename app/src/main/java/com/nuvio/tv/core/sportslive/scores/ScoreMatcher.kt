@@ -283,7 +283,7 @@ class ScoreMatcher(
         // ("Crewe Alexandra vs Grimsby Town" to "Crewe vs Grimsby") or one side's name ("Tampines Rovers" to "Tampines" while
         // its "LIVE" clock moves): either keeps the match.
         cache[card.key]?.takeIf { it.day == day && it.sameListing(card) && it.sameSquad(card) }?.let { cached ->
-            events.firstOrNull { it.eventId == cached.eventId }?.let { return it.takeUnless { doubleHeader(home, away, it, events) } }
+            events.firstOrNull { it.eventId == cached.eventId }?.let { return it.takeUnless { refused(home, away, it, events) } }
         }
         // The day before is tried only when the day has no candidate at all, not when it is ambiguous.
         val pick = if (timed) {
@@ -295,7 +295,7 @@ class ScoreMatcher(
             bestOnDay(home, away, events, day, zoneId)
                 ?: if (previousDayFallback) bestOnDay(home, away, events, day.minusDays(1), zoneId) else null
         }
-        val best = pick?.event?.takeUnless { doubleHeader(home, away, it, events) }
+        val best = pick?.event?.takeUnless { refused(home, away, it, events) }
         if (best == null) {
             if (BuildConfig.IS_DEBUG_BUILD) Log.d(TAG, "no match: ${card.teams.home} / ${card.teams.away}")
             return null
@@ -321,7 +321,7 @@ class ScoreMatcher(
         val candidates = events
             .filter { event -> event.startMs != null && event.startMs in from until until && score(home, away, event) != null }
             .distinctBy { it.eventId }
-        if (candidates.size <= 1) return candidates.firstOrNull()?.takeUnless { doubleHeader(home, away, it, events) }
+        if (candidates.size <= 1) return candidates.firstOrNull()?.takeUnless { refused(home, away, it, events) }
         val live = candidates.filter { it.state == ScoreState.IN }
         val pick = if (live.isNotEmpty()) {
             live.singleOrNull()
@@ -331,7 +331,7 @@ class ScoreMatcher(
                 ?: onToday.singleOrNull()?.takeIf { it.state == ScoreState.POST }
         }
         if (pick == null && BuildConfig.IS_DEBUG_BUILD) Log.d(TAG, "ambiguous: ${candidates.size} meetings for ${home.base} / ${away.base}")
-        return pick?.takeUnless { doubleHeader(home, away, it, events) }
+        return pick?.takeUnless { refused(home, away, it, events) }
     }
 
     /**
@@ -693,9 +693,14 @@ class ScoreMatcher(
          * carries where they are no marker ([SportsLiveSquad.unread]: "WSL Coventry") and its card's catalog's and
          * titles' ([ScoreCard.listingVeto]). Null: none.
          */
-        val veto: String? = null
+        val veto: String? = null,
+        /** #1227: [leadWord] of the name, for a soccer club's two-word ESPN name it leads ("Kairat" is "Kairat Almaty"). */
+        val firstWord: String? = null
     ) {
-        fun with(qualifier: String?, veto: String?): Side = Side(base, keys, qualifier, collegeKeys, looseKeys, exact, codes, cityTail, veto)
+        fun with(qualifier: String?, veto: String?): Side = Side(base, keys, qualifier, collegeKeys, looseKeys, exact, codes, cityTail, veto, firstWord)
+
+        fun withoutFirstWord(): Side =
+            if (firstWord == null) this else Side(base, keys, qualifier, collegeKeys, looseKeys, exact, codes, cityTail, veto, null)
     }
 
     private fun side(name: String): Side = sideOf(name)
@@ -731,6 +736,31 @@ class ScoreMatcher(
     private fun unknownLeague(event: ScoreSnapshot): Boolean {
         val qualifier = leagueQualifier(event.leagueSlug, event.leagueName)
         return unknownLeague(event, competitor(event.home, qualifier), competitor(event.away, qualifier))
+    }
+
+    /** A pick that [doubleHeader] or [sharedFirstWord] refuses: no score beats a wrong one. */
+    private fun refused(home: Side, away: Side, pick: ScoreSnapshot, events: List<ScoreSnapshot>): Boolean =
+        doubleHeader(home, away, pick, events) || sharedFirstWord(home, away, pick, events)
+
+    /**
+     * #1227: true when [pick] matches only by a side's first word ([Side.firstWord]: "Borussia" for "Borussia Dortmund") and
+     * another team of [events] on [pick]'s board (its league) and ESPN (US Eastern) day leads with that word ("Borussia
+     * Monchengladbach"): the word names either club, so neither gets a score. Read on every pick, the cached one too, so a board
+     * that gains the second club drops the match.
+     */
+    private fun sharedFirstWord(home: Side, away: Side, pick: ScoreSnapshot, events: List<ScoreSnapshot>): Boolean {
+        if (home.firstWord == null && away.firstWord == null) return false
+        if (score(home.withoutFirstWord(), away.withoutFirstWord(), pick) != null) return false
+        val day = pick.startMs?.let(EspnDay::of) ?: return true
+        val words = listOfNotNull(home.firstWord, away.firstWord)
+        return words.any { word ->
+            events.asSequence()
+                .filter { it.league == pick.league && it.startMs?.let(EspnDay::of) == day }
+                .flatMap { sequenceOf(it.home, it.away) }
+                .filter { team -> competitor(team, null).leadsWith(word) }
+                .distinctBy { team -> team.id ?: team.displayName }
+                .count() >= 2
+        }
     }
 
     /**
@@ -791,6 +821,14 @@ class ScoreMatcher(
         // A soccer club's one-word names ("sabah", "nasaf"): what a card's [Side.cityTail] may name.
         private val oneWordKeys: Set<String> = strongKeys.filterTo(HashSet()) { ' ' !in it }
 
+        // #1227: the club's word that leads its two-word name, the city after it ("kairat" of "kairat almaty"; [cityTail]): what a
+        // card's [Side.firstWord] may name.
+        private val leadKeys: Set<String> = strongKeys.mapNotNullTo(HashSet()) { cityTail(it) }
+
+        /** #1227: true when one of the team's names is [word] or starts with it ("borussia dortmund"), whatever comes after. */
+        fun leadsWith(word: String): Boolean =
+            fullNames.any { name -> SportsLiveTeams.normalise(name).let { it == word || it.startsWith("$word ") } }
+
         // A city alone ("Dallas", "Los Angeles") names more than one team.
         private val locationKeys: Set<String> = team.location?.let { splitQualifier(fold(it)).first }
             ?.let { setOf(SportsLiveTeams.normalise(it), SportsLiveTeams.canonicalise(it)) - "" }.orEmpty()
@@ -803,7 +841,7 @@ class ScoreMatcher(
 
         /** #749 B3: [names], or a name only [score] or [level] reads: a two-word variant, a soccer club's name with its city. */
         fun namesLoosely(side: Side, soccer: Boolean): Boolean =
-            names(side) || side.looseKeys.any { it in strongKeys } || (soccer && side.cityTail?.let { it in oneWordKeys } == true)
+            names(side) || side.looseKeys.any { it in strongKeys } || (soccer && (byCityTail(side) || byFirstWord(side)))
 
         /** [womenFeed]: the event is on a women's feed, where a card's women's marker is what the feed already says. */
         fun score(side: Side, womenFeed: Boolean = false): Int = when {
@@ -820,15 +858,19 @@ class ScoreMatcher(
 
         /**
          * [score], and on a [soccer] event (live.29 step 3) WEAK when the side is this club's one-word name with its
-         * city after it ("Sabah Baku" for ESPN's "Sabah", "Nasaf Qarshi" for "FC Nasaf"; [cityTail]). WEAK only: the
-         * other side must still match STRONG.
+         * city after it ("Sabah Baku" for ESPN's "Sabah", "Nasaf Qarshi" for "FC Nasaf"; [cityTail]), or (#1227, the
+         * mirror) the side is the one word that leads this club's two-word name ("Kairat" for ESPN's "Kairat Almaty";
+         * [Side.firstWord]). WEAK only: the other side must still match STRONG.
          */
         fun level(side: Side, womenFeed: Boolean, soccer: Boolean): Int {
             val level = score(side, womenFeed)
             if (level > 0 || !soccer) return level
-            val tail = side.cityTail ?: return 0
-            return if (sameQualifier(side, womenFeed) && tail in oneWordKeys) WEAK else 0
+            return if ((byCityTail(side) || byFirstWord(side)) && sameQualifier(side, womenFeed)) WEAK else 0
         }
+
+        private fun byCityTail(side: Side): Boolean = side.cityTail?.let { it in oneWordKeys } == true
+
+        private fun byFirstWord(side: Side): Boolean = firstWordOn && side.firstWord?.let { it in leadKeys } == true
 
         // On a women's feed every team is women's: a "W" on either name adds nothing (live.23: "Chelsea Women" in the WSL).
         // Otherwise identical squads only (#683 item 2): "u17 w" is neither "w" nor "u17". #707, #720: and the side's
@@ -855,6 +897,11 @@ class ScoreMatcher(
         @androidx.annotation.VisibleForTesting
         @Volatile
         internal var statedSportVetoOn = true
+
+        /** Off only in the feed-lab replay's before side (FirstWordReplayRun), so one build shows before and after (#1227). */
+        @androidx.annotation.VisibleForTesting
+        @Volatile
+        internal var firstWordOn = true
 
         /** How close to a timed card's start a game must be to win a tie with another league's game (#163). */
         internal const val TIE_BREAK_MS = 45 * 60 * 1000L
@@ -953,7 +1000,8 @@ class ScoreMatcher(
                 exact = SportsLiveTeams.normalise(team),
                 codes = if (code == null) emptySet() else setOfNotNull(code, codeWithoutTag(code)) + ALTERNATE_CODES[code].orEmpty(),
                 cityTail = cityTail(SportsLiveTeams.normalise(team)),
-                veto = SportsLiveSquad.unread(name)
+                veto = SportsLiveSquad.unread(name),
+                firstWord = leadWord(SportsLiveTeams.normalise(team))
             )
         }
 
@@ -1021,10 +1069,20 @@ class ScoreMatcher(
             if (words.size != 2) return null
             val club = words[0]
             val city = words[1]
-            if (club.length < 4 || club in CLUB_FILLER || club.any(Char::isDigit)) return null
+            if (!clubWord(club)) return null
             if (city.length < 3 || city in NOT_A_CITY || city.any(Char::isDigit)) return null
             return club
         }
+
+        /**
+         * #1227: a [normalised] side that is one club word as [cityTail] reads one ("kairat": four letters or more, no digit,
+         * no filler such as "real" or "inter"): itself; null otherwise. It names a club only through [cityTail] of the club's
+         * own two-word name, so "manchester" never names "Manchester United" or "Manchester City" (no city after it). Read
+         * only on soccer events, only WEAK, and never when another team on the board that day leads with it ([sharedFirstWord]).
+         */
+        internal fun leadWord(normalised: String): String? = normalised.takeIf { ' ' !in it && clubWord(it) }
+
+        private fun clubWord(word: String): Boolean = word.length >= 4 && word !in CLUB_FILLER && word.none(Char::isDigit)
 
         /**
          * live.29 step 3: [text] as a team code, lowercased, only when written in capitals ("PHI", "LAL", "SL"): 2 to 6
