@@ -345,6 +345,31 @@ class SportsLiveTeamsTest {
     }
 
     @Test
+    fun `1228 a country in its own language is its English name, accented or folded`() {
+        for (name in listOf("Danmark", "DANMARK", "Dänemark", "Danemark", "Tanska", "Dinamarca", "Danimarca")) {
+            assertTrue(name, SportsLiveTeams.matches(name, "Denmark"))
+        }
+        for (name in listOf("Rumänien", "Rumanien", "Roumanie", "Rumania", "Romania")) {
+            assertTrue(name, SportsLiveTeams.matches(name, "Romania"))
+        }
+        assertTrue(SportsLiveTeams.matches("Deutschland", "Germany"))
+        assertTrue(SportsLiveTeams.matches("Sverige", "Sweden"))
+        assertTrue(SportsLiveTeams.matches("Norge", "Norway"))
+        assertTrue(SportsLiveTeams.matches("Österreich", "Austria"))
+        assertTrue(SportsLiveTeams.matches("España", "Spain"))
+        assertTrue(SportsLiveTeams.matches("HANDBOLLS-EM DANMARK", "Denmark"))
+        assertFalse(SportsLiveTeams.matches("Denmark", "Romania"))
+    }
+
+    @Test
+    fun `1228 a country word that is also an English or club word stays as written`() {
+        // "Island" is Iceland in German and Nordic, and also Rhode Island; "Polonia" and "Hellas" start club names.
+        assertFalse(SportsLiveTeams.matches("Rhode Island", "Iceland"))
+        assertEquals(SportsLiveTeams.MergeMatch.NONE, SportsLiveTeams.mergeMatch("Polonia Warszawa", "Poland"))
+        assertEquals(SportsLiveTeams.MergeMatch.NONE, SportsLiveTeams.mergeMatch("Hellas Verona", "Greece"))
+    }
+
+    @Test
     fun `My Teams matching does not take the merge prefix rule`() {
         assertFalse(SportsLiveTeams.matches("Adelaide 36ers", "Adelaide"))
     }

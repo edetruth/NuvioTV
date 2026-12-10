@@ -337,6 +337,30 @@ class SoleMeetingNearTest {
     }
 
     @Test
+    fun `1228 C3 a sole match and a stated copy of one game are recorded on that game, and forgotten once withdrawn`() = runTest {
+        SportsLiveMatchedEvents.shared.clear()
+        // A source whose clock is 2 h early, no sport stated (#749 sole meeting), and a stated copy of the same game on time.
+        val boards = mutableMapOf(ScoreFeed(soccerAll, day) to listOf(offset, other))
+        val repo = repository(Provider(boards), lists(ger1))
+        val early = item()
+        val onTime = item(sport = "Soccer", at = "2026-11-29T19:00:00Z")
+        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(routed, early, onTime))
+        runCurrent()
+        assertEquals("bvb", repo.scores.value[early.streamKey]?.eventId)
+        assertEquals("bvb", repo.scores.value[onTime.streamKey]?.eventId)
+        // One ESPN game = one row: the merge reads both sources on that game.
+        val now = base + testScheduler.currentTime
+        assertTrue(SportsLiveMatchedEvents.shared.sameEvent(early.streamKey, onTime.streamKey, now))
+        // Next pass the slate holds a second meeting of the pair: the sole match is withdrawn and so is its merge (fail closed).
+        boards[ScoreFeed(soccerAll, day)] = listOf(offset, other, game("2026-11-29T23:00:00Z", id = "second"))
+        advanceTimeBy(30 * 60_000L)
+        runCurrent()
+        assertNull(repo.scores.value[early.streamKey])
+        assertTrue(!SportsLiveMatchedEvents.shared.sameEvent(early.streamKey, onTime.streamKey, base + testScheduler.currentTime))
+        SportsLiveMatchedEvents.shared.clear()
+    }
+
+    @Test
     fun `a no-sport card whose other sports board was never loaded gets none`() = runTest {
         // The basketball list holds the pair, but no card polls that board: its day's slate is unknown.
         val repo = repository(mapOf(ScoreFeed(soccerAll, day) to listOf(offset, other)), lists(ger1, EspnLeagueMap.NBA))
