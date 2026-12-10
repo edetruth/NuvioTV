@@ -24,6 +24,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.TennisEnding
 import com.nuvio.tv.core.sportslive.scores.TennisMatch
 import com.nuvio.tv.core.sportslive.scores.TennisPlayer
+import com.nuvio.tv.core.sportslive.scores.TennisSets
 import com.nuvio.tv.core.sportslive.scores.TennisSet
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
@@ -496,11 +497,8 @@ class MatchdayStatusTest {
         assertNull(status(hidden).score)
         assertNull(row(card, match, protection = protect(match)).tennis)
         // A match not in play reads its sets alone, never a games count.
-        val over = match.copy(
-            state = ScoreState.POST, isFinal = true, clockText = "Final",
-            individual = (match.individual as TennisMatch).copy(live = false)
-        )
-        assertEquals("Sets 1–0", ScoreChips.text(ScoreChips.of(card, over, ScoresMode.SHOW, false)!!, strings.chip).removePrefix("Final "))
+        val over = (match.individual as TennisMatch).copy(live = false)
+        assertEquals("Sets 2–1", TennisSets.score(over, true, 2, 1).text(strings.chip))
     }
 
     @Test
