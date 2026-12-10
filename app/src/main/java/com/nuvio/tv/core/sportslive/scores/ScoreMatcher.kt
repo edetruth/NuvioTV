@@ -1001,6 +1001,9 @@ class ScoreMatcher(
             return withoutLeague(withoutHeading(base), base, qualifier)
         }
 
+        /** #930: stub (red run). */
+        fun feedTagTeam(name: String): String? = null
+
         /**
          * #682: [team] without a competition written before it ("Bundesliga Hertha BSC" is "Hertha BSC", "VALIOLIIGA
          * COVENTRY" is "COVENTRY") when that competition is one of ESPN's leagues ([EspnLeagueIndex.leadingName]). Only
