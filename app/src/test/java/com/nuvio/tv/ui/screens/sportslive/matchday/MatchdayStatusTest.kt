@@ -153,6 +153,20 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `a Probably live game a player of ours plays reads Watching and its start`() {
+        val listed = MatchdayGame(row(), MatchdayTier.PROBABLY_LIVE)
+        assertTrue(isWatching(listed, pacers))
+        val started = "Started ${agendaTimeText(START)}"
+        assertEquals(MatchdayStatus("Watching", started), matchdayStatusOf(listed, strings, "Ended", null, NOW, watching = "Watching"))
+        // With no player, or another game playing, the card reads as before.
+        assertEquals(MatchdayStatus("Probably live", started), matchdayStatusOf(listed, strings, "Ended", null, NOW, watching = null))
+        assertFalse(isWatching(listed, item("Lakers @ Celtics", "Basketball")))
+        // A delay keeps ESPN's word even while watched.
+        val delayed = MatchdayGame(row().copy(status = GameStatus.Postponed("Delayed", true)), MatchdayTier.PROBABLY_LIVE)
+        assertEquals("Delayed", matchdayStatusOf(delayed, strings, "Ended", null, NOW, watching = "Watching").word)
+    }
+
+    @Test
     fun `a game waiting for ESPN reads its start, as in Classic`() {
         val started = "Started ${agendaTimeText(START)}"
         assertEquals(MatchdayStatus(started), status(row().copy(status = GameStatus.Checking(START))))

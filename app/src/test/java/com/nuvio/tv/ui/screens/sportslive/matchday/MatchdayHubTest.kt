@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.sportslive.matchday
 
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
+import com.nuvio.tv.core.sportslive.confirmedLive
 import com.nuvio.tv.core.sportslive.scores.EspnFixtures
 import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
 import com.nuvio.tv.core.sportslive.scores.ProtectedGame
@@ -10,6 +11,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
+import com.nuvio.tv.core.sportslive.truth.LiveNowLogic
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
@@ -116,6 +118,25 @@ class MatchdayHubTest {
     fun `listed live with no match is probably live`() {
         val hub = hubOf(listOf(unlisted), emptyMap())
         assertEquals(MatchdayTier.PROBABLY_LIVE, tiers(hub)[unlisted.streamKey])
+    }
+
+    @Test
+    fun `a release build judges the classic list and only a matched game in play is confirmed`() {
+        // MD2 (#1104): the preference is hidden in release, so a stored ESPN-first reads as classic and the truth pass never feeds the board.
+        assertEquals(LiveNowLogic.CLASSIC, LiveNowLogic.effective(LiveNowLogic.ESPN_FIRST, preferenceVisible = false))
+        val built = board(listOf(pacers, unlisted), mapOf(pacers.streamKey to inPlay(pacersEvent)))
+        assertTrue(inputs(listOf(pacers), emptyMap()).truth.isEmpty())
+        val hub = matchdayHubOf(state(listOf(pacers, unlisted)), built, ScoresMode.SHOW, NOW) as MatchdayHub.Ready
+        // Option A: the one test is GameStatus.confirmedLive, and Matchday's tier follows it for every listed-live row.
+        assertEquals(
+            mapOf(pacers.streamKey to true, unlisted.streamKey to false),
+            hub.games.associate { it.row.item.streamKey to it.row.status.confirmedLive }
+        )
+        assertEquals(
+            mapOf(pacers.streamKey to MatchdayTier.LIVE, unlisted.streamKey to MatchdayTier.PROBABLY_LIVE),
+            hub.games.associate { it.row.item.streamKey to it.tier }
+        )
+        assertEquals(listOf(pacers.streamKey), hub.live.map { it.row.item.streamKey })
     }
 
     @Test

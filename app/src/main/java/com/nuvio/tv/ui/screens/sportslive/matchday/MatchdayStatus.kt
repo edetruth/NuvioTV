@@ -41,7 +41,8 @@ internal fun matchdayStatusOf(
         MatchdayTier.PROBABLY_LIVE -> when {
             delay != null -> MatchdayStatus(delay)
             status is GameStatus.Checking || row.awaitingScore -> MatchdayStatus(startText(row, strings, nowMs) ?: strings.checkingScore)
-            else -> MatchdayStatus(strings.probablyLive, startText(row, strings, nowMs) ?: strings.noStartTime)
+            // MD2 (#1104): the game a player of ours plays reads Watching (as tier LIVE does), not Probably live.
+            else -> MatchdayStatus(watching ?: strings.probablyLive, startText(row, strings, nowMs) ?: strings.noStartTime)
         }
         MatchdayTier.SOON -> if (delay != null) MatchdayStatus(delay, kickoff) else soonStatus(row, strings, kickoff, nowMs)
         MatchdayTier.ENDED ->
