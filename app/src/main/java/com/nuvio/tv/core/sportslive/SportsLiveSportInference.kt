@@ -244,7 +244,7 @@ object SportsLiveSportInference {
      * leagues abroad no list here covers whose clubs carry the same nicknames (UK hockey's "Steelers vs Giants", Korean
      * baseball's "Bears vs Lions", UK basketball's "Lions vs Eagles"), so a pair of them proves nothing there: no move.
      */
-    private val MOVABLE_FROM = setOf(SportsLiveSportKind.SOCCER)
+    internal val MOVABLE_FROM = setOf(SportsLiveSportKind.SOCCER)
 
     /**
      * The one loaded league whose list holds both teams of a game no source gives a sport (TV report #5: "Bayern vs

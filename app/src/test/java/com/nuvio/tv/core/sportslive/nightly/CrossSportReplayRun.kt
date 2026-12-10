@@ -22,12 +22,17 @@ import org.junit.Test
  * (nickname = last word). Writes NUVIO_REPLAY_OUT: `C` (a card whose sport/filter/event changed), `M` (a merge that
  * differs), `N` (steps, cards). Listing text: stays in the private lab folder. No network.
  */
-class CrossSportReplayRun {
+open class CrossSportReplayRun {
+    /** The rule compared: off for the before side, on for the after side (always left on). */
+    protected open fun toggle(on: Boolean) {
+        SportsLiveSportInference.crossSportOn = on
+    }
+
     @Test
     fun run() {
         val series = System.getenv("NUVIO_REPLAY_SERIES")?.takeIf { it.isNotBlank() }
         val out = System.getenv("NUVIO_REPLAY_OUT")?.takeIf { it.isNotBlank() }
-        assumeTrue("cross-sport replay: env unset", series != null && out != null)
+        assumeTrue("${javaClass.simpleName}: env unset", series != null && out != null)
         val stride = System.getenv("NUVIO_REPLAY_STRIDE")?.toIntOrNull()?.coerceAtLeast(1) ?: 4
         File(out!!).bufferedWriter(Charsets.UTF_8).use { writer ->
             for (path in series!!.split(',').map(String::trim).filter(String::isNotEmpty)) {
@@ -42,7 +47,7 @@ class CrossSportReplayRun {
                     val items = NightlySeriesFormat.items(step)
                     val order = items.map { it.addonId }.distinct()
                     fun side(on: Boolean): Map<String, Triple<SportsLiveItem, String?, String?>> {
-                        SportsLiveSportInference.crossSportOn = on
+                        toggle(on)
                         try {
                             val list = SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.LIVE_NOW, step.atMs, order) +
                                 SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.UPCOMING, step.atMs, order)
@@ -52,7 +57,7 @@ class CrossSportReplayRun {
                                 key to Triple(shown, SportsLiveSportKind.filterKeyOf(shown)?.removePrefix("\u0000"), NightlySeriesFormat.attach(step, shown, matcher)?.id)
                             }
                         } finally {
-                            SportsLiveSportInference.crossSportOn = true
+                            toggle(true)
                         }
                     }
                     val before = side(false)
