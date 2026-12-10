@@ -116,6 +116,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         com.nuvio.tv.core.sportslive.debug.ShownGamesLog.install(this) // Fork T8: debug builds list the games shown, for the day review
         com.nuvio.tv.core.sportslive.SportsLiveJankWatchdog.install() // Fork #207: debug builds log slow main-thread messages
         registerActivityLifecycleCallbacks(com.nuvio.tv.core.usenet.UsenetAppLifecycle())
+        com.nuvio.tv.core.sportslive.SportsLiveAppForeground.install(this) // Fork #1209: the live scores' return grace stops in the background
         SentryInitializer.start(this, sentrySettingsDataStore)
         PluginRuntimeHooks.onApplicationCreate(this)
         androidTvChannelSyncService.start()
