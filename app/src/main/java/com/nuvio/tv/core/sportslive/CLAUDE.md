@@ -54,7 +54,7 @@ How to use this note (live.36, #1105):
 ## Matching, names, time, days
 | Piece | file:symbol | Use it for | Never | Guard test |
 |---|---|---|---|---|
-| Card to ESPN game | `scores/ScoreMatcher.kt:ScoreMatcher` (`isStrongSide`) | match a listing to an ESPN event | match by title text in a view | none yet |
+| Card to ESPN game | `scores/ScoreMatcher.kt:ScoreMatcher` (`isStrongSide`; stated-sport veto `ScoreCard.statedSports` + `allows`, #1174) | match a listing to an ESPN event; never another sport than the card states | match by title text in a view; a second "names another sport" test | none yet |
 | Matched events | `SportsLiveMatchedEvents.kt:SportsLiveMatchedEvents` | copies matched to one event merge | merge by addon title | none yet |
 | Team names | `SportsLiveTeams.kt:SportsLiveTeams` (parse, normalise, matches, canonicalise, follows*) | sides of a game, "is this my team" | `split(" vs ")` or own lowercasing | SportsLiveSingleSourceGuardTest 10 |
 | Title cleanup switch | `SportsLiveTitleCleanup.kt:TITLE_CLEANUP_V2` (+ `on`), `SportsLiveTitleNoise.kt:clean`, `scores/ScoreMatcher.kt:leagueHeadingTeam` | live.36 title cleanup (glued date, heading before a game, league heading for lists and merge) | read a league heading or a title date in another reader | none yet |

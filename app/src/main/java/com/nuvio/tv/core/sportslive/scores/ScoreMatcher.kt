@@ -4,6 +4,7 @@ import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.core.sportslive.Memo
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
+import com.nuvio.tv.core.sportslive.SportsLiveSportInference
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.SportsLiveSquad
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
@@ -50,7 +51,13 @@ data class ScoreCard(
      * #719 (review B3): no copy states the sport and the lists inferred one ([SportsLiveItem.sportInferred]): such a card
      * can't be held to ±45 min when it has no time of day of its own, so an undated or date-only one takes no game.
      */
-    val sportInferred: Boolean = false
+    val sportInferred: Boolean = false,
+    /**
+     * #1174: the ESPN sports ([EspnLeague.sport]) the card's own texts state ([statedSports]); null when they state none.
+     * The matcher never gives the card a game of another sport ([ScoreMatcher] veto). Read from the item on every
+     * [from], never kept apart.
+     */
+    val sports: Set<String>? = null
 ) {
     companion object {
         /**
@@ -68,9 +75,73 @@ data class ScoreCard(
                 qualifier = SportsLiveSquad.ofItem(item, EspnLeagueMap::namesCompetition),
                 listingVeto = SportsLiveSquad.union(SportsLiveSquad.ofCatalog(item), SportsLiveSquad.ofTitles(item)),
                 sportStated = statesSport(item),
-                sportInferred = !statesSport(item) && (listOf(item) + item.alternates).any { it.sportInferred }
+                sportInferred = !statesSport(item) && (listOf(item) + item.alternates).any { it.sportInferred },
+                sports = statedSports(item)
             )
         }
+
+        /**
+         * #1174 (after NuvioPlusIPTV's "names another sport" veto): the ESPN sports [item]'s own texts state, over it and
+         * its merged copies (union; a mixed card keeps every sport one copy states). Read: a copy's sport word and genres
+         * (not a copy whose sport the lists inferred, as [statesOwnSport]), its title, description and catalog name, each
+         * only when it names ONE sport ([SportsLiveSportKind.single]: "Live Sports (Soccer, Tennis)" states none). A bare
+         * "Football" is soccer or American football ([SportsLiveSportKind.saysBareFootball], #206). A sport with no kind
+         * here ([SportsLiveSportKind.namesOtherSport] in a sport word, genre or catalog name; [NO_FEED_SPORT] anywhere, unless the text lists several sports of a kind, #1201)
+         * states that sport, so no team-sport game fits. #1091/#1167: a copy's inferred sport counts too when every
+         * stated one may be overruled ([SportsLiveSportInference.MOVABLE_FROM]: soccer). Null: none stated.
+         */
+        fun statedSports(item: SportsLiveItem): Set<String>? {
+            val copies = listOf(item) + item.alternates
+            val kinds = LinkedHashSet<SportsLiveSportKind>()
+            val others = LinkedHashSet<String>()
+            var bareFootball = false
+            for (copy in copies) {
+                val own = if (copy.sportInferred) emptyList() else listOfNotNull(copy.sport) + copy.meta.genres
+                // A title or description may name a club ("Athletics"), so only the no-feed words count there.
+                val texts = (own + copy.catalogName).map { it to true } + listOfNotNull(copy.meta.name, copy.meta.description).map { it to false }
+                for ((text, wide) in texts) {
+                    val folded = text.lowercase()
+                    // A no-feed league word stands alone ("Gaelic Football" is no soccer); a plain other-sport word only when
+                    // the text names no sport of a kind too ("Football & Handball", "Handball Bundesliga" state nothing).
+                    if (NO_FEED_SPORT.containsMatchIn(folded)) {
+                        // #1201: a list of several sports ("Live Sports (Soccer, AFL, Tennis)") states none; beside one sport of a
+                        // kind ("Gaelic Football", "Esports Football", "NFL, Esports") it still states the no-feed one.
+                        val rest = folded.replace(NO_FEED_SPORT, " ")
+                        if (SportsLiveSportKind.of(rest) == null || SportsLiveSportKind.single(rest) != null) others += OTHER_SPORT
+                        continue
+                    }
+                    if (wide && SportsLiveSportKind.namesOtherSport(text)) {
+                        if (SportsLiveSportKind.of(text) == null) others += if ("volley" in folded) "volleyball" else OTHER_SPORT
+                        continue
+                    }
+                    kinds += SportsLiveSportKind.single(text) ?: continue
+                    if (SportsLiveSportKind.saysBareFootball(text)) bareFootball = true
+                }
+            }
+            if (kinds.isEmpty() && others.isEmpty()) return null
+            if (others.isEmpty() && kinds.all { it in SportsLiveSportInference.MOVABLE_FROM }) {
+                copies.filter { it.sportInferred }.mapNotNullTo(kinds) { SportsLiveSportKind.single(it.sport) }
+            }
+            if (bareFootball) kinds += SportsLiveSportKind.FOOTBALL
+            return others + kinds.map(::espnSport)
+        }
+
+        /** The ESPN sport id a [SportsLiveSportKind] is filed under; a sport with no ESPN team feed keeps its own name. */
+        private fun espnSport(kind: SportsLiveSportKind): String = when (kind) {
+            SportsLiveSportKind.MOTORSPORT -> "racing"
+            else -> kind.name.lowercase()
+        }
+
+        private const val OTHER_SPORT = "other"
+
+        /**
+         * Sports with no [SportsLiveSportKind] and no ESPN team feed, from NuvioPlusIPTV's sport word table (SportsMatcher
+         * SPORT_NAMES, GPL-3.0, credit: homelessbrian/NuvioPlusIPTV): Aussie rules ("Lions vs Eagles" is Brisbane vs West
+         * Coast), Gaelic games, handball competitions, esports, horse racing.
+         */
+        private val NO_FEED_SPORT = Regex(
+            """aussie rules|australian football|\baflw?\b|gaelic|hurling|camogie|\bgaa\b|\behf\b|starligue|esports|horse racing"""
+        )
 
         /** See [sportStated]: any copy [statesOwnSport]. */
         fun statesSport(item: SportsLiveItem): Boolean = (listOf(item) + item.alternates).any(::statesOwnSport)
@@ -163,21 +234,36 @@ class ScoreMatcher(
     }
 
     // [teams], [startMs]: the card's sides and start when it was matched (#682: a listing id an add-on reuses for another game,
-    // both teams other at another start, is another card). [squad], [veto], [stated]: the card's squad, veto and stated sport when it was matched (#720, #719).
+    // both teams other at another start, is another card). [squad], [veto], [stated], [sports]: the card's squad, veto, stated sport
+    // and the sports its texts state when it was matched (#720, #719, #1201).
     private data class Cached(
         val day: LocalDate, val eventId: String, val teams: TeamPair, val startMs: Long?, val squad: String?, val veto: String?,
-        val stated: Boolean
+        val stated: Boolean, val sports: Set<String>?
     ) {
         fun sameListing(card: ScoreCard): Boolean =
             startMs == card.startMs || teams.home == card.teams.home || teams.away == card.teams.away
 
-        // #720, #719: only while the card's squad, veto and stated sport are the ones it was matched with (a copy merged in or a sport inferred later may change them).
-        fun sameSquad(card: ScoreCard): Boolean = squad == card.qualifier && veto == card.listingVeto && stated == card.sportStated
+        // #720, #719, #1201: only while the card's squad, veto and stated sports are the ones it was matched with (a copy merged in or a sport inferred later may change them).
+        fun sameSquad(card: ScoreCard): Boolean =
+            squad == card.qualifier && veto == card.listingVeto && stated == card.sportStated && sports == card.sports
     }
 
     private val cache = ConcurrentHashMap<String, Cached>()
 
-    fun match(card: ScoreCard, events: List<ScoreSnapshot>, nowMs: Long): ScoreSnapshot? {
+    /** [card]'s game among [events] (see the class), never one of a sport its texts rule out ([allows], #1174). */
+    fun match(card: ScoreCard, events: List<ScoreSnapshot>, nowMs: Long): ScoreSnapshot? =
+        pick(card, events, nowMs)?.takeIf { allows(card, it) }
+
+    /**
+     * #1174: [event] is of a sport [card]'s own texts allow ([ScoreCard.sports]; none stated: any). Applied to the pick of
+     * every path that gives a score, a state or a start, never before it: a refused game is no game, and the veto never
+     * makes another one win (two sports' games tied still give none). Reads that only refuse or keep a card listed
+     * ([meets], [meetsInSeveralSports], [touches], [soleOn]'s second meeting) read every sport.
+     */
+    private fun allows(card: ScoreCard, event: ScoreSnapshot): Boolean =
+        !statedSportVetoOn || card.sports?.contains(event.league.sport) != false
+
+    private fun pick(card: ScoreCard, events: List<ScoreSnapshot>, nowMs: Long): ScoreSnapshot? {
         val zoneId = zone()
         val start = card.startMs
         val timed = start != null && card.hasTimeOfDay
@@ -214,8 +300,10 @@ class ScoreMatcher(
             if (BuildConfig.IS_DEBUG_BUILD) Log.d(TAG, "no match: ${card.teams.home} / ${card.teams.away}")
             return null
         }
+        // #1201: a pick the veto refuses is no match, so it is not cached either (a game of the stated sport may answer later).
+        if (!allows(card, best)) return best
         if (cache.size >= MAX_CACHED) cache.clear()
-        cache[card.key] = Cached(day, best.eventId, card.teams, card.startMs, card.qualifier, card.listingVeto, card.sportStated)
+        cache[card.key] = Cached(day, best.eventId, card.teams, card.startMs, card.qualifier, card.listingVeto, card.sportStated, card.sports)
         return best
     }
 
@@ -312,7 +400,7 @@ class ScoreMatcher(
      * women's-feed game never takes a card that names no women's side. Null otherwise.
      */
     fun laterMeeting(card: ScoreCard, events: List<ScoreSnapshot>, nowMs: Long): ScoreSnapshot? {
-        val only = onlyMeeting(card, events) ?: return null
+        val only = onlyMeeting(card, events)?.takeIf { allows(card, it) } ?: return null
         val start = only.startMs!!
         if (only.state != ScoreState.PRE || !only.timeValid || start <= nowMs + LATER_LEAD_MS || start > nowMs + LATER_MAX_MS) return null
         return only
@@ -326,7 +414,7 @@ class ScoreMatcher(
      */
     fun slippedMeeting(card: ScoreCard, events: List<ScoreSnapshot>, aheadMs: Long): ScoreSnapshot? {
         val start = card.startMs?.takeIf { card.hasTimeOfDay } ?: return null
-        val only = onlyMeeting(card, events) ?: return null
+        val only = onlyMeeting(card, events)?.takeIf { allows(card, it) } ?: return null
         return only.takeIf { it.timeValid && it.startMs!! - start > aheadMs && it.startMs - start <= OFFSET_WINDOW_MS }
     }
 
@@ -359,7 +447,7 @@ class ScoreMatcher(
         val only = among
             .filter { event -> event.startMs != null && abs(event.startMs - start) <= windowMs && score(home, away, event) != null }
             .distinctBy { it.eventId }
-            .singleOrNull() ?: return null
+            .singleOrNull()?.takeIf { allows(card, it) } ?: return null
         return soleOn(card, home, away, only, EspnDay.of(start - windowMs), EspnDay.of(start + windowMs), slate, held, loaded)
     }
 
@@ -387,7 +475,7 @@ class ScoreMatcher(
         val only = among
             .filter { event -> event.startMs != null && event.startMs >= from && event.startMs < until && score(home, away, event) != null }
             .distinctBy { it.eventId }
-            .singleOrNull() ?: return null
+            .singleOrNull()?.takeIf { allows(card, it) } ?: return null
         if (only.state != ScoreState.POST || !only.isFinal) return null
         return soleOn(card, home, away, only, today, today, slate, held, loaded)
     }
@@ -415,7 +503,7 @@ class ScoreMatcher(
         val only = among
             .filter { event -> event.startMs != null && event.startMs >= from && event.startMs < until && score(home, away, event) != null }
             .distinctBy { it.eventId }
-            .singleOrNull() ?: return null
+            .singleOrNull()?.takeIf { allows(card, it) } ?: return null
         if (only.state != ScoreState.IN && !(only.state == ScoreState.POST && only.isFinal)) return null
         // B4: a TBD time (ESPN's midnight placeholder) is no kickoff.
         if (!only.timeValid) return null
@@ -763,6 +851,11 @@ class ScoreMatcher(
         private const val OFFSET_WINDOW_MS = 14 * 60 * 60 * 1000L
         /** No other meeting of the pair may be this close to the card's start for [OFFSET_WINDOW_MS] to apply. */
         private const val UNIQUE_WINDOW_MS = OFFSET_WINDOW_MS + 24 * 60 * 60 * 1000L
+        /** Off only in the feed-lab replay's before side (StatedSportVetoReplayRun), so one build shows before and after (#1174). */
+        @androidx.annotation.VisibleForTesting
+        @Volatile
+        internal var statedSportVetoOn = true
+
         /** How close to a timed card's start a game must be to win a tie with another league's game (#163). */
         internal const val TIE_BREAK_MS = 45 * 60 * 1000L
         /** A game ESPN schedules further ahead than this is not live, whatever its addon says (live.20). */
