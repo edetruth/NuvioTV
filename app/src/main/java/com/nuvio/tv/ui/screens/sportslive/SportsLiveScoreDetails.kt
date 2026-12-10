@@ -35,8 +35,10 @@ internal fun rememberScoreDetailsStrings(): ScoreDetailsStrings {
     val pen = stringResource(R.string.sports_live_details_scorer_pen)
     val og = stringResource(R.string.sports_live_details_scorer_og)
     val separator = stringResource(R.string.sports_live_details_separator)
-    return remember(scoreline, sides, ot, otN, et, so, empty, scorer, pen, og, separator) {
-        ScoreDetailsStrings(scoreline, sides, ot, otN, et, so, empty, scorer, pen, og, separator)
+    val tennisSets = stringResource(R.string.sports_live_tennis_sets)
+    val tennisScore = stringResource(R.string.sports_live_tennis_score)
+    return remember(scoreline, sides, ot, otN, et, so, empty, scorer, pen, og, separator, tennisSets, tennisScore) {
+        ScoreDetailsStrings(scoreline, sides, ot, otN, et, so, empty, scorer, pen, og, separator, tennisSets, tennisScore)
     }
 }
 

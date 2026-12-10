@@ -89,14 +89,14 @@ internal object SportsLiveHomeMeta {
             DrawnCardFooter(
                 lead = chip.clock?.let { gameClockText(it, halves) } ?: liveWord,
                 live = true,
-                trailing = chip.score?.let { DrawnCardTrailing.Score(String.format(strings.score, it.first, it.second)) }
+                trailing = chip.score?.let { DrawnCardTrailing.Score(it.text(strings)) }
             )
         }
         ScoreChip.Hidden -> DrawnCardFooter(lead = liveWord, live = true, trailing = DrawnCardTrailing.Note(strings.hidden))
         is ScoreChip.Final -> DrawnCardFooter(
             // The game grammar's final words (live.24): "Final · OT", never ESPN's bare "OT" or "Final/OT".
             lead = ScoreChips.finalWords(chip.note, strings.finalNote),
-            trailing = DrawnCardTrailing.Score(String.format(strings.score, chip.score.first, chip.score.second))
+            trailing = DrawnCardTrailing.Score(chip.score.text(strings))
         )
         is ScoreChip.Status -> DrawnCardFooter(lead = strings.offWord(chip.text))
         // #215, live.24 grammar: a live game with no score of ours reads "● Live · No score yet", never "Listed live".
@@ -125,7 +125,7 @@ internal object SportsLiveHomeMeta {
         is ScoreChip.Live -> {
             val clock = chip.clock?.let { gameClockText(it, halves) }
             val score = chip.score?.let { score ->
-                val numbers = String.format(strings.score, score.first, score.second)
+                val numbers = score.text(strings)
                 val first = art?.first?.short?.takeIf { it.length <= ABBREVIATION_MAX }
                 val second = art?.second?.short?.takeIf { it.length <= ABBREVIATION_MAX }
                 if (first != null && second != null) "$first $numbers $second" else numbers

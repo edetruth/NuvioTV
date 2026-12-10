@@ -33,6 +33,7 @@ import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveEventMarkIcon
 import com.nuvio.tv.ui.screens.sportslive.TeamLogoSlot
+import com.nuvio.tv.ui.screens.sportslive.rememberScoreChipStrings
 import com.nuvio.tv.ui.screens.sportslive.rememberTeamLogoPair
 import com.nuvio.tv.ui.screens.sportslive.boardTagText
 import com.nuvio.tv.ui.screens.sportslive.singleLineTitle
@@ -178,7 +179,7 @@ internal fun MatchdayStage(
             }
             if (!noScore && (tennis == null || names == null)) status.score?.let { score ->
                 Text(
-                    text = "${score.first} - ${score.second}",
+                    text = if (score.score.sets) score.text(rememberScoreChipStrings()) else "${score.first} - ${score.second}",
                     style = SportsLiveTokens.style(SportsLiveTokens.Type.HeroScore),
                     color = Colors.TextPrimary,
                     maxLines = 1

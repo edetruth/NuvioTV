@@ -77,7 +77,10 @@ private fun liveStatus(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Lo
     // A live tennis match draws its set columns from the row (#989), so it never says "No score yet" above them (#1058 F4).
     if (scores !is ScoreboardScores.Shown && clock == null && row.tennis == null) return MatchdayStatus(strings.live, watching ?: strings.listedLive, live = true)
     val period = lines?.secondary
-    val detail = if (clock != null && period != null) String.format(strings.clockPeriod, clock, period) else clock
+    val clockDetail = if (clock != null && period != null) String.format(strings.clockPeriod, clock, period) else clock
+    // A tennis match words its score as every surface does, "Sets 0-0 · Games 0-3", so the card never shows one number two ways (#1215).
+    val tennisScore = (scores as? ScoreboardScores.Shown)?.takeIf { it.score.sets }?.text(strings.chip)
+    val detail = listOfNotNull(clockDetail, tennisScore).joinToString(" · ").ifEmpty { null }
     return MatchdayStatus(strings.live, detail, scores as? ScoreboardScores.Shown, live = true)
 }
 

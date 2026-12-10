@@ -85,7 +85,7 @@ internal fun guideRowOf(
     suffix: String? = null,
     individual: Boolean = false,
     codeOf: (String) -> String? = { null },
-    scoreText: (Int, Int) -> String = { first, second -> "$first–$second" }
+    scoreText: (ScoreboardScores.Shown) -> String = { it.text(strings.chip) }
 ): GuideRow {
     val status = scoreboardStatusLines(board, strings, kickoff)
     val scores = scoreboardScoresOf(board.chip)
@@ -106,7 +106,7 @@ internal fun guideRowOf(
         secondRank = second?.rank,
         title = if (game) null else panelTitleOf(board.item),
         suffix = if (game) null else suffix,
-        score = shown?.let { scoreText(it.first, it.second) },
+        score = shown?.let(scoreText),
         scoreHidden = scores is ScoreboardScores.Hidden,
         time = guideTimeText(status, halves),
         live = status.live,

@@ -202,16 +202,16 @@ class ScoreDetailsTest {
     }
 
     @Test
-    fun `a live tennis headline shows the games its row shows, never a sets-won 0-0 (N3)`() {
+    fun `a live tennis headline words sets and games like every surface (1215)`() {
         val firstSet = tennis(listOf(TennisSet(2)), listOf(TennisSet(1)), firstWon = 0, secondWon = 0)
         val details = shown(item("Carlos Alcaraz vs Flavio Cobolli", sport = "Tennis"), firstSet)
-        assertEquals("Alcaraz 2–1 Cobolli", ScoreDetailsBuilder.scorelineText(details, strings))
+        assertEquals("Alcaraz – Cobolli · Sets 0–0 · Games 2–1", ScoreDetailsBuilder.scorelineText(details, strings))
         // The card's order decides whose games come first.
         val flipped = shown(item("Flavio Cobolli vs Carlos Alcaraz", sport = "Tennis"), firstSet)
-        assertEquals("Cobolli 1–2 Alcaraz", ScoreDetailsBuilder.scorelineText(flipped, strings))
+        assertEquals("Cobolli – Alcaraz · Sets 0–0 · Games 1–2", ScoreDetailsBuilder.scorelineText(flipped, strings))
         // A finished set and the one being played.
         val secondSet = tennis(listOf(TennisSet(6, won = true), TennisSet(3)), listOf(TennisSet(4), TennisSet(1)), firstWon = 1, secondWon = 0)
-        assertEquals("Alcaraz 6–4 3–1 Cobolli", ScoreDetailsBuilder.scorelineText(shown(item("Carlos Alcaraz vs Flavio Cobolli", sport = "Tennis"), secondSet), strings))
+        assertEquals("Alcaraz – Cobolli · Sets 1–0 · Games 3–1", ScoreDetailsBuilder.scorelineText(shown(item("Carlos Alcaraz vs Flavio Cobolli", sport = "Tennis"), secondSet), strings))
         // Other sports keep their scoreline.
         assertNull(shown(item("Indiana Pacers at Philadelphia 76ers"), pacers).tennisSets)
     }
