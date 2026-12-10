@@ -23,6 +23,9 @@ sources:
   - resource: issue:#362
   - resource: issue:#638
   - resource: notes:plan-117-256.md
+  - resource: issue:#787
+  - resource: issue:#1073
+  - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/EspnLeagueIndex.kt
   - resource: issue:#686
   - resource: issue:#705
   - resource: notes:plan-live32-item1.md
@@ -165,3 +168,4 @@ replays with their own lifetime rule (below).
 
 # Known gaps
 * Catch up's own selection rules (`CatchUp.select`) are in [Catch up](/sports-live/catch-up.md).
+- A competition of ESPN's league list written after a team ("Sassuolo Coppa Italia", "Feyenoord UEFA Champions League Football") comes off the side and is the row's league; the crest is looked up on the clean name, so Today rows get crests like Yesterday rows. Women's and youth competitions are never cut; a team no list names gets no crest. Behind TITLE_CLEANUP_V2 (live.37 L1, #787 #1073)
