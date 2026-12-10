@@ -49,14 +49,19 @@ internal fun SportsLiveMatchdayFace(
     val guideState by viewModel.screenState.collectAsStateWithLifecycle()
     val channelBrowse by viewModel.channelBrowse.collectAsStateWithLifecycle()
     val results by resultsViewModel.uiState.collectAsStateWithLifecycle()
-    val leaves = matchdayGuideBackLeaves(guideState.selectedTab, guideState.moreLiveOpen, channelBrowse != null, results.jump != null)
+    // Upcoming day bar focus, hoisted from the guide screen (#1152): Back there moves focus to the list, it does not leave.
+    val dayBarHasFocusState = remember { mutableStateOf(false) }
+    val leaves = matchdayGuideBackLeaves(
+        guideState.selectedTab, guideState.moreLiveOpen, channelBrowse != null, results.jump != null, dayBarHasFocusState.value
+    )
     if (fullGuide) {
-        SportsLiveClassicFace(navController)
+        SportsLiveClassicFace(navController, dayBarHasFocusState)
         // Registered after the guide's own handlers, so it wins: Back from the guide returns here in one press. Without this the
         // guide's list took Back first and only moved focus to its tab row, so Matchday needed a second press (#1002).
         BackHandler(enabled = leaves) {
             backFromGuide = true
             fullGuide = false
+            dayBarHasFocusState.value = false
         }
     } else {
         MatchdayScreen(
