@@ -554,11 +554,11 @@ object SportsLiveItemBucketer {
                     IdVerdict.SAME -> when (idGuardFailureOfViews(viewA, viewB, nowMs, directory)) {
                         null -> true.also { byIds = true }
                         // A copy of unknown sport: its teams were read in the other copy's league; names decide.
-                        SPORT_UNKNOWN -> sameGame(primary, item, nowMs)
+                        SPORT_UNKNOWN -> sameGame(primary, item, nowMs, directory)
                         else -> false
                     }
                     IdVerdict.DIFFERENT -> false
-                    IdVerdict.UNKNOWN -> sameGame(primary, item, nowMs)
+                    IdVerdict.UNKNOWN -> sameGame(primary, item, nowMs, directory)
                 }
             }
             if (index < 0) {
@@ -750,9 +750,9 @@ object SportsLiveItemBucketer {
     private fun mergedSport(primary: SportsLiveItem, alternates: List<SportsLiveItem>): String? =
         SportsLiveTeams.knownSport(primary) ?: alternates.firstNotNullOfOrNull(SportsLiveTeams::knownSport) ?: primary.sport
 
-    private fun sameGame(a: SportsLiveItem, b: SportsLiveItem, nowMs: Long): Boolean {
-        val teamsA = a.teams?.let(::withoutFeedLetter) ?: return false
-        val teamsB = b.teams?.let(::withoutFeedLetter) ?: return false
+    private fun sameGame(a: SportsLiveItem, b: SportsLiveItem, nowMs: Long, directory: TeamDirectory): Boolean {
+        val teamsA = a.teams?.let { withoutFeedLetter(a, it, directory) } ?: return false
+        val teamsB = b.teams?.let { withoutFeedLetter(b, it, directory) } ?: return false
         // A copy on a women's competition is never one game with a men's copy; with a copy that names no gender, both
         // are read as women's sides (#174): "Arsenal vs OL Lyonnes" (Football) is "Arsenal W vs OL Lyonnes W" (UWCL).
         val menA = saysMen(a)
@@ -775,14 +775,16 @@ object SportsLiveItemBucketer {
     /**
      * #1228: [teams] without a feed letter one side carries ("Vikings vs Patriots A", feeds A and B of one game), for the
      * name rules. Only "A", and only when the other side has none: "India A vs England A" is two A sides, and "B" (a
-     * reserve side, "Barcelona B") and "W" (women's) are squads, never cut.
+     * reserve side, "Barcelona B") and "W" (women's) are squads, never cut. And only when the side without it is a team
+     * of [item]'s leagues in the team directory ("Patriots"): "Bangladesh A vs Hong Kong" is cricket's A side.
      */
-    private fun withoutFeedLetter(teams: TeamPair): TeamPair {
+    private fun withoutFeedLetter(item: SportsLiveItem, teams: TeamPair, directory: TeamDirectory): TeamPair {
         val home = FEED_LETTER.find(teams.home)
         val away = FEED_LETTER.find(teams.away)
+        fun team(side: String) = side.takeIf { cut -> TeamDirectory.leaguesFor(item).any { directory.teamId(it, cut) != null } }
         return when {
-            home != null && away == null -> teams.copy(home = teams.home.substring(0, home.range.first))
-            away != null && home == null -> teams.copy(away = teams.away.substring(0, away.range.first))
+            home != null && away == null -> team(teams.home.substring(0, home.range.first))?.let { teams.copy(home = it) } ?: teams
+            away != null && home == null -> team(teams.away.substring(0, away.range.first))?.let { teams.copy(away = it) } ?: teams
             else -> teams
         }
     }
@@ -901,12 +903,12 @@ object SportsLiveItemBucketer {
         return when (idVerdict(a, b, directory)) {
             IdVerdict.SAME -> when (val failure = idGuardFailure(a, b, nowMs, directory)) {
                 null -> null
-                SPORT_UNKNOWN -> if (sameGame(a, b, nowMs)) null else "same team ids, sport unknown, names differ"
+                SPORT_UNKNOWN -> if (sameGame(a, b, nowMs, directory)) null else "same team ids, sport unknown, names differ"
                 else -> "same team ids, $failure"
             }
             IdVerdict.DIFFERENT -> "different team ids"
             IdVerdict.UNKNOWN -> when {
-                sameGame(a, b, nowMs) -> null
+                sameGame(a, b, nowMs, directory) -> null
                 !sportsAgree(a, b) -> "no team id, sport mismatch"
                 EspnLeagueMap.otherGender(a, b) -> "no team id, gender rule"
                 !squadsAgree(a, b) -> "no team id, squad rule"

@@ -193,7 +193,11 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   and score. A sport any copy states wins. The club list only ever takes a claim away (never resolves or merges a team,
   nor gives a code); while it is missing nothing changes. One club of the two ("Real Madrid vs Alavés") stays football.
 - Live now and Home share one bucketing and importance order (followed first, then My sports tiers); copies of one game from
-  several addons merge into one row with a stream count.
+  several addons merge into one row with a stream count. #1228: a national side written in another language ("Danmark",
+  "Dänemark", "Tanska" = Denmark; never a word that is also English or a club's, such as "Island" or "Polonia") is one side;
+  a feed letter "A" on one side only ("Vikings vs Patriots A") is read without it ("B" and "W" are squads, never cut), and
+  the row shows the copy whose sides resolve to ESPN teams; a card matched by the #749 sole-meeting rule merges with the
+  other copies of that ESPN game while the match holds (forgotten on the first pass it has no match).
 - **A league name written before a team** (#682, owner 2026-12-02, narrow version): when a side begins with a competition
   of ESPN's league index ("Bundesliga Hertha Berlin", "2. BUNDESLIGA BRAUNSCHWEIG", "SERIE A| LAZIO") or a feed's own name
   for one of those leagues, kept as data and each seen on feed-lab listings ("VALIOLIIGA COVENTRY": Finnish for the Premier

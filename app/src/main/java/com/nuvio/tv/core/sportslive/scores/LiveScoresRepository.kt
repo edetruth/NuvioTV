@@ -440,8 +440,8 @@ class LiveScoresRepository internal constructor(
     private val soleBoards = HashMap<String, List<ScoreFeed>>()
 
     /**
-     * #1228: the source keys a sole-meeting match recorded on its ESPN game ([SportsLiveMatchedEvents]), so copies of one game
-     * are one row; forgotten on the first pass that gives the card no match (fail closed). Guarded by [lock].
+     * #1228: the source keys a sole-meeting or no-sport near match recorded on its ESPN game ([SportsLiveMatchedEvents]), so
+     * copies of one game are one row; forgotten on the first pass that gives the card no match (fail closed). Guarded by [lock].
      */
     private val soleRecorded = HashSet<String>()
     /** The profile's Score delay, and Real-time scores (Q18): the delay while no video plays. */
@@ -1729,6 +1729,16 @@ class LiveScoresRepository internal constructor(
         val fresh by lazy { needed.toList().mapNotNull { feed -> feeds[feed]?.let { slipBoard(feed, it, nowMs) } } }
         for (entry in piggybacks) {
             val near = piggybackMatch(entry, polled)
+            // #1228: a no-sport card's near match (sole meeting included) is recorded on its game, so its copies merge (one ESPN
+            // game = one row); forgotten on the first pass it has none. Never a slipped start hint.
+            val sources = listOf(entry.card.key) + entry.liveKeys
+            if (near != null) {
+                SportsLiveMatchedEvents.shared.record(sources, near, nowMs)
+                soleRecorded += sources
+            } else if (sources.any { it in soleRecorded }) {
+                SportsLiveMatchedEvents.shared.forget(sources)
+                soleRecorded -= sources.toSet()
+            }
             val match = near ?: slippedMatch(entry, fresh) ?: continue
             // #659: a slipped listing's game is served as ESPN has it, found again each refresh; its start is never kept.
             // #749 B4/B6: a sole-meeting match keeps its boards polled and leaves no start or source clock behind.
