@@ -34,6 +34,10 @@ import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.GameIdentities
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
+import com.nuvio.tv.ui.screens.sportslive.guideRowOf
+import com.nuvio.tv.ui.screens.sportslive.panelLineOf
+import com.nuvio.tv.ui.screens.sportslive.scoreboardScoresOf
+import com.nuvio.tv.ui.screens.sportslive.stageArtStatus
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoard
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardInputs
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardScores
