@@ -280,8 +280,9 @@ object SportsLiveTeams {
         if (plain != MergeMatch.NONE || !SportsLiveTitleCleanup.on) return plain
         // live.36 T1 (#682 report 53): a side written after a known league heading ("BUNDESLIIGA BAYERN MUNCHEN") is also
         // read as its team, as the score matcher reads it (same guards: no squad, no women's or youth league).
-        val x = ScoreMatcher.leagueHeadingTeam(a)
-        val y = ScoreMatcher.leagueHeadingTeam(b)
+        // #930: a feed tag after the side ("REAL MADRID DK") is read the same way.
+        val x = ScoreMatcher.leagueHeadingTeam(a) ?: ScoreMatcher.feedTagTeam(a)
+        val y = ScoreMatcher.leagueHeadingTeam(b) ?: ScoreMatcher.feedTagTeam(b)
         if (x == null && y == null) return plain
         return mergeMatchAsWritten(x ?: a, y ?: b)
     }

@@ -311,7 +311,7 @@ class TitleCleanupV2Test {
         v2(on = false) {
             assertNull(ScoreMatcher.feedTagTeam("REAL MADRID DK"))
             assertNull(match("⏱️ ATHLETIC CLUB vs REAL MADRID DK", listOf(unknown("m1", athletic, madrid))))
-            assertEquals(SportsLiveTeams.MergeMatch.NONE, SportsLiveTeams.mergeMatch("REAL MADRID DK", "Real Madrid"))
+            assertNull(spain().resolve(esp1, "REAL MADRID DK"))
         }
     }
 

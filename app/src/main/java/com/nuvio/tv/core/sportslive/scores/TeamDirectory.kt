@@ -409,9 +409,11 @@ class TeamDirectory(
         headedCandidates(entry, league, side).singleOrNull()?.let(entry.teams::get)
 
     // The indexes of [entry]'s teams that [side]'s team after its league heading names, as [resolveHeaded] reads them
-    // (#1130: [teamIdsNaming] reads the same); empty with the switch off.
+    // (#1130: [teamIdsNaming] reads the same); empty with the switch off. #930: a side with a feed tag after it ("REAL MADRID
+    // DK") names the team without the tag ([ScoreMatcher.feedTagTeam]), in any league.
     private fun headedCandidates(entry: Entry, league: EspnLeague, side: String): List<Int> {
         if (!SportsLiveTitleCleanup.on) return emptyList()
+        ScoreMatcher.feedTagTeam(side)?.let { return candidates(entry, league, it) }
         val heading = EspnLeagueIndex.leadingName(side)?.first ?: return emptyList()
         if (heading.sport != league.sport) return emptyList()
         val team = ScoreMatcher.leagueHeadingTeam(side) ?: return emptyList()
