@@ -16,6 +16,7 @@ import com.nuvio.tv.domain.model.SportsLiveTab
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -139,7 +140,8 @@ class LiveScoresRepositoryTest {
         io: kotlin.coroutines.CoroutineContext = EmptyCoroutineContext,
         returnGraceMs: Long = 0L,
         foreground: kotlinx.coroutines.flow.StateFlow<Boolean> = MutableStateFlow(true),
-        settleMs: Long = 0L
+        settleMs: Long = 0L,
+        oneAtATime: () -> Boolean = { false }
     ): LiveScoresRepository {
         val base = ms(start)
         return LiveScoresRepository(
@@ -166,7 +168,8 @@ class LiveScoresRepositoryTest {
             noEspnGames = noEspnGames,
             returnGraceMs = returnGraceMs,
             foreground = foreground,
-            settleMs = settleMs
+            settleMs = settleMs,
+            optionalWorkOneAtATime = oneAtATime
         )
     }
 
@@ -2372,6 +2375,72 @@ class LiveScoresRepositoryTest {
         gate.complete(Unit)
         runCurrent()
         assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+    }
+
+    @Test
+    fun `#1176 the warm start asks one league at a time under memory pressure, and all of them in the end`() = runTest(timeout = 60.seconds) {
+        val gate = CompletableDeferred<Unit>()
+        provider.gate = gate
+        val repo = repository("2026-11-15T19:00:00Z", prewarm = true, oneAtATime = { true })
+        collect(repo)
+        runCurrent()
+        assertEquals(1, provider.calls.size)
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(provider.calls.size > 1)
+        assertTrue(provider.calls.size <= LiveScoresRepository.PREWARM_FEEDS)
+        assertEquals(provider.calls.size, provider.calls.toSet().size)
+    }
+
+    @Test
+    fun `#1176 the warm start still asks every league at once when memory is fine`() = runTest(timeout = 60.seconds) {
+        provider.gate = CompletableDeferred()
+        val repo = repository("2026-11-15T19:00:00Z", prewarm = true)
+        collect(repo)
+        runCurrent()
+        assertTrue(provider.calls.size > 1)
+    }
+
+    @Test
+    fun `#1176 a card shown on screen keeps its score while optional work is paced`() = runTest(timeout = 60.seconds) {
+        provider.respond = { feed -> ScoreboardResult(if (feed == nba15) listOf(game(ScoreState.IN, 50, 48)) else emptyList()) }
+        val repo = repository("2026-11-15T19:00:00Z", prewarm = true, oneAtATime = { true })
+        collect(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        repo.untrack(SECTION)
+    }
+
+    @Test
+    fun `#1176 Upcoming's feeds ahead go one at a time under memory pressure`() = runTest(timeout = 60.seconds) {
+        val gate = CompletableDeferred<Unit>()
+        provider.gate = gate
+        val repo = repository("2026-11-16T17:00:00Z", oneAtATime = { true })
+        collect(repo)
+        runCurrent()
+        val asked = backgroundScope.async { repo.prefetchUpcoming() }
+        runCurrent()
+        assertEquals(1, provider.calls.size)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(LiveScoresRepository.PREWARM_FEEDS, asked.await())
+        assertEquals(LiveScoresRepository.PREWARM_FEEDS, provider.calls.size)
+    }
+
+    @Test
+    fun `#1176 logos go to the loader in small batches under memory pressure, all of them in the end`() = runTest(timeout = 60.seconds) {
+        provider.respond = { ScoreboardResult(nbaFixture) }
+        val batches = mutableListOf<List<String>>()
+        val repo = repository("2026-11-16T12:00:00Z", prefetch = { batches += it }, oneAtATime = { true })
+        collect(repo)
+        repo.track(SECTION, listOf(item("Pacers at 76ers", "Basketball", "2026-11-15T18:00:00Z")))
+        runCurrent()
+        advanceTimeBy(5 * 60_000L); runCurrent()
+        assertTrue(batches.isNotEmpty())
+        assertTrue(batches.all { it.size <= LiveScoresRepository.PACED_LOGO_BATCH })
+        assertEquals(batches.flatten().size, batches.flatten().toSet().size)
+        repo.untrack(SECTION)
     }
 
     @Test

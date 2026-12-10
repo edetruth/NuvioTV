@@ -3,6 +3,7 @@ package com.nuvio.tv.core.sportslive.scores
 import android.content.Context
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveAppForeground
+import com.nuvio.tv.ui.screens.settings.MemoryBudget
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveEspnStarts
 import com.nuvio.tv.core.sportslive.SportsLiveSourceClock
@@ -161,7 +162,13 @@ class LiveScoresRepository internal constructor(
      * wait once any screen but Home tracks cards (Sports & Live, the alerts' own tracking, the player): they poll at once.
      * 0: no wait.
      */
-    private val settleMs: Long = 0L
+    private val settleMs: Long = 0L,
+    /**
+     * #1176: a small heap or a nearly full one ([MemoryBudget.optionalWorkOneAtATime]): optional work (the warm start,
+     * Upcoming's feeds ahead, logo prefetch) goes one league at a time. Read when the work starts, never stored. The
+     * pollers of tracked cards are not optional work and never wait on it.
+     */
+    private val optionalWorkOneAtATime: () -> Boolean = { false }
 ) : LiveScoreTracking {
     @Inject
     constructor(
@@ -199,7 +206,8 @@ class LiveScoresRepository internal constructor(
         profile = profiles.activeProfileId,
         returnGraceMs = RETURN_GRACE_MS,
         foreground = SportsLiveAppForeground.started,
-        settleMs = SETTLE_MS
+        settleMs = SETTLE_MS,
+        optionalWorkOneAtATime = { MemoryBudget.optionalWorkOneAtATime() }
     )
 
     /** What the settings screen and surfaces read: Show / Hide until focused / Off. */
@@ -949,11 +957,24 @@ class LiveScoresRepository internal constructor(
         val leagues = (followedLeagues.first() + picked.feeds())
             .filter { it != EspnLeagueMap.SOCCER_ALL && !EspnIndividualResults.covers(it) }
             .distinct()
-        val requests = lock.withLock {
-            leagues.map { ScoreFeed(it, date) }.filter { it !in feeds && it !in earlyFailures }.take(PREWARM_FEEDS).map { fetchLocked(it) }
+        val oneAtATime = optionalWorkOneAtATime()
+        val wanted = lock.withLock {
+            leagues.map { ScoreFeed(it, date) }.filter { it !in feeds && it !in earlyFailures }.take(PREWARM_FEEDS)
         }
-        if (requests.isEmpty()) return
-        requests.awaitAll()
+        if (oneAtATime) {
+            // #1176: one league at a time; a feed a poller took meanwhile is not asked again.
+            var asked = false
+            for (feed in wanted) {
+                val request = lock.withLock { if (feed in feeds || feed in earlyFailures) null else fetchLocked(feed) } ?: continue
+                asked = true
+                request.await()
+            }
+            if (!asked) return
+        } else {
+            val requests = lock.withLock { wanted.map { fetchLocked(it) } }
+            if (requests.isEmpty()) return
+            requests.awaitAll()
+        }
         // A card tracked meanwhile has its answer recorded: shown now, not at its next poll.
         lock.withLock { activePollerScope?.let { refreshLocked(it, restartStopped = false) } }
     }
@@ -1164,7 +1185,8 @@ class LiveScoresRepository internal constructor(
         } catch (_: Exception) {
             emptySet()
         }
-        val requests = lock.withLock {
+        val oneAtATime = optionalWorkOneAtATime()
+        val chosen = lock.withLock {
             if (scoresMode == ScoresMode.OFF) return@withLock emptyList()
             val at = now()
             val lastAsked = health.feeds.value
@@ -1177,11 +1199,10 @@ class LiveScoresRepository internal constructor(
                 val state = feeds[feed]
                 val retryAfter = state?.retryAfterMs?.let { wait -> state.lastAttemptAt?.let { at - it < wait } } == true
                 !retryAfter && (state?.failures ?: 0) == 0 && feed !in earlyFailures
-            }.take(PREWARM_FEEDS).map { feed ->
-                upcomingPrefetchedAt[feed] = at
-                fetchLocked(feed)
-            }
+            }.take(PREWARM_FEEDS).onEach { feed -> upcomingPrefetchedAt[feed] = at }
         }
+        // #1176: one league at a time on a small or full heap, else all at once.
+        val requests = if (oneAtATime) emptyList() else lock.withLock { chosen.map { fetchLocked(it) } }
         for (request in requests) {
             try {
                 request.await()
@@ -1190,7 +1211,17 @@ class LiveScoresRepository internal constructor(
             } catch (_: Exception) {
             }
         }
-        return requests.size
+        if (oneAtATime) {
+            for (feed in chosen) {
+                try {
+                    lock.withLock { fetchLocked(feed) }.await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return chosen.size
     }
 
     /**
@@ -1826,7 +1857,8 @@ class LiveScoresRepository internal constructor(
                 }
             }
         }
-        val fresh = urls.filter { it !in prefetched }
+        // #1176: on a small or full heap a few logos per poll (the rest stay unmarked and follow on later polls).
+        val fresh = urls.filter { it !in prefetched }.let { if (optionalWorkOneAtATime()) it.take(PACED_LOGO_BATCH) else it }
         if (fresh.isEmpty()) return
         if (prefetched.size + fresh.size > MAX_REMEMBERED) prefetched.clear()
         prefetched += fresh
@@ -2311,6 +2343,8 @@ class LiveScoresRepository internal constructor(
         internal const val KEPT_WRITE_DELAY_MS = 10_000L
         /** Feeds fetched ahead when scores are first collected (live.23). */
         internal const val PREWARM_FEEDS = 6
+        /** #1176: logos handed to the image loader per poll while optional work is paced. */
+        internal const val PACED_LOGO_BATCH = 4
         private const val COLLEGE_MAX_MISSES = 2
         /** The logo directory waits this long after polling starts, so the first scoreboards go first. */
         internal const val DIRECTORY_START_DELAY_MS = 2_000L
