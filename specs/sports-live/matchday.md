@@ -18,6 +18,8 @@ sources:
   - resource: issue:#989
   - resource: issue:#998
   - resource: issue:#1002
+  - resource: issue:#1104
+  - resource: notes:md2-confirmed-live-design.md
   - resource: issue:#1012
   - resource: issue:#1013
   - resource: issue:#1058
@@ -61,7 +63,7 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   layout's order, ended cards in place). Channels and other streams are not in it. Classic's Live Now still walks its own list.
 - **A live game with no score and no clock** never reads a bare LIVE (#1027): while our mini player plays it, its score
   and clock are withheld on purpose (the picture runs behind) and the card says "▶ Watching"; any other live game without them says
-  "No score yet". Both end by themselves when the player closes or the score arrives.
+  "No score yet". A Probably live game our player plays reads "Watching" too, with its start under it (MD2, #1104). Both end by themselves when the player closes or the score arrives.
 - **Events with no score feed by nature** (#331, owner 2026-12-09): a live race (motorsport), golf event or fight (MMA, boxing),
   decided from the game identity's sport and never from a missing score, reads LIVE with "Started 8:30 PM" under it (the
   Started wording of a past start; "No start time" when none is known). Its card and the stage have no score slot and no crest
@@ -132,8 +134,10 @@ One OK plays once (`MatchdayPlayGuard`); the header (Full guide, `N new`) is dra
 Two switches act together (Settings, More): **Try Matchday (preview)** picks the look and always wins for it; **Live Now: classic list**
 (debug builds only for now) picks which games count as live. On, every game an add-on lists live is kept (Probably live where
 ESPN has no match); off, ESPN's check decides, and games it does not support are dropped or marked. Matchday's help line says so
-where the classic row is listed (#1002). A release build has no classic row and keeps the classic list, so the ESPN-first
-list must be the default before Matchday is (gap, #1002).
+where the classic row is listed (#1002). A release build has no classic row and always runs the classic list (a stored ESPN-first reads as classic), and
+Matchday judges that same list: confirmed (red LIVE, clock, score, the LIVE count, the stage) only when ESPN has the game in play and it is matched
+(`GameStatus.confirmedLive`, option A); every other listed-live game is Probably live. Matchday does not wait for the ESPN-first list to be the
+default (#530 stays in Later; MD2, #1104).
 
 # Rules
 Spoiler and score rules are Classic's ([Scores modes](/sports-live/scores-modes.md)); a wrong score is worse than none. Scores come only
@@ -148,6 +152,7 @@ from the row's own chip, never a raw event. One score feed and the section's own
 * Full guide opens today's screen; the poster stays on the top live game; "Next up" waits until after first feedback but must be in before Matchday is the default (2026-12-08, #262, #333)
 * Classic's "LIVE" for unconfirmed games and Matchday's "Probably live" must be aligned before Matchday becomes the default (2026-12-08, #262)
 * Cold open: lay out afresh until the first key press (2026-12-08, #986)
+* Matchday judges Classic's list with option A (confirmed = ESPN in play and matched) for good; "the ESPN-first list must be the default first" is dropped from the default gate. The gate becomes: classic list plus option A, the replay gate, a TV pass on the release list, the screen wording alignment (live.38) and the #1209 return fix (owner, 2026-12-10, #1104, #955)
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)
