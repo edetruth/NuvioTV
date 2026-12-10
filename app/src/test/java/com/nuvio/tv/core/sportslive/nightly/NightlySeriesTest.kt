@@ -339,15 +339,23 @@ class NightlySeriesTest {
     }
 
     @Test
-    fun `a game of another sport that no copy routes to is still a cross-sport attach (988)`() {
+    fun `a game of another sport that no copy routes to is a cross-sport attach, which the stated-sport veto now refuses (988, 1174)`() {
         val text = """
             series zone=America/New_York
             step $t0 spine=UP feeds=ANSWERED
             event E2 soccer/esp.1 POST ${t0 - 120 * min} final=1 home=Barcelona away=Real%20Madrid
             row D addon=x live=1 start=- sport=Basketball title=Real Madrid vs Barcelona
         """.trimIndent()
-        val run = NightlySeries.TruthModel().run(NightlySeriesFormat.parse(text))
-        assertEquals(setOf("D"), run.crossSportAttached)
+        val series = NightlySeriesFormat.parse(text)
+        // #988 A6 still judges such an attach as cross-sport...
+        val step = series.steps.single()
+        val row = NightlySeriesFormat.items(step).single { it.meta.id == "D" }
+        val check = NightlySeries.sportCheck(row, step.events.single(), ScoreMatcher({ series.zone }), step.events, step.atMs)
+        assertEquals(NightlySeries.SportCheck.CROSS_SPORT, check)
+        // ...but #1174 (owner 2026-12-10): a card stating Basketball never takes the soccer game, so nothing attaches.
+        val run = NightlySeries.TruthModel().run(series)
+        assertEquals(0, run.attachedRows)
+        assertEquals(emptySet<String>(), run.crossSportAttached)
         assertEquals(emptySet<String>(), run.misfiledTagAttached)
     }
 

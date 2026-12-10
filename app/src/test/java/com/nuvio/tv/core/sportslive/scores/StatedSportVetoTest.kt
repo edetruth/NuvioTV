@@ -177,4 +177,44 @@ class StatedSportVetoTest {
         val card = item("Steelers vs Giants", sport = "Hockey", alternates = listOf(item("Steelers vs Giants", sport = "NFL")))
         assertEquals("nfl", match(card, game(steelers, giants)))
     }
+
+    @Test
+    fun `B1a 1201 a vetoed pick on a staggered feed load is not cached and the later right game wins`() {
+        val using = matcher()
+        val card = item("Georgia vs Duke", sport = "College Football")
+        val hoops = game(georgia, duke, league = EspnLeagueMap.COLLEGE_BASKETBALL, at = "2026-12-06T16:00:00Z")
+        val football = game(georgia, duke, league = EspnLeagueMap.COLLEGE_FOOTBALL)
+        // Poll 1: only the basketball feed has answered.
+        assertNull(match(card, hoops, using = using))
+        // Poll 2: the football feed answers.
+        assertEquals(football.eventId, match(card, hoops, football, using = using))
+        // Poll 3, same board (the cached pick): still the football game.
+        assertEquals(football.eventId, match(card, hoops, football, using = using))
+    }
+
+    @Test
+    fun `B1b 1201 a card whose stated sport changes after a match picks again, not the stale cached game`() {
+        val using = matcher()
+        val basketball = item("Georgia vs Duke", sport = "Basketball")
+        val hoops = game(georgia, duke, league = EspnLeagueMap.COLLEGE_BASKETBALL, at = "2026-12-06T16:00:00Z")
+        val football = game(georgia, duke, league = EspnLeagueMap.COLLEGE_FOOTBALL)
+        assertEquals(hoops.eventId, match(basketball, hoops, using = using))
+        // Same card key, its sport word corrected to College Football: the cached basketball game is stale.
+        val corrected = basketball.copy(sport = "College Football")
+        assertEquals(football.eventId, match(corrected, hoops, football, using = using))
+        // Back to Basketball: the basketball game again, never the football one.
+        assertNotEquals(football.eventId, match(basketball, hoops, football, using = using))
+    }
+
+    @Test
+    fun `F1a 1201 an untagged card in a mixed catalog naming a no-feed sport keeps its game`() {
+        assertEquals("nba", match(item("Lakers vs Celtics", catalog = "Live Sports (Soccer, AFL, Tennis)"), game(lakers, celtics, EspnLeagueMap.NBA)))
+    }
+
+    @Test
+    fun `F1b 1201 a no-feed sport beside one kind sport still refuses the game`() {
+        assertNull(match(item("Lions vs Eagles", sport = "Gaelic Football"), game(lions, eagles)))
+        assertNull(match(item("Lions vs Eagles", catalog = "Esports Football"), game(lions, eagles)))
+        assertNull(match(item("Lions vs Eagles", catalog = "Live Sports (NFL, Esports)"), game(lions, eagles)))
+    }
 }
