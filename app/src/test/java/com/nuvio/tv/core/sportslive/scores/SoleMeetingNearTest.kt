@@ -325,39 +325,14 @@ class SoleMeetingNearTest {
         repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(card))
         runCurrent()
         assertEquals("late", repo.scores.value[card.streamKey]?.eventId)
-        // B6: no remembered league, start or source clock; #1228: recorded on its game for the merge only (forgotten once
-        // withdrawn, the 1228 C3 test).
-        assertEquals(ger1, SportsLiveMatchedEvents.shared.leagueOf(card.streamKey, base + testScheduler.currentTime))
+        // B6: no merge record (nor a remembered league, start or source clock) outlives the slate check.
+        assertNull(SportsLiveMatchedEvents.shared.leagueOf(card.streamKey, 0L))
         // B4: the other Eastern day's board stays polled, so the match does not drop when that board would be retired.
         val asked = provider.calls.count { it == ScoreFeed(soccerAll, day) }
         advanceTimeBy(30 * 60_000L)
         runCurrent()
         assertTrue(provider.calls.count { it == ScoreFeed(soccerAll, day) } > asked)
         assertEquals("late", repo.scores.value[card.streamKey]?.eventId)
-        SportsLiveMatchedEvents.shared.clear()
-    }
-
-    @Test
-    fun `1228 C3 a sole match and a stated copy of one game are recorded on that game, and forgotten once withdrawn`() = runTest {
-        SportsLiveMatchedEvents.shared.clear()
-        // A source whose clock is 2 h early, no sport stated (#749 sole meeting), and a stated copy of the same game on time.
-        val boards = mutableMapOf(ScoreFeed(soccerAll, day) to listOf(offset, other))
-        val repo = repository(Provider(boards), lists(ger1))
-        val early = item()
-        val onTime = item(sport = "Soccer", at = "2026-11-29T19:00:00Z")
-        repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(routed, early, onTime))
-        runCurrent()
-        assertEquals("bvb", repo.scores.value[early.streamKey]?.eventId)
-        assertEquals("bvb", repo.scores.value[onTime.streamKey]?.eventId)
-        // One ESPN game = one row: the merge reads both sources on that game.
-        val now = base + testScheduler.currentTime
-        assertTrue(SportsLiveMatchedEvents.shared.sameEvent(early.streamKey, onTime.streamKey, now))
-        // Next pass the slate holds a second meeting of the pair: the sole match is withdrawn and so is its merge (fail closed).
-        boards[ScoreFeed(soccerAll, day)] = listOf(offset, other, game("2026-11-29T23:00:00Z", id = "second"))
-        advanceTimeBy(30 * 60_000L)
-        runCurrent()
-        assertNull(repo.scores.value[early.streamKey])
-        assertTrue(!SportsLiveMatchedEvents.shared.sameEvent(early.streamKey, onTime.streamKey, base + testScheduler.currentTime))
         SportsLiveMatchedEvents.shared.clear()
     }
 
