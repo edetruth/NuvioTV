@@ -71,13 +71,14 @@ class SportsLiveStreamProbeTest {
 
         probe.reprobeIfStale(item("gone"))
         advanceTimeBy(60_000)
-        assertTrue(streams.calls.isEmpty())
-        assertEquals(emptySet<String>(), probe.ended.value)
+        assertTrue("calls before", streams.calls.isEmpty())
+        assertEquals("ended before", emptySet<String>(), probe.ended.value)
 
         quiet.setPlaybackActive(false)
-        advanceTimeBy(1)
-        assertEquals(1, streams.calls.size)
-        assertEquals(setOf("sports|gone"), probe.ended.value)
+        runCurrent()
+        advanceTimeBy(SportsLiveStreamProbe.PROBE_TIMEOUT_MS + 1)
+        assertEquals("calls", 1, streams.calls.size)
+        assertEquals("ended", setOf("sports|gone"), probe.ended.value)
     }
 
     @Test
