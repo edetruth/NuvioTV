@@ -230,6 +230,9 @@ class SportsLiveReplayPartyTest {
     private companion object {
         const val MAIN = "src/main/java/com/nuvio/tv"
         // Files that match the read pattern for something other than a party's item; each checked by hand (#725).
-        val NOT_PARTY = setOf("MdbListProgressProjection.kt") // MDBList progress records, not a party
+        val NOT_PARTY = setOf(
+            "MdbListProgressProjection.kt", // MDBList progress records, not a party
+            "TraktSnapshotProjection.kt", // Trakt sync snapshot records (upstream #5132), not a party
+        )
     }
 }
