@@ -208,6 +208,7 @@ data class PlayerUiState(
     val sportsStarting: SportsLiveStartingInfo? = null,
     /** A Sports & Live game's links are not live yet near kickoff (#162): the waiting card shows; null otherwise. */
     val sportsWaiting: SportsLiveWaitingInfo? = null,
+    val canPlayWithoutAudio: Boolean = false,
     val showSwitchToMpvErrorAction: Boolean = false,
     val playbackIssueReportStatus: PlaybackIssueReportStatus = PlaybackIssueReportStatus.Idle,
     val playbackIssueReportId: String? = null,
@@ -461,6 +462,7 @@ sealed class PlayerEvent {
     data object OnToggleAspectRatio : PlayerEvent()
     data object OnSwitchInternalPlayerEngine : PlayerEvent()
     data object OnSwitchToMpvPlayer : PlayerEvent()
+    data object OnPlayWithoutAudio : PlayerEvent()
     data object OnShowStreamInfo : PlayerEvent()
     data object OnDismissStreamInfo : PlayerEvent()
     data object OnTogglePlayerStatsHud : PlayerEvent()
