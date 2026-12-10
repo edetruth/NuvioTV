@@ -30,6 +30,15 @@ class DuplicateReplayRun {
         val out = System.getenv(ENV_OUT)?.takeIf { it.isNotBlank() }
         assumeTrue("duplicate replay: $ENV_SERIES and $ENV_OUT unset", series != null && out != null)
         dump(series!!, out!!)
+        // #930: the same series without the feed-tag cut (the rest of the cleanup as it is), for the diff of the cut alone.
+        System.getenv(ENV_TAGS_OFF_OUT)?.takeIf { it.isNotBlank() }?.let { tagsOffOut ->
+            SportsLiveTitleCleanup.feedTags = false
+            try {
+                dump(series, tagsOffOut)
+            } finally {
+                SportsLiveTitleCleanup.feedTags = true
+            }
+        }
         // live.36 T1 (#1094): the same series again with the title cleanup switched on, for the OFF / ON diff.
         val v2Out = System.getenv(ENV_V2_OUT)?.takeIf { it.isNotBlank() } ?: return
         val was = SportsLiveTitleCleanup.on
@@ -104,6 +113,7 @@ class DuplicateReplayRun {
         const val ENV_SERIES = "NUVIO_REPLAY_SERIES"
         const val ENV_OUT = "NUVIO_REPLAY_OUT"
         const val ENV_V2_OUT = "NUVIO_REPLAY_V2_OUT"
+        const val ENV_TAGS_OFF_OUT = "NUVIO_REPLAY_TAGS_OFF_OUT"
         const val WINDOW_MS = 3 * 60 * 60_000L
     }
 }
