@@ -21,6 +21,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.BigGameRating
 import com.nuvio.tv.core.sportslive.scores.ChipScore
+import com.nuvio.tv.core.sportslive.scores.ScoreChipStrings
 import com.nuvio.tv.core.sportslive.scores.CrunchTime
 import com.nuvio.tv.core.sportslive.scores.RoundLabel
 import com.nuvio.tv.core.sportslive.scores.TennisColumns
