@@ -135,7 +135,8 @@ class LiveScoresRepositoryTest {
         scoreSettings: kotlinx.coroutines.flow.Flow<ScoreSettings> = settings,
         io: kotlin.coroutines.CoroutineContext = EmptyCoroutineContext,
         returnGraceMs: Long = 0L,
-        foreground: kotlinx.coroutines.flow.StateFlow<Boolean> = MutableStateFlow(true)
+        foreground: kotlinx.coroutines.flow.StateFlow<Boolean> = MutableStateFlow(true),
+        settleMs: Long = 0L
     ): LiveScoresRepository {
         val base = ms(start)
         return LiveScoresRepository(
@@ -161,7 +162,8 @@ class LiveScoresRepositoryTest {
             profile = profile,
             noEspnGames = noEspnGames,
             returnGraceMs = returnGraceMs,
-            foreground = foreground
+            foreground = foreground,
+            settleMs = settleMs
         )
     }
 
@@ -3935,6 +3937,72 @@ class LiveScoresRepositoryTest {
         runCurrent()
         advanceTimeBy(10 * 60_000L); runCurrent()
         assertEquals(asked, provider.calls.size)
+    }
+
+    // --- #1178: the first poll waits until Home has settled, unless another screen (or an alert) asks ---
+
+    private val settle = 35_000L
+    private val alertsScreen = LiveScoresRepository.SCREEN_ALERTS
+
+    private fun TestScope.settleRepo(): LiveScoresRepository {
+        provider.respond = { feed -> ScoreboardResult(if (feed == nba15) listOf(game(ScoreState.IN, 50, 48)) else emptyList()) }
+        return repository("2026-11-15T19:00:00Z", prewarm = true, settleMs = settle)
+    }
+
+    @Test
+    fun `Home alone asks nothing until it has settled then polls once`() = runTest(timeout = 30.seconds) {
+        val repo = settleRepo()
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(settle - 1_000L); runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        advanceTimeBy(1_000L); runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        assertEquals(ScoreState.IN, repo.scores.value[pacersCard.streamKey]?.state)
+        collector.cancel(); runCurrent()
+    }
+
+    @Test
+    fun `opening Sports and Live before Home has settled polls at once`() = runTest(timeout = 30.seconds) {
+        val repo = settleRepo()
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(10_000L); runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        assertEquals(ScoreState.IN, repo.scores.value[pacersCard.streamKey]?.state)
+        collector.cancel(); runCurrent()
+    }
+
+    @Test
+    fun `a kick-off alert's own tracking polls at once while the first Home poll is deferred`() = runTest(timeout = 30.seconds) {
+        val repo = settleRepo()
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(5_000L); runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        repo.track(alertsScreen, listOf(pacersCard))
+        runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        assertEquals(ScoreState.IN, repo.scores.value[pacersCard.streamKey]?.state)
+        collector.cancel(); runCurrent()
+    }
+
+    @Test
+    fun `once settled a later start of polling is not deferred again`() = runTest(timeout = 30.seconds) {
+        val repo = settleRepo()
+        var collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(settle + 1_000L); runCurrent()
+        collector.cancel(); repo.untrack(HOME); runCurrent()
+        provider.calls.clear()
+        collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        collector.cancel(); runCurrent()
     }
 
     // --- #1209: back from Game Details (or any screen) inside the grace finds fresh scores (release / classic path) ---
