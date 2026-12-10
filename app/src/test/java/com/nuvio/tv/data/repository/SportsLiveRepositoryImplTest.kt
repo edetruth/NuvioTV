@@ -173,20 +173,20 @@ class SportsLiveRepositoryImplTest {
     }
 
     @Test
-    fun `load within 60 seconds returns cached result unless forced`() = runTest {
+    fun `load within 3 minutes returns cached result unless forced`() = runTest {
         val repository = newRepository()
 
         val first = repository.load()
         assertEquals(3, catalogRepository.calls)
 
-        now += 59_000
+        now += 179_000
         assertEquals(first, repository.load())
         assertEquals(3, catalogRepository.calls)
 
         repository.load(force = true)
         assertEquals(6, catalogRepository.calls)
 
-        now += 61_000
+        now += 181_000
         repository.load()
         assertEquals(9, catalogRepository.calls)
     }
@@ -244,15 +244,15 @@ class SportsLiveRepositoryImplTest {
         assertEquals(3, catalogRepository.calls)
         assertTrue(cold.items.any { it.id == "ch1" })
 
-        // Returning after the 60 s cache went stale refetches events, not the channels catalog.
-        now += 61_000
+        // Returning after the 3 min cache went stale refetches events, not the channels catalog.
+        now += 181_000
         catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("ch2"))
         val home = repository.load(includeChannels = false)
         assertEquals(5, catalogRepository.calls)
         assertTrue(home.items.any { it.id == "ch1" })
         assertFalse(home.items.any { it.id == "ch2" })
 
-        now += 61_000
+        now += 181_000
         repository.load(force = false, includeChannels = false)
         assertEquals(7, catalogRepository.calls)
     }
@@ -348,6 +348,131 @@ class SportsLiveRepositoryImplTest {
         assertEquals(15_000L, testScheduler.currentTime - startedAt)
         assertEquals(listOf("a"), load.items.map { it.id })
         assertEquals("chan", load.failures.single().catalog.catalog.id)
+    }
+
+    @Test
+    fun `1172 a refresh shows its early list once the other addons answered, carrying the slow addon's last items`() = runTest(timeout = 10.seconds) {
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
+        catalogRepository.results["sports" to "upcoming"] = success("sports", "upcoming", meta("b"))
+        catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("c", live = true))
+        val repository = newRepository()
+        repository.load()
+
+        now += 181_000
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a2", live = true))
+        catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("c2", live = true))
+        val gate = CompletableDeferred<Unit>()
+        catalogRepository.gates["generic" to "chan"] = gate
+        val refreshing = async { repository.load() }
+        runCurrent()
+
+        // The slow addon has not answered: the list is out with its previous items, and is not a cache hit.
+        val early = checkNotNull(repository.latest.value)
+        assertTrue(early.partial)
+        assertEquals(setOf("a2", "b", "c"), early.items.map { it.id }.toSet())
+        assertTrue(early.lateCatalogKeys.isEmpty())
+
+        gate.complete(Unit)
+        val full = refreshing.await()
+        assertFalse(full.partial)
+        assertEquals(setOf("a2", "b", "c2"), full.items.map { it.id }.toSet())
+        assertEquals(setOf(SportsLiveCatalogPolicy.keyFor(genericAddon, channelsCatalog)), full.lateCatalogKeys)
+    }
+
+    @Test
+    fun `1172 a refresh waits 8 seconds for an addon that has items to carry, and carries them when it times out`() = runTest(timeout = 10.seconds) {
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
+        catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("c", live = true))
+        val repository = newRepository()
+        repository.load()
+
+        now += 181_000
+        catalogRepository.hanging += "generic" to "chan"
+        val startedAt = testScheduler.currentTime
+        val load = repository.load()
+
+        assertEquals(8_000L, testScheduler.currentTime - startedAt)
+        assertEquals(setOf("a", "c"), load.items.map { it.id }.toSet())
+        assertEquals("chan", load.failures.single().catalog.catalog.id)
+        // Once the cache is stale the next load asks again and the answer replaces the kept items.
+        now += 181_000
+        val calls = catalogRepository.calls
+        catalogRepository.hanging -= "generic" to "chan"
+        catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("c2", live = true))
+        val again = repository.load()
+        assertTrue(catalogRepository.calls > calls)
+        assertEquals(setOf("a", "c2"), again.items.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `1172 two refresh timeouts in a row still earn the addon the short wait`() = runTest(timeout = 10.seconds) {
+        catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("c", live = true))
+        val repository = newRepository()
+        repository.load()
+        catalogRepository.hanging += "generic" to "chan"
+        repeat(2) {
+            now += 181_000
+            repository.load()
+        }
+        now += 181_000
+        val startedAt = testScheduler.currentTime
+        repository.load()
+        assertEquals(6_000L, testScheduler.currentTime - startedAt)
+    }
+
+    @Test
+    fun `1172 a load older than 10 minutes is not kept when the addon hangs, and the addon waits the full 15 seconds`() = runTest(timeout = 10.seconds) {
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
+        catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("c", live = true))
+        val repository = newRepository()
+        repository.load()
+
+        now += 11 * 60_000L
+        catalogRepository.hanging += "generic" to "chan"
+        val startedAt = testScheduler.currentTime
+        val load = repository.load()
+
+        assertEquals(15_000L, testScheduler.currentTime - startedAt)
+        assertEquals(setOf("a"), load.items.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `1172 a kept item keeps the time it was fetched across refreshes, never the refresh time`() = runTest(timeout = 10.seconds) {
+        catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("c", live = true))
+        val repository = newRepository()
+        val key = SportsLiveCatalogPolicy.keyFor(genericAddon, channelsCatalog)
+        val fetchedAt = now
+        repository.load()
+        assertEquals(fetchedAt, repository.latest.value?.catalogItemsAtMs?.get(key))
+
+        catalogRepository.hanging += "generic" to "chan"
+        repeat(2) {
+            now += 181_000
+            val load = repository.load()
+            assertEquals(listOf("c"), load.items.map { it.id })
+            assertEquals(now, load.loadedAtMs)
+            assertEquals(fetchedAt, load.catalogItemsAtMs[key])
+        }
+    }
+
+    @Test
+    fun `1172 an addon that keeps timing out stops being carried once its last good load passes 10 minutes`() = runTest(timeout = 10.seconds) {
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
+        catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("c", live = true))
+        val repository = newRepository()
+        repository.load()
+        catalogRepository.hanging += "generic" to "chan"
+
+        // Refreshes at 3, 6 and 9 min carry the row; each one is a timeout that does not renew its age.
+        repeat(3) {
+            now += 181_000
+            assertEquals(setOf("a", "c"), repository.load().items.map { it.id }.toSet())
+        }
+        // 12 min after the last good load: dropped, and it stays dropped.
+        now += 181_000
+        assertEquals(setOf("a"), repository.load().items.map { it.id }.toSet())
+        now += 181_000
+        assertEquals(setOf("a"), repository.load().items.map { it.id }.toSet())
     }
 
     @Test
