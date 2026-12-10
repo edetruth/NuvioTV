@@ -56,6 +56,9 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   Cancelled; #986), never a score. Games that ended or were called off before the screen showed them are not shown.
 - Channels and other streams are never on the stage or in a shelf (#330). Followed teams come first through Classic's order;
   with no followed team there is no empty shelf and no gate (#333).
+- **Zap lineup** (#342): OK on a card opens the player with CH+ / CH- (and the panel and guide) walking the games as Matchday
+  draws them: the stage first, then each shelf top to bottom, read from the layout on screen when the player opens (so a held
+  layout's order, ended cards in place). Channels and other streams are not in it. Classic's Live Now still walks its own list.
 - **A live game with no score and no clock** never reads a bare LIVE (#1027): while our mini player plays it, its score
   and clock are withheld on purpose (the picture runs behind) and the card says "▶ Watching"; any other live game without them says
   "No score yet". Both end by themselves when the player closes or the score arrives.

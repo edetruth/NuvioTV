@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive.matchday
 
+import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.ui.screens.sportslive.SpoilerStamp
 
 /** A row of game cards. [tier] names it; a card keeps its shelf when its own tier changes, so draw a card from its own tier. */
@@ -18,6 +19,13 @@ internal data class MatchdayLayout(
     val applied: Int = 0,
     val pending: Int = 0
 )
+
+/**
+ * The games a zap session started on Matchday walks (#342): the stage first, then each shelf top to bottom, exactly as drawn.
+ * Derived from the layout on screen when the player opens, never stored. Channels and other streams are never in it.
+ */
+internal fun MatchdayLayout.zapLineup(): List<SportsLiveItem> =
+    (listOfNotNull(stage) + shelves.flatMap { it.games }).map { it.row.item }
 
 private val SHELF_TIERS = listOf(MatchdayTier.LIVE, MatchdayTier.PROBABLY_LIVE, MatchdayTier.SOON)
 

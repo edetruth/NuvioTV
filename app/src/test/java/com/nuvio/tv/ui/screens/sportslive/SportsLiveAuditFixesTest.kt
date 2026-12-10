@@ -70,6 +70,14 @@ class SportsLiveAuditFixesTest {
     }
 
     @Test
+    fun `Classic zap lineup is unchanged`() {
+        // Classic's Live now: the tab's own list as shown, channels in it, no Matchday order passed (#342).
+        val live = listOf(AlertFixtures.item("A vs B", isLive = true), AlertFixtures.item("ESPN", isChannel = true), AlertFixtures.item("C vs D", isLive = true))
+        assertEquals(live to SportsLiveTab.LIVE_NOW, sportsLiveZapSource(SportsLiveTab.LIVE_NOW, live[2], live, live))
+        assertEquals(live to SportsLiveTab.LIVE_NOW, sportsLiveZapSource(SportsLiveTab.UPCOMING, live[0], emptyList(), live))
+    }
+
+    @Test
     fun `only a Channels session gives the guide its own list, in CH plus and minus order whatever chip was picked (G15)`() {
         val uk = AlertFixtures.item("UK One", isChannel = true).copy(group = "UK")
         val us = AlertFixtures.item("US One", isChannel = true).copy(group = "US")

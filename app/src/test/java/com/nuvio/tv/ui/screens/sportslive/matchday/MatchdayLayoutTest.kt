@@ -221,6 +221,21 @@ class MatchdayLayoutTest {
         assertTrue(shown.shelves.isEmpty())
     }
 
+    @Test
+    fun `zapping from Matchday follows the shelves as shown`() {
+        // Board order is not shelf order: the stage first, then each shelf top to bottom, as drawn.
+        val shown = layout("S1" to soon, "P1" to probably, "L1" to live, "S2" to soon, "L2" to live, "P2" to probably)
+        assertEquals(listOf("L1", "L2", "P1", "P2", "S1", "S2"), shown.zapLineup().map { it.id })
+        // A game that ended while on screen keeps its place in the lineup, as on screen.
+        val later = layout("L1" to over, "L2" to live, "P1" to probably, on = shown)
+        assertEquals(listOf("L1", "L2", "P1"), later.zapLineup().map { it.id })
+    }
+
+    @Test
+    fun `an empty Matchday has an empty zap lineup`() {
+        assertTrue(layout().zapLineup().isEmpty())
+    }
+
     private companion object {
         const val NOW = 1_800_000_000_000L
         const val HOUR = 3_600_000L
