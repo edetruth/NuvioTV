@@ -646,7 +646,9 @@ class SportsLiveSportInferenceTest {
         // Case 5c + 6: fail closed while the NFL list is missing; once it lands the inferred copy no longer holds and
         // the card is NFL.
         val dir = TeamDirectory()
-        (SportsLiveSportInference.leagues - EspnLeagueMap.NFL).forEach { dir.put(it, listOf(team("Placeholder ${it.league}", "Placeholder", "Nowhere", "PLC")), 0L) }
+        (SportsLiveSportInference.leagues + COLLEGE_LISTS - EspnLeagueMap.NFL).forEach {
+            dir.put(it, listOf(team("Placeholder ${it.league}", "Placeholder", "Nowhere", "PLC")), 0L)
+        }
         val item = card("Bills vs Patriots", sport = "Soccer")
         val before = SportsLiveInferredSport.infer(item, dir, com.nuvio.tv.core.sportslive.identify.TeamIdentityBook())
         assertEquals("Soccer", before.item.sport)
@@ -655,5 +657,69 @@ class SportsLiveSportInferenceTest {
         assertFalse(before.holds())
         val after = SportsLiveInferredSport.infer(item, dir, com.nuvio.tv.core.sportslive.identify.TeamIdentityBook())
         assertEquals("NFL", after.item.sport)
+    }
+
+    private val COLLEGE_LISTS = listOf(EspnLeagueMap.COLLEGE_BASKETBALL, EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN, EspnLeagueMap.COLLEGE_FOOTBALL)
+
+    @Test
+    fun `an NRL game named like two NFL teams keeps its sport`() {
+        // Review B2: rugby league's Panthers and Broncos under a generic "Football", told rugby only by its catalog or genres.
+        for (item in listOf(
+            card("Panthers vs Broncos", sport = "Football", catalog = "NRL"),
+            card("Panthers vs Broncos", sport = "Football", genres = listOf("Rugby League")),
+            card("Panthers vs Broncos (Rugby League)", sport = "Football")
+        )) assertEquals(item.meta.name, "Football", SportsLiveSportInference.infer(item, withNfl()).sport)
+    }
+
+    @Test
+    fun `an AHL pair stays hockey-minor`() {
+        // Review B2: a minor-league card whose names are an NHL pair is never moved into a pro league by them.
+        val dir = withNfl(EspnLeagueMap.NHL to nhl)
+        assertEquals("AHL", SportsLiveSportInference.infer(card("Rangers vs Kings", sport = "AHL"), dir).sport)
+        assertEquals("Football", SportsLiveSportInference.infer(card("Rangers vs Kings", sport = "Football", genres = listOf("AHL")), dir).sport)
+    }
+
+    @Test
+    fun `a women's card never moves to a men's league`() {
+        // Review B2: a women's soccer card whose names are an NFL pair keeps its own sport.
+        val item = card("Bills vs Patriots", sport = "Soccer", genres = listOf("Women's Soccer"))
+        assertEquals("Soccer", SportsLiveSportInference.infer(item, withNfl()).sport)
+    }
+
+    @Test
+    fun `a card whose own or a claiming list is not loaded keeps its sport`() {
+        // Review B1: "Panthers vs Broncos" under NCAAM while the men's college list is missing: the list that could claim
+        // the pair is not there, so no move (fail closed); with every list loaded and neither side a school, NFL.
+        val partial = TeamDirectory()
+        (SportsLiveSportInference.leagues + COLLEGE_LISTS - EspnLeagueMap.COLLEGE_BASKETBALL).forEach { league ->
+            partial.put(league, if (league == EspnLeagueMap.NFL) nfl else listOf(team("Placeholder ${league.league}", "Placeholder", "Nowhere", "PLC")), 0L)
+        }
+        val item = card("Panthers vs Broncos", sport = "NCAAM")
+        assertNull(SportsLiveSportInference.crossSport(item, partial))
+        // A soccer card while a soccer list is missing keeps Soccer too.
+        val noMls = TeamDirectory()
+        (SportsLiveSportInference.leagues + COLLEGE_LISTS - EspnLeague("soccer", "usa.1")).forEach { league ->
+            noMls.put(league, if (league == EspnLeagueMap.NFL) nfl else listOf(team("Placeholder ${league.league}", "Placeholder", "Nowhere", "PLC")), 0L)
+        }
+        assertNull(SportsLiveSportInference.crossSport(card("Bills vs Patriots", sport = "Soccer"), noMls))
+        assertEquals("NFL", SportsLiveSportInference.crossSport(card("Bills vs Patriots", sport = "Soccer"), withNfl()))
+    }
+
+    @Test
+    fun `a channel or a national pair is never moved by its names`() {
+        // Review F2.
+        val channel = card("Bills vs Patriots", sport = "Soccer").copy(isChannel = true)
+        assertNull(SportsLiveSportInference.crossSport(channel, withNfl()))
+        val channels = card("Bills vs Patriots", sport = "Soccer", kind = SportsLiveKind.CHANNELS)
+        assertNull(SportsLiveSportInference.crossSport(channels, withNfl()))
+        val nations = withNfl(EspnLeagueMap.NBA to nba + team("France", "France", "France", "FRA") + team("Spain", "Spain", "Spain", "ESP"))
+        assertNull(SportsLiveSportInference.crossSport(card("France vs Spain", sport = "Soccer"), nations))
+    }
+
+    @Test
+    fun `a pair its own routed list knows one side of keeps its sport`() {
+        // Review F2: "Arsenal vs Celtics" under Premier League: Arsenal is on the routed list, so the card stays.
+        val dir = withNfl(EspnLeagueMap.NBA to nba + team("Arsenal Gunners", "Arsenal", "Arsenal", "ARG"))
+        assertNull(SportsLiveSportInference.crossSport(card("Arsenal vs Celtics", sport = "Premier League"), dir))
     }
 }

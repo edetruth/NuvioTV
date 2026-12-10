@@ -199,22 +199,32 @@ object SportsLiveSportInference {
      * other than the stated one, which is a sport the directory has lists for. That league's tag (one list) or the sport's
      * word (several); null keeps the stated sport. One side known, the sides in two sports, a college or
      * soccer pair (names many sports share: college hockey, European clubs, #769), a sport with no list here (rugby's
-     * "Panthers vs Broncos") or a pro list not loaded yet: null.
+     * "Panthers vs Broncos"), a card that may not be inferred at all ([EspnLeagueMap.inferable]: women's, minor, rugby,
+     * college), a card whose texts name a third sport (an "NRL" catalog), or any list that could claim the pair not
+     * loaded yet (fail closed): null.
      */
     internal fun crossSport(item: SportsLiveItem, directory: TeamDirectory): String? {
         if (!crossSportOn || item.isChannel || item.kind == SportsLiveKind.CHANNELS || item.teams == null) return null
         val stated = SportsLiveMySportsScope.textKindOf(item)?.takeIf { it in LISTED_KINDS } ?: return null
+        if (!EspnLeagueMap.inferable(item)) return null
         val (first, second) = SportsLiveTeams.writtenOrder(item.meta.name) ?: return null
         if (SportsLiveNations.isNationalPair(first, second)) return null
-        // Cheapest reads first (#221: a card's inference holds while the lists it read are unchanged): a side its own
-        // routed list knows keeps the card there; then the pro lists alone; every list only for a pair a pro list holds.
-        val routed = EspnLeagueMap.leaguesFor(item)
+        // Cheapest reads first (#221: a card's inference holds while the lists it read are unchanged): its own routed
+        // lists (a side one knows keeps the card there; one missing keeps it too), then the pro lists alone, then every
+        // list that could claim the pair, only for a pair a pro list holds.
+        val routed = (EspnLeagueMap.leaguesFor(item) + listOfNotNull(EspnLeagueMap.collegeFallbackFor(item))).filter(TeamDirectory::covers)
+        if (routed.any { directory.fetchedAt(it) == null }) return null
         if (routed.any { directory.resolve(it, first) != null || directory.resolve(it, second) != null }) return null
         if (PRO.any { directory.fetchedAt(it) == null }) return null
         if (PRO.none { directory.resolve(it, first) != null && directory.resolve(it, second) != null }) return null
+        if (CLAIMING.any { directory.fetchedAt(it) == null }) return null
         val held = directory.leaguesHolding(first, second).takeIf { it.isNotEmpty() && it.all(PRO::contains) } ?: return null
         val sport = held.map { it.sport }.distinct().singleOrNull() ?: return null
-        if (kindOf(held[0]) == stated) return null
+        val target = kindOf(held[0])
+        if (target == stated) return null
+        // A text naming a sport that is neither the stated one nor the pair's ("NRL", "Rugby League" genres) keeps the card.
+        val named = (listOf(item.meta.name) + item.meta.genres + item.meta.description + item.catalogName).mapNotNull(SportsLiveSportKind::of)
+        if (named.any { it != stated && it != target }) return null
         return held.singleOrNull()?.let { league -> LEAGUES.first { it.first == league }.second } ?: TeamIdentityRules.sportWord(sport)
     }
 
@@ -224,6 +234,9 @@ object SportsLiveSportInference {
 
     /** The pro lists whose two teams may tell a game's sport over its source's ([crossSport]). */
     private val PRO = listOf(EspnLeagueMap.NFL, EspnLeagueMap.NBA, EspnLeagueMap.WNBA, EspnLeagueMap.G_LEAGUE, EspnLeagueMap.NHL, EspnLeagueMap.MLB)
+
+    /** Every list the inference reads that could also hold a pair ([leagues], the college ones): all loaded or no move. */
+    private val CLAIMING get() = (leagues + COLLEGE.map { it.first }).filter(TeamDirectory::covers)
 
     /** The stated sports the directory has lists for: any other (rugby, cricket) is never moved by its names. */
     private val LISTED_KINDS = setOf(
