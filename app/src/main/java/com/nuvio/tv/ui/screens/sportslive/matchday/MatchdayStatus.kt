@@ -93,6 +93,9 @@ private val NO_SCORE_SPORTS = setOf(
 /** [row] is such an event: its card has no crest boxes and no score slot, a sport icon instead, and live it never says "No score yet" (#331). */
 internal fun matchdayNoScoreEvent(row: ScoreboardRow): Boolean = row.sportTag in NO_SCORE_SPORTS
 
+/** The art whose crests a card or the stage looks up: none for a no-score event, so it asks for no crest pair it never draws (#1158). */
+internal fun matchdayLogoArt(row: ScoreboardRow): GameArt? = row.art.takeUnless { matchdayNoScoreEvent(row) }
+
 /** "Started 2:00 PM" ("Starts" while ahead) by the start its status trusts, else the card's own; null with no time of day. */
 private fun startText(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Long): String? {
     val start = when (val status = row.status) {

@@ -67,7 +67,7 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
 - **Events with no score feed by nature** (#331, owner 2026-12-09): a live race (motorsport), golf event or fight (MMA, boxing),
   decided from the game identity's sport and never from a missing score, reads LIVE with "Started 8:30 PM" under it (the
   Started wording of a past start; "No start time" when none is known). Its card and the stage have no score slot and no crest
-  boxes: the sport's own icon (the one Classic's single-line rows use) and the title. This refines #1027: the start time backs
+  boxes: the sport's own icon (the one Classic's single-line rows use) and the title, and it asks for no crest pair at all (`matchdayLogoArt`, #1158). This refines #1027: the start time backs
   the word, so it is never a bare LIVE and never "No score yet" (team sports keep that). The same under Hide and for a protected
   game (the start time says nothing of the result). Cricket's wide score slot ("245/6 (42.3)" in full) is not built: the app has
   no cricket score feed (ESPN's boards exclude cricket) and the score model holds whole numbers only (follow-up issue).

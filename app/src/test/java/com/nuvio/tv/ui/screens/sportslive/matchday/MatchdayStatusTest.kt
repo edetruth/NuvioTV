@@ -237,6 +237,14 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `a no-score event asks for no crest pair and a team game keeps its art (1158)`() {
+        val fight = liveOf(item("UFC Fight Night Smith vs Jones", "MMA"))
+        assertNull(matchdayLogoArt(fight.row))
+        val team = row()
+        assertSame(team.art, matchdayLogoArt(team))
+    }
+
+    @Test
     fun `team sports keep No score yet`() {
         val bare = row(snapshot = inPlay).copy(chip = null)
         assertFalse(matchdayNoScoreEvent(bare))

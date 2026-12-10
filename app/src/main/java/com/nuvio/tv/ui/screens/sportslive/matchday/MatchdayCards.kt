@@ -86,7 +86,7 @@ internal fun MatchdayCard(
     shelfName: String? = null
 ) {
     val sides = sidesOf(game)
-    val logos = rememberTeamLogoPair(game.row.art)?.takeUnless { it.failed }
+    val logos = rememberTeamLogoPair(matchdayLogoArt(game.row))?.takeUnless { it.failed }
     val shape = SportsLiveTokens.Radius.RowShape
     val fontScale = LocalDensity.current.fontScale
     val head = matchdayCardHead(status, shelfName, matchdayCardTagText(game.row))
@@ -143,7 +143,7 @@ internal fun MatchdayStage(
 ) {
     val sides = sidesOf(game)
     val noScore = matchdayNoScoreEvent(game.row)
-    val logos = rememberTeamLogoPair(game.row.art)?.takeUnless { it.failed || noScore }
+    val logos = rememberTeamLogoPair(matchdayLogoArt(game.row))?.takeUnless { it.failed }
     val shape = SportsLiveTokens.Radius.RowShape
     val fontScale = LocalDensity.current.fontScale
     MatchdaySurface(onClick, onFocus, shape, Colors.Surface, modifier.fillMaxWidth().height(matchdayScaledHeight(MatchdayStageHeight, fontScale))) {
