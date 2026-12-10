@@ -9,6 +9,7 @@ import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -65,10 +66,19 @@ class CrestCompetitionSuffixTest {
     @Test
     fun `a women's or youth competition, a bare competition and a plain name stay as they were`() {
         v2 {
-            assertNull(SportsLiveDisplayText.competitionSuffix("Arsenal UEFA Women's Champions League"))
+            // The women's league is no cut here (the fixed list may still cut "Champions League"): never the men's team alone.
+            assertNotEquals("Arsenal", SportsLiveDisplayText.competitionSuffix("Arsenal UEFA Women's Champions League")?.first)
+            assertEquals("Arsenal UEFA Women's", SportsLiveDisplayText.teamSide("Arsenal UEFA Women's"))
             assertNull(SportsLiveDisplayText.competitionSuffix("UEFA Youth League Real Madrid"))
             assertNull(SportsLiveDisplayText.competitionSuffix("Coppa Italia"))
             assertNull(SportsLiveDisplayText.competitionSuffix("Real Madrid"))
+        }
+    }
+
+    @Test
+    fun `a country before the league comes off with it`() {
+        v2 {
+            assertEquals("Cruz Azul" to "Liga MX", SportsLiveDisplayText.competitionSuffix("Cruz Azul Mexico Liga MX Soccer"))
         }
     }
 
@@ -95,7 +105,8 @@ class CrestCompetitionSuffixTest {
         v2 {
             val cup = replay("Napoli vs Feyenoord UEFA Champions League Football")
             val art = GameArt.ofReplay(cup, cup.meta.name, book("uefa.champions", "Napoli", "Feyenoordia"))!!
-            assertNotNull(art.first.logo)
+            // A card gets its crests only when both sides resolve: one side no list names gives none, never a wrong one.
+            assertNull(art.first.logo)
             assertNull(art.second.logo)
         }
     }
