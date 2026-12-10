@@ -563,7 +563,13 @@ private fun MatchdayBody(
     }
     LazyColumn(
         state = columnState,
-        contentPadding = PaddingValues(bottom = SportsLiveTokens.Size.SafeBottom),
+        modifier = Modifier.matchdayFocusRoom(),
+        contentPadding = PaddingValues(
+            start = SportsLiveTokens.Focus.MatchdayRoom,
+            top = SportsLiveTokens.Focus.MatchdayRoom,
+            end = SportsLiveTokens.Focus.MatchdayRoom,
+            bottom = SportsLiveTokens.Size.SafeBottom + SportsLiveTokens.Focus.MatchdayRoom
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         layout.stage?.let { stage ->
@@ -593,7 +599,12 @@ private fun MatchdayBody(
                         style = SportsLiveTokens.style(SportsLiveTokens.Type.SectionHeader).copy(fontWeight = FontWeight.Black),
                         color = Colors.TextPrimary
                     )
-                    LazyRow(state = rowStates.getOrPut(shelf.tier) { LazyListState() }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+                        state = rowStates.getOrPut(shelf.tier) { LazyListState() },
+                        modifier = Modifier.matchdayFocusRoom(),
+                        contentPadding = PaddingValues(SportsLiveTokens.Focus.MatchdayRoom),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         items(shelf.games, key = { it.row.item.streamKey }) { game ->
                             MatchdayCard(
                                 game = game,

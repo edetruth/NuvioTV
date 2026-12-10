@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -9,10 +10,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -52,15 +59,17 @@ internal fun SportsLiveAgendaDayBar(
         downFocusRequester?.let { down = it }
     }
     // Room round the chips for the focus ring and lift, so the first one is never clipped at the scroll edge.
+    val chipScroll = rememberScrollState()
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = BAR_EDGE),
+        modifier = modifier.fillMaxWidth().padding(start = BAR_EDGE, end = LIST_FOCUS_ROOM),
         horizontalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.ControlGap),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
             modifier = Modifier
                 .weight(1f)
-                .horizontalScroll(rememberScrollState())
+                .chipsFadeEnd(chipScroll)
+                .horizontalScroll(chipScroll)
                 .padding(BAR_EDGE),
             horizontalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.ControlGap),
             verticalAlignment = Alignment.CenterVertically
@@ -109,6 +118,21 @@ private fun StepControl(label: String, enabled: Boolean, modifier: Modifier, onC
 internal fun agendaDayTabText(day: AgendaDay): String =
     if (day.kind == AgendaDayKind.DATE && day.date != null) DateTimeFormatter.ofPattern("EEE d", Locale.getDefault()).format(day.date)
     else agendaDayName(day)
+
+/** A chip row that runs on past its edge fades out there instead of showing a cut chip (#1210). */
+private fun Modifier.chipsFadeEnd(state: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (!state.canScrollForward) return@drawWithContent
+        val share = (CHIP_FADE.toPx() / size.width).coerceIn(0f, 0.5f)
+        drawRect(
+            brush = Brush.horizontalGradient(0f to Color.Black, 1f - share to Color.Black, 1f to Color.Transparent),
+            blendMode = BlendMode.DstIn
+        )
+    }
+
+private val CHIP_FADE = 24.dp
 
 /** The chips' room for the ring and lift, inside the list column's own. */
 private val BAR_EDGE = 4.dp

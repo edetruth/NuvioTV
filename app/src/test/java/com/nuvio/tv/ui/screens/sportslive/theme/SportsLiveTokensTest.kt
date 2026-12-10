@@ -52,6 +52,19 @@ class SportsLiveTokensTest {
     }
 
     @Test
+    fun `a Matchday lane leaves room for the lifted card and its ring`() {
+        val lift = SportsLiveTokens.Focus.MATCHDAY_LIFT
+        val room = SportsLiveTokens.Focus.MatchdayRoom
+        val widest = SportsLiveTokens.Focus.overflowOf(900.dp, lift) // the hero, full width of the widest column
+        val card = maxOf(
+            SportsLiveTokens.Focus.overflowOf(com.nuvio.tv.ui.screens.sportslive.matchday.MatchdayCardWidth, lift),
+            SportsLiveTokens.Focus.overflowOf(com.nuvio.tv.ui.screens.sportslive.matchday.MatchdayCardHeight * 1.3f, lift)
+        )
+        assertTrue("hero overflow $widest > room $room", widest <= room)
+        assertTrue("card overflow $card > room $room", card <= room)
+    }
+
+    @Test
     fun `focus is a 4 px ring and fills 8 percent lighter`() {
         assertEquals(SportsLiveTokens.pxToDp(4), SportsLiveTokens.Focus.RingWidth)
         assertEquals(1.03f, SportsLiveTokens.Focus.LIFT)
