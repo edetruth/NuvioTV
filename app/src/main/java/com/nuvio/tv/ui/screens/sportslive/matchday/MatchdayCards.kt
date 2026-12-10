@@ -29,6 +29,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveEventMarkIcon
 import com.nuvio.tv.ui.screens.sportslive.TeamLogoSlot
 import com.nuvio.tv.ui.screens.sportslive.rememberTeamLogoPair
 import com.nuvio.tv.ui.screens.sportslive.boardTagText
@@ -79,7 +80,20 @@ internal fun MatchdayCard(
             MatchdayStatusLine(head.status, stacked = true, tag = head.tag)
             val tennis = matchdayTennisOf(game)
             val names = sides.names
-            if (names == null) {
+            if (matchdayNoScoreEvent(game.row)) {
+                // No score feed by nature (#331): the sport's icon and the title, no crest boxes and no score slot.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SportsLiveEventMarkIcon(game.row.sportTag, Modifier.size(20.dp))
+                    Text(
+                        text = sides.title,
+                        style = SportsLiveTokens.style(SportsLiveTokens.Type.RowName),
+                        color = Colors.TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            } else if (names == null) {
                 Text(
                     text = sides.title,
                     style = SportsLiveTokens.style(SportsLiveTokens.Type.RowName),
@@ -112,7 +126,8 @@ internal fun MatchdayStage(
     modifier: Modifier = Modifier
 ) {
     val sides = sidesOf(game)
-    val logos = rememberTeamLogoPair(game.row.art)?.takeUnless { it.failed }
+    val noScore = matchdayNoScoreEvent(game.row)
+    val logos = rememberTeamLogoPair(game.row.art)?.takeUnless { it.failed || noScore }
     val shape = SportsLiveTokens.Radius.RowShape
     val fontScale = LocalDensity.current.fontScale
     MatchdaySurface(onClick, onFocus, shape, Colors.Surface, modifier.fillMaxWidth().height(matchdayScaledHeight(MatchdayStageHeight, fontScale))) {
@@ -121,7 +136,8 @@ internal fun MatchdayStage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            if (logos != null) Box(Modifier.size(STAGE_LOGO), contentAlignment = Alignment.Center) { TeamLogoSlot(logos.first, logos.shown, STAGE_LOGO) }
+            if (noScore) SportsLiveEventMarkIcon(game.row.sportTag, Modifier.size(STAGE_LOGO))
+            else if (logos != null) Box(Modifier.size(STAGE_LOGO), contentAlignment = Alignment.Center) { TeamLogoSlot(logos.first, logos.shown, STAGE_LOGO) }
             val tennis = matchdayTennisOf(game)
             val names = sides.names
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -145,7 +161,7 @@ internal fun MatchdayStage(
                     MatchdayStatusLine(status)
                 }
             }
-            if (tennis == null || names == null) status.score?.let { score ->
+            if (!noScore && (tennis == null || names == null)) status.score?.let { score ->
                 Text(
                     text = "${score.first} - ${score.second}",
                     style = SportsLiveTokens.style(SportsLiveTokens.Type.HeroScore),
