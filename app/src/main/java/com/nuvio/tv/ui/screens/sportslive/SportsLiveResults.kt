@@ -1095,8 +1095,8 @@ private fun ResultBoardRow(
 }
 
 /**
- * The Results row's fixed columns (V2 P4, §3.8): inside the 400 dp list, a names column, the scores right
- * after it (about 520 px from the row's start at 1080p, not 1 200 px), then the note. In dp.
+ * The Results row's fixed columns (V2 P4, §3.8): inside the 480 dp list, a names column, the scores right
+ * after it (about 700 px from the row's start at 1080p, not 1 200 px), then the note. In dp.
  */
 internal object ResultRowColumns {
     const val PAD_DP = 8

@@ -75,7 +75,7 @@ Show every game that is live now, ranked so the user's teams come first, and pla
 speed: a game reads LIVE only when we have reason to believe it.
 
 # Where it appears
-Sports & Live section (side rail entry, or See all on Home's Live now row), first of the tabs
+Sports & Live section (side rail entry; the rail is hidden while the section shows, #1204: content starts on the 48 dp safe line, the list column is 480 dp, Left from the leftmost item brings the rail back, `sportsLiveRailHidden`; or See all on Home's Live now row), first of the tabs
 Live now / Upcoming / Channels / Replays / Results. Reached from Home, the section, or Back from the player.
 
 # One dispatch point (Matchday M1, #321)
