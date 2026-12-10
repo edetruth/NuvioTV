@@ -19,6 +19,12 @@ class SportsLiveSourceBudget(internal val nowMs: () -> Long = { System.currentTi
         /** A catalog's usual wait (the per-catalog timeout before #657). */
         const val FULL_MS = 15_000L
 
+        /**
+         * #1172: the wait on a refresh for an addon whose last items are kept to show meanwhile; a cold load has nothing to
+         * show instead, so it keeps [FULL_MS].
+         */
+        const val REFRESH_MS = 8_000L
+
         /** The wait of an addon that keeps timing out. */
         const val SHORT_MS = 6_000L
 
@@ -33,11 +39,12 @@ class SportsLiveSourceBudget(internal val nowMs: () -> Long = { System.currentTi
 
     private val entries = HashMap<String, Entry>()
 
-    /** The wait for each catalog of the addon at [baseUrl] now. */
-    fun budgetMs(baseUrl: String): Long {
-        if (baseUrl.isBlank()) return FULL_MS
+    /** The wait for each catalog of the addon at [baseUrl] now; [refresh]: its last items are kept meanwhile (#1172). */
+    fun budgetMs(baseUrl: String, refresh: Boolean = false): Long {
+        val full = if (refresh) REFRESH_MS else FULL_MS
+        if (baseUrl.isBlank()) return full
         val shortUntil = synchronized(this) { entries[SportsLiveSourceCooldown.keyOf(baseUrl)]?.shortUntilMs ?: 0L }
-        return if (shortUntil > nowMs()) SHORT_MS else FULL_MS
+        return if (shortUntil > nowMs()) SHORT_MS else full
     }
 
     /**
@@ -54,7 +61,7 @@ class SportsLiveSourceBudget(internal val nowMs: () -> Long = { System.currentTi
                 entries.remove(key)
                 return
             }
-            if (waitedMs < FULL_MS) return
+            if (waitedMs < REFRESH_MS) return
             val current = entries[key]
             // Under the short wait a timeout changes nothing: the short wait ends [SHORT_FOR_MS] after it began, then
             // one full try runs whatever happened meanwhile (#687).

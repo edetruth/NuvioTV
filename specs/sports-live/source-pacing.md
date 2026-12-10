@@ -97,7 +97,7 @@ rate-limited add-on looked like an empty one. This is phases A1 and A2 of #754 (
 # Other add-on traffic and stream hosts (#109, #733, #774)
 The pacer above is the one add-on budget; nothing else paces the same requests twice.
 - Catalog loads: one add-on gets at most 4 catalog loads at once (per add-on, so other add-ons still load in
-  parallel). A load's wait (15 s, or 6 s for a slow add-on) starts when its slot is taken, not while it queues.
+  parallel). A load's wait (15 s; 8 s on a refresh that keeps the add-on's last items, #1172; 6 s for a slow add-on) starts when its slot is taken, not while it queues.
 - Background probes (focus probes, ended re-probes, a manual refresh clearing every ended verdict): 3 run, at most 6
   wait, a newer one drops the oldest. A dropped probe changes nothing (the next focus asks again); a dropped
   ended re-check asks nothing and counts nothing (its re-check count and probe time stay) and is tried again after
