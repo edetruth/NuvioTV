@@ -568,9 +568,10 @@ object SportsLiveItemBucketer {
                 alternatesOf.getOrPut(primary.streamKey) { mutableListOf() } += item
                 folded += item.streamKey
                 if (byIds && !namesLeague(primary) && namesLeague(item)) presentedBy.putIfAbsent(primary.streamKey, item)
-                // #1228: joined by names, the row shows the copy whose sides resolve to ESPN teams (its logos), not one that doesn't.
+                // #1228: joined by names, the row shows the copy whose sides resolve to ESPN teams (its logos), not one that doesn't,
+                // keeping the sport either copy states (that copy may name none, or a generic one).
                 if (!byIds && !byEvent && idKeys(view(primary), directory).isEmpty() && idKeys(view(item), directory).isNotEmpty()) {
-                    presentedBy.putIfAbsent(primary.streamKey, item)
+                    presentedBy.putIfAbsent(primary.streamKey, item.copy(sport = mergedSport(primary, listOf(item))))
                 }
                 // The copy naming the matched game's league ("WSL", not "Premier League") is the one shown.
                 if (byEvent) {
@@ -1085,12 +1086,15 @@ object SportsLiveItemBucketer {
     }
 
     private fun pairKeys(teams: TeamPair): List<Pair<String, String>> {
-        val home = sideKeys(teams.home)
-        val away = sideKeys(teams.away)
+        val home = sideKeys(teams.home) + unletteredKeys(teams.home)
+        val away = sideKeys(teams.away) + unletteredKeys(teams.away)
         return home.flatMap { a -> away.map { b -> if (a <= b) a to b else b to a } }.distinct()
     }
 
     private fun sideKeys(team: String): List<String> = sideKeysOf(team)
+
+    // #1228: a side with a feed letter ("New England Patriots A") also keyed without it; [withoutFeedLetter] still decides.
+    private fun unletteredKeys(team: String): List<String> = FEED_LETTER.find(team)?.let { sideKeys(team.substring(0, it.range.first)) }.orEmpty()
 
     private fun sideKeysUncached(team: String): List<String> {
         // Accents folded (#165): "Panamá" and "Panama" share a key.

@@ -255,7 +255,7 @@ object SportsLiveTeams {
         "czechia" to "tschechien tchéquie tchequie chequia česko cesko",
         "greece" to "griechenland grèce grece grecia",
         "belgium" to "belgien belgique bélgica belgica belgio belgië",
-        "faroe" to "färöer faroer færøerne",
+        "faroe" to "färöer faroer faeroerne",
         "england" to "inglaterra inghilterra angleterre engeland englanti",
         "scotland" to "schottland écosse ecosse escocia scozia"
     )
