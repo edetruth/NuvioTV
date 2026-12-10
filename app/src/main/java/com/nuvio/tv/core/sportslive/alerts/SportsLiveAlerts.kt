@@ -196,6 +196,8 @@ class SportsLiveAlerts @Inject constructor(
 
     fun setWatching(now: SportsLiveWatching) {
         watching.value = now
+        // #1175: optional work (link checks) waits while a player is up; the alerts themselves never wait (#1186).
+        com.nuvio.tv.core.sportslive.SportsLiveQuietWork.shared.setPlaybackActive(now.inPlayer || now.dual)
         // #739: a toast with a score already up goes when the viewer falls behind live.
         if (now.scoresBehind) recheckCurrent()
         synchronized(lock) {
