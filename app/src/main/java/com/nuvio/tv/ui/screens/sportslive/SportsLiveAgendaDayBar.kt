@@ -1,6 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive
 
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -119,13 +119,13 @@ internal fun agendaDayTabText(day: AgendaDay): String =
     if (day.kind == AgendaDayKind.DATE && day.date != null) DateTimeFormatter.ofPattern("EEE d", Locale.getDefault()).format(day.date)
     else agendaDayName(day)
 
-/** A chip row that runs on past its edge fades out there instead of showing a cut chip (#1210). */
-private fun Modifier.chipsFadeEnd(state: ScrollState): Modifier = this
+/** A row (the day chips, the Your teams strip) that runs on past its edge fades out there instead of showing a cut item (#1210). */
+internal fun Modifier.chipsFadeEnd(state: ScrollableState): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
         if (!state.canScrollForward) return@drawWithContent
-        val share = (CHIP_FADE.toPx() / size.width).coerceIn(0f, 0.5f)
+        val share = edgeFadeShare(CHIP_FADE.toPx(), size.width)
         drawRect(
             brush = Brush.horizontalGradient(0f to Color.Black, 1f - share to Color.Black, 1f to Color.Transparent),
             blendMode = BlendMode.DstIn
@@ -133,6 +133,10 @@ private fun Modifier.chipsFadeEnd(state: ScrollState): Modifier = this
     }
 
 private val CHIP_FADE = 24.dp
+
+/** The share of a row's width the end fade covers: never more than half, and none for a row with no width. */
+internal fun edgeFadeShare(fadePx: Float, widthPx: Float): Float =
+    if (widthPx <= 0f) 0f else (fadePx / widthPx).coerceIn(0f, 0.5f)
 
 /** The chips' room for the ring and lift, inside the list column's own. */
 private val BAR_EDGE = 4.dp
