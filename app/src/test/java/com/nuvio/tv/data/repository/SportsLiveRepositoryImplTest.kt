@@ -421,7 +421,7 @@ class SportsLiveRepositoryImplTest {
     }
 
     @Test
-    fun `an addon that timed out in two loads in a row` gets the short wait until it answers again (657)`() = runTest {
+    fun `an addon that timed out in two loads in a row gets the short wait until it answers again (657)`() = runTest {
         catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
         catalogRepository.hanging += "generic" to "chan"
         val repository = newRepository()
