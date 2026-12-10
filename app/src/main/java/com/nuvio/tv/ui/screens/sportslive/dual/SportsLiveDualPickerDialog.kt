@@ -120,7 +120,7 @@ internal fun SportsLiveDualPickerDialog(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             val rowKeys = list.rows.uniqueLazyKeys { it.item.streamKey }
-            itemsIndexed(list.rows, key = { index, _ -> rowKeys[index] }, contentType = { _, _ -> com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyTypeROW }) { index, row ->
+            itemsIndexed(list.rows, key = { index, _ -> rowKeys[index] }, contentType = { _, _ -> com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.ROW }) { index, row ->
                 val item = row.item
                 val board = boards[item.streamKey] ?: return@itemsIndexed
                 Column(modifier = Modifier.fillMaxWidth()) {
