@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlin.time.Duration.Companion.seconds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -132,7 +133,9 @@ class LiveScoresRepositoryTest {
         profile: kotlinx.coroutines.flow.Flow<Int?> = kotlinx.coroutines.flow.flowOf(null),
         noEspnGames: SportsLiveNoEspnGames = SportsLiveNoEspnGames(),
         scoreSettings: kotlinx.coroutines.flow.Flow<ScoreSettings> = settings,
-        io: kotlin.coroutines.CoroutineContext = EmptyCoroutineContext
+        io: kotlin.coroutines.CoroutineContext = EmptyCoroutineContext,
+        returnGraceMs: Long = 0L,
+        foreground: kotlinx.coroutines.flow.StateFlow<Boolean> = MutableStateFlow(true)
     ): LiveScoresRepository {
         val base = ms(start)
         return LiveScoresRepository(
@@ -156,7 +159,9 @@ class LiveScoresRepositoryTest {
             prewarm = prewarm,
             protectionSource = protection,
             profile = profile,
-            noEspnGames = noEspnGames
+            noEspnGames = noEspnGames,
+            returnGraceMs = returnGraceMs,
+            foreground = foreground
         )
     }
 
@@ -3928,6 +3933,119 @@ class LiveScoresRepositoryTest {
         assertTrue(pacersCard.streamKey in repo.scores.value)
         tracker.onStop()
         runCurrent()
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.size)
+    }
+
+    // --- #1209: back from Game Details (or any screen) inside the grace finds fresh scores (release / classic path) ---
+
+    private val grace = LiveScoresRepository.RETURN_GRACE_MS
+    private val untimed = item("Indiana Pacers vs Philadelphia 76ers", "Basketball", null)
+
+    /** An untimed live card on the section, matched in play, with the production grace; the section's collector. */
+    private fun TestScope.untimedOnSection(foreground: MutableStateFlow<Boolean> = MutableStateFlow(true)): Pair<LiveScoresRepository, kotlinx.coroutines.Job> {
+        provider.respond = { feed -> ScoreboardResult(if (feed == nba15) listOf(game(ScoreState.IN, 50, 48)) else emptyList()) }
+        val repo = repository("2026-11-15T19:00:00Z", returnGraceMs = grace, foreground = foreground)
+        val collector = collect(repo)
+        repo.track(SECTION, listOf(untimed))
+        runCurrent()
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        return repo to collector
+    }
+
+    /** Game Details opens over the section: its tracker untracks on ON_STOP and its collector stops (either order on a TV). */
+    private fun TestScope.leaveSection(repo: LiveScoresRepository, collector: kotlinx.coroutines.Job) {
+        repo.untrack(SECTION)
+        collector.cancel()
+        runCurrent()
+    }
+
+    private fun TestScope.backOnSection(repo: LiveScoresRepository): kotlinx.coroutines.Job {
+        val collector = collect(repo)
+        repo.track(SECTION, listOf(untimed))
+        runCurrent()
+        return collector
+    }
+
+    @Test
+    fun `back from Game Details after 2 min the untimed live card is still in play and was polled meanwhile (1209 C1 C5)`() = runTest(timeout = 30.seconds) {
+        val (repo, collector) = untimedOnSection()
+        val before = provider.calls.size
+        leaveSection(repo, collector)
+        // Every 30 s while away: the score stays served (polled, never a stale copy) and its feed is still asked.
+        repeat(4) {
+            advanceTimeBy(30_000); runCurrent()
+            assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+            assertTrue(repo.polling.value)
+        }
+        assertTrue(provider.calls.size > before)
+        backOnSection(repo)
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        // After the return, past where the left screen's grace would have ended: still tracked and served (C5).
+        advanceTimeBy(2 * grace); runCurrent()
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        assertTrue(repo.polling.value)
+    }
+
+    @Test
+    fun `back after 4 min the grace has ended - nothing old is served, polling had stopped, the return asks at once (1209 C2 C4)`() = runTest(timeout = 30.seconds) {
+        val (repo, collector) = untimedOnSection()
+        leaveSection(repo, collector)
+        advanceTimeBy(grace - 1_000); runCurrent()
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        advanceTimeBy(2_000); runCurrent()
+        // Grace over: cleared as before #1209, nothing polled after it.
+        assertTrue(repo.scores.value.isEmpty())
+        assertFalse(repo.polling.value)
+        val asked = provider.calls.size
+        advanceTimeBy(60_000 - 1_000); runCurrent()
+        assertEquals(asked, provider.calls.size)
+        // Back at 4 min: asked at once, in play again from the fresh answer.
+        val back = backOnSection(repo)
+        assertTrue(provider.calls.size > asked)
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        // Left again with nobody collecting: the grace ends and nothing more is asked, however long.
+        leaveSection(repo, back)
+        advanceTimeBy(grace + 1_000); runCurrent()
+        val after = provider.calls.size
+        advanceTimeBy(30 * 60_000L); runCurrent()
+        assertEquals(after, provider.calls.size)
+        assertTrue(repo.scores.value.isEmpty())
+    }
+
+    @Test
+    fun `the app going to the background ends the grace at once and coming back starts none (1209 C3)`() = runTest(timeout = 30.seconds) {
+        val foreground = MutableStateFlow(true)
+        val (repo, collector) = untimedOnSection(foreground)
+        leaveSection(repo, collector)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        foreground.value = false
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+        assertFalse(repo.polling.value)
+        val asked = provider.calls.size
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.size)
+        // Foreground again on another screen (nobody collects): no new grace, nothing asked.
+        foreground.value = true
+        runCurrent()
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.size)
+        assertFalse(repo.polling.value)
+    }
+
+    @Test
+    fun `a screen left while another screen still collects keeps its cards polled for the grace only (1209 C5)`() = runTest(timeout = 30.seconds) {
+        val (repo, _) = untimedOnSection()
+        // The section stops; scores are still collected elsewhere (Home row, alerts), so polling never stops.
+        repo.untrack(SECTION)
+        runCurrent()
+        advanceTimeBy(grace - 1_000); runCurrent()
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        advanceTimeBy(2_000); runCurrent()
+        assertTrue(untimed.streamKey !in repo.scores.value)
+        val asked = provider.calls.size
         advanceTimeBy(10 * 60_000L); runCurrent()
         assertEquals(asked, provider.calls.size)
     }

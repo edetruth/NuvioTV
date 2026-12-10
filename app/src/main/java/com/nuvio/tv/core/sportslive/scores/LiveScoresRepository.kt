@@ -2,6 +2,7 @@ package com.nuvio.tv.core.sportslive.scores
 
 import android.content.Context
 import com.nuvio.tv.R
+import com.nuvio.tv.core.sportslive.SportsLiveAppForeground
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveEspnStarts
 import com.nuvio.tv.core.sportslive.SportsLiveSourceClock
@@ -24,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -48,6 +50,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -144,7 +147,14 @@ class LiveScoresRepository internal constructor(
     /** #683: where each match's listed start against ESPN's goes, to learn a source's clock offset. */
     private val sourceClock: SportsLiveSourceClock = SportsLiveSourceClock.shared,
     /** #867: where an unmatched untimed card's ESPN kickoff goes, for its cap clock only ([SportsLiveUnconfirmedCards.noteStarted]). */
-    private val unconfirmed: SportsLiveUnconfirmedCards = SportsLiveUnconfirmedCards.shared
+    private val unconfirmed: SportsLiveUnconfirmedCards = SportsLiveUnconfirmedCards.shared,
+    /**
+     * #1209: how long the tracked cards keep being polled after the last screen stops collecting [scores] (and an
+     * untracked screen's cards stay tracked), so a return from Game Details or the like finds fresh scores; 0: stop at once.
+     */
+    private val returnGraceMs: Long = 0L,
+    /** #1209: the app has a started activity; going to the background ends the grace at once. */
+    private val foreground: StateFlow<Boolean> = MutableStateFlow(true)
 ) : LiveScoreTracking {
     @Inject
     constructor(
@@ -179,7 +189,9 @@ class LiveScoresRepository internal constructor(
         nudges = prefs.scoreNudges,
         keptFile = TeamLogoFile(File(context.filesDir, "sportslive/last_scores.json")),
         prewarm = true,
-        profile = profiles.activeProfileId
+        profile = profiles.activeProfileId,
+        returnGraceMs = RETURN_GRACE_MS,
+        foreground = SportsLiveAppForeground.started
     )
 
     /** What the settings screen and surfaces read: Show / Hide until focused / Off. */
@@ -278,6 +290,9 @@ class LiveScoresRepository internal constructor(
     val spineFeedsVersion: StateFlow<Long> = spineFeedsVersionOutput.asStateFlow()
 
     private val pollingOutput = MutableStateFlow(false)
+
+    /** #1209: untracked screens whose cards stay tracked for the grace ([untrack]); written under [trackedCards]. */
+    private val lingering = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     /**
      * live.29 step 5 (#532 review F1): someone collects [scores], so the tracked cards' boards are polled. While false
@@ -563,23 +578,43 @@ class LiveScoresRepository internal constructor(
                 }
         }
         scope.launch {
-            output.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { active ->
-                pollingOutput.value = active
-                if (active) {
-                    run()
-                } else {
-                    // No one looks: drop the shown scores, so a screen coming back never shows the
-                    // score from when polling stopped (fresh fetches bring them back).
-                    lock.withLock {
-                        raw = emptyMap()
-                        nextRelease.value = null
-                        output.value = emptyMap()
-                        watchedOutput.value = emptyMap()
-                        clearSpineLocked()
+            var collected = false
+            output.subscriptionCount.map { it > 0 }.distinctUntilChanged()
+                .transformLatest { active ->
+                    if (active) {
+                        collected = true
+                        emit(true)
+                    } else {
+                        // #1209: the last screen left (Game Details, the player's own page, another screen): polling goes
+                        // on for the grace, so a return finds fresh scores, never old ones. Not in the background.
+                        if (collected && returnGraceMs > 0 && foreground.value) {
+                            emit(true)
+                            withTimeoutOrNull(returnGraceMs) { foreground.first { !it } }
+                        }
+                        emit(false)
                     }
                 }
-            }
+                .distinctUntilChanged()
+                .collectLatest { active ->
+                    pollingOutput.value = active
+                    if (active) {
+                        run()
+                    } else {
+                        dropLingering()
+                        // No one looks: drop the shown scores, so a screen coming back never shows the
+                        // score from when polling stopped (fresh fetches bring them back).
+                        lock.withLock {
+                            raw = emptyMap()
+                            nextRelease.value = null
+                            output.value = emptyMap()
+                            watchedOutput.value = emptyMap()
+                            clearSpineLocked()
+                        }
+                    }
+                }
         }
+        // #1209: in the background no untracked screen's cards stay polled.
+        scope.launch { foreground.collect { if (!it) dropLingering() } }
     }
 
     /**
@@ -626,7 +661,10 @@ class LiveScoresRepository internal constructor(
         synchronized(trackedCards) {
             if (onlyIfChanged) {
                 if (trackedCards[screenId] !== cards) return
-            } else if (cards.isEmpty()) trackedCards.remove(screenId) else trackedCards[screenId] = cards
+            } else {
+                lingering.remove(screenId)?.cancel()
+                if (cards.isEmpty()) trackedCards.remove(screenId) else trackedCards[screenId] = cards
+            }
             tracked.update { current ->
                 if (onlyIfChanged && current[screenId]?.let { same(it, entries) } == true) current
                 else if (entries.isEmpty()) current - screenId else current + (screenId to entries)
@@ -709,7 +747,36 @@ class LiveScoresRepository internal constructor(
     override fun untrack(screenId: String) {
         synchronized(trackedCards) {
             trackedCards.remove(screenId)
-            tracked.update { it - screenId }
+            lingering.remove(screenId)?.cancel()
+            // #1209: a screen left while scores are polled keeps its cards tracked for the grace (a return re-tracks them),
+            // so the grace polls what the user comes back to. The spine's demand is the hub's own: dropped at once.
+            if (returnGraceMs > 0 && screenId != SCREEN_SPINE && pollingOutput.value && foreground.value && screenId in tracked.value) {
+                val linger = scope.launch(start = CoroutineStart.LAZY) {
+                    delay(returnGraceMs)
+                    synchronized(trackedCards) {
+                        if (lingering[screenId] === coroutineContext[Job]) {
+                            lingering.remove(screenId)
+                            tracked.update { it - screenId }
+                        }
+                    }
+                }
+                lingering[screenId] = linger
+                linger.start()
+            } else {
+                tracked.update { it - screenId }
+            }
+        }
+    }
+
+    /** #1209: polling stopped or the app went to the background: every lingering screen's cards go now. */
+    private fun dropLingering() {
+        // Read first: none lingers before the first [untrack] (and [trackedCards] may not exist yet while constructing).
+        if (lingering.isEmpty()) return
+        synchronized(trackedCards) {
+            val screens = lingering.keys.toSet()
+            lingering.values.forEach { it.cancel() }
+            lingering.clear()
+            tracked.update { it - screens }
         }
     }
 
@@ -1044,7 +1111,7 @@ class LiveScoresRepository internal constructor(
 
     // The section or the player panel in use, and every feed failing for 10 minutes: the toast, once.
     private fun checkOutageLocked() {
-        val inUse = tracked.value.keys.any { it == SCREEN_SECTION || it == SCREEN_PLAYER_PANEL }
+        val inUse = tracked.value.keys.any { (it == SCREEN_SECTION || it == SCREEN_PLAYER_PANEL) && !lingering.containsKey(it) }
         if (outage.check(now(), scoresMode, inUse)) notifyOutage()
     }
 
@@ -2152,6 +2219,9 @@ class LiveScoresRepository internal constructor(
         leagues.flatMap { league -> dates.map { ScoreFeed(league, it) } }
 
     companion object {
+        /** #1209: as long as the truth hub's live hold (SportsLiveTruthConfig liveHoldMs): a return within it finds fresh scores. */
+        const val RETURN_GRACE_MS = 3 * 60_000L
+
         /**
          * #659: no source of [item] names a sport, not even one with no ESPN feed ("Handball", "Futsal"): its sport words
          * are none or generic ("Other Sports" with or without a symbol), and neither its title, genres, description nor
