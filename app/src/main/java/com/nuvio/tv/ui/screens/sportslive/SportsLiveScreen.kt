@@ -1357,7 +1357,8 @@ private fun SportsLiveContent(
     val leftKeys by leftKeysState
     val keysBeforeReturn = remember { leftKeys }
     // A refresh or an ended verdict can drop the focused card ([SportsLiveSectionFocusEffects]): the list last shown.
-    val shownListingState = remember { mutableStateOf(filterKey to itemKeys) }
+    // #1226: back onto a list still being built (after 90 s, #610), the list as it was left.
+    val shownListingState = remember { mutableStateOf(filterKey to if (boardPending) keysBeforeReturn else itemKeys) }
     // Read while composing the change, before the removed card's focus is gone.
     val listFocusedAtChange = remember(itemKeys) { listHasFocus }
     SportsLiveSectionFocusEffects(

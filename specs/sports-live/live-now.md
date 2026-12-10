@@ -11,6 +11,7 @@ sources:
   - resource: issue:#954
   - resource: issue:#769
   - resource: issue:#266
+  - resource: issue:#1226
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/matchday/MatchdayHub.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScreen.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScoreboard.kt
@@ -254,6 +255,8 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   When Live now's list was judged more than 90 s ago (back from the player, however long away), it shows loading rows
   until the list is judged at the current time: never the board, Resume row or Your teams strip from before, with
   LIVE marks, scores or clocks a game may have left meanwhile (#610).
+  Those loading rows are no change to the list: once the rows are back, focus and the stage return to the card left,
+  else its nearest row still listed, never the tab row or the first row (#1226, `sportsLiveListChange`).
   Back from Settings after it hid more scores (Show to Hide, my teams only or Never show; Hide to Never show; a my-teams
   switch on), the list kept from before is never drawn, not for a frame: loading rows for about one build, on whichever
   tab the section is on (#954, rule in [Scores modes](/sports-live/scores-modes.md)). Any other return draws as before.
