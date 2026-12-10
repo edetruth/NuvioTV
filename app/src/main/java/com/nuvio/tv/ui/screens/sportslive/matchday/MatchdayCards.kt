@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,7 +40,20 @@ import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveFocus
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens.Colors
 
-internal val MatchdayCardWidth = 196.dp
+/**
+ * A lane (the column, a shelf row) that draws [SportsLiveTokens.Focus.MatchdayRoom] past its own bounds on every side
+ * (#1207): pair it with the same content padding, so the cards sit where they did while a lifted card and its ring
+ * have room inside the lane's clip.
+ */
+internal fun Modifier.matchdayFocusRoom(): Modifier = layout { measurable, constraints ->
+    val room = SportsLiveTokens.Focus.MatchdayRoom.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = room * 2, vertical = room * 2))
+    layout((placeable.width - room * 2).coerceAtLeast(0), (placeable.height - room * 2).coerceAtLeast(0)) {
+        placeable.place(-room, -room)
+    }
+}
+
+internal val MatchdayCardWidth = 235.dp
 internal val MatchdayCardHeight = 104.dp
 internal val MatchdayStageHeight = 150.dp
 
@@ -306,7 +321,7 @@ private fun MatchdaySurface(
         onClick = onClick,
         modifier = modifier.onFocusChanged { onFocus(it.isFocused) },
         shape = ClickableSurfaceDefaults.shape(shape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = SportsLiveTokens.Focus.LIFT),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = SportsLiveTokens.Focus.MATCHDAY_LIFT),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = fill,
             contentColor = Colors.TextPrimary,

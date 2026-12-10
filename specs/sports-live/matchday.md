@@ -49,7 +49,7 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
 - **Stage**: a focusable poster card (150 dp) for one game: the first confirmed-live game of Classic's order (followed teams first),
   fixed for the visit. It does not follow focus and its game is not repeated in a shelf. No confirmed game: no stage. A protected
   game may be on it, with no score and no clock. OK plays; nothing plays by itself.
-- **Shelves** (cards 196 x 104 dp, lazy rows with stable keys): **Live**, **Probably live**, **Starting soon**; none empty. Each card
+- **Shelves** (cards 235 x 104 dp (#1204), focus lift 1.055, shelf titles near-white and black weight, lazy rows with stable keys): **Live**, **Probably live**, **Starting soon**; none empty. Each card
   is worded by its own tier (`matchdayStatusOf`), never its shelf's: only a confirmed game reads LIVE or shows a score and clock; a
   listed-live game with no ESPN match reads "Probably live" with its start; hidden or protected: "Score hidden", no clock; a game
   that ended while on screen reads "Ended" in place; one called off while on screen keeps its card with ESPN's word (Postponed,
@@ -119,7 +119,7 @@ The look draws Classic until the stored choice is read and says Matchday (also a
 | OK | Full guide | opens today's screen (Upcoming, Results, Channels, Replays) |
 | Back | Full guide | returns to Matchday, in one press |
 | Back | Matchday | as Classic today |
-| Up / Down / Left / Right | | Header, stage, shelves by position; Left from the first card reaches the side rail |
+| Up / Down / Left / Right | | Header, stage, shelves by position; Left from the first card reaches the side rail (hidden on this screen, #1204: Left from the leftmost item slides it in, Right or Back as before) |
 No Hold OK action: nothing is hidden from a plain D-pad (#328); a source test fails on any long-press handler in the Matchday files.
 One OK plays once (`MatchdayPlayGuard`); the header (Full guide, `N new`) is drawn in every state, so the top bar is a D-pad press away (#326, #327).
 

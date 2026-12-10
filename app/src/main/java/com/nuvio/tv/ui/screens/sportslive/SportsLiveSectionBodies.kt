@@ -671,7 +671,7 @@ internal fun SportsLiveLiveNowBody(
             resumeRow(Modifier.padding(start = LIST_FOCUS_ROOM, end = LIST_FOCUS_ROOM, bottom = NuvioTheme.spacing.sm))
             if (catchUpShown) {
                 // The strip keeps its own room for the focus ring (BUG10): its cards line up with the rows.
-                yourTeamsStrip(true, Modifier.padding(start = LIST_FOCUS_ROOM - YOUR_TEAMS_FOCUS_ROOM, bottom = NuvioTheme.spacing.xs))
+                yourTeamsStrip(true, Modifier.padding(start = LIST_FOCUS_ROOM - YOUR_TEAMS_FOCUS_ROOM, end = LIST_FOCUS_ROOM - YOUR_TEAMS_FOCUS_ROOM, bottom = NuvioTheme.spacing.xs))
             }
             // Channels (P4): one list, under a header per region while more than one region shows.
             val channelsTab = uiState.selectedTab == SportsLiveTab.CHANNELS
