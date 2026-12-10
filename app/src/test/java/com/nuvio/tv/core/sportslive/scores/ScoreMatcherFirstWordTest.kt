@@ -148,7 +148,7 @@ class ScoreMatcherFirstWordTest {
 
     @Test
     fun `C10 a second club with an SK prefix sharing the first word on the board that day gives none`() {
-        assertSecondClubRefuses(team("53", "SK Austria Klagenfurt", short = "Austria Klagenfurt", name = "SK Austria Klagenfurt", location = "Klagenfurt"))
+        assertSecondClubRefuses(team("53", "SK Austria Klagenfurt", short = "SK Austria Klagenfurt", name = "SK Austria Klagenfurt", location = "Klagenfurt"))
     }
 
     @Test
