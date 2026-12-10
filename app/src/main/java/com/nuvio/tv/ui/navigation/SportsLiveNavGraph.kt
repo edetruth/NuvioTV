@@ -3,6 +3,8 @@ package com.nuvio.tv.ui.navigation
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidedValue
@@ -437,8 +439,12 @@ internal fun NavHostController.openSportsLiveTarget(target: SportsLiveZapTarget)
 
 /** Today's Sports & Live screen, unchanged: drawn for the Classic look (#321) and behind Matchday's Full guide. */
 @Composable
-internal fun SportsLiveClassicFace(navController: NavHostController) {
+internal fun SportsLiveClassicFace(
+    navController: NavHostController,
+    dayBarHasFocusState: MutableState<Boolean> = remember { mutableStateOf(false) }
+) {
     SportsLiveScreen(
+        dayBarHasFocusState = dayBarHasFocusState,
         onPlay = navController::openSportsLivePlay,
         onPlayTarget = navController::openSportsLiveTarget,
         onOpenDetail = { item ->

@@ -343,6 +343,16 @@ class MatchdayFocusTest {
     }
 
     @Test
+    fun `Back on the Upcoming day bar stays in the guide`() {
+        // #1152: focus moves back to the list first; the next Back leaves. Other tabs ignore a stale day bar flag.
+        assertEquals(false, matchdayGuideBackLeaves(SportsLiveTab.UPCOMING, false, false, false, dayBarHasFocus = true))
+        assertEquals(true, matchdayGuideBackLeaves(SportsLiveTab.UPCOMING, false, false, false, dayBarHasFocus = false))
+        for (tab in SportsLiveTab.values().filter { it != SportsLiveTab.UPCOMING }) {
+            assertEquals("$tab", true, matchdayGuideBackLeaves(tab, false, false, false, dayBarHasFocus = true))
+        }
+    }
+
+    @Test
     fun `a sub-view flag left set on another tab does not hold Back in the guide`() {
         // #1102: the flag is state of a tab that is not shown, there is no view to close: Back leaves.
         assertEquals(true, matchdayGuideBackLeaves(SportsLiveTab.UPCOMING, moreLiveOpen = true, channelBrowseOpen = true, resultsNarrowed = true))

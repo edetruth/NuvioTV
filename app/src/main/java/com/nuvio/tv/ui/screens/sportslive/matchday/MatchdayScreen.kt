@@ -195,9 +195,8 @@ internal fun MatchdayScreen(
         }
     )
 
-    val guard = remember { MatchdayPlayGuard() }
     val play: (SportsLiveItem) -> Unit = { item ->
-        if (guard.allow(SystemClock.elapsedRealtime())) {
+        if (viewModel.allowMatchdayPlay(item)) {
             // J5: the mini player's game (or another addon's copy of it) goes back full screen, never a new stream.
             val mini = SportsLiveMiniPlayers.controller.state.value as? SportsLiveMiniState.Playing
             val backToGame = mini != null && SportsLivePlayingGame.isSameGame(item, mini.item) && SportsLiveMiniPlayers.controller.requestExpand()
@@ -309,7 +308,8 @@ internal fun MatchdayScreen(
             .background(Colors.Background)
             .onPreviewKeyEvent { event ->
                 if (!keyPressed && event.type == KeyEventType.KeyDown && matchdayCountsAsKeyPress(event.key)) keyPressed = true
-                false
+                // #1103: a held OK is one press; its repeats are eaten before they click a card.
+                matchdayIsOkRepeat(event.key, event.type, event.nativeKeyEvent.repeatCount)
             }
             .padding(start = SportsLiveTokens.Size.SafeStart, end = SportsLiveTokens.Size.SafeEnd, top = SportsLiveTokens.Size.HeaderTop)
     ) {

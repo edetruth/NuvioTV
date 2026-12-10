@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -115,7 +116,9 @@ fun SportsLiveScreen(
     /** Opens the Game page on the request just put in [SportsLiveGameRequests]. */
     onOpenGame: () -> Unit = {},
     /** Opens the Team page (#62) on the request just put in [SportsLiveTeamRequests]. */
-    onOpenTeam: () -> Unit = {}
+    onOpenTeam: () -> Unit = {},
+    /** Whether the Upcoming day bar has focus; hoisted so Matchday's Full guide can let this screen's Back act first (#1152). */
+    dayBarHasFocusState: MutableState<Boolean> = remember { mutableStateOf(false) }
 ) {
     // #143: the state as drawn; a focus move alone (the selected id) does not recompose the section again.
     val uiState by viewModel.screenState.collectAsStateWithLifecycle()
@@ -446,6 +449,7 @@ fun SportsLiveScreen(
             SportsLiveLoadingSkeleton()
         }
         else -> SportsLiveContent(
+            dayBarHasFocusState = dayBarHasFocusState,
             uiState = uiState,
             chosenTab = chosenTab,
             followedTeams = followedTeams,
@@ -763,7 +767,8 @@ private fun SportsLiveContent(
     channelBrowse: SportsLiveChannelBrowse? = null,
     channelActions: SportsLiveChannelActions = SportsLiveChannelActions(),
     /** live.24: the viewer went to an Upcoming day (its tab, Later ›, the list's end): it is sorted if it was not yet. */
-    onUpcomingDay: (LocalDate) -> Unit = {}
+    onUpcomingDay: (LocalDate) -> Unit = {},
+    dayBarHasFocusState: MutableState<Boolean> = remember { mutableStateOf(false) }
 ) {
     val context = LocalContext.current
     val tabFocusRequesters = remember { SportsLiveTab.entries.associateWith { FocusRequester() } }
@@ -1085,7 +1090,6 @@ private fun SportsLiveContent(
     val currentAgendaGame = dayBarAgenda?.slotGameOf { it.listKey == shownKey }
     val currentAgendaDay = currentAgendaGame?.let { game -> dayBarAgenda?.games?.getOrNull(game)?.day } ?: 0
     val dayBarFocusRequester = dayBarAgenda?.let { dayRequester(currentAgendaDay) }
-    val dayBarHasFocusState = remember { mutableStateOf(false) }
     var dayBarHasFocus by dayBarHasFocusState
     // live.24: an Upcoming day asked to be sorted (a pending tab, Later ›), whose first game the stage shows on arrival.
     val awaitedAgendaDateState = remember { mutableStateOf<LocalDate?>(null) }
