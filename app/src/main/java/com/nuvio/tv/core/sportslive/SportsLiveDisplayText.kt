@@ -241,8 +241,16 @@ object SportsLiveDisplayText {
     fun competitionSuffix(side: String): Pair<String, String>? {
         // live.37 L1 (#787, #1073): first a league of ESPN's index written after the team ("Sassuolo Coppa Italia", "Feyenoord
         // UEFA Champions League Football"), data from the league list; then the fixed list below.
-        ScoreMatcher.withoutTrailingLeague(SPORT_AFTER_COMPETITION.replace(side, ""))?.let { (_, team, competition) ->
-            return trimSeparators(collapse(COUNTRY_BEFORE_COMPETITION.replace(team, ""))) to collapse(competition)
+        ScoreMatcher.withoutTrailingLeague(SPORT_AFTER_COMPETITION.replace(side, ""))?.let { (_, rawTeam, rawCompetition) ->
+            // A bracketed league ("Dortmund (Bundesliga)") leaves no bracket on either part.
+            val team = rawTeam.trimEnd('(', '[', ' ')
+            val competition = collapse(rawCompetition).trimEnd(')', ']', ' ')
+            val kept = trimSeparators(collapse(team))
+            val dropped = trimSeparators(collapse(COUNTRY_BEFORE_COMPETITION.replace(team, "")))
+            // Fail closed: the country word goes only while two words or more remain; no team, or a country alone, is no cut.
+            val clean = if (dropped.split(' ').size >= 2) dropped else kept
+            if (clean.isEmpty() || competition.isEmpty() || COUNTRY_ONLY.matches(clean)) return null
+            return clean to competition
         }
         val match = COMPETITION_SUFFIX.find(side) ?: return null
         val team = trimSeparators(collapse(side.substring(0, match.range.first))).takeIf { it.isNotEmpty() } ?: return null
@@ -278,6 +286,8 @@ object SportsLiveDisplayText {
 
     // The country an add-on writes between a team and its league ("Cruz Azul Mexico Liga MX"): it comes off with the league.
     private val COUNTRY_BEFORE_COMPETITION = Regex("""\s+(?:$COUNTRY_WORDS)\s*$""", RegexOption.IGNORE_CASE)
+
+    private val COUNTRY_ONLY = Regex("""(?:$COUNTRY_WORDS)""", RegexOption.IGNORE_CASE)
 
     private val COMPETITION_SUFFIX = Regex(
         """(?:^|\s+[-|·]?\s*|\s*[(\[])(?:(?:$COUNTRY_WORDS)\s+)?""" +

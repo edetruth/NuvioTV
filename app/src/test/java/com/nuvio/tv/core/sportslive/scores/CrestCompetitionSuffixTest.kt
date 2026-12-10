@@ -110,4 +110,32 @@ class CrestCompetitionSuffixTest {
             assertNull(art.second.logo)
         }
     }
+
+    @Test
+    fun `the cut fails closed when no real team would remain`() {
+        v2 {
+            assertEquals("New England" to "Leagues Cup", SportsLiveDisplayText.competitionSuffix("New England Leagues Cup"))
+            assertEquals("Sporting Portugal" to "Primeira Liga", SportsLiveDisplayText.competitionSuffix("Sporting Portugal Primeira Liga"))
+            assertNull(SportsLiveDisplayText.competitionSuffix("- Italy Serie A"))
+            assertNull(SportsLiveDisplayText.competitionSuffix("Italy Serie A"))
+            assertEquals("Cruz Azul" to "Liga MX", SportsLiveDisplayText.competitionSuffix("Cruz Azul Mexico Liga MX"))
+        }
+    }
+
+    @Test
+    fun `a bracketed league leaves no dangling bracket`() {
+        v2 {
+            assertEquals("Dortmund" to "Bundesliga", SportsLiveDisplayText.competitionSuffix("Dortmund (Bundesliga)"))
+        }
+    }
+
+    @Test
+    fun `the Pinatar Cup and Arnold Clark Cup are women's and never cut`() {
+        v2 {
+            assertNull(SportsLiveDisplayText.competitionSuffix("Spain Pinatar Cup"))
+            assertNull(SportsLiveDisplayText.competitionSuffix("England Arnold Clark Cup"))
+            assertEquals(true, EspnLeagueIndex.isWomen(EspnLeagueIndex.find("Pinatar Cup")!!))
+            assertEquals(true, EspnLeagueIndex.isWomen(EspnLeagueIndex.find("Arnold Clark Cup")!!))
+        }
+    }
 }
