@@ -8,6 +8,7 @@ verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
   - resource: issue:#808
+  - resource: issue:#1209
   - resource: issue:#954
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/ScoreSettings.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/SpoilerPolicy.kt
@@ -124,6 +125,10 @@ event (Team page rows, Standings rows).
 | OK on Reveal / "Reveal result" | Hide or Off, on a Game, Team or Player card page, or a card menu on a saved game ("Reveal result" takes the place of Watch later), or Results' "Reveal all for this day" | reveals the result (Off: loads it) |
 
 # Rules
+- **Return grace (#1209)**: scores are polled only while some screen collects them; when the last one stops (Game Details,
+  another screen) the tracked cards keep being polled for 3 min (`LiveScoresRepository.RETURN_GRACE_MS`, the length of the
+  live hold) and a left screen's cards stay tracked for that time, so a return within it finds fresh scores. After the grace,
+  or at once when the app goes to the background, polling stops and every served score is cleared (nothing old is shown).
 - Spoiler policy: `SpoilerPolicy.visibility(mode, revealed, context)`. Mode unknown (null) shows nothing. A postponed or
   unknown game has no result, so its status shows in every mode. A protected game never shows a score.
 - **Off rule (live.29 step 2c, "C-start")**, from `SportsLiveOffStatus`: ESPN may tell an Off profile only that a game
@@ -233,6 +238,7 @@ event (Team page rows, Standings rows).
   `SportsLiveHeldFinalGuardTest`.
 
 # Decisions
+- After the last screen stops collecting scores, polling goes on for 3 min (not in the background), so a return finds fresh scores; the release (classic) path is the target (owner 2026-12-10, #1209, MD2 q4)
 - Under Hide until I reveal a not-started game (state PRE, also a delay before play, also a protected one) shows its start time, not "Score hidden", on every surface: `ScoreChips.of` gives it no chip, the one place the chip rule lives (owner 2026-12-08, #1076)
 - Under the classic list too, an untimed listing no score source confirms ends: past its sport's cap from its first sighting it is an Other stream, never LIVE (rules in live-now.md; 2026-12-04, #808)
 - A card with no start takes ESPN's final of today when it is the pair's sole meeting that day on every loaded board, over the feed budget or not (one narrow exception to #719's "an inferred-sport card with no time of day takes no game") (2026-12-02, #751)
