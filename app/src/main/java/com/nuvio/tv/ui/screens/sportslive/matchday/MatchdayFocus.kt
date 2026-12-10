@@ -153,11 +153,13 @@ internal suspend fun matchdayWatchSlowLoading(loading: Boolean, setSlow: (Boolea
  * Back inside the Full guide (#1011, #1102): true when this Back leaves the guide for Matchday, false while the guide still has a
  * sub-view of its own to close (More live, a channel browse, a narrowed Results list), which its own Back handler then does.
  * Read from the state of the tab that is shown: a flag left set on another tab has no view to close.
+ * On Upcoming, Back from the day bar moves focus to the list first (Classic's own handler, #1152): the day bar counts as a sub-view.
  */
-internal fun matchdayGuideBackLeaves(tab: SportsLiveTab, moreLiveOpen: Boolean, channelBrowseOpen: Boolean, resultsNarrowed: Boolean): Boolean =
+internal fun matchdayGuideBackLeaves(tab: SportsLiveTab, moreLiveOpen: Boolean, channelBrowseOpen: Boolean, resultsNarrowed: Boolean, dayBarHasFocus: Boolean = false): Boolean =
     when (tab) {
         SportsLiveTab.LIVE_NOW -> !moreLiveOpen
         SportsLiveTab.CHANNELS -> !channelBrowseOpen
         SportsLiveTab.RESULTS -> !resultsNarrowed
-        SportsLiveTab.UPCOMING, SportsLiveTab.REPLAYS -> true
+        SportsLiveTab.UPCOMING -> !dayBarHasFocus
+        SportsLiveTab.REPLAYS -> true
     }

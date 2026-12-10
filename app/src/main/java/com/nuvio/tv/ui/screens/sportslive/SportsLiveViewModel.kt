@@ -78,6 +78,7 @@ import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.domain.repository.SportsLiveFailure
 import com.nuvio.tv.domain.repository.SportsLiveLoad
 import com.nuvio.tv.domain.repository.SportsLiveRepository
+import com.nuvio.tv.ui.screens.sportslive.matchday.MatchdayPlayGuard
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewController
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewLookup
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewState
@@ -512,6 +513,7 @@ class SportsLiveViewModel internal constructor(
     // row when the board dropped it ([returnAnchor]), instead of falling to the first row.
     private var playerLaunchAtMs: Long? = null
     private var leftForPlayer = false
+    private val matchdayPlayGuard = MatchdayPlayGuard()
     private var returnAnchor: ReturnAnchor? = null
 
     private class ReturnAnchor(val id: String, val rowIds: List<String>)
@@ -1098,6 +1100,9 @@ class SportsLiveViewModel internal constructor(
     }
 
     /** A channel started from the section (Channels phase 1): first in Recent. */
+    /** #1103: OK on Matchday starts a game once; the same game again within the window is ignored, another game is not. */
+    fun allowMatchdayPlay(item: SportsLiveItem): Boolean = matchdayPlayGuard.allow(item.streamKey, nowMs())
+
     fun onChannelPlayed(item: SportsLiveItem) {
         if (!item.isChannel) return
         val at = nowMs()

@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive.matchday
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.SpoilerStamp
 
@@ -57,17 +58,27 @@ internal fun matchdayShowNewOf(boardRows: Int, pending: Int): MatchdayShowNew = 
     else -> MatchdayShowNew.NONE
 }
 
-/** A held or double OK starts one play only: the first press in [gapMs] counts. */
+/**
+ * A double OK on one game starts one play (#326, #1103): the same [target] again within [gapMs] is ignored. A different game is
+ * never swallowed, and a key repeat ([repeatCount] > 0) never launches and never starts the window.
+ */
 internal class MatchdayPlayGuard(private val gapMs: Long = 1_500L) {
+    private var lastTarget: String? = null
     private var lastMs: Long? = null
 
-    fun allow(nowMs: Long): Boolean {
+    fun allow(target: String, nowMs: Long, repeatCount: Int = 0): Boolean {
+        if (repeatCount > 0) return false
         val last = lastMs
-        if (last != null && nowMs - last in 0 until gapMs) return false
+        if (target == lastTarget && last != null && nowMs - last in 0 until gapMs) return false
+        lastTarget = target
         lastMs = nowMs
         return true
     }
 }
+
+/** A held OK (CEC bridges, phone remotes) repeats KeyDown with repeatCount > 0: only the first press may click a card. */
+internal fun matchdayIsOkRepeat(key: Key, type: KeyEventType, repeatCount: Int): Boolean =
+    type == KeyEventType.KeyDown && repeatCount > 0 && (key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter)
 
 /** What the shared view model must be told on entry so Live now's own board builds (contract item 7, trap 6). */
 internal enum class MatchdayEntryStep { SELECT_LIVE_NOW, CLEAR_FILTER, CLOSE_MORE_LIVE }

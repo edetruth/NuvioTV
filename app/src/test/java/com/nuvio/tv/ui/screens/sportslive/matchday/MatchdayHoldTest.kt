@@ -19,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import org.junit.Test
 
 /** M3-B (#262 #986): the layout holder (afresh until the first key), LIVE N from the layout, and the play guard. */
@@ -137,18 +138,46 @@ class MatchdayHoldTest {
     }
 
     @Test
-    fun `a second OK within the guard plays nothing`() {
+    fun `the same game twice within the guard plays once`() {
         val guard = MatchdayPlayGuard(gapMs = 1_000)
-        assertTrue(guard.allow(5_000))
-        assertFalse(guard.allow(5_400))
-        assertFalse(guard.allow(5_999))
-        assertTrue(guard.allow(6_000))
+        assertTrue(guard.allow("A", 5_000))
+        assertFalse(guard.allow("A", 5_400))
+        assertFalse(guard.allow("A", 5_999))
+        assertTrue(guard.allow("A", 6_000))
+    }
+
+    @Test
+    fun `game A then game B within 300 ms plays B`() {
+        val guard = MatchdayPlayGuard()
+        assertTrue(guard.allow("A", 5_000))
+        assertTrue(guard.allow("B", 5_300))
+        assertFalse(guard.allow("B", 5_400))
+    }
+
+    @Test
+    fun `a key repeat never launches and does not start the guard`() {
+        val guard = MatchdayPlayGuard()
+        assertFalse(guard.allow("A", 5_000, repeatCount = 1))
+        assertTrue(guard.allow("A", 5_010))
+        assertTrue(matchdayIsOkRepeat(Key.DirectionCenter, KeyEventType.KeyDown, repeatCount = 1))
+        assertTrue(matchdayIsOkRepeat(Key.Enter, KeyEventType.KeyDown, repeatCount = 3))
+        assertFalse(matchdayIsOkRepeat(Key.DirectionCenter, KeyEventType.KeyDown, repeatCount = 0))
+        assertFalse(matchdayIsOkRepeat(Key.DirectionRight, KeyEventType.KeyDown, repeatCount = 2))
+    }
+
+    @Test
+    fun `OK on a game right after a different game or another press plays`() {
+        val guard = MatchdayPlayGuard()
+        // OK on "N new" or "Try again" never reaches the guard, so the next OK on a card is the first for its game.
+        assertTrue(guard.allow("A", 1_000))
+        assertTrue(guard.allow("B", 1_100))
+        assertTrue(guard.allow("A", 1_200))
     }
 
     @Test
     fun `the first OK always plays`() {
-        assertTrue(MatchdayPlayGuard().allow(0L))
-        assertTrue(MatchdayPlayGuard().allow(Long.MIN_VALUE + 1))
+        assertTrue(MatchdayPlayGuard().allow("A", 0L))
+        assertTrue(MatchdayPlayGuard().allow("A", Long.MIN_VALUE + 1))
     }
 
     @Test
