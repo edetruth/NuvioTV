@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.sportslive.matchday
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.GameStatusStrings
 import com.nuvio.tv.core.sportslive.GameStatusText
+import com.nuvio.tv.core.sportslive.SportsLiveSportKind
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
 import com.nuvio.tv.ui.screens.sportslive.agendaTimeText
@@ -66,6 +67,8 @@ private fun soonStatus(row: ScoreboardRow, strings: GameStatusStrings, kickoff: 
  * with neither says why (#1027): [watching] while a player of ours plays it, else "No score yet"; never a bare LIVE.
  */
 private fun liveStatus(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Long, watching: String?): MatchdayStatus {
+    // An event with no score feed by nature (F1, golf, a fight) has no score to wait for: LIVE and its start time (#331, owner 2026-12-09).
+    if (matchdayNoScoreEvent(row)) return MatchdayStatus(strings.live, startText(row, strings, nowMs) ?: strings.noStartTime, live = true)
     val scores = scoreboardScoresOf(row.chip)
     if (scores is ScoreboardScores.Hidden) return MatchdayStatus(strings.live, strings.chip.hidden, live = true)
     // Classic's clock and period; with no chip its lines may word a start instead.
@@ -77,6 +80,14 @@ private fun liveStatus(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Lo
     val detail = if (clock != null && period != null) String.format(strings.clockPeriod, clock, period) else clock
     return MatchdayStatus(strings.live, detail, scores as? ScoreboardScores.Shown, live = true)
 }
+
+/** The sports whose events have no score by nature (a race, a tournament, a fight): decided from the game identity's sport, never from a missing score (#331). */
+private val NO_SCORE_SPORTS = setOf(
+    SportsLiveSportKind.MOTORSPORT, SportsLiveSportKind.GOLF, SportsLiveSportKind.MMA, SportsLiveSportKind.BOXING
+)
+
+/** [row] is such an event: its card has no crest boxes and no score slot, a sport icon instead, and live it never says "No score yet" (#331). */
+internal fun matchdayNoScoreEvent(row: ScoreboardRow): Boolean = row.sportTag in NO_SCORE_SPORTS
 
 /** "Started 2:00 PM" ("Starts" while ahead) by the start its status trusts, else the card's own; null with no time of day. */
 private fun startText(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Long): String? {

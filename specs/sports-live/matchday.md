@@ -59,6 +59,13 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
 - **A live game with no score and no clock** never reads a bare LIVE (#1027): while our mini player plays it, its score
   and clock are withheld on purpose (the picture runs behind) and the card says "▶ Watching"; any other live game without them says
   "No score yet". Both end by themselves when the player closes or the score arrives.
+- **Events with no score feed by nature** (#331, owner 2026-12-09): a live race (motorsport), golf event or fight (MMA, boxing),
+  decided from the game identity's sport and never from a missing score, reads LIVE with "Started 8:30 PM" under it (the
+  Started wording of a past start; "No start time" when none is known). Its card and the stage have no score slot and no crest
+  boxes: the sport's own icon (the one Classic's single-line rows use) and the title. This refines #1027: the start time backs
+  the word, so it is never a bare LIVE and never "No score yet" (team sports keep that). The same under Hide and for a protected
+  game (the start time says nothing of the result). Cricket's wide score slot ("245/6 (42.3)" in full) is not built: the app has
+  no cricket score feed (ESPN's boards exclude cricket) and the score model holds whole numbers only (follow-up issue).
 - **Card words**: a card is narrow, so its status word and detail stack (word on the first line, "Started 8:55 PM", clock or
   countdown under it) and neither is cut off (#1002; the stage, which is wide, keeps them on one line). A Starting soon card past its start (a held layout keeps it) reads "Started 8:30 PM" with no blank countdown line (#1029). A confirmed live tennis match
   shows its set columns in place of the score (games per set, the set in play bold, a dot before the server), on the card and
