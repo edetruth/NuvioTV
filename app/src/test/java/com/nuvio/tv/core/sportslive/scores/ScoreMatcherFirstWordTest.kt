@@ -160,4 +160,31 @@ class ScoreMatcherFirstWordTest {
     fun `C12 a second club with a Club prefix sharing the first word on the board that day gives none`() {
         assertSecondClubRefuses(team("55", "Club Austria Salzburg", short = "Club Austria Salzburg", name = "Club Austria Salzburg", location = "Salzburg"))
     }
+
+    // #1227 review B1': any prefix before the shared word (not a list), each beside an unprefixed same-word club.
+    @Test
+    fun `C13 a second club behind any prefix sharing the first word on the board that day gives none`() {
+        val plainWien = team("60", "Austria Wien", short = "Austria Wien", name = "Austria Wien", location = "Vienna")
+        val pick = event("p1", plainWien, sturm, austrian)
+        val prefixes = listOf("TSV", "FSV", "NK", "GNK", "HNK", "CA", "UD", "SD", "RCD", "US", "RB", "Al", "F91")
+        val leaks = prefixes.filter { prefix ->
+            val name = "$prefix Austria Klagenfurt"
+            val other = event("p2", team("61", name, short = name, name = name, location = "Klagenfurt"), rapid, austrian, at = "2026-12-11T15:00:00Z")
+            val matcher = ScoreMatcher(zone = { ZoneOffset.UTC })
+            val austria = card("Austria vs Sturm Graz")
+            val before = match(matcher, austria, listOf(pick, other))
+            // After: the board without the second club matches.
+            assertEquals("p1", match(matcher, austria, listOf(pick)))
+            // After: the board gains it again; the cached match is dropped.
+            before != null || match(matcher, austria, listOf(pick, other)) != null
+        }
+        assertEquals(emptyList<String>(), leaks)
+    }
+
+    @Test
+    fun `C14 Kairat still matches beside an unrelated prefixed club on the board that day`() {
+        val maribor = team("70", "NK Maribor", short = "NK Maribor", name = "NK Maribor", location = "Maribor")
+        val other = event("k9", maribor, team("71", "Celje", location = "Celje"), conference, at = "2026-12-11T15:00:00Z")
+        assertEquals("k1", match("KAIRAT vs FC UNIVERSITATEA CRAIOVA", listOf(kairatGame, other)))
+    }
 }
