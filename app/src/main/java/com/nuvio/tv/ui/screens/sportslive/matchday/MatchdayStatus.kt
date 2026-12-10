@@ -4,7 +4,6 @@ import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.GameStatusStrings
 import com.nuvio.tv.core.sportslive.GameStatusText
 import com.nuvio.tv.core.sportslive.SportsLiveSportKind
-import com.nuvio.tv.core.sportslive.scores.GameArt
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
 import com.nuvio.tv.ui.screens.sportslive.agendaTimeText
@@ -95,7 +94,7 @@ private val NO_SCORE_SPORTS = setOf(
 internal fun matchdayNoScoreEvent(row: ScoreboardRow): Boolean = row.sportTag in NO_SCORE_SPORTS
 
 /** The art whose crests a card or the stage looks up: none for a no-score event, so it asks for no crest pair it never draws (#1158). */
-internal fun matchdayLogoArt(row: ScoreboardRow): GameArt? = row.art.takeUnless { matchdayNoScoreEvent(row) }
+internal fun matchdayLogoArt(row: ScoreboardRow) = row.art.takeUnless { matchdayNoScoreEvent(row) }
 
 /** "Started 2:00 PM" ("Starts" while ahead) by the start its status trusts, else the card's own; null with no time of day. */
 private fun startText(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Long): String? {
