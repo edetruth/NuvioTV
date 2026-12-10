@@ -247,8 +247,10 @@ object SportsLiveDisplayText {
             val competition = collapse(rawCompetition).trimEnd(')', ']', ' ')
             val kept = trimSeparators(collapse(team))
             val dropped = trimSeparators(collapse(COUNTRY_BEFORE_COMPETITION.replace(team, "")))
-            // Fail closed: the country word goes only while two words or more remain; no team, or a country alone, is no cut.
-            val clean = if (dropped.split(' ').size >= 2) dropped else kept
+            // Fail closed: the country word goes only while a real team remains (two words, or one that is no generic club
+            // word: "Cagliari Italy Serie A" is Cagliari, "New England Leagues Cup" stays New England); no team, or a country alone, is no cut.
+            val left = dropped.split(' ')
+            val clean = if (left.size >= 2 || (dropped.length >= 3 && dropped.lowercase(Locale.ROOT) !in ScoreMatcher.CLUB_FILLER)) dropped else kept
             if (clean.isEmpty() || competition.isEmpty() || COUNTRY_ONLY.matches(clean)) return null
             return clean to competition
         }

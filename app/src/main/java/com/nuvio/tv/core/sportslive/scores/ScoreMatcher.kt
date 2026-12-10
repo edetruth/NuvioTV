@@ -980,7 +980,7 @@ class ScoreMatcher(
         private val CLUB_TAGS = setOf("fk", "club", "sk", "if", "bk", "fc", "sc", "cf", "ac", "sv")
 
         // Words that never name a club alone: a trim or a city tail leaving only these names no team.
-        private val CLUB_FILLER = setOf(
+        internal val CLUB_FILLER = setOf(
             "the", "and", "real", "sporting", "inter", "atletico", "athletic", "racing", "united", "city", "club", "union",
             "dynamo", "dinamo", "lokomotiv", "spartak", "olympique", "red", "new", "north", "south", "east", "west", "saint",
             "santa", "san", "deportivo", "royal", "young", "standard", "sport", "sports", "academica", "nacional", "national",

@@ -78,6 +78,7 @@ class CrestCompetitionSuffixTest {
     @Test
     fun `a country before the league comes off with it`() {
         v2 {
+            assertEquals("Cagliari" to "Serie A", SportsLiveDisplayText.competitionSuffix("Cagliari Italy Serie A Football"))
             assertEquals("Cruz Azul" to "Liga MX", SportsLiveDisplayText.competitionSuffix("Cruz Azul Mexico Liga MX Soccer"))
         }
     }
