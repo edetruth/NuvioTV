@@ -28,6 +28,9 @@ open class CrossSportReplayRun {
         SportsLiveSportInference.crossSportOn = on
     }
 
+    /** #1227: one matcher per side, so a pick one side cached never answers the other side's card (its cache skips the rule). */
+    protected open val separateMatchers: Boolean = false
+
     @Test
     fun run() {
         val series = System.getenv("NUVIO_REPLAY_SERIES")?.takeIf { it.isNotBlank() }
@@ -38,7 +41,8 @@ open class CrossSportReplayRun {
             for (path in series!!.split(',').map(String::trim).filter(String::isNotEmpty)) {
                 val parsed = NightlySeriesFormat.parse(File(path).readText(Charsets.UTF_8))
                 load(parsed)
-                val matcher = ScoreMatcher({ parsed.zone })
+                val onMatcher = ScoreMatcher({ parsed.zone })
+                val offMatcher = if (separateMatchers) ScoreMatcher({ parsed.zone }) else onMatcher
                 var steps = 0
                 var cards = 0
                 parsed.steps.forEachIndexed { index, step ->
@@ -54,7 +58,7 @@ open class CrossSportReplayRun {
                             return list.filterNot { it.isChannel }.associate { card ->
                                 val shown = SportsLiveSportInference.infer(card, TeamDirectory.shared)
                                 val key = (listOf(card) + card.alternates).map { it.meta.id }.sorted().joinToString(",")
-                                key to Triple(shown, SportsLiveSportKind.filterKeyOf(shown)?.removePrefix("\u0000"), NightlySeriesFormat.attach(step, shown, matcher)?.id)
+                                key to Triple(shown, SportsLiveSportKind.filterKeyOf(shown)?.removePrefix("\u0000"), NightlySeriesFormat.attach(step, shown, if (on) onMatcher else offMatcher)?.id)
                             }
                         } finally {
                             toggle(true)
