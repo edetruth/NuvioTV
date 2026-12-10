@@ -182,15 +182,18 @@ internal fun MatchdayScreen(
     val ambientShowing by (ambientController?.isShowing ?: remember { MutableStateFlow(false) }).collectAsState()
     LaunchedEffect(ambientShowing) { viewModel.onAmbient(ambientShowing) }
 
+    // #342: the games on screen in drawn order, read when the player opens (set below, once the layout is known).
+    var zapLineup by remember { mutableStateOf<List<SportsLiveItem>?>(null) }
+
     // Contract 3: the play host, and the zap session before the player opens, so Back starts the mini player.
     SportsLivePlayHost(
         playViewModel = playViewModel,
         onOpenStreamScreen = { item, manual ->
-            viewModel.startZapSession(item)
+            viewModel.startZapSession(item, zapLineup)
             onPlay(item, manual)
         },
         onPlayTarget = { target ->
-            viewModel.startZapSession(target)
+            viewModel.startZapSession(target, zapLineup)
             onPlayTarget(target)
         }
     )
@@ -225,6 +228,7 @@ internal fun MatchdayScreen(
     val layout = remember(hub, epoch, feed.spoilerStamp, held, profileId, applied) {
         holder.update(hub, epoch, feed.spoilerStamp, held, profileId, applied)
     }
+    SideEffect { zapLineup = layout?.zapLineup() }
     val coldOpenArmed = matchdayColdOpenArmed(layout)
     LaunchedEffect(coldOpenArmed) {
         if (!coldOpenArmed || coldOpenOver) return@LaunchedEffect
