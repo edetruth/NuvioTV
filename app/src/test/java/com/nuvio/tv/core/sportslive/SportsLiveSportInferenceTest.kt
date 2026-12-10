@@ -722,4 +722,35 @@ class SportsLiveSportInferenceTest {
         val dir = withNfl(EspnLeagueMap.NBA to nba + team("Arsenal Gunners", "Arsenal", "Arsenal", "ARG"))
         assertNull(SportsLiveSportInference.crossSport(card("Arsenal vs Celtics", sport = "Premier League"), dir))
     }
+
+    // #1167 (live.36 RC review): a stated team sport whose clubs abroad carry US-style nicknames is never moved by them.
+    private val nflNicknames = nfl + listOf(
+        team("Pittsburgh Steelers", "Steelers", "Pittsburgh", "PIT"),
+        team("New York Giants", "Giants", "New York", "NYG"),
+        team("Detroit Lions", "Lions", "Detroit", "DET"),
+        team("Philadelphia Eagles", "Eagles", "Philadelphia", "PHI"),
+        team("Chicago Bears", "Bears", "Chicago", "CHI")
+    )
+
+    @Test
+    fun `Steelers vs Giants under Hockey stays hockey`() {
+        // Case 1: Sheffield Steelers vs Belfast Giants (UK league, no list here); the NHL list knows neither side.
+        val item = card("Steelers vs Giants", sport = "Hockey")
+        assertSame(item, SportsLiveSportInference.infer(item, directory(EspnLeagueMap.NFL to nflNicknames, EspnLeagueMap.NHL to nhl)))
+    }
+
+    @Test
+    fun `an NFL-named pair under basketball, baseball, college or American football keeps its sport`() {
+        // Cases 2-5: UK basketball "Lions vs Eagles", Korean baseball "Bears vs Lions", "Panthers vs Broncos" under NCAAM
+        // with every list loaded, and an NHL pair under American Football (leagues abroad: CFL, Europe).
+        val dir = directory(EspnLeagueMap.NFL to nflNicknames, EspnLeagueMap.NHL to nhl, EspnLeagueMap.NBA to nba, EspnLeagueMap.MLB to mlb)
+        for (item in listOf(
+            card("Lions vs Eagles", sport = "Basketball"),
+            card("Bears vs Lions", sport = "Baseball"),
+            card("Panthers vs Broncos", sport = "NCAAM"),
+            card("Devils vs Kings", sport = "American Football")
+        )) assertNull(item.meta.name, SportsLiveSportInference.crossSport(item, dir))
+        // Unchanged: the add-on's soccer catch-all still moves an NFL pair.
+        assertEquals("NFL", SportsLiveSportInference.crossSport(card("Bills vs Patriots", sport = "Soccer"), dir))
+    }
 }

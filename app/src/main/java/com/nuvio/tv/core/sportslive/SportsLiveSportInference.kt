@@ -196,7 +196,7 @@ object SportsLiveSportInference {
     /**
      * #1091 (owner 2026-12-09): the sport of a game its source files under another one ("Bills vs Patriots" in a soccer
      * catalog), told by its two teams: every loaded list holding both sides is a pro list of one sport ([PRO], all loaded)
-     * other than the stated one, which is a sport the directory has lists for. That league's tag (one list) or the sport's
+     * other than the stated one, which is soccer ([MOVABLE_FROM], #1167). That league's tag (one list) or the sport's
      * word (several); null keeps the stated sport. One side known, the sides in two sports, a college or
      * soccer pair (names many sports share: college hockey, European clubs, #769), a sport with no list here (rugby's
      * "Panthers vs Broncos"), a card that may not be inferred at all ([EspnLeagueMap.inferable]: women's, minor, rugby,
@@ -205,7 +205,7 @@ object SportsLiveSportInference {
      */
     internal fun crossSport(item: SportsLiveItem, directory: TeamDirectory): String? {
         if (!crossSportOn || item.isChannel || item.kind == SportsLiveKind.CHANNELS || item.teams == null) return null
-        val stated = SportsLiveMySportsScope.textKindOf(item)?.takeIf { it in LISTED_KINDS } ?: return null
+        val stated = SportsLiveMySportsScope.textKindOf(item)?.takeIf { it in MOVABLE_FROM } ?: return null
         if (!EspnLeagueMap.inferable(item)) return null
         val (first, second) = SportsLiveTeams.writtenOrder(item.meta.name) ?: return null
         if (SportsLiveNations.isNationalPair(first, second)) return null
@@ -238,11 +238,13 @@ object SportsLiveSportInference {
     /** Every list the inference reads that could also hold a pair ([leagues], the college ones): all loaded or no move. */
     private val CLAIMING get() = (leagues + COLLEGE.map { it.first }).filter(TeamDirectory::covers)
 
-    /** The stated sports the directory has lists for: any other (rugby, cricket) is never moved by its names. */
-    private val LISTED_KINDS = setOf(
-        SportsLiveSportKind.SOCCER, SportsLiveSportKind.FOOTBALL, SportsLiveSportKind.BASKETBALL,
-        SportsLiveSportKind.HOCKEY, SportsLiveSportKind.BASEBALL
-    )
+    /**
+     * #1167: the stated sports two pro nicknames may overrule: soccer only, the add-on's generic "Football" catch-all (11 of
+     * the 13 moves the #1091 replays saw), whose clubs are named by place. Hockey, basketball, baseball and American football have
+     * leagues abroad no list here covers whose clubs carry the same nicknames (UK hockey's "Steelers vs Giants", Korean
+     * baseball's "Bears vs Lions", UK basketball's "Lions vs Eagles"), so a pair of them proves nothing there: no move.
+     */
+    private val MOVABLE_FROM = setOf(SportsLiveSportKind.SOCCER)
 
     /**
      * The one loaded league whose list holds both teams of a game no source gives a sport (TV report #5: "Bayern vs
