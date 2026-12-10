@@ -165,6 +165,21 @@ class TennisMatchingTest {
     }
 
     @Test
+    fun `games show only while the last set is undecided`() {
+        val inPlay = live.first { it.eventId == "tennis-live:999001" }.individual as TennisMatch
+        assertEquals("Sets 1\u20131 \u00b7 Games 2\u20131", TennisSets.score(inPlay, true, 1, 1).text("%1\$d\u2013%2\$d", "Sets %1\$d\u2013%2\$d", "Sets %1\$d\u2013%2\$d \u00b7 Games %3\$d\u2013%4\$d"))
+        // Between sets: the last column is decided (6-4 is won), so it is not "games in play".
+        fun player(vararg sets: TennisSet) = TennisPlayer("A B", false, sets.toList(), setsWon = sets.count { it.won })
+        val between = TennisMatch("Final", listOf(
+            player(TennisSet(6, won = true), TennisSet(6, won = true)),
+            player(TennisSet(4), TennisSet(3))
+        ), TennisEnding.COMPLETED, live = true)
+        val score = TennisSets.score(between, true, 2, 0)
+        assertNull(score.games)
+        assertEquals("Sets 2\u20130", score.text("%1\$d\u2013%2\$d", "Sets %1\$d\u2013%2\$d", "Sets %1\$d\u2013%2\$d \u00b7 Games %3\$d\u2013%4\$d"))
+    }
+
+    @Test
     fun `a match with no sets yet has no columns`() {
         val pre = TennisMatch("Final", listOf(TennisPlayer("A B", false, emptyList()), TennisPlayer("C D", false, emptyList())), TennisEnding.COMPLETED, live = true)
         assertNull(TennisSets.columns(pre, true))

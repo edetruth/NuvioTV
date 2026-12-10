@@ -168,10 +168,12 @@ object TennisSets {
 
     /**
      * [match]'s score in the card's order, the one a chip and every surface words alike (#1215): [first] and [second] sets won,
-     * and, while it is in play, the games of the set being played (the last column). A match not in play has no games.
+     * and, while it is in play, the games of the set being played (the last column). A match not in play has no games,
+     * and neither has one between sets (#1223: the last column is already won by a side, so it is not a set in play).
      */
     fun score(match: TennisMatch, firstIsFirstListed: Boolean, first: Int, second: Int): ChipScore {
-        val games = match.takeIf { it.live }?.let { columns(it, firstIsFirstListed) }?.let { it.first.last() to it.second.last() }
+        val lastDecided = match.players.any { it.sets.lastOrNull()?.won == true }
+        val games = match.takeIf { it.live && !lastDecided }?.let { columns(it, firstIsFirstListed) }?.let { it.first.last() to it.second.last() }
         return ChipScore(first, second, sets = true, games = games)
     }
 
