@@ -52,7 +52,8 @@ class CompetitionSuffixReplayRun {
 
     private fun read(title: String, on: Boolean): String {
         SportsLiveTitleCleanup.on = on
-        val written = SportsLiveTeams.writtenOrder(title, withCompetition = true) ?: return "-"
+        // The replay card reads the row's cleaned name, as the Replays tab passes it ([SportsLiveDisplayText.name]).
+        val written = SportsLiveTeams.writtenOrder(SportsLiveDisplayText.name(title), withCompetition = true) ?: return "-"
         val first = SportsLiveDisplayText.teamSide(written.first)
         val second = SportsLiveDisplayText.teamSide(written.second)
         val competition = SportsLiveDisplayText.competitionSuffix(written.second)?.second
