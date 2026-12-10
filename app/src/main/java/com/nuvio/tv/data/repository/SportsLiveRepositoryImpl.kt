@@ -188,6 +188,11 @@ class SportsLiveRepositoryImpl @Inject constructor(
                             ?.let { catalog.key to it }
                     }.toMap()
             }
+        fun itemsAtMs(key: String): Long = cached?.let { it.catalogItemsAtMs[key] ?: it.loadedAtMs } ?: nowMs()
+        // #1172: only what a load of the last 10 min listed (the section's own "fresh open" age, LONG_ABSENCE_MS) is shown
+        // in place of an answer that has not come; older, it is dropped, so last night's LIVE rows never come back.
+        val keptItems: Map<String, List<SportsLiveItem>> =
+            previousItems.filterKeys { nowMs() - itemsAtMs(it) in 0 until SportsLiveCalmOpen.LONG_ABSENCE_MS }
         val carriedItems: Map<String, List<SportsLiveItem>> =
             if (includeChannels && onlyKinds == null) {
                 emptyMap()
@@ -212,25 +217,29 @@ class SportsLiveRepositoryImpl @Inject constructor(
             val items = mutableListOf<SportsLiveItem>()
             val failures = mutableListOf<SportsLiveFailure>()
             val stats = mutableMapOf<String, CatalogStats>()
+            val itemsAt = mutableMapOf<String, Long>()
             withContext(computeDispatcher) {
                 // In claimed order, as the bucketer keeps an item's first occurrence.
                 for (catalog in claimed) {
                     // The early list's pass stops when the full load no longer needs it (live.23 review L4): the full
                     // list waited on a describe pass that was thrown away.
                     ensureActive()
+                    var keptAtMs: Long? = null
                     val catalogItems = when (val result = fetched[catalog.key]) {
-                        null -> carriedItems[catalog.key] ?: previousItems[catalog.key].orEmpty()
+                        null -> (carriedItems[catalog.key] ?: keptItems[catalog.key].orEmpty()).also { keptAtMs = itemsAtMs(catalog.key) }
                         is NetworkResult.Success -> describedOnce[catalog.key]?.takeIf { it.first === result }?.second
                             ?: SportsLiveItemBucketer.describeCatalog(result.data.items, catalog, now)
                                 .also { describedOnce[catalog.key] = result to it }
                         is NetworkResult.Error -> {
                             failures += SportsLiveFailure(catalog, result.message)
                             // #1172: a refresh that ran out of time keeps what the catalog listed last time.
-                            (if (catalog.key in timedOut) previousItems[catalog.key] else null) ?: continue
+                            (if (catalog.key in timedOut) keptItems[catalog.key] else null)?.also { keptAtMs = itemsAtMs(catalog.key) }
+                                ?: continue
                         }
                         NetworkResult.Loading -> continue
                     }
                     items += catalogItems
+                    itemsAt[catalog.key] = keptAtMs ?: now
                     stats[catalog.key] = SportsLiveItemBucketer.stats(catalogItems, now)
                     // live.24: how many channels each catalog gives Channels ("kind=EVENTS" with channels: by its items).
                     SportsLiveDebugTiming.log {
@@ -252,7 +261,8 @@ class SportsLiveRepositoryImpl @Inject constructor(
                 claimedSources = claimed.mapTo(HashSet()) { it.addon.id },
                 partial = partial,
                 lateCatalogKeys = lateCatalogKeys,
-                catalogBaseUrls = baseUrls
+                catalogBaseUrls = baseUrls,
+                catalogItemsAtMs = itemsAt
             )
             return load to stats
         }
@@ -278,7 +288,7 @@ class SportsLiveRepositoryImpl @Inject constructor(
         val answeredCount = MutableStateFlow(0)
         // #657: each addon's wait per catalog, read once per load.
         // #1172: an addon whose last items are kept (a refresh) gets REFRESH_MS, not FULL_MS.
-        val keptBaseUrls = toFetch.filter { it.key in previousItems }.mapTo(HashSet()) { it.addon.baseUrl }
+        val keptBaseUrls = toFetch.filter { it.key in keptItems }.mapTo(HashSet()) { it.addon.baseUrl }
         val budgets = toFetch.associate { it.addon.baseUrl to sourceBudget.budgetMs(it.addon.baseUrl, refresh = it.addon.baseUrl in keptBaseUrls) }
         SportsLiveDebugTiming.log {
             val short = toFetch.filter { budgets.getValue(it.addon.baseUrl) < SportsLiveSourceBudget.REFRESH_MS }
