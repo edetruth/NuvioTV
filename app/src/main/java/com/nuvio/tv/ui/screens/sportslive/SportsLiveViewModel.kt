@@ -1584,8 +1584,8 @@ class SportsLiveViewModel internal constructor(
      * [target]'s player is opening: its zap session, as [startZapSession]; none for a replay (G4), which plays alone
      * under its clean title (no ▲▼ over the Replays list's raw titles, no live guide, no mini player on Back).
      */
-    fun startZapSession(target: SportsLiveZapTarget) {
-        if (target.replay) SportsLiveZapSessions.clear() else startZapSession(target.item)
+    fun startZapSession(target: SportsLiveZapTarget, matchdayLineup: List<SportsLiveItem>? = null) {
+        if (target.replay) SportsLiveZapSessions.clear() else startZapSession(target.item, matchdayLineup)
     }
 
     /**
@@ -1594,7 +1594,7 @@ class SportsLiveViewModel internal constructor(
      * All (#68); other tabs keep the list shown. A game the list lacks still gets its session (#583). A replay starts
      * none, by whatever path it is played (the Stream screen too: G4, never a frozen lineup over replays' raw titles).
      */
-    fun startZapSession(item: SportsLiveItem) {
+    fun startZapSession(item: SportsLiveItem, matchdayLineup: List<SportsLiveItem>? = null) {
         if (item.kind == SportsLiveKind.REPLAY) {
             SportsLiveZapSessions.clear()
             return
@@ -1613,21 +1613,24 @@ class SportsLiveViewModel internal constructor(
         // All sports' view (gemini final review #9): a game played there zaps through every game it lists, in its order.
         val allSports = state.moreLiveViewGroups?.flatMap { it.items }
             ?.takeIf { shown -> state.moreLiveOpen && state.moreLiveAll && shown.any { it.streamKey == item.streamKey } }
-        val playedFromMoreLive = allSports == null && moreLive.any { it.streamKey == item.streamKey }
+        // #342: started from Matchday, the lineup is its screen as drawn (stage, then shelves), never Classic's list.
+        val matchday = matchdayLineup?.takeIf { it.any { game -> game.streamKey == item.streamKey } }
+        val playedFromMoreLive = matchday == null && allSports == null && moreLive.any { it.streamKey == item.streamKey }
         playerLaunchAtMs = nowMs()
         val (items, tab) = when {
+            matchday != null -> matchday to SportsLiveTab.LIVE_NOW
             allSports != null -> allSports to state.selectedTab
             playedFromMoreLive -> moreLive to state.selectedTab
             else -> sportsLiveZapSource(state.selectedTab, item, state.zapItems, state.tabs[SportsLiveTab.LIVE_NOW].orEmpty())
         }
         // live.25 (#225): started from Live now's list, the panel, the guide and CH± follow it as shown (calm order kept).
-        val seed = if (allSports == null && !playedFromMoreLive && state.selectedTab == SportsLiveTab.LIVE_NOW) items.map { it.streamKey } else null
+        val seed = if (matchday != null || (allSports == null && !playedFromMoreLive && state.selectedTab == SportsLiveTab.LIVE_NOW)) items.map { it.streamKey } else null
         val session = SportsLiveZapSession.forPlay(
             items = items,
             item = item,
             tab = tab,
             // The All sports and More live views walk their own games (TV F4): the panel's list does not replace them.
-            filter = if (allSports != null || playedFromMoreLive) SportsLiveUiState.ALL_SPORTS_FILTER else state.selectedFilter.takeIf { tab == state.selectedTab },
+            filter = if (matchday != null) null else if (allSports != null || playedFromMoreLive) SportsLiveUiState.ALL_SPORTS_FILTER else state.selectedFilter.takeIf { tab == state.selectedTab },
             returnToHomeOnBack = false
         ).copy(seed = seed)
         SportsLiveZapSessions.start(session)
