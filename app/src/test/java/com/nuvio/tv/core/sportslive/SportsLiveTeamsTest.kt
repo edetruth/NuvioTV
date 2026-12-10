@@ -362,6 +362,11 @@ class SportsLiveTeamsTest {
     }
 
     @Test
+    fun `1228 F2 the Danish Faroe Islands is the Faroe Islands`() {
+        assertTrue(SportsLiveTeams.matches("Færøerne", "Faroe"))
+    }
+
+    @Test
     fun `1228 a country word that is also an English or club word stays as written`() {
         // "Island" is Iceland in German and Nordic, and also Rhode Island; "Polonia" and "Hellas" start club names.
         assertFalse(SportsLiveTeams.matches("Rhode Island", "Iceland"))

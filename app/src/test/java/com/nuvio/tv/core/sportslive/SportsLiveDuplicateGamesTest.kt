@@ -95,6 +95,22 @@ class SportsLiveDuplicateGamesTest {
         assertEquals("New England Patriots vs Minnesota Vikings", merge(live, nowMs = start + 5 * 60_000L, events = events).single().meta.name)
     }
 
+    @Test
+    fun `C2 F1 the copy shown for its logos never takes away the sport a copy states`() {
+        for (sport in listOf(null, "Other Sports")) {
+            val row = merge(listOf(game("a", "Vikings vs Patriots A", "NFL"), full.copy(sport = sport))).single()
+            assertEquals("New England Patriots vs Minnesota Vikings", row.meta.name)
+            assertEquals("NFL", row.sport)
+        }
+    }
+
+    @Test
+    fun `C2 F3 a lettered full name and a nickname-only copy are one row`() {
+        val rows = merge(listOf(game("a", "Vikings vs New England Patriots A", "American Football"),
+            game("b", "Patriots vs Vikings", "American Football")))
+        assertEquals(1, rows.size)
+    }
+
     private val nflGame = ScoreSnapshot(
         eventId = "ne-min", league = EspnLeagueMap.NFL, startMs = start, state = ScoreState.PRE, clockText = null, isFinal = false,
         home = ScoreTeam(id = "17", abbreviation = "NE", displayName = "New England Patriots", shortDisplayName = "Patriots",
