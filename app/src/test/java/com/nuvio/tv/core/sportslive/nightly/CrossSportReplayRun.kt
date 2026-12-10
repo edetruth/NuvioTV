@@ -62,8 +62,8 @@ class CrossSportReplayRun {
                         val b = before[key]
                         val a = after[key]
                         if (b == null || a == null) {
-                            val card = (a ?: b)!!.first
-                            writer.write("M\t${step.atMs}\t${if (a == null) "gone" else "new"}\t${card.meta.name.replace('\t', ' ')}\t$key\n")
+                            val (card, _, event) = (a ?: b)!!
+                            writer.write("M\t${step.atMs}\t${if (a == null) "gone" else "new"}\t${card.meta.name.replace('\t', ' ')}\t${event ?: "-"}\t$key\n")
                             continue
                         }
                         if (b.first.sport == a.first.sport && b.second == a.second && b.third == a.third) continue
