@@ -42,6 +42,8 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardGroup
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType
+import com.nuvio.tv.ui.screens.sportslive.uniqueLazyKeys
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveCompute
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveSectionHeader
@@ -117,7 +119,8 @@ internal fun SportsLiveDualPickerDialog(
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            itemsIndexed(list.rows, key = { _, row -> row.item.streamKey }) { index, row ->
+            val rowKeys = list.rows.uniqueLazyKeys { it.item.streamKey }
+            itemsIndexed(list.rows, key = { index, _ -> rowKeys[index] }, contentType = { _, _ -> com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyTypeROW }) { index, row ->
                 val item = row.item
                 val board = boards[item.streamKey] ?: return@itemsIndexed
                 Column(modifier = Modifier.fillMaxWidth()) {

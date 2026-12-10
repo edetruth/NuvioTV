@@ -368,18 +368,20 @@ private fun ResultsPane(state: TeamSearchUiState, onToggle: (TeamHit) -> Unit, o
             contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            if (filling != null) item(key = "filling") { MutedLine(filling) }
+            if (filling != null) item(key = "filling", contentType = SportsLiveLazyType.NOTE) { MutedLine(filling) }
             if (state.browsing) {
+                // One hit can sit under two leagues; a key may appear once in the whole list.
+                val seenHits = HashSet<String>()
                 state.groups.forEach { group ->
-                    item(key = "h|${group.league.id}") {
+                    item(key = "h|${group.league.id}", contentType = SportsLiveLazyType.HEADER) {
                         SectionLabel(stringResource(R.string.sports_live_team_search_league_header, leagueTag(group.league).uppercase(), group.teams.size))
                     }
-                    items(group.teams, key = { it.key }) { hit -> ResultRow(hit, state.isFollowed(hit)) { onToggle(hit) } }
+                    items(group.teams.filter { seenHits.add(it.key) }, key = { it.key }, contentType = { SportsLiveLazyType.ROW }) { hit -> ResultRow(hit, state.isFollowed(hit)) { onToggle(hit) } }
                 }
             } else {
-                item(key = "results") { SectionLabel(stringResource(R.string.sports_live_team_search_results, state.hits.size).uppercase()) }
-                items(state.hits, key = { it.key }) { hit -> ResultRow(hit, state.isFollowed(hit)) { onToggle(hit) } }
-                item(key = "not_meant") { MutedLine(stringResource(R.string.sports_live_team_search_not_meant)) }
+                item(key = "results", contentType = SportsLiveLazyType.HEADER) { SectionLabel(stringResource(R.string.sports_live_team_search_results, state.hits.size).uppercase()) }
+                items(state.hits.distinctBy { it.key }, key = { it.key }, contentType = { SportsLiveLazyType.ROW }) { hit -> ResultRow(hit, state.isFollowed(hit)) { onToggle(hit) } }
+                item(key = "not_meant", contentType = SportsLiveLazyType.NOTE) { MutedLine(stringResource(R.string.sports_live_team_search_not_meant)) }
             }
         }
     }
@@ -516,7 +518,8 @@ private fun YourTeams(state: TeamSearchUiState, onUnfollow: (FollowedTeam) -> Un
             contentPadding = PaddingValues(4.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            items(state.followed.size, key = { TeamSearchState.followKey(state.followed[it]) }) { index ->
+            val followedKeys = state.followed.uniqueLazyKeys { TeamSearchState.followKey(it) }
+            items(state.followed.size, key = { followedKeys[it] }, contentType = { SportsLiveLazyType.ROW }) { index ->
                 val team = state.followed[index]
                 val key = TeamSearchState.followKey(team)
                 YourTeamRow(

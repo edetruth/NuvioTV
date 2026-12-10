@@ -965,8 +965,8 @@ private fun LiveGamesPanel(
                     ) {
                         guide.entries.forEach { entry ->
                             when (entry) {
-                                is PanelGuideEntry.Header -> item(key = entry.key) { SportsLivePanelHeader(entry.section, entry.count) }
-                                is PanelGuideEntry.HiddenByMySports -> item(key = entry.key) {
+                                is PanelGuideEntry.Header -> item(key = entry.key, contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyTypeHEADER) { SportsLivePanelHeader(entry.section, entry.count) }
+                                is PanelGuideEntry.HiddenByMySports -> item(key = entry.key, contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyTypeNOTE) {
                                     SportsLiveHiddenByMySportsLine(
                                         count = entry.count,
                                         summary = entry.summary,
@@ -986,7 +986,7 @@ private fun LiveGamesPanel(
                                 is PanelGuideEntry.Game -> {
                                     val row = entry.row
                                     val item = row.item
-                                    item(key = entry.key) {
+                                    item(key = entry.key, contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyTypeROW) {
                                         Column {
                                             // J7: the game played before this one, one ▼ OK away.
                                             if (entry.justWatched) {

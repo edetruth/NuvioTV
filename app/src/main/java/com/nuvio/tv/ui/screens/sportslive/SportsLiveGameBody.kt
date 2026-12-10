@@ -286,7 +286,7 @@ private fun LazyListScope.gameTab(
         else -> 2
     }
     fun focus(panel: Int): Modifier = if (panel == firstPanel) first else Modifier
-    item(key = "game") {
+    item(key = "game", contentType = SportsLiveLazyType.CARD) {
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             if (details != null || performers.isNotEmpty()) {
                 Column(modifier = Modifier.weight(0.45f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -553,7 +553,7 @@ private fun LazyListScope.boxScoreTab(
         val teamName = (if (team.side == ScoreSide.HOME) summary.home else summary.away).displayName ?: team.team
         team.tables.forEachIndexed { tableIndex, table ->
             val widths = widthsOf(tableColumns(table.labels, table.rows.map { it.values }, table.totals), BOX_COLUMN)
-            item(key = "h|${team.side}|$tableIndex") {
+            item(key = "h|${team.side}|$tableIndex", contentType = SportsLiveLazyType.HEADER) {
                 val separator = stringResource(R.string.sports_live_game_info_separator)
                 Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -570,7 +570,7 @@ private fun LazyListScope.boxScoreTab(
                 val key = boxRowKey(team.side, tableIndex, rowIndex)
                 val modifier = returning(if (firstUsed) Modifier else first.also { firstUsed = true }, key)
                 val target = playerTarget(team.side, row)
-                item(key = "r|${team.side}|$tableIndex|$rowIndex") {
+                item(key = "r|${team.side}|$tableIndex|$rowIndex", contentType = SportsLiveLazyType.ROW) {
                     SportsLivePageRow(
                         height = PAGE_TABLE_ROW,
                         modifier = modifier,
@@ -582,7 +582,7 @@ private fun LazyListScope.boxScoreTab(
                 }
             }
             table.totals?.let { totals ->
-                item(key = "t|${team.side}|$tableIndex") {
+                item(key = "t|${team.side}|$tableIndex", contentType = SportsLiveLazyType.ROW) {
                     SportsLivePageRow(height = PAGE_TABLE_ROW, container = Colors.Surface, lift = false) {
                         TableCells(stringResource(R.string.sports_live_game_totals), totals, tableStyle().sportsLiveBold(), Colors.TextPrimary, widths)
                     }
@@ -654,7 +654,7 @@ private fun LazyListScope.standingsTab(
     standingsColumns(tables).forEachIndexed { groupIndex, group ->
         val column = if (group.size == 1) STANDINGS_COLUMN else STANDINGS_PAIRED_COLUMN
         val widths = group.map { table -> widthsOf(tableColumns(table.columns, table.rows.map { it.values }), column) }
-        item(key = "sh|$groupIndex") {
+        item(key = "sh|$groupIndex", contentType = SportsLiveLazyType.HEADER) {
             Row(modifier = Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 group.forEachIndexed { tableIndex, table ->
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -672,7 +672,7 @@ private fun LazyListScope.standingsTab(
         }
         val rowCount = group.maxOf { it.rows.size }
         for (rowIndex in 0 until rowCount) {
-            item(key = "sr|$groupIndex|$rowIndex") {
+            item(key = "sr|$groupIndex|$rowIndex", contentType = SportsLiveLazyType.ROW) {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     group.forEachIndexed { tableIndex, table ->
                         Box(modifier = Modifier.weight(1f)) {
@@ -714,7 +714,7 @@ private fun LazyListScope.highlightsTab(
     returning: (Modifier, String) -> Modifier,
     onPlay: (List<GameHighlight>) -> Unit
 ) {
-    item(key = "all") {
+    item(key = "all", contentType = SportsLiveLazyType.HEADER) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             SportsLiveButton(onClick = { onPlay(highlights) }, modifier = returning(first, GAME_ALL_HIGHLIGHTS_KEY)) {
                 Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -730,7 +730,8 @@ private fun LazyListScope.highlightsTab(
             )
         }
     }
-    items(highlights.size, key = { "v|${highlights[it].id}" }) { index ->
+    val highlightKeys = highlights.uniqueLazyKeys { "v|${it.id}" }
+    items(highlights.size, key = { highlightKeys[it] }, contentType = { SportsLiveLazyType.ROW }) { index ->
         val highlight = highlights[index]
         HighlightRow(highlight = highlight, modifier = returning(Modifier, gameHighlightKey(highlight.id)), onClick = { onPlay(listOf(highlight)) })
     }

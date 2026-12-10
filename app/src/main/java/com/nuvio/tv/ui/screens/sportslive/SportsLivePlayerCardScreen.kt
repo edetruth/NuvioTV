@@ -184,9 +184,9 @@ fun SportsLivePlayerCardScreen(
                     // Room for the focused row's lift and ring at both ends of the scroll.
                     contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 24.dp)
                 ) {
-                    item(key = "last_title") { SportsLivePageHeading(stringResource(R.string.sports_live_player_last_games)) }
+                    item(key = "last_title", contentType = SportsLiveLazyType.HEADER) { SportsLivePageHeading(stringResource(R.string.sports_live_player_last_games)) }
                     when {
-                        state.showsReveal -> item(key = "last_hidden") {
+                        state.showsReveal -> item(key = "last_hidden", contentType = SportsLiveLazyType.NOTE) {
                             HiddenBlock(
                                 message = stringResource(R.string.sports_live_player_last_games_hidden),
                                 button = stringResource(R.string.sports_live_player_reveal_last_games),
@@ -194,8 +194,8 @@ fun SportsLivePlayerCardScreen(
                                 onReveal = viewModel::reveal
                             )
                         }
-                        card.lastGames.isEmpty() -> item(key = "no_games") { SportsLivePageMessage(stringResource(R.string.sports_live_player_no_games)) }
-                        else -> itemsIndexed(card.lastGames, key = { _, game -> game.eventId }) { index, game ->
+                        card.lastGames.isEmpty() -> item(key = "no_games", contentType = SportsLiveLazyType.NOTE) { SportsLivePageMessage(stringResource(R.string.sports_live_player_no_games)) }
+                        else -> itemsIndexed(card.lastGames.distinctBy { it.eventId }, key = { _, game -> game.eventId }, contentType = { _, _ -> SportsLiveLazyType.ROW }) { index, game ->
                             // A protected game (Watch later, your team's) never shows by focus or Reveal: its row says
                             // why, and OK offers Reveal result, as Results' More… does (#550).
                             val protectedGame = state.offersRevealResult(game)

@@ -21,7 +21,7 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 internal fun LazyListScope.sportsLiveSourceLoadingRows(providers: List<String>, selectedAddonFilter: String?) {
     // One row per label: two sources can share one (a shared addon's blank or same-named sub-catalogs),
     // and a lazy list's keys must be unique.
-    items(sportsLiveLoadingRowLabels(providers, selectedAddonFilter), key = { "sports-live-loading-$it" }) { provider ->
+    items(sportsLiveLoadingRowLabels(providers, selectedAddonFilter), key = { "sports-live-loading-$it" }, contentType = { SportsLiveLazyType.NOTE }) { provider ->
         Text(
             text = stringResource(R.string.sports_live_source_loading, provider),
             style = MaterialTheme.typography.bodyMedium,

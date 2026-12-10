@@ -573,7 +573,7 @@ private fun MatchdayBody(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         layout.stage?.let { stage ->
-            item(key = "stage") {
+            item(key = "stage", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyTypeCARD) {
                 MatchdayStage(
                     game = stage,
                     status = statusOf(stage),
@@ -583,9 +583,9 @@ private fun MatchdayBody(
                 )
             }
         }
-        if (nothingLive) item(key = "nothing-live") { MatchdayNote(stringResource(R.string.sports_live_matchday_nothing_live)) }
+        if (nothingLive) item(key = "nothing-live", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyTypeNOTE) { MatchdayNote(stringResource(R.string.sports_live_matchday_nothing_live)) }
         layout.shelves.forEach { shelf ->
-            item(key = "shelf:${shelf.tier}") {
+            item(key = "shelf:${shelf.tier}", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyTypeROW) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val name = when (shelf.tier) {
                         MatchdayTier.LIVE -> stringResource(R.string.sports_live_matchday_shelf_live)
@@ -605,7 +605,7 @@ private fun MatchdayBody(
                         contentPadding = PaddingValues(SportsLiveTokens.Focus.MatchdayRoom),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(shelf.games, key = { it.row.item.streamKey }) { game ->
+                        items(shelf.games.distinctBy { it.row.item.streamKey }, key = { it.row.item.streamKey }, contentType = { com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyTypeCARD }) { game ->
                             MatchdayCard(
                                 game = game,
                                 status = statusOf(game),
