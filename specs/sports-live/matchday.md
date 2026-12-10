@@ -73,6 +73,11 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   countdown under it) and neither is cut off (#1002; the stage, which is wide, keeps them on one line). A Starting soon card past its start (a held layout keeps it) reads "Started 8:30 PM" with no blank countdown line (#1029). A confirmed live tennis match
   shows its set columns in place of the score (games per set, the set in play bold, a dot before the server), on the card and
   on the stage; none when Scores are hidden or the game is protected, and never for a game that is not confirmed live (#989).
+  **One tennis score wording (#1215, owner 2026-12-10)**: wherever a tennis score is one line of text it reads "Sets 0–0 · Games 0–3"
+  (sets won, then the games of the set in play; a match not in play reads "Sets 2–1" alone), the same on the card's and stage's
+  status line, the stage preview, the title (with the players, "A – B · Sets …"), the guide row, the player panel row, the More
+  sheet, Home and Your Teams. One formatter: `ChipScore.text` fed by `TennisSets.score` (the chip carries the sets flag and the
+  games). Scores Off, Hide until focused and spoiler protection hide it exactly as the chip does. The per-set game columns stay as the grid.
 - **League tag** (#1002): a small muted tag on the status word's line, right aligned (max 72 dp, one line, ellipsis), Classic's own word 
   (`boardTagText`, the game identity's tag in the shared short vocabulary: ESPN's league, the card's sport, else the sport its text tells; a live tennis match its tour) on the cards and on the stage alike (#1057 F2). A card under Probably live says its tag in place of the words "Probably live", which the shelf title already says; no tag: the words stay (#1029). It names a competition only,
   never a round, stage or result, so it is the same under Hide and for a protected game. Names are never
