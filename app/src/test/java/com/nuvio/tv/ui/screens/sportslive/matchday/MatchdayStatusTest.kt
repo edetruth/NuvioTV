@@ -241,7 +241,7 @@ class MatchdayStatusTest {
         val fight = liveOf(item("UFC Fight Night Smith vs Jones", "MMA"))
         assertNull(matchdayLogoArt(fight.row))
         val team = row()
-        assertSame(team.art, matchdayLogoArt(team))
+        assertTrue(team.art === matchdayLogoArt(team))
     }
 
     @Test
