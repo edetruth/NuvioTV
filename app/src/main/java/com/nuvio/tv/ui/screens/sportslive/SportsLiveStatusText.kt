@@ -68,7 +68,9 @@ internal fun scoreChipStringsOf(getString: (Int) -> String): ScoreChipStrings = 
     cancelled = getString(R.string.sports_live_chip_cancelled),
     suspended = getString(R.string.sports_live_chip_suspended),
     delayed = getString(R.string.sports_live_chip_delayed),
-    abandoned = getString(R.string.sports_live_chip_abandoned)
+    abandoned = getString(R.string.sports_live_chip_abandoned),
+    tennisSets = getString(R.string.sports_live_tennis_sets),
+    tennisScore = getString(R.string.sports_live_tennis_score)
 )
 
 /**

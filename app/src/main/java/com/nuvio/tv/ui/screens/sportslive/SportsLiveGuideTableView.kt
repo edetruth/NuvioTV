@@ -357,8 +357,7 @@ private fun rememberGuideRow(
     val identity = rememberGameIdentity(board)
     val tag = identity.tag
     val individual = identity.sport in PANEL_INDIVIDUAL_SPORTS
-    val scoreFormat = stringResource(R.string.sports_live_chip_score)
-    return remember(board, strings, kickoff, tag, ready, nowPlaying, gone, isNew, suffix, individual, scoreFormat) {
+    return remember(board, strings, kickoff, tag, ready, nowPlaying, gone, isNew, suffix, individual) {
         guideRowOf(
             board = board,
             strings = strings,
@@ -370,8 +369,7 @@ private fun rememberGuideRow(
             isNew = isNew,
             suffix = suffix,
             individual = individual,
-            codeOf = { name -> TeamLogoBook.shared.abbreviationAnywhere(name) },
-            scoreText = { first, second -> String.format(scoreFormat, first, second) }
+            codeOf = { name -> TeamLogoBook.shared.abbreviationAnywhere(name) }
         )
     }
 }

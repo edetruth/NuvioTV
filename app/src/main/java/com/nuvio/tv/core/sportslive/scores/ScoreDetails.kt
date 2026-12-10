@@ -52,7 +52,9 @@ sealed interface ScoreDetails {
          * A tennis match's games per set from [first]'s side ("6–4 2–1", [TennisSets.line]), the row's set columns as
          * one line; null for any other sport. Its sides' [ScoreDetailsSide.score] are sets won, "0–0" all first set.
          */
-        val tennisSets: String? = null
+        val tennisSets: String? = null,
+        /** A tennis match's score in the one wording of every surface ([ChipScore.text]): sets won, and the set in play's games. */
+        val tennisScore: ChipScore? = null
     ) : ScoreDetails
 }
 
@@ -78,7 +80,10 @@ data class ScoreDetailsStrings(
     /** "%1$s (OG)" */
     val ownGoal: String,
     /** ", " between a scorer's minutes and between scorers. */
-    val separator: String
+    val separator: String,
+    /** #1215: a tennis match's score words, the chip's ([ScoreChipStrings.tennisSets], [ScoreChipStrings.tennisScore]). */
+    val tennisSets: String = "Sets %1\$d–%2\$d",
+    val tennisScore: String = "Sets %1\$d–%2\$d · Games %3\$d–%4\$d"
 )
 
 /**
@@ -127,7 +132,12 @@ object ScoreDetailsBuilder {
             periods = if (hasRow) periodLabels(event.league, periods, shootout = isShootout(event)) else emptyList(),
             soccer = soccer,
             // The same sets the row's columns show (N3): never a sets-won "0–0" while games are being played.
-            tennisSets = (event.individual as? TennisMatch)?.let { TennisSets.line(it, firstIsHome) }?.takeIf { it.isNotBlank() }
+            tennisSets = (event.individual as? TennisMatch)?.let { TennisSets.line(it, firstIsHome) }?.takeIf { it.isNotBlank() },
+            tennisScore = (event.individual as? TennisMatch)?.takeIf { it.players.size == 2 }?.let { match ->
+                val a = firstTeam.score ?: return@let null
+                val b = secondTeam.score ?: return@let null
+                TennisSets.score(match, firstIsHome, a, b)
+            }
         )
     }
 
@@ -172,11 +182,14 @@ object ScoreDetailsBuilder {
     private val SHOOTOUT = Regex("""\bSO\b""")
 
     /**
-     * "ARS 2–1 CHE", or "ARS – CHE" while a live game has no score yet; a tennis match by its sets' games, as its row
-     * shows them: "Alcaraz 6–4 2–1 Cobolli".
+     * "ARS 2–1 CHE", or "ARS – CHE" while a live game has no score yet; a tennis match the one way every surface words
+     * it: "Alcaraz – Cobolli · Sets 0–0 · Games 2–1" (#1215).
      */
     fun scorelineText(details: ScoreDetails.Shown, strings: ScoreDetailsStrings): String {
-        details.tennisSets?.let { sets -> return "${details.first.short} $sets ${details.second.short}" }
+        details.tennisScore?.let { score ->
+            val sides = String.format(strings.sides, details.first.short, details.second.short)
+            return "$sides · ${score.text(strings.scoreline, strings.tennisSets, strings.tennisScore)}"
+        }
         val a = details.first.score
         val b = details.second.score
         return if (a != null && b != null) {

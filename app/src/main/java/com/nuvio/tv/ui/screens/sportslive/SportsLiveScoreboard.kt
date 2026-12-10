@@ -380,7 +380,10 @@ internal fun nextNameLevel(current: Int, from: Int, max: Int): Int =
 /** What a row's scores column shows. */
 internal sealed interface ScoreboardScores {
     /** Both scores, stacked; [leader] is 0 (first), 1 (second) or null (level), set semibold / white. */
-    data class Shown(val first: Int, val second: Int, val leader: Int?) : ScoreboardScores
+    data class Shown(val first: Int, val second: Int, val leader: Int?, val score: ChipScore = ChipScore(first, second)) : ScoreboardScores {
+        /** The one wording of the score on every surface ([ChipScore.text]: a tennis match reads "Sets 0–0 · Games 0–3", #1215). */
+        fun text(strings: ScoreChipStrings): String = score.text(strings)
+    }
 
     /** Hide until focused (spoilers unchanged): the hidden-score mark, never a number. */
     data object Hidden : ScoreboardScores
@@ -402,7 +405,7 @@ internal fun scoreboardScoresOf(chip: ScoreChip?): ScoreboardScores {
         score.second > score.first -> 1
         else -> null
     }
-    return ScoreboardScores.Shown(score.first, score.second, leader)
+    return ScoreboardScores.Shown(score.first, score.second, leader, score)
 }
 
 /**

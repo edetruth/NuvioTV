@@ -17,6 +17,10 @@ import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoreTeam
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
+import com.nuvio.tv.core.sportslive.scores.ScoreDetails
+import com.nuvio.tv.core.sportslive.scores.ScoreDetailsBuilder
+import com.nuvio.tv.core.sportslive.scores.ScoreDetailsStrings
+import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.TennisEnding
 import com.nuvio.tv.core.sportslive.scores.TennisMatch
 import com.nuvio.tv.core.sportslive.scores.TennisPlayer
@@ -458,6 +462,44 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `one live tennis match words its score the same on every surface and none when hidden`() {
+        val a = TennisPlayer("Carlos Alcaraz", false, listOf(TennisSet(6, won = true), TennisSet(2)), setsWon = 1)
+        val b = TennisPlayer("Flavio Cobolli", false, listOf(TennisSet(3), TennisSet(1)))
+        fun side(player: TennisPlayer, short: String) = ScoreTeam(
+            id = null, abbreviation = null, displayName = player.name, shortDisplayName = short, name = short, location = null,
+            logo = null, score = player.setsWon, linescores = player.sets.map { it.games }
+        )
+        val match = ScoreSnapshot(
+            eventId = "tennis-live:1215", league = EspnLeagueMap.ATP, startMs = START, state = ScoreState.IN, clockText = null,
+            isFinal = false, home = side(a, "Alcaraz"), away = side(b, "Cobolli"),
+            individual = TennisMatch("Semifinal", listOf(a, b), TennisEnding.COMPLETED, live = true)
+        )
+        val card = item("Carlos Alcaraz vs Flavio Cobolli", "Tennis")
+        val words = "Sets 1–0 · Games 2–1"
+        val shown = row(card, match)
+        // The chip, the Matchday card and stage line, the guide row, the panel row, the stage's preview and the title.
+        assertEquals(words, ScoreChips.text(shown.chip!!, strings.chip))
+        assertEquals(words, status(shown).detail)
+        assertEquals(words, guideRowOf(shown, strings, kickoff = null, tag = "ATP").score)
+        assertEquals(words, (panelLineOf(shown, strings, kickoff = null).scores as ScoreboardScores.Shown).text(strings.chip))
+        assertEquals(words, stageArtStatus(shown, strings, kickoff = null).score.let { (it as ScoreboardScores.Shown).text(strings.chip) })
+        val details = ScoreDetailsBuilder.of(card, match, ScoresMode.SHOW, revealed = false) as ScoreDetails.Shown
+        assertEquals("Alcaraz – Cobolli · $words", ScoreDetailsBuilder.scorelineText(details, SCORE_DETAILS_STRINGS))
+        // Hidden or protected: no number on any surface (Scores Off has no chip at all).
+        val hidden = row(card, match, mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        assertEquals(ScoreboardScores.Hidden, scoreboardScoresOf(hidden.chip))
+        assertNull(guideRowOf(hidden, strings, kickoff = null, tag = "ATP").score)
+        assertNull(status(hidden).score)
+        assertNull(row(card, match, protection = protect(match)).tennis)
+        // A match not in play reads its sets alone, never a games count.
+        val over = match.copy(
+            state = ScoreState.POST, isFinal = true, clockText = "Final",
+            individual = (match.individual as TennisMatch).copy(live = false)
+        )
+        assertEquals("Sets 1–0", ScoreChips.text(ScoreChips.of(card, over, ScoresMode.SHOW, false)!!, strings.chip).removePrefix("Final "))
+    }
+
+    @Test
     fun `a card grows with the font scale and five sets use the compact digits`() {
         assertEquals(104f, matchdayScaledHeight(MatchdayCardHeight, 1f).value, 0.01f)
         assertEquals(104f, matchdayScaledHeight(MatchdayCardHeight, 0.85f).value, 0.01f)
@@ -466,6 +508,11 @@ class MatchdayStatusTest {
         assertFalse(matchdaySetsCompact(3))
         assertTrue(matchdaySetsCompact(5))
     }
+
+    private val SCORE_DETAILS_STRINGS = ScoreDetailsStrings(
+        scoreline = "%1\$s %2\$d–%3\$d %4\$s", sides = "%1\$s – %2\$s", overtime = "OT", overtimeN = "%1\$dOT", extraTime = "ET%1\$d",
+        shootout = "SO", emptyPeriod = "–", scorer = "%1\$s %2\$s", penalty = "%1\$s (pen)", ownGoal = "%1\$s (OG)", separator = ", "
+    )
 
     private companion object {
         const val NOW = 1_800_000_000_000L

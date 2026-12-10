@@ -459,7 +459,7 @@ private fun StageArt(art: GameArt, row: ScoreboardRow) {
 private fun StageArtStatusLines(status: StageArtStatus) {
     (status.score as? ScoreboardScores.Shown)?.let { score ->
         Text(
-            text = stringResource(R.string.sports_live_chip_score, score.first, score.second),
+            text = score.text(rememberScoreChipStrings()),
             style = SportsLiveTokens.style(SportsLiveTokens.Type.RowName).copy(fontSize = 22.sp, lineHeight = 26.sp, fontFeatureSettings = "tnum").sportsLiveBold(),
             color = Colors.TextPrimary,
             maxLines = 1
