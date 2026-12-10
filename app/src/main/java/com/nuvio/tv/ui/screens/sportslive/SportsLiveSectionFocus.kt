@@ -277,7 +277,8 @@ internal fun SportsLiveSectionFocusEffects(
     // A refresh or an ended verdict can drop the focused card. The selection (and with it the pane
     // and preview) moves to the card that took its place, never staying on a card no longer listed,
     // and focus follows when it was in the list, instead of falling onto the filter chips.
-    LaunchedEffect(filterKey, itemKeys) {
+    // boardPending is a key: a board that lands genuinely empty changes neither filterKey nor itemKeys (#1226).
+    LaunchedEffect(filterKey, itemKeys, boardPending) {
         val (shownFilterKey, shownKeys) = shownListing
         // #1226: a list still being built (back after 90 s, #610) is no change: the card left and the list it was in stay.
         val change = sportsLiveListChange(shownKeys, itemKeys, focusedCardKey, boardPending) { gone ->

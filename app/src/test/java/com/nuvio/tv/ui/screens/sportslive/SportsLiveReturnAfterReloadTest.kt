@@ -48,6 +48,14 @@ class SportsLiveReturnAfterReloadTest {
         assertEquals(SportsLiveListChange.Move(null), sportsLiveListChange(left, emptyList(), focusedKey = "x", pending = false))
     }
 
+    // Case 4b (review BLOCK): pending, then the board lands genuinely empty. The list keys stay [] so only the pending
+    // flag changes: the effect is keyed on it, and the card left moves to the tab.
+    @Test
+    fun `a pending list that lands empty moves focus off the removed card`() {
+        assertEquals(SportsLiveListChange.Wait, sportsLiveListChange(left, emptyList(), focusedKey = "x", pending = true))
+        assertEquals(SportsLiveListChange.Move(null), sportsLiveListChange(left, emptyList(), focusedKey = "x", pending = false))
+    }
+
     // Case 5: nothing focused (a fresh open): nothing moves.
     @Test
     fun `nothing focused moves nothing`() {
