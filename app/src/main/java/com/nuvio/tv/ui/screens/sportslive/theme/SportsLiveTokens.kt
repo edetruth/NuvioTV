@@ -294,10 +294,10 @@ object SportsLiveTokens {
         const val MATCHDAY_LIFT = 1.055f
         /**
          * Room a Matchday lane leaves round its cards so the lifted card and its ring are never clipped by the lane (#1207):
-         * the lift grows a card by (lift - 1) / 2 of its size on each side, plus the ring. 16 dp covers the full-width
-         * hero up to 900 dp wide (12.4 + 2) and every 235 x 104 dp card (3.2 + 2).
+         * the lift grows a card by (lift - 1) / 2 of its size on each side, plus the ring. 28 dp covers the full-width
+         * hero up to 900 dp wide (24.8 + 2) and every 235 x 104 dp card (6.5 + 2).
          */
-        val MatchdayRoom = 16.dp
+        val MatchdayRoom = 28.dp
         /** How far a card of [size] reaches past its own bounds when focused at [lift]. */
         fun overflowOf(size: Dp, lift: Float): Dp = size * ((lift - 1f) / 2f) + RingWidth
         /** Focused: the fill 8 % lighter. */
