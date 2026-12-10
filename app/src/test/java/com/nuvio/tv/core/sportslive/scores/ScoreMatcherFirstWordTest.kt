@@ -128,4 +128,36 @@ class ScoreMatcherFirstWordTest {
     fun `C9 an unknown-league soccer all game still wants both sides STRONG`() {
         assertNull(match("Kairat vs Universitatea Craiova", listOf(event("a1", kairat, craiova, EspnLeagueMap.SOCCER_ALL))))
     }
+    private val austrian = EspnLeague("soccer", "aut.1")
+    private val austriaWien = team("50", "FK Austria Wien", short = "Austria Wien", name = "FK Austria Wien", location = "Vienna")
+    private val sturm = team("51", "Sturm Graz", abbr = "STU", location = "Graz")
+    private val rapid = team("52", "Rapid Wien", abbr = "RAP", location = "Vienna")
+    private val wienGame = event("v1", austriaWien, sturm, austrian)
+
+    // #1227 review B1: a second club sharing the first word behind a prefix ("SK", "1. FC", "Club") on the board that day.
+    private fun assertSecondClubRefuses(second: ScoreTeam) {
+        val other = event("v2", second, rapid, austrian, at = "2026-12-11T15:00:00Z")
+        val matcher = ScoreMatcher(zone = { ZoneOffset.UTC })
+        val austria = card("Austria vs Sturm Graz")
+        assertNull(match(matcher, austria, listOf(wienGame, other)))
+        // After: the board without the second club matches.
+        assertEquals("v1", match(matcher, austria, listOf(wienGame)))
+        // After: the board gains it again; the cached match is dropped.
+        assertNull(match(matcher, austria, listOf(wienGame, other)))
+    }
+
+    @Test
+    fun `C10 a second club with an SK prefix sharing the first word on the board that day gives none`() {
+        assertSecondClubRefuses(team("53", "SK Austria Klagenfurt", short = "Austria Klagenfurt", name = "SK Austria Klagenfurt", location = "Klagenfurt"))
+    }
+
+    @Test
+    fun `C11 a second club with a 1 FC prefix sharing the first word on the board that day gives none`() {
+        assertSecondClubRefuses(team("54", "1. FC Austria Lustenau", short = "1. FC Austria Lustenau", name = "1. FC Austria Lustenau", location = "Lustenau"))
+    }
+
+    @Test
+    fun `C12 a second club with a Club prefix sharing the first word on the board that day gives none`() {
+        assertSecondClubRefuses(team("55", "Club Austria Salzburg", short = "Club Austria Salzburg", name = "Club Austria Salzburg", location = "Salzburg"))
+    }
 }
