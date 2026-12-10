@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive
 
+import androidx.annotation.VisibleForTesting
 import com.nuvio.tv.core.sportslive.identify.SportsLiveTeamIdentity
 import com.nuvio.tv.core.sportslive.identify.TeamIdentityRules
 import com.nuvio.tv.core.sportslive.scores.EspnLeague
@@ -201,7 +202,7 @@ object SportsLiveSportInference {
      * "Panthers vs Broncos") or a pro list not loaded yet: null.
      */
     internal fun crossSport(item: SportsLiveItem, directory: TeamDirectory): String? {
-        if (item.isChannel || item.kind == SportsLiveKind.CHANNELS || item.teams == null) return null
+        if (!crossSportOn || item.isChannel || item.kind == SportsLiveKind.CHANNELS || item.teams == null) return null
         val stated = SportsLiveMySportsScope.textKindOf(item)?.takeIf { it in LISTED_KINDS } ?: return null
         val (first, second) = SportsLiveTeams.writtenOrder(item.meta.name) ?: return null
         if (SportsLiveNations.isNationalPair(first, second)) return null
@@ -211,6 +212,10 @@ object SportsLiveSportInference {
         if (kindOf(held[0]) == stated) return null
         return held.singleOrNull()?.let { league -> LEAGUES.first { it.first == league }.second } ?: TeamIdentityRules.sportWord(sport)
     }
+
+    /** Off only in the feed-lab replay's before side (CrossSportReplayRun), so one build shows before and after. */
+    @VisibleForTesting
+    internal var crossSportOn = true
 
     /** The pro lists whose two teams may tell a game's sport over its source's ([crossSport]). */
     private val PRO = listOf(EspnLeagueMap.NFL, EspnLeagueMap.NBA, EspnLeagueMap.WNBA, EspnLeagueMap.G_LEAGUE, EspnLeagueMap.NHL, EspnLeagueMap.MLB)
