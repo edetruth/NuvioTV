@@ -429,7 +429,7 @@ internal fun SportsLiveYourTeamsStrip(
                 // Focus leaving for a menu keeps the card; leaving for anything else forgets it.
                 modifier = Modifier.onFocusChanged { if (!it.hasFocus && !menuOpen && focusedKey?.let { key -> key in keys } == true) focusedKey = null }
             ) {
-                itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
+                itemsIndexed(entries, key = { _, entry -> entry.key }, contentType = { _, entry -> entry::class }) { index, entry ->
                     val art = when (entry) {
                         is YourTeamsEntry.Live -> entry.row.art
                         is YourTeamsEntry.LaterToday -> entry.row.art

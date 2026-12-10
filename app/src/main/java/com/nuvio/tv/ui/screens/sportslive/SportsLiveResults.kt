@@ -511,7 +511,8 @@ internal fun SportsLiveResultsView(
                                 contentPadding = PaddingValues(horizontal = RESULTS_FOCUS_ROOM, vertical = RESULTS_FOCUS_ROOM),
                                 verticalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.RowGap)
                             ) {
-                                itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
+                                val itemKeys = items.uniqueLazyKeys { it.key }
+                                itemsIndexed(items, key = { index, _ -> itemKeys[index] }, contentType = { _, item -> item::class }) { index, item ->
                                     val isRow = item is ResultListItem.Row
                                     val hasStage = isRow && resultsStageButtons((item as ResultListItem.Row).row, state.replays[item.key]).isNotEmpty()
                                     val watchesReplay = (item as? ResultListItem.Row)?.let { row ->

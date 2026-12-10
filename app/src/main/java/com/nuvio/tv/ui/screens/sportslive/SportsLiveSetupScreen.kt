@@ -346,7 +346,7 @@ private fun SportsStep(
                 verticalArrangement = Arrangement.spacedBy(SetupSize.CheckRowGap),
                 contentPadding = PaddingValues(4.dp)
             ) {
-                itemsIndexed(MySport.entries, key = { _, sport -> sport.id }) { index, sport ->
+                itemsIndexed(MySport.entries, key = { _, sport -> sport.id }, contentType = { _, _ -> SportsLiveLazyType.ROW }) { index, sport ->
                     CheckRow(
                         label = mySportLabel(sport),
                         checked = sport in sports.effectiveSports,
@@ -391,7 +391,7 @@ private fun SportsStep(
                                 if (index == count - 1) down = next
                             }
                         if (soccer) {
-                            item(key = "all") {
+                            item(key = "all", contentType = SportsLiveLazyType.ROW) {
                                 CheckRow(
                                     label = stringResource(R.string.sports_live_my_sports_all_competitions),
                                     checked = sports.allSoccerCompetitionsOn,
@@ -400,7 +400,7 @@ private fun SportsStep(
                                 )
                             }
                         }
-                        itemsIndexed(leagues, key = { _, league -> league.id }) { index, league ->
+                        itemsIndexed(leagues, key = { _, league -> league.id }, contentType = { _, _ -> SportsLiveLazyType.ROW }) { index, league ->
                             CheckRow(
                                 label = myLeagueLabel(league),
                                 checked = sports.leagueOn(league),

@@ -53,7 +53,7 @@ internal fun LazyListScope.previewTab(summary: GameSummary, first: Modifier, hom
     val rightBlocks = blocks.filter { it == PreviewBlock.LEADERS || it == PreviewBlock.INJURIES || it == PreviewBlock.WIN_CHANCE }
     val firstBlock = (leftBlocks + rightBlocks).firstOrNull()
     fun focus(block: PreviewBlock): Modifier = if (block == firstBlock) first else Modifier
-    item(key = "preview") {
+    item(key = "preview", contentType = SportsLiveLazyType.CARD) {
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             if (leftBlocks.isNotEmpty()) {
                 Column(modifier = Modifier.weight(0.5f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
