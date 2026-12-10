@@ -206,7 +206,12 @@ object SportsLiveSportInference {
         val stated = SportsLiveMySportsScope.textKindOf(item)?.takeIf { it in LISTED_KINDS } ?: return null
         val (first, second) = SportsLiveTeams.writtenOrder(item.meta.name) ?: return null
         if (SportsLiveNations.isNationalPair(first, second)) return null
+        // Cheapest reads first (#221: a card's inference holds while the lists it read are unchanged): a side its own
+        // routed list knows keeps the card there; then the pro lists alone; every list only for a pair a pro list holds.
+        val routed = EspnLeagueMap.leaguesFor(item)
+        if (routed.any { directory.resolve(it, first) != null || directory.resolve(it, second) != null }) return null
         if (PRO.any { directory.fetchedAt(it) == null }) return null
+        if (PRO.none { directory.resolve(it, first) != null && directory.resolve(it, second) != null }) return null
         val held = directory.leaguesHolding(first, second).takeIf { it.isNotEmpty() && it.all(PRO::contains) } ?: return null
         val sport = held.map { it.sport }.distinct().singleOrNull() ?: return null
         if (kindOf(held[0]) == stated) return null
