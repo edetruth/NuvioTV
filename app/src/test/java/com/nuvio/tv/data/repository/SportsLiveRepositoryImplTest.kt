@@ -421,6 +421,61 @@ class SportsLiveRepositoryImplTest {
     }
 
     @Test
+    fun `1172 a load older than 10 minutes is not kept when the addon hangs, and the addon waits the full 15 seconds`() = runTest(timeout = 10.seconds) {
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
+        catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("c", live = true))
+        val repository = newRepository()
+        repository.load()
+
+        now += 11 * 60_000L
+        catalogRepository.hanging += "generic" to "chan"
+        val startedAt = testScheduler.currentTime
+        val load = repository.load()
+
+        assertEquals(15_000L, testScheduler.currentTime - startedAt)
+        assertEquals(setOf("a"), load.items.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `1172 a kept item keeps the time it was fetched across refreshes, never the refresh time`() = runTest(timeout = 10.seconds) {
+        catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("c", live = true))
+        val repository = newRepository()
+        val key = SportsLiveCatalogPolicy.keyFor(genericAddon, channelsCatalog)
+        val fetchedAt = now
+        repository.load()
+        assertEquals(fetchedAt, repository.latest.value?.catalogItemsAtMs?.get(key))
+
+        catalogRepository.hanging += "generic" to "chan"
+        repeat(2) {
+            now += 181_000
+            val load = repository.load()
+            assertEquals(listOf("c"), load.items.map { it.id })
+            assertEquals(now, load.loadedAtMs)
+            assertEquals(fetchedAt, load.catalogItemsAtMs[key])
+        }
+    }
+
+    @Test
+    fun `1172 an addon that keeps timing out stops being carried once its last good load passes 10 minutes`() = runTest(timeout = 10.seconds) {
+        catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
+        catalogRepository.results["generic" to "chan"] = success("generic", "chan", meta("c", live = true))
+        val repository = newRepository()
+        repository.load()
+        catalogRepository.hanging += "generic" to "chan"
+
+        // Refreshes at 3, 6 and 9 min carry the row; each one is a timeout that does not renew its age.
+        repeat(3) {
+            now += 181_000
+            assertEquals(setOf("a", "c"), repository.load().items.map { it.id }.toSet())
+        }
+        // 12 min after the last good load: dropped, and it stays dropped.
+        now += 181_000
+        assertEquals(setOf("a"), repository.load().items.map { it.id }.toSet())
+        now += 181_000
+        assertEquals(setOf("a"), repository.load().items.map { it.id }.toSet())
+    }
+
+    @Test
     fun `an addon that timed out in two loads in a row gets the short wait until it answers again (657)`() = runTest {
         catalogRepository.results["sports" to "live"] = success("sports", "live", meta("a", live = true))
         catalogRepository.hanging += "generic" to "chan"
