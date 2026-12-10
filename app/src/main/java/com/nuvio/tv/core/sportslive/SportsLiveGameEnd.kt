@@ -109,6 +109,8 @@ object SportsLiveGameEnd {
         if (mode != ScoresMode.SHOW) return strings.gameOver
         val chip = ScoreChips.of(item, snapshot, mode, revealed = true) as? ScoreChip.Final ?: return strings.gameOver
         val (first, second) = ScoreChips.orderedSides(item) ?: return strings.gameOver
+        // A tennis final reads like every other surface (#1221): "Final · A – B · Sets 2–1".
+        if (chip.score.sets) return String.format(strings.finalTennis, String.format(strings.sides, first, second), chip.score.text(strings.score, strings.tennisSets, strings.tennisScore))
         return String.format(strings.finalScore, first, chip.score.first, chip.score.second, second)
     }
 }
@@ -118,7 +120,13 @@ data class GameEndStrings(
     /** "Game over" */
     val gameOver: String,
     /** "Final · %1$s %2$d–%3$d %4$s" */
-    val finalScore: String
+    val finalScore: String,
+    /** #1221: a tennis final, "Final · %1$s · %2$s": the sides, the score in [ChipScore.text]'s wording. */
+    val finalTennis: String = "Final · %1\$s · %2\$s",
+    val sides: String = "%1\$s – %2\$s",
+    val score: String = "%1\$d–%2\$d",
+    val tennisSets: String = "Sets %1\$d–%2\$d",
+    val tennisScore: String = "Sets %1\$d–%2\$d · Games %3\$d–%4\$d"
 )
 
 /**

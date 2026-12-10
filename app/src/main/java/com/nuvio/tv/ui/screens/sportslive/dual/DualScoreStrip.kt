@@ -88,6 +88,10 @@ internal data class DualScoreStrip(
     /** "BOS 91–88 NYK" (the codes); the sides alone ("BOS – NYK") before a score, for a status or a hidden score. */
     fun scoreline(strings: ScoreDetailsStrings): String {
         val shown = score
+        if (shown?.sets == true) {
+            // A tennis match words its score as every surface does (#1221): "A – B · Sets 1–0".
+            return "${String.format(strings.sides, first.code, second.code)} · ${shown.text(strings.scoreline, strings.tennisSets, strings.tennisScore)}"
+        }
         return if (shown != null) String.format(strings.scoreline, first.code, shown.first, shown.second, second.code)
         else String.format(strings.sides, first.code, second.code)
     }
