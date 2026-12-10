@@ -26,6 +26,13 @@ class SportsLiveRailTest {
     }
 
     @Test
+    fun `the end fade is 24 dp of a wide row and never more than half of a narrow one`() {
+        assertEquals(0.1f, edgeFadeShare(fadePx = 40f, widthPx = 400f), 0.0001f)
+        assertEquals(0.5f, edgeFadeShare(fadePx = 40f, widthPx = 50f), 0.0001f)
+        assertEquals(0f, edgeFadeShare(fadePx = 40f, widthPx = 0f), 0f)
+    }
+
+    @Test
     fun `Matchday cards are the design width`() {
         assertEquals(235.dp, MatchdayCardWidth)
     }
