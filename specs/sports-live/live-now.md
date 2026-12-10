@@ -222,8 +222,7 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   address, never logged). The full load reuses the early list's described rows instead of describing them again.
   Refreshes too (#1172, #928 B): a load that has the last load's items for an addon (same install and pin) waits 8 s
   (`REFRESH_MS`) for it, not 15 s, and shows its early list once most catalogs or all addons but one answered; a catalog that
-  has not answered (early list) or timed out (full load, still listed as a failure) shows what it listed last load, one load
-  old at most, through the same build, truth pass and #610 rules as any row. An 8 s timeout is a strike like a 15 s one.
+  has not answered (early list) or timed out (full load, still listed as a failure) shows what it listed last load, a load of the last 10 min at most (older: dropped; each catalog keeps the time its items were fetched, `SportsLiveLoad.catalogItemsAtMs`, never the new load's), through the same build, truth pass and #610 rules as any row. An 8 s timeout is a strike like a 15 s one.
   A cold load (nothing kept) keeps 15 s. The load is reused for 3 min (`CACHE_MS`, same as `RETURN_STALE_MS`, #1173); the
   list's sorting is already skipped for the same load (`bucketSkipped`/`bucketResent`).
   Scores, LIVE and spoiler rules are unchanged: a late row goes through the same build as every other row.
