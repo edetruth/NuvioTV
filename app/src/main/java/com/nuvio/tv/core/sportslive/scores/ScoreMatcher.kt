@@ -1085,16 +1085,12 @@ class ScoreMatcher(
         internal fun leadWord(normalised: String): String? = normalised.takeIf { ' ' !in it && clubWord(it) }
 
         /**
-         * #1227 review B1: a [normalised] name's first word once leading club tags ([CLUB_TAGS]), filler ([CLUB_FILLER]) and
-         * numbers are dropped ("sk austria klagenfurt" -> "austria"), the last word kept. Read only by the shared-first-word
-         * guard, where dropping more only refuses more.
+         * #1227 review B1, B1': a [normalised] name's first word that could be a card's [leadWord] ([clubWord]), whatever comes
+         * before it: "sk austria klagenfurt", "tsv austria x", "f91 dudelange" -> "austria", "austria", "dudelange". No prefix
+         * list: a word failing [clubWord] can never be the card's word. Read only by the shared-first-word guard, where skipping
+         * more only refuses more.
          */
-        internal fun firstClubWord(normalised: String): String? {
-            val words = normalised.split(' ').filter { it.isNotEmpty() }
-            var from = 0
-            while (words.size - from > 1 && words[from].let { it in CLUB_TAGS || it in CLUB_FILLER || it.all(Char::isDigit) }) from++
-            return words.getOrNull(from)
-        }
+        internal fun firstClubWord(normalised: String): String? = normalised.split(' ').firstOrNull(::clubWord)
 
         private fun clubWord(word: String): Boolean = word.length >= 4 && word !in CLUB_FILLER && word.none(Char::isDigit)
 
