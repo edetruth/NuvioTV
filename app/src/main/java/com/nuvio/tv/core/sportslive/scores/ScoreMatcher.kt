@@ -86,7 +86,7 @@ data class ScoreCard(
          * (not a copy whose sport the lists inferred, as [statesOwnSport]), its title, description and catalog name, each
          * only when it names ONE sport ([SportsLiveSportKind.single]: "Live Sports (Soccer, Tennis)" states none). A bare
          * "Football" is soccer or American football ([SportsLiveSportKind.saysBareFootball], #206). A sport with no kind
-         * here ([SportsLiveSportKind.namesOtherSport] in a sport word, genre or catalog name; [NO_FEED_SPORT] anywhere)
+         * here ([SportsLiveSportKind.namesOtherSport] in a sport word, genre or catalog name; [NO_FEED_SPORT] anywhere, unless the text lists several sports of a kind, #1201)
          * states that sport, so no team-sport game fits. #1091/#1167: a copy's inferred sport counts too when every
          * stated one may be overruled ([SportsLiveSportInference.MOVABLE_FROM]: soccer). Null: none stated.
          */
@@ -104,7 +104,10 @@ data class ScoreCard(
                     // A no-feed league word stands alone ("Gaelic Football" is no soccer); a plain other-sport word only when
                     // the text names no sport of a kind too ("Football & Handball", "Handball Bundesliga" state nothing).
                     if (NO_FEED_SPORT.containsMatchIn(folded)) {
-                        others += OTHER_SPORT
+                        // #1201: a list of several sports ("Live Sports (Soccer, AFL, Tennis)") states none; beside one sport of a
+                        // kind ("Gaelic Football", "Esports Football", "NFL, Esports") it still states the no-feed one.
+                        val rest = folded.replace(NO_FEED_SPORT, " ")
+                        if (SportsLiveSportKind.of(rest) == null || SportsLiveSportKind.single(rest) != null) others += OTHER_SPORT
                         continue
                     }
                     if (wide && SportsLiveSportKind.namesOtherSport(text)) {
@@ -231,16 +234,18 @@ class ScoreMatcher(
     }
 
     // [teams], [startMs]: the card's sides and start when it was matched (#682: a listing id an add-on reuses for another game,
-    // both teams other at another start, is another card). [squad], [veto], [stated]: the card's squad, veto and stated sport when it was matched (#720, #719).
+    // both teams other at another start, is another card). [squad], [veto], [stated], [sports]: the card's squad, veto, stated sport
+    // and the sports its texts state when it was matched (#720, #719, #1201).
     private data class Cached(
         val day: LocalDate, val eventId: String, val teams: TeamPair, val startMs: Long?, val squad: String?, val veto: String?,
-        val stated: Boolean
+        val stated: Boolean, val sports: Set<String>?
     ) {
         fun sameListing(card: ScoreCard): Boolean =
             startMs == card.startMs || teams.home == card.teams.home || teams.away == card.teams.away
 
-        // #720, #719: only while the card's squad, veto and stated sport are the ones it was matched with (a copy merged in or a sport inferred later may change them).
-        fun sameSquad(card: ScoreCard): Boolean = squad == card.qualifier && veto == card.listingVeto && stated == card.sportStated
+        // #720, #719, #1201: only while the card's squad, veto and stated sports are the ones it was matched with (a copy merged in or a sport inferred later may change them).
+        fun sameSquad(card: ScoreCard): Boolean =
+            squad == card.qualifier && veto == card.listingVeto && stated == card.sportStated && sports == card.sports
     }
 
     private val cache = ConcurrentHashMap<String, Cached>()
@@ -295,8 +300,10 @@ class ScoreMatcher(
             if (BuildConfig.IS_DEBUG_BUILD) Log.d(TAG, "no match: ${card.teams.home} / ${card.teams.away}")
             return null
         }
+        // #1201: a pick the veto refuses is no match, so it is not cached either (a game of the stated sport may answer later).
+        if (!allows(card, best)) return best
         if (cache.size >= MAX_CACHED) cache.clear()
-        cache[card.key] = Cached(day, best.eventId, card.teams, card.startMs, card.qualifier, card.listingVeto, card.sportStated)
+        cache[card.key] = Cached(day, best.eventId, card.teams, card.startMs, card.qualifier, card.listingVeto, card.sportStated, card.sports)
         return best
     }
 
