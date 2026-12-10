@@ -154,7 +154,14 @@ class LiveScoresRepository internal constructor(
      */
     private val returnGraceMs: Long = 0L,
     /** #1209: the app has a started activity; going to the background ends the grace at once. */
-    private val foreground: StateFlow<Boolean> = MutableStateFlow(true)
+    private val foreground: StateFlow<Boolean> = MutableStateFlow(true),
+    /**
+     * #1178: the first poll of an app session (the warm start and every feed) waits this long after scores were first
+     * collected, so Home's own start-up is not shared with ESPN requests (pattern: Nuvio One's AppSettled, 35 s). It does not
+     * wait once any screen but Home tracks cards (Sports & Live, the alerts' own tracking, the player): they poll at once.
+     * 0: no wait.
+     */
+    private val settleMs: Long = 0L
 ) : LiveScoreTracking {
     @Inject
     constructor(
@@ -191,7 +198,8 @@ class LiveScoresRepository internal constructor(
         prewarm = true,
         profile = profiles.activeProfileId,
         returnGraceMs = RETURN_GRACE_MS,
-        foreground = SportsLiveAppForeground.started
+        foreground = SportsLiveAppForeground.started,
+        settleMs = SETTLE_MS
     )
 
     /** What the settings screen and surfaces read: Show / Hide until focused / Off. */
@@ -496,6 +504,11 @@ class LiveScoresRepository internal constructor(
     private class KeptWrite(val games: Map<String, ScoreSnapshot>, val at: Long, val profile: Int?)
     private var keptPending: KeptWrite? = null
     private var keptWrite: Job? = null
+    /** #1178: the app session's first poll may start (settled, or another screen than Home asked); stays true. */
+    @Volatile
+    private var settled = false
+    /** #1178: when scores were first collected this app session. */
+    private var settleStartedAt: Long? = null
     /** [prewarmFeeds] ran this app session. */
     private var prewarmed = false
 
@@ -859,13 +872,16 @@ class LiveScoresRepository internal constructor(
                     settingDelayMs = current.delaySeconds * 1_000L
                     realTime = current.realTime
                     sports = picked
-                    activePollerScope = pollerScope
-                }
-                if (prewarm && !prewarmed) {
-                    prewarmed = true
-                    launch { prewarmFeeds(picked) }
                 }
                 try {
+                    // #1178 review B1: the poller scope is set only after the settle wait, inside the try, so a wait
+                    // cancelled by Scores Off or by the collector stopping never leaves it set for a profile switch to use.
+                    awaitSettled()
+                    lock.withLock { activePollerScope = pollerScope }
+                    if (prewarm && !prewarmed) {
+                        prewarmed = true
+                        launch { prewarmFeeds(picked) }
+                    }
                     // The logo directory (#82): low priority, off the poll path, one league at a time.
                     launch(io) {
                         delay(DIRECTORY_START_DELAY_MS)
@@ -896,6 +912,20 @@ class LiveScoresRepository internal constructor(
                 }
             }
         }
+    }
+
+    /**
+     * #1178: holds the session's first poll until [settleMs] after scores were first collected, or until a screen other than
+     * Home tracks cards (Sports & Live, the alerts' own tracking, the player, the truth hub), whichever comes first. Nothing
+     * is fetched or published meanwhile (not even kept scores: no poller scope is set yet). Once passed, never again this
+     * app session. A wall clock set back meanwhile never stretches the wait past [settleMs].
+     */
+    private suspend fun awaitSettled() {
+        if (settled || settleMs <= 0L) return
+        val started = settleStartedAt ?: now().also { settleStartedAt = it }
+        val remaining = (settleMs - (now() - started)).coerceIn(0L, settleMs)
+        if (remaining > 0L) withTimeoutOrNull(remaining) { tracked.first { screens -> screens.keys.any { it != SCREEN_HOME } } }
+        settled = true
     }
 
     /**
@@ -2257,6 +2287,9 @@ class LiveScoresRepository internal constructor(
         const val SCREEN_PLAYER_NOW = "player_now"
         /** live.29: the truth hub's demanded rows ([demandSpine]). */
         const val SCREEN_SPINE = "spine"
+
+        /** #1178: how long the first poll of an app session waits for Home to settle ([settleMs]). */
+        internal const val SETTLE_MS = 35_000L
 
         private const val WINDOW_MS = 3 * 60 * 60 * 1000L
         /** The women's-league fallback's game is at most this far from the card's start (live.23 review B1). */
