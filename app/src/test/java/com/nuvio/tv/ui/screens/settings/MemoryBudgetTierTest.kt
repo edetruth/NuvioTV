@@ -24,6 +24,19 @@ class MemoryBudgetTierTest {
     }
 
     @Test
+    fun `optional work goes one at a time on a small heap or when the heap is nearly full`() {
+        val mb = 1024L * 1024L
+        assertFalse(MemoryBudget.isMemoryTight(usedBytes = 84 * mb, maxBytes = 100 * mb))
+        assertTrue(MemoryBudget.isMemoryTight(usedBytes = 85 * mb, maxBytes = 100 * mb))
+        assertFalse(MemoryBudget.isMemoryTight(usedBytes = 5 * mb, maxBytes = 0L))
+        val small = MemoryBudget.snapshotFor(maxHeapMb = 512L, physicalRamBytes = oneGbTvRam)
+        val big = MemoryBudget.snapshotFor(maxHeapMb = 512L, physicalRamBytes = twoGbRam)
+        assertTrue(MemoryBudget.optionalWorkOneAtATime(small.isLowRamTier, tight = false))
+        assertFalse(MemoryBudget.optionalWorkOneAtATime(big.isLowRamTier, tight = false))
+        assertTrue(MemoryBudget.optionalWorkOneAtATime(big.isLowRamTier, tight = true))
+    }
+
+    @Test
     fun `1 GB device with a standard 256 MB largeHeap is unchanged`() {
         val snapshot = MemoryBudget.snapshotFor(maxHeapMb = 256L, physicalRamBytes = oneGbTvRam)
         assertEquals(256L, snapshot.heapMb)

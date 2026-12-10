@@ -110,6 +110,26 @@ object MemoryBudget {
     /** Hard chunk-size ceiling for this device tier; binds everywhere, including performance mode. */
     val tierMaxChunkMb: Int get() = current.tierMaxChunkMb
 
+    /**
+     * #1176: optional background work (Sports warm start, Upcoming's feeds ahead, logo prefetch) runs one league at a time
+     * on a small heap or while the heap is nearly full. The idea is Nuvio One's smallMemory / memoryTight (GPL-3.0),
+     * rebuilt on this budget's tiers.
+     */
+    fun optionalWorkOneAtATime(): Boolean = optionalWorkOneAtATime(isLowRamTier, memoryTight())
+
+    internal fun optionalWorkOneAtATime(lowRamTier: Boolean, tight: Boolean): Boolean = lowRamTier || tight
+
+    /** The Java heap is at least [TIGHT_HEAP_PERCENT] % used (garbage not yet collected counts: it only slows optional work). */
+    fun memoryTight(): Boolean {
+        val runtime = Runtime.getRuntime()
+        return isMemoryTight(runtime.totalMemory() - runtime.freeMemory(), runtime.maxMemory())
+    }
+
+    internal fun isMemoryTight(usedBytes: Long, maxBytes: Long): Boolean =
+        maxBytes > 0 && usedBytes * 100 >= maxBytes * TIGHT_HEAP_PERCENT
+
+    private const val TIGHT_HEAP_PERCENT = 85
+
     private fun runtimeMaxHeapMb(): Long = Runtime.getRuntime().maxMemory() / (1024L * 1024L)
 
     internal fun snapshotFor(maxHeapMb: Long, physicalRamBytes: Long): Snapshot {
