@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive.matchday
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -76,15 +77,38 @@ class MatchdaySeamTest {
         // Cheap remotes and CEC bridges drop long presses (lesson 2026-11-23 #6): a Hold OK may only ever be a shortcut.
         val ui = sources.filter { it.invariantSeparatorsPath.contains("/sportslive/matchday/") || it.name == "SportsLiveMatchdayFace.kt" }
         assertTrue("the Matchday files must be scanned", ui.size >= 7)
-        val longPress = Regex("""onLongClick|[Ll]ongPress|isLongPress|repeatCount|downTime|combinedClickable""")
+        val longPress = Regex("""onLongClick|[Ll]ongPress|isLongPress|downTime|combinedClickable""")
         assertEquals(emptyList<String>(), ui.filter { longPress.containsMatchIn(it.readText()) }.map { it.name })
+        // #1103: a key repeat may only be EATEN (held OK = one press). repeatCount stays banned as a trigger: every line that
+        // reads it must be a comment, the play guard refusing a repeat, or the one repeat-ignoring helper (its call site
+        // only passes it in), so no launch path can start an action from a repeat or a hold duration.
+        val allowedRepeat = listOf(
+            Regex("""^\s*(//|\*|/\*).*"""),
+            Regex("""fun allow\(target: String, nowMs: Long, repeatCount: Int = 0\): Boolean \{"""),
+            Regex("""if \(repeatCount > 0\) return false"""),
+            Regex("""internal fun matchdayIsOkRepeat\(key: Key, type: KeyEventType, repeatCount: Int\): Boolean ="""),
+            Regex("""type == KeyEventType\.KeyDown && repeatCount > 0 && \(key == """),
+            Regex("""^\s*matchdayIsOkRepeat\(event\.key, event\.type, event\.nativeKeyEvent\.repeatCount\)\s*$""")
+        )
+        val strayRepeat = ui.flatMap { f ->
+            f.readLines().filter { "repeatCount" in it && allowedRepeat.none { r -> r.containsMatchIn(it) } }.map { f.name + ": " + it.trim() }
+        }
+        assertEquals("repeatCount only in the repeat-eating helper and guard", emptyList<String>(), strayRepeat)
+        // The helper's result is only ever returned from onPreviewKeyEvent (consumes the event), never used as an action.
+        val uses = ui.flatMap { f -> f.readLines().filter { "matchdayIsOkRepeat(" in it && !it.contains("fun matchdayIsOkRepeat") }.map { f.name } }
+        assertEquals(listOf("MatchdayScreen.kt"), uses)
     }
 
     @Test
     fun `one OK plays once, and the header with Full guide is drawn in every state (326 327)`() {
         val screen = sources.single { it.name == "MatchdayScreen.kt" }.readText()
         // OK goes through the one play guard (a held or double OK plays once).
-        assertTrue(screen.contains("guard.allow("))
+        // #1103: the guard now lives in the view model (keyed on the game); the screen must call it before any play, and must
+        // not keep its own copy.
+        assertTrue(screen.contains("viewModel.allowMatchdayPlay(item)"))
+        assertFalse("no second per-screen guard", screen.contains("MatchdayPlayGuard("))
+        val vm = sources.single { it.name == "SportsLiveViewModel.kt" }.readText()
+        assertTrue("the VM guard is the keyed one on the injected clock", vm.contains("matchdayPlayGuard.allow(item.streamKey, nowMs())"))
         // The header (Full guide, N new) is composed before the state's own content, so the top bar is reachable by D-pad
         // from Offline, Nothing live, Loading and the games alike.
         val header = screen.indexOf("MatchdayHeader(")
