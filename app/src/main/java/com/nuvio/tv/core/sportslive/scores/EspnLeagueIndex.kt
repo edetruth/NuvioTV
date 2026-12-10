@@ -144,11 +144,11 @@ object EspnLeagueIndex {
         entry("soccer", "chn.1", false, "chinese super league"),
         entry("soccer", "global.club_challenge", false, "conmebol uefa club challenge"),
         entry("soccer", "ned.supercup", false, "dutch johan cruyff shield", "johan cruyff shield"),
-        entry("soccer", "global.pinatar_cup", false, "pinatar cup"),
+        entry("soccer", "global.pinatar_cup", true, "pinatar cup"),
         entry("soccer", "friendly.emirates_cup", false, "emirates cup"),
         entry("soccer", "esp.joan_gamper", false, "trofeo joan gamper"),
         entry("soccer", "jpn.world_challenge", false, "japanese j league world challenge", "j league world challenge"),
-        entry("soccer", "global.arnold.clark_cup", false, "arnold clark cup"),
+        entry("soccer", "global.arnold.clark_cup", true, "arnold clark cup"),
         entry("soccer", "fifa.world.u17", false, "fifa under 17 world cup", "fifa u 17 world cup"),
         entry("soccer", "fifa.wworld.u17", true, "fifa under 17 womens world cup", "fifa u 17 womens world cup"),
         entry("soccer", "uefa.euro_u21_qual", false, "uefa european under 21 championship qualifying", "euro u 21 qualifying"),
@@ -282,6 +282,7 @@ object EspnLeagueIndex {
 
     private val found = Memo(8_192) { text: String -> findUncached(text) }
     private val leading = Memo(8_192) { text: String -> leadingUncached(text) }
+    private val trailing = Memo(8_192) { text: String -> trailingUncached(text) }
 
     /** The league [text] names (whole words, any case or accents); null when none. */
     fun find(text: String): EspnLeague? = found(text)
@@ -311,6 +312,35 @@ object EspnLeagueIndex {
         val (name, entry) = LEADING.firstOrNull { (name, _) -> padded.startsWith(name) } ?: return null
         val rest = afterWords(text, name.count { it == ' ' })
         return if (rest.any(Char::isLetter)) entry.league to rest else null
+    }
+
+    /**
+     * live.37 L1 (#787, #1073): the league whose name [text] ENDS with (whole words, any case or accents, longest name first;
+     * [ENTRIES] only, never [HEADINGS]), what is written before it, and the name as written ("Sassuolo Coppa Italia" is
+     * ita.coppa_italia, "Sassuolo", "Coppa Italia"); null when [text] ends in no name, or nothing with a letter comes before it.
+     */
+    fun trailingName(text: String): Triple<EspnLeague, String, String>? = trailing(text)
+
+    private fun trailingUncached(text: String): Triple<EspnLeague, String, String>? {
+        val padded = " " + key(text) + " "
+        val (name, entry) = NAMES.firstOrNull { (name, _) -> padded.endsWith(name) } ?: return null
+        val words = name.trim().count { it == ' ' } + 1
+        // The start of the name's last [words] words in [text], counted as [afterWords] counts them.
+        val starts = ArrayList<Int>()
+        var inWord = false
+        for ((index, c) in text.withIndex()) {
+            when {
+                c.isLetterOrDigit() -> if (!inWord) {
+                    starts.add(index)
+                    inWord = true
+                }
+                c == '\'' || c == '’' || Character.getType(c) == Character.NON_SPACING_MARK.toInt() -> Unit
+                else -> inWord = false
+            }
+        }
+        val cut = starts.getOrNull(starts.size - words) ?: return null
+        val before = text.substring(0, cut).trim()
+        return if (before.any(Char::isLetter)) Triple(entry.league, before, text.substring(cut).trim()) else null
     }
 
     // [text] after its first [count] words as [key] counts them (a word: letters and digits, with marks and apostrophes

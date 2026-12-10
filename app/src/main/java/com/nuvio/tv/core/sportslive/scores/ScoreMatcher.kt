@@ -980,7 +980,7 @@ class ScoreMatcher(
         private val CLUB_TAGS = setOf("fk", "club", "sk", "if", "bk", "fc", "sc", "cf", "ac", "sv")
 
         // Words that never name a club alone: a trim or a city tail leaving only these names no team.
-        private val CLUB_FILLER = setOf(
+        internal val CLUB_FILLER = setOf(
             "the", "and", "real", "sporting", "inter", "atletico", "athletic", "racing", "united", "city", "club", "union",
             "dynamo", "dinamo", "lokomotiv", "spartak", "olympique", "red", "new", "north", "south", "east", "west", "saint",
             "santa", "san", "deportivo", "royal", "young", "standard", "sport", "sports", "academica", "nacional", "national",
@@ -1138,6 +1138,21 @@ class ScoreMatcher(
             if (words.any { it in SportsLiveSquad.SIDE_WORDS }) return null
             if (words.none { word -> word.length >= 3 && word.any(Char::isLetter) && word !in CLUB_FILLER }) return null
             return club
+        }
+
+        /**
+         * live.37 L1 (#787, #1073): [side] as a team and the competition written after it ("Sassuolo Coppa Italia": "Sassuolo",
+         * "Coppa Italia") when that competition is one of ESPN's leagues ([EspnLeagueIndex.trailingName]), the mirror of
+         * [withoutLeague]: nothing but a trailing league name comes off. Null for a women's or youth league, a side that names a
+         * squad ([SportsLiveSquad.ofCompetition], [SportsLiveSquad.SIDE_WORDS]), or no team left before it. The team is found by the
+         * lists like any name: a team none lists gets no crest. Behind [SportsLiveTitleCleanup].
+         */
+        fun withoutTrailingLeague(side: String): Triple<EspnLeague, String, String>? {
+            if (!SportsLiveTitleCleanup.on) return null
+            val found = EspnLeagueIndex.trailingName(side) ?: return null
+            if (isSquadLeague(found.first) || SportsLiveSquad.ofCompetition(side) != null) return null
+            if (SportsLiveTeams.normalise(found.second).split(' ').any { it in SportsLiveSquad.SIDE_WORDS }) return null
+            return found
         }
 
         /**
