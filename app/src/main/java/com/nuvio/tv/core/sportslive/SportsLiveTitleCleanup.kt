@@ -18,4 +18,12 @@ object SportsLiveTitleCleanup {
     @Volatile
     @VisibleForTesting
     internal var on: Boolean = TITLE_CLEANUP_V2
+
+    /**
+     * #930: the feed-tag cut ([com.nuvio.tv.core.sportslive.scores.ScoreMatcher.feedTagTeam]) within the cleanup; only the
+     * replay harness sets it off (and restores it), to diff the cut alone. Read on every call.
+     */
+    @Volatile
+    @VisibleForTesting
+    internal var feedTags: Boolean = true
 }

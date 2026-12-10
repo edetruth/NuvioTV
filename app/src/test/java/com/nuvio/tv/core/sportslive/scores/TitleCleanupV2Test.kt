@@ -245,4 +245,78 @@ class TitleCleanupV2Test {
             assertEquals("Lamar vs VCU", SportsLiveTitleNoise.withoutGluedDateTail("Lamar vs VCU Dec 07 7:00PM ET"))
         }
     }
+
+    // #930: a feed tag seen in the lab ("DK", "NORDICS") after the second side, cut only where the rest names a team (owner
+    // 2026-12-09, #682). Cases 1-9 of the plan comment on #930.
+
+    private val esp1 = EspnLeague("soccer", "esp.1")
+    private val madrid = team("86", "Real Madrid", "Real Madrid")
+    private val athletic = team("93", "Athletic Club", "Athletic Club")
+
+    private fun spain() = TeamDirectory().apply {
+        put(esp1, listOf(listed("86", "Real Madrid", "Real Madrid"), listed("93", "Athletic Club", "Athletic Club"),
+            listed("94", "Valencia", "Valencia"), listed("97", "Osasuna", "Osasuna")), 0L)
+    }
+
+    @Test
+    fun `930 case 1 and 2 - a trailing feed tag after the second side is cut when the rest is a team`() {
+        val game = unknown("m1", athletic, madrid)
+        assertEquals("m1", v2 { match("⏱️ ATHLETIC CLUB vs REAL MADRID DK", listOf(game)) })
+        val valencia = unknown("v1", team("94", "Valencia", "Valencia"), team("97", "Osasuna", "Osasuna"))
+        assertEquals("v1", v2 { match("⏱️ VALENCIA vs OSASUNA NORDICS", listOf(valencia)) })
+    }
+
+    @Test
+    fun `930 case 3 and 4 - the copy merge and the team lists read the tagged side as its team`() {
+        v2 {
+            assertNotEquals(SportsLiveTeams.MergeMatch.NONE, SportsLiveTeams.mergeMatch("REAL MADRID DK", "Real Madrid"))
+            val dir = spain()
+            assertEquals("86", dir.resolve(esp1, "REAL MADRID DK")?.id)
+            assertEquals(setOf("86"), dir.teamIdsNaming(esp1, "REAL MADRID DK"))
+            assertEquals(listOf(esp1), dir.leaguesHolding("ATHLETIC CLUB", "REAL MADRID DK"))
+        }
+    }
+
+    @Test
+    fun `930 case 5 - a rest that names no team gives nothing`() {
+        v2 {
+            assertNull(match("ATHLETIC CLUB vs UNKNOWN CLUB DK", listOf(unknown("m1", athletic, madrid))))
+            assertEquals(SportsLiveTeams.MergeMatch.NONE, SportsLiveTeams.mergeMatch("UNKNOWN CLUB DK", "Real Madrid"))
+            assertNull(spain().resolve(esp1, "UNKNOWN CLUB DK"))
+        }
+    }
+
+    @Test
+    fun `930 case 6 - a tag that is part of a team name is kept`() {
+        v2 {
+            for (side in listOf("Paksi SE", "AIK ISHOCKEY", "KALMAR HC", "BJORKLOVEN SHL", "HELSINGBORG HC UNGDOM", "Hertha BSC", "Levante UD")) {
+                assertNull(side, ScoreMatcher.feedTagTeam(side))
+            }
+        }
+    }
+
+    @Test
+    fun `930 case 7 - only a capital tag as the last word after a team is cut`() {
+        v2 {
+            assertEquals("REAL MADRID", ScoreMatcher.feedTagTeam("REAL MADRID DK"))
+            assertEquals("OSASUNA", ScoreMatcher.feedTagTeam("OSASUNA NORDICS"))
+            for (side in listOf("Real Madrid Dk", "DK", "NORDICS", "REAL MADRID DK 2", "DK REAL MADRID")) {
+                assertNull(side, ScoreMatcher.feedTagTeam(side))
+            }
+        }
+    }
+
+    @Test
+    fun `930 case 8 - with the switch off the tagged side reads as before`() {
+        v2(on = false) {
+            assertNull(ScoreMatcher.feedTagTeam("REAL MADRID DK"))
+            assertNull(match("⏱️ ATHLETIC CLUB vs REAL MADRID DK", listOf(unknown("m1", athletic, madrid))))
+            assertNull(spain().resolve(esp1, "REAL MADRID DK"))
+        }
+    }
+
+    @Test
+    fun `930 case 9 - a youth side behind a tag never takes the senior game`() {
+        assertNull(v2 { match("⏱️ ATHLETIC CLUB U19 vs REAL MADRID U19 DK", listOf(unknown("m1", athletic, madrid))) })
+    }
 }

@@ -814,7 +814,9 @@ class ScoreMatcher(
 
         private val COLLEGE_FEEDS = setOf(EspnLeagueMap.COLLEGE_BASKETBALL, EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN, EspnLeagueMap.COLLEGE_FOOTBALL)
 
-        private fun sideOf(name: String): Side = sides(name)
+        // #930: a side with a feed tag after it ("REAL MADRID DK") is read as the side without it; cut before the memo, so a
+        // switch the replay or a test flips never serves a stale side.
+        private fun sideOf(name: String): Side = sides(feedTagTeam(name) ?: name)
 
         /**
          * #683 item 2: [name]'s side with its [card]'s own squad ([ScoreCard.qualifier]) when the name carries no marker of its
@@ -1000,6 +1002,28 @@ class ScoreMatcher(
             val qualifier = SportsLiveSquad.union(own, if (headingCut > 0) SportsLiveSquad.ofCompetition(base.substring(0, headingCut)) else null)
             return withoutLeague(withoutHeading(base), base, qualifier)
         }
+
+        /**
+         * #930: [name] without a feed tag an add-on writes after the second side ("REAL MADRID DK", "OSASUNA NORDICS"):
+         * [FEED_TAGS] only, as the side's last word written in capitals, with a team-like rest ([SportsLiveTeams.isTeamLike]).
+         * Null otherwise, and behind [SportsLiveTitleCleanup]. Like any key it still has to name a team: the matcher's keys,
+         * the team lists and the copy merge read it only where it does (owner 2026-12-09 on #682: cut only when what is
+         * left resolves to a team). The one reading of a feed tag, next to [leagueHeadingTeam].
+         */
+        fun feedTagTeam(name: String): String? {
+            if (!SportsLiveTitleCleanup.on || !SportsLiveTitleCleanup.feedTags) return null
+            val text = name.trim()
+            val cut = text.lastIndexOf(' ')
+            if (cut <= 0 || text.substring(cut + 1) !in FEED_TAGS) return null
+            return text.substring(0, cut).trim().takeIf { it.isNotEmpty() && SportsLiveTeams.isTeamLike(it) }
+        }
+
+        /**
+         * #930: data rows, feed tags seen in the feed lab after a game's second side, never on a first side and never part of a
+         * club's name there (series 11-25..12-08: "NORDICS" 32 titles / 14 clubs, "DK" 11 / 4, all soccer). Club words that
+         * end names ("SE", "HC", "IK", "BSC"), squad words ("UNGDOM", "II") and league tags ("SHL") are never rows here.
+         */
+        internal val FEED_TAGS = setOf("DK", "NORDICS")
 
         /**
          * #682: [team] without a competition written before it ("Bundesliga Hertha BSC" is "Hertha BSC", "VALIOLIIGA
