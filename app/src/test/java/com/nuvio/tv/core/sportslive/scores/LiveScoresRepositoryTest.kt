@@ -3997,6 +3997,7 @@ class LiveScoresRepositoryTest {
         repo.track(HOME, listOf(pacersCard))
         advanceTimeBy(settle + 1_000L); runCurrent()
         collector.cancel(); repo.untrack(HOME); runCurrent()
+        advanceTimeBy(10 * 60_000L); runCurrent()
         provider.calls.clear()
         collector = collect(repo)
         repo.track(HOME, listOf(pacersCard))
