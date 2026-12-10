@@ -117,6 +117,9 @@ class LiveScoresRepositoryTest {
 
     private val mySports = MutableStateFlow(MySports.DEFAULT)
 
+    /** #1178 F3: a wall-clock step (NTP) under the repository's clock only. */
+    private var clockShift = 0L
+
     private fun TestScope.repository(
         start: String,
         zone: ZoneId = ZoneOffset.UTC,
@@ -144,7 +147,7 @@ class LiveScoresRepositoryTest {
             settings = scoreSettings,
             mySports = mySports,
             scope = backgroundScope,
-            now = { base + testScheduler.currentTime },
+            now = { base + testScheduler.currentTime + clockShift },
             zone = { zone },
             jitter = { 0L },
             logoFile = logoFile,
@@ -4002,6 +4005,97 @@ class LiveScoresRepositoryTest {
         collector = collect(repo)
         repo.track(HOME, listOf(pacersCard))
         runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        collector.cancel(); runCurrent()
+    }
+
+    private fun keptForProfile2() = keptFile().apply {
+        write(KeptScores.encode(mapOf(pacersCard.streamKey to game(ScoreState.IN, 50, 48)), ms("2026-11-15T19:00:00Z") - 60_000L, profile = 2))
+    }
+
+    // Review B1 case 1.
+    @Test
+    fun `Scores turned Off while Home settles then a profile switch publishes no kept score`() = runTest(timeout = 30.seconds) {
+        val profile = MutableStateFlow<Int?>(1)
+        val repo = repository("2026-11-15T19:00:00Z", keptFile = keptForProfile2(), profile = profile, settleMs = settle)
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(5_000L); runCurrent()
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+        profile.value = 2
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+        advanceTimeBy(settle); runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+        assertTrue(provider.calls.isEmpty())
+        collector.cancel(); runCurrent()
+    }
+
+    // Review B1 case 2.
+    @Test
+    fun `scores collector stopped while Home settles then a profile switch publishes no kept score`() = runTest(timeout = 30.seconds) {
+        val profile = MutableStateFlow<Int?>(1)
+        val repo = repository("2026-11-15T19:00:00Z", keptFile = keptForProfile2(), profile = profile, settleMs = settle)
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(5_000L); runCurrent()
+        collector.cancel(); runCurrent()
+        profile.value = 2
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+        assertTrue(provider.calls.isEmpty())
+    }
+
+    // Review F1 case 3.
+    @Test
+    fun `spoiler protection read while Home settles does not start the first poll early`() = runTest(timeout = 30.seconds) {
+        provider.respond = { feed -> ScoreboardResult(if (feed == nba15) listOf(game(ScoreState.IN, 50, 48)) else emptyList()) }
+        val protection = kotlinx.coroutines.flow.MutableSharedFlow<SpoilerProtection>(replay = 1)
+        val repo = repository("2026-11-15T19:00:00Z", protection = protection, settleMs = settle)
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(1_000L); runCurrent()
+        protection.emit(SpoilerProtection())
+        runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        advanceTimeBy(settle - 2_000L); runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        advanceTimeBy(1_000L); runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        assertEquals(ScoreState.IN, repo.scores.value[pacersCard.streamKey]?.state)
+        collector.cancel(); runCurrent()
+    }
+
+    // Review F5 case 4.
+    @Test
+    fun `a settings change while Home settles keeps the first wait, not a new one`() = runTest(timeout = 30.seconds) {
+        val repo = settleRepo()
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(10_000L); runCurrent()
+        settings.value = ScoreSettings(delaySeconds = 30)
+        runCurrent()
+        advanceTimeBy(settle - 11_000L); runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        advanceTimeBy(1_000L); runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        collector.cancel(); runCurrent()
+    }
+
+    // Review F3 case 5.
+    @Test
+    fun `a clock set back while Home settles waits no longer than the settle time`() = runTest(timeout = 30.seconds) {
+        provider.respond = { feed -> ScoreboardResult(if (feed == nba15) listOf(game(ScoreState.IN, 50, 48)) else emptyList()) }
+        val repo = repository("2026-11-15T19:00:00Z", settleMs = settle)
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(5_000L); runCurrent()
+        clockShift = -10 * 60_000L
+        settings.value = ScoreSettings(delaySeconds = 30)
+        runCurrent()
+        advanceTimeBy(settle); runCurrent()
         assertTrue(provider.calls.isNotEmpty())
         collector.cancel(); runCurrent()
     }
