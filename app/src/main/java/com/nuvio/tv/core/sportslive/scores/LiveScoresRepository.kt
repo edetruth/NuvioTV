@@ -438,6 +438,12 @@ class LiveScoresRepository internal constructor(
      * ([ScoreMatcher.soleBoards]): those stay polled, and such a match is kept nowhere beyond this pass. Guarded by [lock].
      */
     private val soleBoards = HashMap<String, List<ScoreFeed>>()
+
+    /**
+     * #1228: the source keys a sole-meeting match recorded on its ESPN game ([SportsLiveMatchedEvents]), so copies of one game
+     * are one row; forgotten on the first pass that gives the card no match (fail closed). Guarded by [lock].
+     */
+    private val soleRecorded = HashSet<String>()
     /** The profile's Score delay, and Real-time scores (Q18): the delay while no video plays. */
     private var settingDelayMs = 0L
     private var realTime = false
@@ -1494,6 +1500,11 @@ class LiveScoresRepository internal constructor(
             if (match == null) {
                 noteKickoff(entry)
                 needed += cardFeeds
+                val sources = listOf(card.key) + entry.liveKeys
+                if (sources.any { it in soleRecorded }) {
+                    SportsLiveMatchedEvents.shared.forget(sources)
+                    soleRecorded -= sources.toSet()
+                }
                 // Unmatched only once every feed it routes to has answered afresh without it (live.23 review H1): a feed
                 // fetched before but stale (a re-track after minutes away) or paused (failing) says nothing about the game,
                 // so the card keeps its last state, and no "no score" mark or ended estimate follows from it. Nor a card
@@ -1513,13 +1524,18 @@ class LiveScoresRepository internal constructor(
             unmatchedKeys -= card.key
             learnLogos(match)
             // #749 B4/B6: a sole-meeting match keeps every board it rests on polled (the other ESPN day too, so it does not
-            // flap at Eastern midnight) and is recorded nowhere: no source clock, merge, women's or remembered-league entry.
+            // flap at Eastern midnight) and leaves no source clock, women's or remembered-league entry. #1228: it is recorded
+            // on its game for the merge only (one ESPN game = one row), and forgotten once the card has no match.
             soleBoards[card.key]?.let { boards ->
                 needed += cardFeeds
                 boards.filter { it !in needed }.let { if (fits(it)) needed += it }
                 matched[card.key] = match
+                val sources = listOf(card.key) + entry.liveKeys
+                SportsLiveMatchedEvents.shared.record(sources, match, nowMs)
+                soleRecorded += sources
                 return
             }
+            (listOf(card.key) + entry.liveKeys).let { sources -> soleRecorded -= sources.toSet() }
             noteClock(entry, match, nowMs)
             // Matched: only the feeds holding the game (and any not fetched yet) keep polling, so a
             // late game does not also poll the next Eastern day all night.

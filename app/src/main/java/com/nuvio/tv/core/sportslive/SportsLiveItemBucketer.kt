@@ -568,6 +568,10 @@ object SportsLiveItemBucketer {
                 alternatesOf.getOrPut(primary.streamKey) { mutableListOf() } += item
                 folded += item.streamKey
                 if (byIds && !namesLeague(primary) && namesLeague(item)) presentedBy.putIfAbsent(primary.streamKey, item)
+                // #1228: joined by names, the row shows the copy whose sides resolve to ESPN teams (its logos), not one that doesn't.
+                if (!byIds && !byEvent && idKeys(view(primary), directory).isEmpty() && idKeys(view(item), directory).isNotEmpty()) {
+                    presentedBy.putIfAbsent(primary.streamKey, item)
+                }
                 // The copy naming the matched game's league ("WSL", not "Premier League") is the one shown.
                 if (byEvent) {
                     val league = matchedEvents.leagueOf(item.streamKey, nowMs)
@@ -747,8 +751,8 @@ object SportsLiveItemBucketer {
         SportsLiveTeams.knownSport(primary) ?: alternates.firstNotNullOfOrNull(SportsLiveTeams::knownSport) ?: primary.sport
 
     private fun sameGame(a: SportsLiveItem, b: SportsLiveItem, nowMs: Long): Boolean {
-        val teamsA = a.teams ?: return false
-        val teamsB = b.teams ?: return false
+        val teamsA = a.teams?.let(::withoutFeedLetter) ?: return false
+        val teamsB = b.teams?.let(::withoutFeedLetter) ?: return false
         // A copy on a women's competition is never one game with a men's copy; with a copy that names no gender, both
         // are read as women's sides (#174): "Arsenal vs OL Lyonnes" (Football) is "Arsenal W vs OL Lyonnes W" (UWCL).
         val menA = saysMen(a)
@@ -767,6 +771,23 @@ object SportsLiveItemBucketer {
             sidesMatch(x.home, y.away, x.away, y.home, sportsKnown)
         return teamsMatch && sportsAgree(a, b) && !EspnLeagueMap.otherGender(a, b) && squadsAgree(a, b) && sameTime(a, b, nowMs)
     }
+
+    /**
+     * #1228: [teams] without a feed letter one side carries ("Vikings vs Patriots A", feeds A and B of one game), for the
+     * name rules. Only "A", and only when the other side has none: "India A vs England A" is two A sides, and "B" (a
+     * reserve side, "Barcelona B") and "W" (women's) are squads, never cut.
+     */
+    private fun withoutFeedLetter(teams: TeamPair): TeamPair {
+        val home = FEED_LETTER.find(teams.home)
+        val away = FEED_LETTER.find(teams.away)
+        return when {
+            home != null && away == null -> teams.copy(home = teams.home.substring(0, home.range.first))
+            away != null && home == null -> teams.copy(away = teams.away.substring(0, away.range.first))
+            else -> teams
+        }
+    }
+
+    private val FEED_LETTER = Regex("""(?<=\p{L})\s+A\s*$""")
 
     private const val SPORT_UNKNOWN = "sport unknown"
 

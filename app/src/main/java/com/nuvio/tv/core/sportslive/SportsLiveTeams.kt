@@ -229,7 +229,40 @@ object SportsLiveTeams {
         "nurnberg" to "nuremberg", "nuernberg" to "nuremberg", "kiev" to "kyiv",
         // Review #527 F12: as written with their marks (normalise keeps accents).
         "göteborg" to "gothenburg", "nürnberg" to "nuremberg", "bucurești" to "bucharest", "bucureşti" to "bucharest"
+    ) + countryExonyms(
+        // #1228: a national side in its own or the listing's language (DE/FR/ES/IT/PT/NL/Nordic/Finnish), with and without
+        // marks (merge keys fold accents, normalise keeps them). Never a word that is also English or starts a club's name:
+        // "island" (Iceland; Rhode Island), "polonia" (Polonia Warszawa), "hellas" (Hellas Verona), "españa" (Real España), "germania", "franca", "suede", "brasil", "italia".
+        "denmark" to "danmark dänemark danemark daenemark dinamarca danimarca denemarken tanska",
+        "romania" to "rumänien rumanien roumanie rumania romênia romenia roemenië roemenie",
+        "germany" to "deutschland allemagne alemania duitsland tyskland saksa",
+        "france" to "frankreich francia frankrijk frankrike ranska frança",
+        "spain" to "spanien espagne spagna espanha spanje espanja",
+        "sweden" to "schweden suède suecia svezia zweden sverige ruotsi suécia",
+        "norway" to "norwegen norvège norvege noruega norvegia noorwegen norge norja",
+        "finland" to "finnland finlande finlandia suomi",
+        "netherlands" to "niederlande holanda olanda nederland alankomaat",
+        "switzerland" to "schweiz suisse suiza svizzera zwitserland sveits",
+        "austria" to "österreich osterreich oesterreich autriche",
+        "croatia" to "kroatien croatie croacia croazia hrvatska",
+        "hungary" to "ungarn hongrie hungría hungria ungheria unkari",
+        "iceland" to "islandia islande",
+        "slovenia" to "slowenien slovénie slovenie eslovenia slovenija",
+        "portugal" to "portogallo",
+        "poland" to "polen pologne polska",
+        "montenegro" to "monténégro",
+        "serbia" to "serbien serbie srbija",
+        "czechia" to "tschechien tchéquie tchequie chequia česko cesko",
+        "greece" to "griechenland grèce grece grecia",
+        "belgium" to "belgien belgique bélgica belgica belgio belgië",
+        "faroe" to "färöer faroer færøerne",
+        "england" to "inglaterra inghilterra angleterre engeland englanti",
+        "scotland" to "schottland écosse ecosse escocia scozia"
     )
+
+    // #1228: [EXONYMS]' country entries, each English name with its other forms (space-separated, lowercase).
+    private fun countryExonyms(vararg countries: Pair<String, String>): Map<String, String> =
+        countries.flatMap { (english, forms) -> forms.split(' ').map { it to english } }.toMap()
 
     // Letters no accent folding takes apart (TV report #5: addons' "Bodø/Glimt" is ESPN's "Bodo/Glimt"), as plain ones.
     private val PLAIN_LETTERS = mapOf('ø' to "o", 'æ' to "ae", 'œ' to "oe", 'ß' to "ss", 'ł' to "l", 'đ' to "d", 'ð' to "d", 'þ' to "th", 'ı' to "i")

@@ -356,7 +356,7 @@ class SportsLiveTeamsTest {
         assertTrue(SportsLiveTeams.matches("Sverige", "Sweden"))
         assertTrue(SportsLiveTeams.matches("Norge", "Norway"))
         assertTrue(SportsLiveTeams.matches("Österreich", "Austria"))
-        assertTrue(SportsLiveTeams.matches("España", "Spain"))
+        assertTrue(SportsLiveTeams.matches("Spanien", "Spain"))
         assertTrue(SportsLiveTeams.matches("HANDBOLLS-EM DANMARK", "Denmark"))
         assertFalse(SportsLiveTeams.matches("Denmark", "Romania"))
     }

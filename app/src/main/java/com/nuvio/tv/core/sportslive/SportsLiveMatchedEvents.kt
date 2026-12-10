@@ -81,6 +81,12 @@ class SportsLiveMatchedEvents {
     @Synchronized
     fun untilOf(key: String, nowMs: Long): Long? = held(key, nowMs)?.untilMs
 
+    /** Forgets the matches of [sourceKeys] (#1228: a sole-meeting match withdrawn, so its copies no longer merge). */
+    @Synchronized
+    fun forget(sourceKeys: Collection<String>) {
+        matches.keys.removeAll(sourceKeys.toSet())
+    }
+
     /** Forgets the matches of sources no longer listed: [listed] are the source keys of the newest load. */
     @Synchronized
     fun retain(listed: Set<String>, unread: (String) -> Boolean = { false }) {
