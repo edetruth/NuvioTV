@@ -1111,7 +1111,7 @@ class LiveScoresRepository internal constructor(
 
     // The section or the player panel in use, and every feed failing for 10 minutes: the toast, once.
     private fun checkOutageLocked() {
-        val inUse = tracked.value.keys.any { (it == SCREEN_SECTION || it == SCREEN_PLAYER_PANEL) && it !in lingering }
+        val inUse = tracked.value.keys.any { (it == SCREEN_SECTION || it == SCREEN_PLAYER_PANEL) && !lingering.containsKey(it) }
         if (outage.check(now(), scoresMode, inUse)) notifyOutage()
     }
 
