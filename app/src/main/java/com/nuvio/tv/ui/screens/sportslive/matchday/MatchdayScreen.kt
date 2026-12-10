@@ -38,6 +38,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.withFrameNanos
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -589,8 +590,8 @@ private fun MatchdayBody(
                     val count = matchdayShelfCount(shelf.games.size)
                     Text(
                         text = if (count != null) stringResource(R.string.sports_live_matchday_shelf_count, name, count) else name,
-                        style = SportsLiveTokens.style(SportsLiveTokens.Type.SectionHeader),
-                        color = Colors.TextMuted
+                        style = SportsLiveTokens.style(SportsLiveTokens.Type.SectionHeader).copy(fontWeight = FontWeight.Black),
+                        color = Colors.TextPrimary
                     )
                     LazyRow(state = rowStates.getOrPut(shelf.tier) { LazyListState() }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(shelf.games, key = { it.row.item.streamKey }) { game ->

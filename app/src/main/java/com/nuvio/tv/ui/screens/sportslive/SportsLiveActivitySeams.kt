@@ -254,6 +254,14 @@ fun SportsLiveRouteEffects(navController: NavHostController, currentRoute: Strin
     }
 }
 
+/**
+ * Sports & Live hides the left rail (#1204, owner decision): content starts on the 48 dp safe line and Left from the
+ * leftmost item brings the rail back (upstream's Collapse Sidebar behaviour, scoped to this route, no setting).
+ * Derived from the current route on every read; every other route keeps the user's own Collapse Sidebar choice.
+ */
+fun sportsLiveRailHidden(route: String?, userCollapsed: Boolean): Boolean =
+    userCollapsed || route == Screen.SportsLive.route
+
 /** The sidebar's Sports & Live entry. */
 fun sportsLiveDrawerItem(label: String): DrawerItem =
     DrawerItem(

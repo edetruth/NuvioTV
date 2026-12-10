@@ -133,11 +133,10 @@ object SportsLiveTokens {
         val SafeBottom = 27.dp
         val SafeEnd = 48.dp
         /**
-         * Where the header and list start, from the content box's left edge: the board's x = 256 px. The
-         * section's content box starts at x = 108 px beside the collapsed rail (measured on the 1080p
-         * emulator), so (256 − 108) / 2.
+         * Where the header and list start, from the screen's left edge: the 5 % TV safe line (#1204). The rail is
+         * hidden inside Sports & Live ([sportsLiveRailHidden]), so the section's content box starts at x = 0.
          */
-        val SafeStart = 74.dp
+        val SafeStart = 48.dp
 
         /**
          * Where the header row starts (live.20, the user's TV photos: too much room above the tabs): 36 px, so the tab
@@ -176,8 +175,8 @@ object SportsLiveTokens {
         val ColumnScores = 48.dp
         /** 176 px (live.24): "4th 12:34" on one line and one 26 px pill under it. */
         val ColumnStatus = 88.dp
-        /** The list (800 px) and the stage (720 px). */
-        val ListWidth = 400.dp
+        /** The list (960 px: 800 + the 160 the hidden rail gave back, #1204) and the stage (720 px). */
+        val ListWidth = 480.dp
         val StageWidth = 360.dp
         val StageGap = 24.dp
 
@@ -291,6 +290,8 @@ object SportsLiveTokens {
         val PrimaryRingGap = 2.dp
         /** Focused: a 1.03 lift. */
         const val LIFT = 1.03f
+        /** Matchday cards (#1204, the design's 1.055): the 1.03 lift was hard to see from the sofa. */
+        const val MATCHDAY_LIFT = 1.055f
         /** Focused: the fill 8 % lighter. */
         const val FILL_LIGHTEN = 0.08f
     }

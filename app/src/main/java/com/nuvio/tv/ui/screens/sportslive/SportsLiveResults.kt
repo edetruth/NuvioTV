@@ -1105,7 +1105,7 @@ internal object ResultRowColumns {
     const val NOTE_DP = 75
 
     /** The row's width: the list's. */
-    const val ROW_DP = 400
+    const val ROW_DP = 480
 
     /** The names column: what is left of the row. */
     const val NAMES_DP = ROW_DP - 2 * PAD_DP - SCORES_DP - NOTE_DP - 2 * GAP_DP

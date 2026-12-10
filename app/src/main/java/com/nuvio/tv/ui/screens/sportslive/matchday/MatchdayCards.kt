@@ -38,7 +38,7 @@ import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveFocus
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens.Colors
 
-internal val MatchdayCardWidth = 196.dp
+internal val MatchdayCardWidth = 235.dp
 internal val MatchdayCardHeight = 104.dp
 internal val MatchdayStageHeight = 150.dp
 
@@ -306,7 +306,7 @@ private fun MatchdaySurface(
         onClick = onClick,
         modifier = modifier.onFocusChanged { onFocus(it.isFocused) },
         shape = ClickableSurfaceDefaults.shape(shape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = SportsLiveTokens.Focus.LIFT),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = SportsLiveTokens.Focus.MATCHDAY_LIFT),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = fill,
             contentColor = Colors.TextPrimary,
