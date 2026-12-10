@@ -872,14 +872,16 @@ class LiveScoresRepository internal constructor(
                     settingDelayMs = current.delaySeconds * 1_000L
                     realTime = current.realTime
                     sports = picked
-                    activePollerScope = pollerScope
-                }
-                awaitSettled()
-                if (prewarm && !prewarmed) {
-                    prewarmed = true
-                    launch { prewarmFeeds(picked) }
                 }
                 try {
+                    // #1178 review B1: the poller scope is set only after the settle wait, inside the try, so a wait
+                    // cancelled by Scores Off or by the collector stopping never leaves it set for a profile switch to use.
+                    awaitSettled()
+                    lock.withLock { activePollerScope = pollerScope }
+                    if (prewarm && !prewarmed) {
+                        prewarmed = true
+                        launch { prewarmFeeds(picked) }
+                    }
                     // The logo directory (#82): low priority, off the poll path, one league at a time.
                     launch(io) {
                         delay(DIRECTORY_START_DELAY_MS)
@@ -914,13 +916,14 @@ class LiveScoresRepository internal constructor(
 
     /**
      * #1178: holds the session's first poll until [settleMs] after scores were first collected, or until a screen other than
-     * Home tracks cards (Sports & Live, the alerts' own tracking, the player, the truth hub), whichever comes first. Kept
-     * scores are served meanwhile; nothing is fetched. Once passed, never again this app session.
+     * Home tracks cards (Sports & Live, the alerts' own tracking, the player, the truth hub), whichever comes first. Nothing
+     * is fetched or published meanwhile (not even kept scores: no poller scope is set yet). Once passed, never again this
+     * app session. A wall clock set back meanwhile never stretches the wait past [settleMs].
      */
     private suspend fun awaitSettled() {
         if (settled || settleMs <= 0L) return
         val started = settleStartedAt ?: now().also { settleStartedAt = it }
-        val remaining = (settleMs - (now() - started)).coerceAtLeast(0L)
+        val remaining = (settleMs - (now() - started)).coerceIn(0L, settleMs)
         if (remaining > 0L) withTimeoutOrNull(remaining) { tracked.first { screens -> screens.keys.any { it != SCREEN_HOME } } }
         settled = true
     }
