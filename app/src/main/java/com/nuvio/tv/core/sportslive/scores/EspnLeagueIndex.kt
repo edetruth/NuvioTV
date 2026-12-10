@@ -334,7 +334,7 @@ object EspnLeagueIndex {
                     starts.add(index)
                     inWord = true
                 }
-                c == ''' || c == '’' || Character.getType(c) == Character.NON_SPACING_MARK.toInt() -> Unit
+                c == '\'' || c == '’' || Character.getType(c) == Character.NON_SPACING_MARK.toInt() -> Unit
                 else -> inWord = false
             }
         }
