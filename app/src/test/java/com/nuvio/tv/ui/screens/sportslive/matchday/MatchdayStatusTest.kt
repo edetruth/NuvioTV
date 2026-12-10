@@ -173,6 +173,54 @@ class MatchdayStatusTest {
         assertNull(matchdayStatusOf(clockOnly, strings, "Ended", null, NOW, watching = "Watching").score)
     }
 
+    private fun liveOf(item: SportsLiveItem, mode: ScoresMode = ScoresMode.SHOW): MatchdayGame =
+        MatchdayGame(row(item, mode = mode), MatchdayTier.LIVE)
+
+    private fun statusOf(game: MatchdayGame, watching: String? = null) =
+        matchdayStatusOf(game, strings, "Ended", "8:30 PM", NOW, watching)
+
+    @Test
+    fun `a live golf event says Live and its start time, never No score yet`() {
+        val golf = liveOf(item("Masters Tournament Round 3", "Golf"))
+        assertTrue(matchdayNoScoreEvent(golf.row))
+        val shown = statusOf(golf)
+        assertEquals(MatchdayStatus("LIVE", "Started ${agendaTimeText(START)}", live = true), shown)
+        assertEquals(shown, statusOf(golf, watching = "Watching"))
+    }
+
+    @Test
+    fun `a live race says Live and its start time`() {
+        val race = liveOf(item("Formula 1 Monaco Grand Prix", "Motorsport"))
+        assertTrue(matchdayNoScoreEvent(race.row))
+        assertEquals(MatchdayStatus("LIVE", "Started ${agendaTimeText(START)}", live = true), statusOf(race))
+    }
+
+    @Test
+    fun `a live fight has no crest boxes and no score slot`() {
+        val fight = liveOf(item("UFC Fight Night Smith vs Jones", "MMA"))
+        // The card and the stage draw the sport's icon and the title when this holds; the status carries no score.
+        assertTrue(matchdayNoScoreEvent(fight.row))
+        assertNull(statusOf(fight).score)
+        assertTrue(matchdayNoScoreEvent(liveOf(item("Boxing Smith vs Jones", "Boxing")).row))
+    }
+
+    @Test
+    fun `a no-score event under hidden scores still has its start time and no score`() {
+        val golf = liveOf(item("Masters Tournament Round 3", "Golf"), mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        val shown = statusOf(golf)
+        assertEquals("LIVE", shown.word)
+        assertNull(shown.score)
+        assertEquals("Started ${agendaTimeText(START)}", shown.detail)
+    }
+
+    @Test
+    fun `team sports keep No score yet`() {
+        val bare = row(snapshot = inPlay).copy(chip = null)
+        assertFalse(matchdayNoScoreEvent(bare))
+        assertFalse(matchdayNoScoreEvent(row(item("India vs Australia T20", "Cricket"))))
+        assertEquals(MatchdayStatus("LIVE", strings.listedLive, live = true), statusOf(MatchdayGame(bare, MatchdayTier.LIVE)))
+    }
+
     @Test
     fun `clock-only status shows the clock`() {
         val bare = row(snapshot = inPlay).copy(chip = ScoreChip.Live(clock = "67'", score = null))
