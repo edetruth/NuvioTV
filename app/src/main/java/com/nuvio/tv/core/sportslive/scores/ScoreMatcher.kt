@@ -825,9 +825,11 @@ class ScoreMatcher(
         // card's [Side.firstWord] may name.
         private val leadKeys: Set<String> = strongKeys.mapNotNullTo(HashSet()) { cityTail(it) }
 
-        /** #1227: true when one of the team's names is [word] or starts with it ("borussia dortmund"), whatever comes after. */
-        fun leadsWith(word: String): Boolean =
-            fullNames.any { name -> SportsLiveTeams.normalise(name).let { it == word || it.startsWith("$word ") } }
+        /**
+         * #1227: true when one of the team's names leads with [word] ([firstClubWord]: "borussia dortmund", and behind a club tag,
+         * filler or number "sk austria klagenfurt", "club austria salzburg"), read in [leadKeys]' own key space ([strongKeys]).
+         */
+        fun leadsWith(word: String): Boolean = strongKeys.any { firstClubWord(it) == word }
 
         // A city alone ("Dallas", "Los Angeles") names more than one team.
         private val locationKeys: Set<String> = team.location?.let { splitQualifier(fold(it)).first }
@@ -1081,6 +1083,18 @@ class ScoreMatcher(
          * only on soccer events, only WEAK, and never when another team on the board that day leads with it ([sharedFirstWord]).
          */
         internal fun leadWord(normalised: String): String? = normalised.takeIf { ' ' !in it && clubWord(it) }
+
+        /**
+         * #1227 review B1: a [normalised] name's first word once leading club tags ([CLUB_TAGS]), filler ([CLUB_FILLER]) and
+         * numbers are dropped ("sk austria klagenfurt" -> "austria"), the last word kept. Read only by the shared-first-word
+         * guard, where dropping more only refuses more.
+         */
+        internal fun firstClubWord(normalised: String): String? {
+            val words = normalised.split(' ').filter { it.isNotEmpty() }
+            var from = 0
+            while (words.size - from > 1 && words[from].let { it in CLUB_TAGS || it in CLUB_FILLER || it.all(Char::isDigit) }) from++
+            return words.getOrNull(from)
+        }
 
         private fun clubWord(word: String): Boolean = word.length >= 4 && word !in CLUB_FILLER && word.none(Char::isDigit)
 
