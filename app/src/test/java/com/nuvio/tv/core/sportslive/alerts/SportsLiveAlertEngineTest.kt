@@ -66,7 +66,8 @@ class SportsLiveAlertEngineTest {
     @Test
     fun `with no ESPN game the start time prompts, within the kickoff window only`() {
         assertEquals(emptyList<SportsLiveAlert>(), step(START - MINUTE, null))
-        assertEquals(listOf(SportsLiveAlert.Kickoff(card, null)), step(START, null))
+        // MD3 (#1219): with no ESPN game in play it is a Probably live prompt, never a red LIVE one.
+        assertEquals(listOf(SportsLiveAlert.Kickoff(card, null, probable = true)), step(START, null))
 
         val late = SportsLiveAlertEngine()
         val alerts = late.update(START + 30 * MINUTE, listOf(AlertGame(card, null, true)), SportsLiveAlertSettings(), ScoresMode.OFF, watchingOther)
@@ -83,7 +84,7 @@ class SportsLiveAlertEngineTest {
         step(START, null)
         engine.later(card, START)
         assertEquals(emptyList<SportsLiveAlert>(), step(START + 4 * MINUTE, null))
-        assertEquals(listOf(SportsLiveAlert.Kickoff(card, null, again = true)), step(START + 5 * MINUTE, null))
+        assertEquals(listOf(SportsLiveAlert.Kickoff(card, null, again = true, probable = true)), step(START + 5 * MINUTE, null))
         engine.later(card, START + 5 * MINUTE)
         assertEquals(emptyList<SportsLiveAlert>(), step(START + 11 * MINUTE, null))
         assertEquals(emptyList<SportsLiveAlert>(), step(START + 20 * MINUTE, null))
@@ -122,7 +123,17 @@ class SportsLiveAlertEngineTest {
     fun `nothing in a stream's first ten seconds, and the prompt waits for them`() {
         val justStarted = SportsLiveWatching(playingIds = setOf("movie"), inPlayer = true, streamStartedAtMs = START - 5_000)
         assertEquals(emptyList<SportsLiveAlert>(), step(START, null, watching = justStarted))
-        assertEquals(listOf(SportsLiveAlert.Kickoff(card, null)), step(START + 6_000, null, watching = justStarted))
+        assertEquals(listOf(SportsLiveAlert.Kickoff(card, null, probable = true)), step(START + 6_000, null, watching = justStarted))
+    }
+
+    @Test
+    fun `C10 a probable kickoff is not asked again when ESPN confirms the game in play, and a confirmed one reads LIVE`() {
+        assertEquals(listOf(SportsLiveAlert.Kickoff(card, null, probable = true)), step(START, null))
+        // State after ESPN confirms: no second kickoff prompt for the same game.
+        assertEquals(emptyList<SportsLiveAlert>(), step(START + MINUTE, live(0, 0)))
+        val other = SportsLiveAlertEngine()
+        val confirmed = other.update(START, listOf(AlertGame(card, live(0, 0), true)), AlertFixtures.EVERY, ScoresMode.SHOW, watchingOther)
+        assertEquals(listOf(SportsLiveAlert.Kickoff(card, live(0, 0), probable = false)), confirmed)
     }
 
     @Test

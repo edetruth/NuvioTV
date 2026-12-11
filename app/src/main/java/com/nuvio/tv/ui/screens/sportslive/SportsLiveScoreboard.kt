@@ -548,8 +548,9 @@ internal fun scoreboardStatusLines(
             )
         )
         // MD3 (owner Q3): a confirmed game under Hide reads red LIVE over "Score hidden", as Matchday and Home; the score
-        // stays hidden (no clock). Any other game: "Score hidden" alone, no dot.
-        chip is ScoreChip.Hidden && status.confirmedLive -> ScoreboardStatusLines(strings.live, strings.chip.hidden, live = true)
+        // stays hidden (no clock). Any other game: "Score hidden" alone, no dot. [listed]: "Score hidden" is the muted
+        // scoreless word, never a period, so Classic, the panel and the guide never fold it into a clock line.
+        chip is ScoreChip.Hidden && status.confirmedLive -> ScoreboardStatusLines(strings.live, strings.chip.hidden, live = true, listed = true)
         chip is ScoreChip.Hidden -> ScoreboardStatusLines(strings.chip.hidden)
         chip is ScoreChip.Live -> {
             val clock = chip.clock?.let { splitClock(it) }

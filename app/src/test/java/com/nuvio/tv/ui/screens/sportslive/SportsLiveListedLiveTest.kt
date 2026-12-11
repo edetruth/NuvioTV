@@ -76,32 +76,43 @@ class SportsLiveListedLiveTest {
 
     private fun SportsLiveBoard.rowOf(item: SportsLiveItem): ScoreboardRow = rows!!.first { it.item.streamKey == item.streamKey }
 
+    // MD3 (#1219): an unmatched listed game reads Probably live over its start (grey, no dot, not counted), whether or not
+    // the feeds have answered; "Listed live" under a red LIVE is gone.
+    private val probablyLive = ScoreboardStatusLines("Probably live", "Started " + agendaTimeText(NOW - HOUR), listed = true, muted = true)
+
     @Test
-    fun `a live game the feeds confirmed they do not have reads Listed live, muted and with no dot`() {
+    fun `a live game the feeds confirmed they do not have reads Probably live, muted and with no dot`() {
         val row = board(ScoresMode.SHOW, setOf(unverified.streamKey)).rowOf(unverified)
-        assertTrue(row.listedOnly)
-        assertEquals(ScoreboardGroup.LIVE, row.group)
-        // live.24 grammar: one scoreless label, "LIVE" with its dot over the muted no-score word.
-        assertEquals(ScoreboardStatusLines("LIVE", "Listed live", live = true, listed = true), scoreboardStatusLines(row, strings, kickoff = null))
+        assertEquals(GameStatus.ProbablyLive(NOW - HOUR), row.status)
+        assertEquals(ScoreboardGroup.PROBABLY_LIVE, row.group)
+        assertFalse(row.redLive)
+        assertEquals(probablyLive, scoreboardStatusLines(row, strings, kickoff = null))
     }
 
     @Test
-    fun `a game still being looked up keeps LIVE, so nothing flips while the first scores load`() {
+    fun `a game still being looked up reads the same Probably live, so nothing flips when the feeds answer`() {
         val row = board(ScoresMode.SHOW, emptySet()).rowOf(unverified)
-        assertFalse(row.listedOnly)
-        assertEquals(ScoreboardStatusLines("LIVE", live = true), scoreboardStatusLines(row, strings, kickoff = null))
+        assertEquals(ScoreboardGroup.PROBABLY_LIVE, row.group)
+        assertEquals(probablyLive, scoreboardStatusLines(row, strings, kickoff = null))
+        assertEquals(row.group, board(ScoresMode.SHOW, setOf(unverified.streamKey)).rowOf(unverified).group)
     }
 
     @Test
-    fun `Scores Off checks nothing, so every listed game keeps LIVE`() {
-        val row = board(ScoresMode.OFF, setOf(unverified.streamKey)).rowOf(unverified)
+    fun `Scores Off checks nothing, so a listed game keeps the LIVE lane in plain Probably live, never counted`() {
+        val board = board(ScoresMode.OFF, setOf(unverified.streamKey))
+        val row = board.rowOf(unverified)
         assertFalse(row.listedOnly)
-        assertEquals(ScoreboardStatusLines("LIVE", live = true), scoreboardStatusLines(row, strings, kickoff = null))
+        assertEquals(ScoreboardGroup.LIVE, row.group)
+        assertFalse(row.redLive)
+        assertEquals(probablyLive.copy(muted = false), scoreboardStatusLines(row, strings, kickoff = null))
+        assertEquals(null, sportsLiveGroupCounts(board.rows!!)[ScoreboardGroup.LIVE])
     }
 
     @Test
     fun `Hide until focused doubts an unplaced game too, and an ESPN match is never doubted`() {
-        assertTrue(board(ScoresMode.HIDE_UNTIL_FOCUSED, setOf(unverified.streamKey)).rowOf(unverified).listedOnly)
+        val hidden = board(ScoresMode.HIDE_UNTIL_FOCUSED, setOf(unverified.streamKey)).rowOf(unverified)
+        assertEquals(ScoreboardGroup.PROBABLY_LIVE, hidden.group)
+        assertEquals(probablyLive, scoreboardStatusLines(hidden, strings, kickoff = null))
         // A stale unmatched mark on a game ESPN now has: its match wins.
         val matched = board(ScoresMode.SHOW, setOf(pacers.streamKey, unverified.streamKey)).rowOf(pacers)
         assertFalse(matched.listedOnly)
@@ -123,10 +134,17 @@ class SportsLiveListedLiveTest {
         val rows = groupPanelRows(listOf(pacers, unverified), scores, ScoresMode.SHOW, emptySet(), NOW)
         val boards = panelBoards(rows, scores, ScoresMode.SHOW, emptySet(), NOW, unmatched = setOf(unverified.streamKey))
             .associateBy { it.board.item.streamKey }
-        assertTrue(boards.getValue(unverified.streamKey).board.listedOnly)
-        assertFalse(boards.getValue(pacers.streamKey).board.listedOnly)
+        // MD3: the panel reads the unmatched game as the guide does - Probably live, under Live now, never red.
+        val guide = board(ScoresMode.SHOW, setOf(unverified.streamKey)).rowOf(unverified)
+        val panel = boards.getValue(unverified.streamKey).board
+        assertEquals(guide.status, panel.status)
+        assertEquals(probablyLive, scoreboardStatusLines(panel, strings, kickoff = null))
+        assertEquals(ZapPanelGroup.LIVE_NOW, rows.first { it.item.streamKey == unverified.streamKey }.group)
+        assertTrue(boards.getValue(pacers.streamKey).board.redLive)
         val off = panelBoards(groupPanelRows(listOf(unverified), emptyMap(), ScoresMode.OFF, emptySet(), NOW), emptyMap(), ScoresMode.OFF, emptySet(), NOW, unmatched = setOf(unverified.streamKey))
         assertFalse(off.single().board.listedOnly)
+        assertEquals(ScoreboardGroup.LIVE, off.single().board.group)
+        assertFalse(off.single().board.redLive)
     }
 
     @Test

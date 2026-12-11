@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.GameStatusStrings
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveScoreWait
@@ -121,12 +122,16 @@ class SportsLiveScoreWaitTest {
         val waiting = board(setOf(covered.streamKey))
         val row = waiting.rowOf(covered)
         assertTrue(row.awaitingScore)
-        // Still in the live group, where it will read LIVE once ESPN says so (settled screens: no move).
-        assertEquals(ScoreboardGroup.LIVE, row.group)
-        // #513: its start has passed, so it says so; a bare "7:00 PM" under LIVE read as not started.
-        assertEquals(ScoreboardStatusLines("Started 7:00 PM"), scoreboardStatusLines(row, strings, kickoff = "7:00 PM", nowMs = NOW))
+        // MD3 (#1219, design B3): it reads Checking in the PROBABLY LIVE lane, the lane it keeps once its feed answers with
+        // no game (settled screens: no move); a confirmed game is what turns it red LIVE.
+        assertEquals(GameStatus.Checking(NOW - HOUR), row.status)
+        assertEquals(ScoreboardGroup.PROBABLY_LIVE, row.group)
+        assertEquals(board(emptySet()).rowOf(covered).group, row.group)
+        // #513: its start has passed, so it says so; a bare time under LIVE read as not started.
+        val startText = agendaTimeText(NOW - HOUR)
+        assertEquals(ScoreboardStatusLines("Started $startText"), scoreboardStatusLines(row, strings, kickoff = "7:00 PM", nowMs = NOW))
         // Listed live before its start: "Starts".
-        assertEquals(ScoreboardStatusLines("Starts 7:00 PM"), scoreboardStatusLines(row, strings, kickoff = "7:00 PM", nowMs = NOW - 2 * HOUR))
+        assertEquals(ScoreboardStatusLines("Starts $startText"), scoreboardStatusLines(row, strings, kickoff = "7:00 PM", nowMs = NOW - 2 * HOUR))
         // G3: a start with no time of day (a bare date) is no start time: "Checking score…", never "Started 11/25/26".
         assertEquals("Checking score…", awaitingStartText("11/25/26", NOW - HOUR, hasTimeOfDay = false, nowMs = NOW, startedFormat = "Started %1\$s", startsFormat = "Starts %1\$s", checking = "Checking score…"))
         assertEquals("Started 7:00 PM", awaitingStartText("7:00 PM", NOW - HOUR, hasTimeOfDay = true, nowMs = NOW, startedFormat = "Started %1\$s", startsFormat = "Starts %1\$s", checking = "Checking score…"))
@@ -134,16 +139,18 @@ class SportsLiveScoreWaitTest {
         assertEquals(null, sportsLiveStageFacts(row, ready = false, nowMs = NOW).startedAtMs)
         assertEquals(NOW - HOUR, sportsLiveStageFacts(waiting.rowOf(uncovered), ready = false, nowMs = NOW).startedAtMs)
         assertEquals(board(emptySet()).rows!!.map { it.item.streamKey }, waiting.rows!!.map { it.item.streamKey })
-        // #373: the LIVE header counts only what reads LIVE.
-        assertEquals(1, sportsLiveGroupCounts(waiting.rows!!)[ScoreboardGroup.LIVE])
-        assertEquals(2, sportsLiveGroupCounts(board(emptySet()).rows!!)[ScoreboardGroup.LIVE])
+        // #373: the LIVE header counts only what reads LIVE: neither game is confirmed by ESPN (MD3), waiting or not.
+        assertEquals(null, sportsLiveGroupCounts(waiting.rows!!)[ScoreboardGroup.LIVE])
+        assertEquals(null, sportsLiveGroupCounts(board(emptySet()).rows!!)[ScoreboardGroup.LIVE])
+        assertEquals(2, sportsLiveGroupCounts(waiting.rows!!)[ScoreboardGroup.PROBABLY_LIVE])
         // F6: no red progress bar, and with no start known a quiet "Checking score…".
         assertEquals(null, row.progress)
-        assertEquals(ScoreboardStatusLines("Checking score…"), scoreboardStatusLines(row, strings, kickoff = null))
-        // The uncovered game shows exactly as before.
+        assertFalse(row.redLive)
+        assertEquals(ScoreboardStatusLines("Checking score…"), scoreboardStatusLines(row.copy(status = GameStatus.Checking(null)), strings, kickoff = null))
+        // The uncovered game reads Probably live (MD3: an unmatched listed game, never a red LIVE).
         val other = waiting.rowOf(uncovered)
         assertFalse(other.awaitingScore)
-        assertEquals(ScoreboardStatusLines("LIVE", live = true), scoreboardStatusLines(other, strings, kickoff = "7:00 PM"))
+        assertEquals(ScoreboardStatusLines("Probably live", "Started $startText", listed = true, muted = true), scoreboardStatusLines(other, strings, kickoff = "7:00 PM"))
     }
 
     @Test
@@ -155,10 +162,13 @@ class SportsLiveScoreWaitTest {
         assertTrue(waiting.awaitingScore)
         assertEquals(null, waiting.progress)
         // #513: the same words as Live Now's waiting row.
-        assertEquals(ScoreboardStatusLines("Started 7:00 PM"), scoreboardStatusLines(waiting, strings, kickoff = "7:00 PM", nowMs = NOW))
+        val startText = agendaTimeText(NOW - HOUR)
+        assertEquals(ScoreboardStatusLines("Started $startText"), scoreboardStatusLines(waiting, strings, kickoff = "7:00 PM", nowMs = NOW))
+        assertEquals(board(setOf(covered.streamKey)).rowOf(covered).status, waiting.status)
         val other = boards.getValue(uncovered.streamKey).board
         assertFalse(other.awaitingScore)
-        assertEquals(ScoreboardStatusLines("LIVE", live = true), scoreboardStatusLines(other, strings, kickoff = "7:00 PM"))
+        // MD3: the uncovered game reads Probably live, as on Live Now.
+        assertEquals(ScoreboardStatusLines("Probably live", "Started $startText", listed = true, muted = true), scoreboardStatusLines(other, strings, kickoff = "7:00 PM"))
     }
 
     private companion object {

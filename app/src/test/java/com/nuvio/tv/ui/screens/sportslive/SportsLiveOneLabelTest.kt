@@ -185,6 +185,9 @@ class SportsLiveOneLabelTest {
         assertEquals("LIVE", line.primary)
         assertEquals("Score hidden", line.secondary)
         assertTrue(line.live)
+        // The muted scoreless word, never folded into a clock line ("LIVE · Score hidden" in the guide, the panel's clock slot).
+        assertTrue(line.listed)
+        assertEquals("LIVE · Score hidden", guideTimeText(line))
         assertTrue(row.redLive)
         assertTrue(homeFooter(pacers, ScoresMode.HIDE_UNTIL_FOCUSED).live)
         // The unmatched game under Hide: Probably live, nothing to hide, no dot.
