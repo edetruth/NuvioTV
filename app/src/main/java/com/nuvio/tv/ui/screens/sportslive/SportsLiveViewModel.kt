@@ -2399,7 +2399,6 @@ class SportsLiveViewModel internal constructor(
         }
         val selectedId = selectedIdOf(selection, visible)
         // I2 (#1265): rows kept on screen (browsed, focused) that this visit's load no longer lists answer for nothing.
-        val onLiveNow = selection.tab == SportsLiveTab.LIVE_NOW
         val unansweredKeys = if (onLiveNow && !liveNowUnanswered) sportsLiveUnlistedKeys(visible, lastBuiltLiveNow) else emptySet()
         // Q2 (owner 2026-12-11): "Updating…" replaces "Updated ‹time›" while unanswered rows show and a load runs.
         val updating = onLiveNow && selection.isRefreshing && visible.isNotEmpty() && (liveNowUnanswered || unansweredKeys.isNotEmpty())
