@@ -2,6 +2,8 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CompletableDeferred
+import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.confirmedLive
 import com.nuvio.tv.core.sportslive.SportsLiveGameReadiness
 import com.nuvio.tv.core.sportslive.scores.TeamStanding
 import com.nuvio.tv.core.sportslive.scores.StandingsRepository
@@ -2340,7 +2342,7 @@ class SportsLiveViewModel internal constructor(
         val uncounted = if (!onLiveNow) emptySet<String>() else {
             val unlisted = if (liveNowUnanswered) null else sportsLiveUnlistedKeys(fullItems, lastBuiltLiveNow)
             fullItems.filter { item ->
-                (unlisted == null || item.streamKey in unlisted) && ScoreChips.matchedEvent(item, inputs.scores[item.streamKey])?.state != ScoreState.IN
+                (unlisted == null || item.streamKey in unlisted) && !GameStatus.of(item, inputs.scores[item.streamKey], null, now, listedLive = false).confirmedLive
             }.mapTo(HashSet()) { it.streamKey }
         }
         // live.24: Upcoming games My sports leaves waiting are not sorted yet (All sports sorts them): counted, not listed.
