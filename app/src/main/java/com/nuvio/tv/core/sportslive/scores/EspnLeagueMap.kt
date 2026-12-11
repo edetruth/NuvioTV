@@ -58,6 +58,7 @@ object EspnLeagueMap {
     // #1296: college hockey's boards (no team list: its schools are the basketball lists'), for a sport-less college card.
     val COLLEGE_HOCKEY = EspnLeague("hockey", "mens-college-hockey")
     val COLLEGE_HOCKEY_WOMEN = EspnLeague("hockey", "womens-college-hockey")
+    val COLLEGE_HOCKEY_FEEDS = listOf(COLLEGE_HOCKEY, COLLEGE_HOCKEY_WOMEN)
     val WNBA = EspnLeague("basketball", "wnba")
     val NWSL = EspnLeague("soccer", "usa.nwsl")
 
@@ -78,7 +79,7 @@ object EspnLeagueMap {
     val OWN_NAME_WOMEN_FEEDS = setOf(WNBA, NWSL)
 
     /** The women's feeds: a game on one is a women's game, whatever its teams are called. */
-    val WOMEN_FEEDS = setOf(COLLEGE_BASKETBALL_WOMEN, WNBA, NWSL, COLLEGE_VOLLEYBALL_WOMEN, RUGBY_WORLD_CUP_WOMEN)
+    val WOMEN_FEEDS = setOf(COLLEGE_BASKETBALL_WOMEN, WNBA, NWSL, COLLEGE_VOLLEYBALL_WOMEN, RUGBY_WORLD_CUP_WOMEN, COLLEGE_HOCKEY_WOMEN)
     val SOCCER_ALL = EspnLeague("soccer", "all")
 
     // A women's feed here or a women's competition of the league index (#169).
@@ -128,6 +129,8 @@ object EspnLeagueMap {
         Rule("""\beurocup\b""", listOf(EUROCUP)),
         Rule("""\bnba\b""", listOf(NBA)),
         Rule("""\bnfl\b""", listOf(NFL)),
+        // #1296: college hockey's boards, before the NHL's sport word.
+        Rule("""college (ice )?hockey|\bncaa (men'?s |women'?s )?(ice )?hockey\b""", COLLEGE_HOCKEY_FEEDS),
         Rule("""\bnhl\b""", listOf(NHL)),
         Rule("""\bmlb\b""", listOf(MLB)),
         Rule("""college (american )?football|\bncaaf\b|\bncaa (american )?football\b|\bcfb\b""", listOf(COLLEGE_FOOTBALL)),
@@ -339,7 +342,7 @@ object EspnLeagueMap {
 
     // A college card routes only to a college feed, never to the pro league of the same sport.
     private val COLLEGE = Regex("""\bncaa\w*|\bcollege\b""")
-    private val COLLEGE_FEEDS = setOf(COLLEGE_FOOTBALL, COLLEGE_BASKETBALL, COLLEGE_BASKETBALL_WOMEN) + VOLLEYBALL_FEEDS
+    private val COLLEGE_FEEDS = setOf(COLLEGE_FOOTBALL, COLLEGE_BASKETBALL, COLLEGE_BASKETBALL_WOMEN) + VOLLEYBALL_FEEDS + COLLEGE_HOCKEY_FEEDS
 
     /**
      * Feeds for [item]: its sport, title, genres and catalog name. Empty when none applies. The catalog
@@ -412,8 +415,8 @@ object EspnLeagueMap {
         return leagues.takeIf { it.isNotEmpty() && it.all { league -> league in OWN_NAME_WOMEN_FEEDS } }
     }
 
-    // A college card that names no sport: any college feed.
-    private val COLLEGE_ONLY = listOf(COLLEGE_BASKETBALL, COLLEGE_BASKETBALL_WOMEN, COLLEGE_FOOTBALL)
+    // A college card that names no sport: any college feed; #1296: college hockey's too (a game the card's schools may play).
+    private val COLLEGE_ONLY = listOf(COLLEGE_BASKETBALL, COLLEGE_BASKETBALL_WOMEN, COLLEGE_FOOTBALL) + COLLEGE_HOCKEY_FEEDS
 
     /**
      * True when one of [a] and [b] says it is a women's game and the other a men's one (#163): never one game,

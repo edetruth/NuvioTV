@@ -82,7 +82,8 @@ object SportsLiveSportInference {
         if (item.isChannel || item.kind == SportsLiveKind.CHANNELS || item.teams == null) return null
         // Two schools on a bare "Basketball" card: their college league, never a guess at the men's (item 4).
         collegeLeaguesOf(item, directory)?.let { return it.singleOrNull() }
-        val routed = EspnLeagueMap.leaguesFor(item)
+        // #1296: college hockey's boards have no list here: a "College" card is narrowed by the lists alone, as before.
+        val routed = EspnLeagueMap.leaguesFor(item).filter { it !in EspnLeagueMap.COLLEGE_HOCKEY_FEEDS }
         val college = EspnLeagueMap.collegeFallbackFor(item)
         // A "College" card naming no sport (#145): routed to both college feeds.
         val collegeOnly = routed.size > 1 && routed.all { league -> COLLEGE.any { it.first == league } }
@@ -187,7 +188,7 @@ object SportsLiveSportInference {
         }
         crossSport(item, directory)?.let { return item.copy(sport = it, sportInferred = true) }
         val league = leagueOf(item, directory) ?: heldLeague(item, directory)
-            ?: return heldSport(item, directory)?.let { item.copy(sport = it, sportInferred = inferred) } ?: item
+            ?: return (collegeAny(item, directory) ?: heldSport(item, directory))?.let { item.copy(sport = it, sportInferred = inferred) } ?: item
         // The league's tag ("NHL", "NCAAM"), never the generic sport word.
         val sport = (LEAGUES + COLLEGE + HELD_ONLY).first { it.first == league }.second
         return item.copy(sport = sport, sportInferred = inferred)
@@ -263,6 +264,24 @@ object SportsLiveSportInference {
         if (EspnLeagueMap.saysWomen(item) && league !in EspnLeagueMap.WOMEN_FEEDS) return null
         if (alsoPlaysElsewhere(item, first, second, league.sport, directory)) return null
         return league.takeIf { held -> (LEAGUES + COLLEGE + HELD_ONLY).any { it.first == held } }
+    }
+
+    /**
+     * #1296: [EspnLeagueMap.COLLEGE_ANY] for a game no source gives a sport whose two teams several loaded lists hold, every
+     * one a college list ("Stonehill vs Dartmouth" under "Other Sports": the men's and women's basketball lists, its game
+     * men's college hockey): a college card naming no sport, on every college board ([EspnLeagueMap.leaguesFor]), whose
+     * score needs the pair's one meeting near its start across them ([ScoreCard.sportStated] false: +-45 min, two boards = none).
+     * Null for one list ([heldLeague]), a pair a pro list also holds, a national pair, or while a list that could claim the
+     * pair is not loaded (fail closed).
+     */
+    internal fun collegeAny(item: SportsLiveItem, directory: TeamDirectory): String? {
+        if (item.isChannel || item.kind == SportsLiveKind.CHANNELS || item.teams == null) return null
+        if (!SportsLiveTeamIdentity.sportUnknown(item)) return null
+        val (first, second) = SportsLiveTeams.writtenOrder(item.meta.name) ?: return null
+        if (SportsLiveNations.isNationalPair(first, second)) return null
+        if (CLAIMING.any { directory.fetchedAt(it) == null }) return null
+        val held = directory.leaguesHolding(first, second).takeIf { it.size > 1 } ?: return null
+        return EspnLeagueMap.COLLEGE_ANY.takeIf { held.all { league -> COLLEGE.any { it.first == league } } }
     }
 
     /**

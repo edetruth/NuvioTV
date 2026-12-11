@@ -284,7 +284,7 @@ class ScoreMatcher(
         // ("Crewe Alexandra vs Grimsby Town" to "Crewe vs Grimsby") or one side's name ("Tampines Rovers" to "Tampines" while
         // its "LIVE" clock moves): either keeps the match.
         cache[card.key]?.takeIf { it.day == day && it.sameListing(card) && it.sameSquad(card) }?.let { cached ->
-            events.firstOrNull { it.eventId == cached.eventId }?.let { return it.takeUnless { refused(home, away, it, events) } }
+            events.firstOrNull { it.eventId == cached.eventId }?.let { return it.takeUnless { refused(home, away, it, events) || twinNear(card, it, events) } }
         }
         // The day before is tried only when the day has no candidate at all, not when it is ambiguous.
         val pick = if (timed) {
@@ -296,7 +296,7 @@ class ScoreMatcher(
             bestOnDay(home, away, events, day, zoneId)
                 ?: if (previousDayFallback) bestOnDay(home, away, events, day.minusDays(1), zoneId) else null
         }
-        val best = pick?.event?.takeUnless { refused(home, away, it, events) }
+        val best = pick?.event?.takeUnless { refused(home, away, it, events) || twinNear(card, it, events) }
         if (best == null) {
             if (BuildConfig.IS_DEBUG_BUILD) Log.d(TAG, "no match: ${card.teams.home} / ${card.teams.away}")
             return null
@@ -746,6 +746,23 @@ class ScoreMatcher(
     }
 
     /** A pick that [doubleHeader] or [sharedFirstWord] refuses: no score beats a wrong one. */
+    /**
+     * #1296: [card] states no sport ([ScoreCard.sportStated]: a sport-less college card is on every college board) and another
+     * board's game among [events] names its pair near its start ([tieBreakMs]; names read loosely, any squad: [namesPair]):
+     * the card can't tell which of the two it is, so neither. Read on every pick, the cached one too, so a board that answers
+     * later drops the match.
+     */
+    private fun twinNear(card: ScoreCard, pick: ScoreSnapshot, events: List<ScoreSnapshot>): Boolean {
+        if (card.sportStated || !card.hasTimeOfDay) return false
+        val start = card.startMs ?: return false
+        val bareHome = side(card.teams.home)
+        val bareAway = side(card.teams.away)
+        return events.any { event ->
+            event.eventId != pick.eventId && event.league != pick.league && event.startMs != null &&
+                abs(event.startMs - start) <= tieBreakMs && namesPair(bareHome, bareAway, event)
+        }
+    }
+
     private fun refused(home: Side, away: Side, pick: ScoreSnapshot, events: List<ScoreSnapshot>): Boolean =
         doubleHeader(home, away, pick, events) || sharedFirstWord(home, away, pick, events)
 
