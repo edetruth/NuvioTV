@@ -36,6 +36,7 @@ How to use this note (live.36, #1105):
 | Score block | `SportsLiveScoreDetails.kt`, `SportsLiveScoreboard.kt`, `SportsLiveScores.kt` | scoreline and "Score hidden" | draw a score without the gate | none yet |
 | Hidden tags | `SportsLiveTags` (core) via rows | score-derived tags only where the score shows | a tag from a raw score | none yet (tests Live35HiddenTagsTest) |
 | Catch Up today | `SportsLiveCatchUpToday.kt:catchUpTodayOf`, `SportsLiveCatchUp.kt:sportsLiveReplayTitle/sportsLiveMatchupTitle`, `SportsLiveResultsViewModel.kt:catchUpFinals`, `SportsLiveCatchUp.kt:rememberSportsLiveCatchUpToday` (the glue Matchday calls), `matchday/MatchdayCatchUp.kt` (pane, OK, word), `matchday/MatchdayCatchUpPane.kt` | Matchday Catch Up's score-free entries; a replay's title (ESPN matchup, else its own) | a score, note, clock or duration field on a Catch Up entry; an inline replay title; a score type in matchday/ | MatchdaySeamTest (Catch Up route), SportsLiveCatchUpTodayTest |
+| Hover preview gate | `preview/SportsLivePreviewState.kt:sportsLivePreviewSpoilerSafe` (#1299) | whether a card's video may preview: Show only, nothing protected, fail closed while unread | start a preview or decode a frame without it | none yet (SportsLiveViewModelTest 1299 cases) |
 | Matchday seam | `matchday/*`, `matchday/MatchdayStatus.kt` | Matchday look in own files, one score feed | raw score reads in Matchday | MatchdaySeamTest |
 
 ## Time and day bucketing, agenda
