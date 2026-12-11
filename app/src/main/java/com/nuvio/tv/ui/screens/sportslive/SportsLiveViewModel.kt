@@ -1018,10 +1018,11 @@ class SportsLiveViewModel internal constructor(
      * [uiState] as the screen draws it (#143): a focus move alone (only the selected id changed, which the screen never
      * reads) emits nothing, so a D-pad move no longer recomposes the whole section a second time, every row included.
      */
-    val screenState: StateFlow<SportsLiveUiState> =
-        // I2 r4 (#1265): read at each emission, so a stale state's counts agree with the all-Checking board drawn over it.
-        uiState.map { sportsLiveCountedAt(it, nowMs()) }.distinctUntilChanged(::sportsLiveSameScreen)
+    val screenState: StateFlow<SportsLiveUiState> = sportsLiveCountedStateFlow(
+        // I2 r5 (#1265): counts gated at each read, after the stored state, so a replayed stale state is gated too.
+        uiState.distinctUntilChanged(::sportsLiveSameScreen)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SportsLiveUiState())
+    ) { nowMs() }
 
     private val boardScores = MutableStateFlow(SportsLiveBoardScores())
 

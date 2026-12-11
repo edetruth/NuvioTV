@@ -12,6 +12,8 @@ import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.StateFlow
 
 /** Why a tab's list is empty (#134): each one names its own next step. */
 internal enum class SportsLiveEmptyKind {
@@ -53,9 +55,10 @@ internal fun sportsLiveStaleBoard(board: SportsLiveBoard, nowMs: Long): Boolean 
  * I2 r4 (#1265 review r2 B-c): [state] as the screen reads its counts at [nowMs]. Over a stale Live now state (its board is
  * drawn with every row Checking and no ESPN copy, [sportsLiveStaleLiveNow]) no game counts live: the tab, chips, Results'
  * line, More live and All sports agree with that board until the state built now lands. Derived on each read, never stored.
+ * I2 r5 (Q2): the same while "Updating…" shows (unanswered rows while a load runs): counts come with the answered build.
  */
 internal fun sportsLiveCountedAt(state: SportsLiveUiState, nowMs: Long): SportsLiveUiState {
-    if (!sportsLiveStaleLiveNow(state, nowMs)) return state
+    if (!sportsLiveStaleLiveNow(state, nowMs) && !state.liveNowUpdating) return state
     fun List<SportsLiveMoreLive.Group>.uncounted() = mapNotNull { group ->
         group.copy(items = group.items.filter { it.streamKey in state.moreLiveOther }).takeIf { it.items.isNotEmpty() }
     }
@@ -66,6 +69,18 @@ internal fun sportsLiveCountedAt(state: SportsLiveUiState, nowMs: Long): SportsL
         allSports = state.allSports.uncounted()
     )
 }
+
+/**
+ * I2 r5 (#1265): [source] as the screen reads it, [sportsLiveCountedAt] at the clock of each read ([value] and every
+ * collected value). Never a stored gated copy: a state kept through an absence is gated again when the screen returns.
+ */
+internal fun sportsLiveCountedStateFlow(source: StateFlow<SportsLiveUiState>, nowMs: () -> Long): StateFlow<SportsLiveUiState> =
+    object : StateFlow<SportsLiveUiState> {
+        override val value: SportsLiveUiState get() = sportsLiveCountedAt(source.value, nowMs())
+        override val replayCache: List<SportsLiveUiState> get() = listOf(value)
+        override suspend fun collect(collector: FlowCollector<SportsLiveUiState>): Nothing =
+            source.collect { collector.emit(sportsLiveCountedAt(it, nowMs())) }
+    }
 
 /** I2 (#1265): card keys of the [shown] rows that [listed] (Live now as built from the current load) no longer has. */
 internal fun sportsLiveUnlistedKeys(shown: List<SportsLiveItem>, listed: List<SportsLiveItem>?): Set<String> {
