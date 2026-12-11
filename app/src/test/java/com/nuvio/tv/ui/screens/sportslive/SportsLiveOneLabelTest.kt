@@ -84,11 +84,10 @@ class SportsLiveOneLabelTest {
 
     private fun homeFooter(item: SportsLiveItem, mode: ScoresMode?): com.nuvio.tv.ui.screens.sportslive.DrawnCardFooter {
         val snapshot = if (mode == ScoresMode.OFF) null else scores[item.streamKey]
-        val matched = ScoreChips.matchedEvent(item, snapshot)
         return SportsLiveHomeMeta.cardFooter(
             ScoreChips.of(item, snapshot, mode, revealed = false), mode, strings.chip, "Live",
             noScoreYet = "No score yet",
-            probablyLive = "Probably live".takeIf { SportsLiveHomeMeta.classicProbablyLive(item, matched) }
+            probablyLive = "Probably live".takeIf { com.nuvio.tv.core.sportslive.classicProbablyLive(item, snapshot, NOW) }
         )
     }
 

@@ -6,6 +6,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveFullTimeAnnouncements
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.SportsLiveUnconfirmedCards
+import com.nuvio.tv.core.sportslive.classicLabelOf
 import com.nuvio.tv.core.sportslive.scores.ScoreSide
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreState
@@ -392,18 +393,18 @@ class SportsLiveAlertEngine(
             // held for a link again and not bound to the 20 minute window, so pausing 40 minutes into a movie still offers it.
             if (!liveNow(game, nowMs) || !viewerFree(watching)) return null
             prompt.deferred = false
-            return SportsLiveAlert.Kickoff(game.item, event, again = true, deferred = true, probable = event?.state != ScoreState.IN)
+            return SportsLiveAlert.Kickoff(game.item, event, again = true, deferred = true, probable = !classicLabelOf(game.item, event, nowMs).counted)
         }
         val laterAt = prompt.laterAt
         if (laterAt != null) {
             if (nowMs < laterAt) return null
             prompt.laterAt = null
-            return SportsLiveAlert.Kickoff(game.item, event, again = true, probable = event?.state != ScoreState.IN)
+            return SportsLiveAlert.Kickoff(game.item, event, again = true, probable = !classicLabelOf(game.item, event, nowMs).counted)
         }
         if (prompt.shown || !kickedOff(game, nowMs)) return null
         prompt.shown = true
         // MD3 (#1219): a kickoff ESPN does not confirm in play reads Probably live, as the truth path's (never a red LIVE).
-        return SportsLiveAlert.Kickoff(game.item, event, probable = event?.state != ScoreState.IN)
+        return SportsLiveAlert.Kickoff(game.item, event, probable = !classicLabelOf(game.item, event, nowMs).counted)
     }
 
     /**

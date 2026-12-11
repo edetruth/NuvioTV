@@ -231,6 +231,30 @@ class GameStatusTest {
         assertEquals("basketball", GameStatusText.sportOf(GameStatus.Live(live)))
     }
 
+    @Test
+    fun `B3 Home and Live now agree on a matched game ESPN reports UNKNOWN`() {
+        val unknown = event(ScoreState.UNKNOWN)
+        val it = item(isLive = true)
+        assertEquals(GameStatus.ProbablyLive(NOW - HOUR), GameStatus.of(it, unknown, null, NOW))
+        assertTrue("Home must read Probably live like Live now", classicProbablyLive(it, unknown, NOW))
+        assertEquals(false, classicLabelOf(it, unknown, NOW).counted)
+    }
+
+    @Test
+    fun `B3 Home reads red only where Live now does - in play, not started, no ESPN game with a start ahead`() {
+        val it = item(isLive = true)
+        // ESPN has it in play: red and counted on both.
+        assertEquals(false, classicProbablyLive(it, event(ScoreState.IN), NOW))
+        assertTrue(classicLabelOf(it, event(ScoreState.IN), NOW).counted)
+        // ESPN says not started: its start, never Probably live.
+        assertEquals(false, classicProbablyLive(it, event(ScoreState.PRE, startMs = NOW + HOUR), NOW))
+        // Listed live, no ESPN game, start still ahead: never red on Home.
+        assertTrue(classicProbablyLive(item(isLive = true, startMs = NOW + HOUR), null, NOW))
+        // Not listed live, or a channel: never Probably live.
+        assertEquals(false, classicProbablyLive(item(isLive = false), null, NOW))
+        assertEquals(false, classicProbablyLive(item(isChannel = true), null, NOW))
+    }
+
     private companion object {
         const val NOW = 1_800_000_000_000L
         const val MINUTE = 60_000L

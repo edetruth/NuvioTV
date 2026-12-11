@@ -1,6 +1,10 @@
 package com.nuvio.tv.core.sportslive
 
+import com.nuvio.tv.core.sportslive.scores.ScoreChips
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.domain.model.SportsLiveItem
 
 /** MD3 (#1219): the word a game reads on every surface. Its text stays with [GameStatusStrings]. */
 enum class LabelWord { LIVE, PROBABLY_LIVE, CHECKING, SCHEDULED, FINAL, PROBABLY_ENDED, OFF_WORD, NONE }
@@ -9,7 +13,7 @@ enum class LabelWord { LIVE, PROBABLY_LIVE, CHECKING, SCHEDULED, FINAL, PROBABLY
 enum class LabelTone { RED, GREY, PLAIN, ENDED }
 
 /**
- * MD3 (#1219, #1252): how one game reads, the same on Classic, Home, the panel, the timeline, the alerts and Matchday.
+ * MD3 (#1219, #1252): how one game reads, the same on Classic, Home, the panel, the timeline, the alerts and the day view.
  * [counted]: in "LIVE N"; [liveLane]: drawn in the LIVE lane. No score field: whether a score shows stays with the chip
  * ([com.nuvio.tv.core.sportslive.scores.ScoreChips.of], spoiler mode applied), never with the label.
  */
@@ -49,3 +53,22 @@ private fun unconfirmed(off: Boolean): GameLabel =
  */
 fun awaitingAs(status: GameStatus, awaiting: Boolean): GameStatus =
     if (awaiting && status is GameStatus.ProbablyLive) GameStatus.Checking(status.startMs) else status
+
+/**
+ * MD3 (#1219): a classic [item]'s label from its [snapshot] (no truth pass), through [GameStatus.of]: the one read Classic,
+ * Home, the alerts and the dual picker share, so a game never reads red on one and Probably live on another.
+ */
+fun classicLabelOf(item: SportsLiveItem, snapshot: ScoreSnapshot?, nowMs: Long, scoresMode: ScoresMode? = null): GameLabel =
+    gameLabelOf(GameStatus.of(item, snapshot, null, nowMs), scoresMode)
+
+/**
+ * MD3 (#1219, review B3): a classic card listed live that Home draws "Probably live": its label is Probably live (no ESPN
+ * game, or ESPN's reading UNKNOWN), or its start is still ahead with no ESPN reading (listed live, so never red, never a
+ * start ESPN did not give).
+ */
+fun classicProbablyLive(item: SportsLiveItem, snapshot: ScoreSnapshot?, nowMs: Long): Boolean {
+    if (!item.isLive || item.isChannel) return false
+    val word = classicLabelOf(item, snapshot, nowMs).word
+    return word == LabelWord.PROBABLY_LIVE ||
+        (word == LabelWord.SCHEDULED && ScoreChips.matchedEvent(item, snapshot)?.state != ScoreState.PRE)
+}

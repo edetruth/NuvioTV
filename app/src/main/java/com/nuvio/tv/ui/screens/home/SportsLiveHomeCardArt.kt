@@ -75,12 +75,12 @@ internal fun rememberLiveNowCardArt(
                 // (Live now's rule, [sportsLiveTruthHides]); classic (no statuses) as before.
                 val snapshot by remember { derivedStateOf { scores.value[item.streamKey]?.takeUnless { sportsLiveTruthHides(it, truth.statuses.value?.get(item.streamKey)) } } }
                 val truthStatus by remember { derivedStateOf { truth.statuses.value?.get(item.streamKey) } }
-                // MD3 (#1219): under the classic list a listed live game with no ESPN game of its own reads Probably live,
-                // as Live now and Matchday read it ([GameStatus.of] builds ProbablyLive), never "● Live · No score yet".
+                // MD3 (#1219, review B3): under the classic list a listed live game ESPN does not confirm (no match, or its
+                // reading UNKNOWN) reads Probably live through the same label as Live now, never "● Live · No score yet".
                 val probablyLive by remember(item) {
                     derivedStateOf {
                         item.streamKey in truth.probablyLive.value ||
-                            (truth.statuses.value == null && SportsLiveHomeMeta.classicProbablyLive(item, ScoreChips.matchedEvent(item, snapshot)))
+                            (truth.statuses.value == null && com.nuvio.tv.core.sportslive.classicProbablyLive(item, snapshot, System.currentTimeMillis()))
                     }
                 }
                 val confirmedUnmatched by remember { derivedStateOf { item.streamKey in unmatched.value } }

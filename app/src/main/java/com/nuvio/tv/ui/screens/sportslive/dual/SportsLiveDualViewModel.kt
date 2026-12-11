@@ -16,7 +16,6 @@ import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthOver
 import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
-import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoreWatch
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.WatchingNow
@@ -29,6 +28,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.combine
 import com.nuvio.tv.core.sportslive.SportsLiveLineup
+import com.nuvio.tv.core.sportslive.classicLabelOf
 import com.nuvio.tv.core.sportslive.scores.MySports
 import com.nuvio.tv.core.sportslive.SportsLiveReadyMark
 import com.nuvio.tv.core.sportslive.SportsLiveGameReadiness
@@ -171,7 +171,7 @@ internal fun dualPickerGames(
         // LIVE / PROBABLY LIVE lanes and the panel list them (Scores Off checks nothing: the shared order alone).
         val scoresOn = scoresMode != null && scoresMode != ScoresMode.OFF
         SportsLiveLineup.order(list, sports, snapshots, scoresMode)
-            .sortedBy { item -> if (scoresOn && ScoreChips.matchedEvent(item, snapshots[item.streamKey])?.state == ScoreState.IN) 0 else 1 }
+            .sortedBy { item -> if (scoresOn && classicLabelOf(item, snapshots[item.streamKey], nowMs = System.currentTimeMillis()).counted) 0 else 1 }
             .take(limit)
     }
 
