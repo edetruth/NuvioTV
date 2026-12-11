@@ -16,6 +16,7 @@ import com.nuvio.tv.core.sportslive.truth.SportsLiveTruthOver
 import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoreWatch
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.WatchingNow
@@ -166,7 +167,12 @@ internal fun dualPickerGames(
 ): Flow<List<SportsLiveItem>> =
     combine(games, mySports, scores, mode) { list, sports, snapshots, scoresMode ->
         // Cut after the shared sort, never before: a game a score feed has ranks inside the cut (live.25 review S2).
-        SportsLiveLineup.order(list, sports, snapshots, scoresMode).take(limit)
+        // MD3 (#1219): the games ESPN has in play first, then the Probably live ones, each in the shared order, as Live now's
+        // LIVE / PROBABLY LIVE lanes and the panel list them (Scores Off checks nothing: the shared order alone).
+        val scoresOn = scoresMode != null && scoresMode != ScoresMode.OFF
+        SportsLiveLineup.order(list, sports, snapshots, scoresMode)
+            .sortedBy { item -> if (scoresOn && ScoreChips.matchedEvent(item, snapshots[item.streamKey])?.state == ScoreState.IN) 0 else 1 }
+            .take(limit)
     }
 
 /**

@@ -404,7 +404,7 @@ class SportsLiveSlimPanelTest {
             item = game("m", now - 90 * minute), group = ScoreboardGroup.LIVE,
             chip = ScoreChip.Live("Q4 11:22", ChipScore(97, 92)), art = art,
             firstFollowed = false, secondFollowed = false, probablyEnded = false,
-            status = GameStatus.Live(null), twoSided = true
+            status = GameStatus.Live(com.nuvio.tv.core.sportslive.alerts.AlertFixtures.live(97, 92)), twoSided = true
         )
         val line = panelLineOf(live, strings, kickoff = null)
         assertEquals(PanelLine(PanelLineKind.GAME, "ORL", "PHI", ScoreboardScores.Shown(97, 92, leader = 0), clock = "11:22", period = "Q4", live = true), line)
@@ -498,7 +498,7 @@ class SportsLiveSlimPanelTest {
         val art = GameArt(GameArtTeam("Slovenia", "Slovenia", null), GameArtTeam("Indonesia", "Indonesia", null), null, null, false)
         val row = ScoreboardRow(
             item = game("s", now - minute, sport = "Tennis"), group = ScoreboardGroup.LIVE, chip = null, art = art,
-            firstFollowed = false, secondFollowed = false, probablyEnded = false, status = GameStatus.Live(null), twoSided = true
+            firstFollowed = false, secondFollowed = false, probablyEnded = false, status = GameStatus.Live(com.nuvio.tv.core.sportslive.alerts.AlertFixtures.live(1, 0)), twoSided = true
         )
         val line = panelLineOf(row, strings, kickoff = null)
         assertEquals(null, line.clock)

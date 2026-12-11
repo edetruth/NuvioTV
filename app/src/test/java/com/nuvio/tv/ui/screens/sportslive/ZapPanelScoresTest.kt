@@ -163,8 +163,10 @@ class ZapPanelScoresTest {
         )
         val items = listOf(unscoredLate, scoredLate, unscoredEarly, followedUnscored, scoredEarly)
         val rows = groupPanelRows(items, scores, ScoresMode.SHOW, emptySet(), now)
+        // MD3 (#1219, owner Q2): inside Live now the games ESPN has in play come first, then the Probably live ones (the
+        // followed one leading those), as Live now's LIVE and PROBABLY LIVE lanes.
         assertEquals(
-            listOf(followedUnscored, scoredEarly, scoredLate, unscoredEarly, unscoredLate).map { it.id },
+            listOf(scoredEarly, scoredLate, followedUnscored, unscoredEarly, unscoredLate).map { it.id },
             rows.map { it.item.id }
         )
         // panelLineup keeps it; no big-game rank any more (live.25).

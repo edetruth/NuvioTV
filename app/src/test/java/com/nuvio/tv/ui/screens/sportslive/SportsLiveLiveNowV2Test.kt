@@ -186,16 +186,25 @@ class SportsLiveLiveNowV2Test {
         val hidden = rows(mode = ScoresMode.HIDE_UNTIL_FOCUSED)
         hidden.filter { it.item == pacers || it.item == lakers }.forEach { row ->
             assertEquals(ScoreboardScores.Hidden, scoreboardScoresOf(row.chip))
-            // No clock, no dot: "Score hidden", whatever the game's state.
-            assertEquals(ScoreboardStatusLines("Score hidden"), scoreboardStatusLines(row, strings, kickoff = null))
         }
+        // No clock and no score. MD3 owner Q3: the game ESPN has in play reads LIVE (dot) over the muted "Score hidden", as
+        // Matchday and Home; the final reads "Score hidden" alone (its end is a spoiler too).
+        assertEquals(
+            ScoreboardStatusLines("LIVE", "Score hidden", live = true, listed = true),
+            scoreboardStatusLines(hidden.first { it.item == pacers }, strings, kickoff = null)
+        )
+        assertEquals(ScoreboardStatusLines("Score hidden"), scoreboardStatusLines(hidden.first { it.item == lakers }, strings, kickoff = null))
         // Revealed (focused): the score.
         val revealed = rows(mode = ScoresMode.HIDE_UNTIL_FOCUSED, revealed = setOf(pacers.streamKey)).first { it.item == pacers }
         assertTrue(scoreboardScoresOf(revealed.chip) is ScoreboardScores.Shown)
-        // Off: no scores; a live unmatched game reads LIVE with the dot.
+        // Off: no scores; MD3 owner Q1: a listed game reads Probably live in plain text in the LIVE lane, no dot.
         val off = rows(mode = ScoresMode.OFF).first { it.item == pacers }
         assertEquals(ScoreboardScores.None, scoreboardScoresOf(off.chip))
-        assertEquals(ScoreboardStatusLines("LIVE", live = true), scoreboardStatusLines(off, strings, kickoff = null))
+        assertEquals(ScoreboardGroup.LIVE, off.group)
+        assertEquals(
+            ScoreboardStatusLines("Probably live", "Started " + agendaTimeText(NOW - HOUR), listed = true),
+            scoreboardStatusLines(off, strings, kickoff = null)
+        )
         // An estimated end: "Probably ended", never a score.
         val estimate = scoreboardRows(
             listOf(pacers), SportsLiveTab.LIVE_NOW, emptyMap(), ScoresMode.SHOW, emptySet(), NOW,

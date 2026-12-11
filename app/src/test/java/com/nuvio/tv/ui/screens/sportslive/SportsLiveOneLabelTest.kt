@@ -225,6 +225,31 @@ class SportsLiveOneLabelTest {
         assertEquals(ScoreboardGroup.PROBABLY_LIVE, scoreboardGroupOf(GameStatus.Live(null), unmatched))
     }
 
+    @Test
+    fun `risky spot a - settled rows across a Scores Off and Show switch keep their lane, red and counted only when confirmed`() {
+        val off = board(ScoresMode.OFF)
+        assertEquals(listOf(ScoreboardGroup.LIVE, ScoreboardGroup.LIVE), off.rows!!.map { it.group })
+        assertTrue(off.rows!!.none { it.redLive })
+        assertNull(sportsLiveGroupCounts(off.rows!!)[ScoreboardGroup.LIVE])
+        // Off -> Show on a settled screen: both rows keep the LIVE lane; only the game ESPN has in play turns red and counts,
+        // the unmatched one reads grey Probably live there (its tone from the current setting, never the stored lane).
+        val show = board(ScoresMode.SHOW).settledOn(off)
+        assertEquals(listOf(ScoreboardGroup.LIVE, ScoreboardGroup.LIVE), show.rows!!.map { it.group })
+        assertTrue(show.rowOf(pacers).redLive)
+        val greyed = show.rowOf(unmatched)
+        assertFalse(greyed.redLive)
+        assertEquals(GameStatus.ProbablyLive(NOW - HOUR), greyed.status)
+        assertTrue(lines(greyed).muted)
+        assertFalse(lines(greyed).live)
+        assertEquals(1, sportsLiveGroupCounts(show.rows!!)[ScoreboardGroup.LIVE])
+        // Show -> Off: nothing is checked, so nothing is red or counted, wherever the rows sit.
+        val back = board(ScoresMode.OFF).settledOn(show)
+        assertTrue(back.rows!!.none { it.redLive })
+        assertTrue(back.rows!!.none { lines(it).live })
+        assertNull(sportsLiveGroupCounts(back.rows!!)[ScoreboardGroup.LIVE])
+        assertFalse(lines(back.rowOf(unmatched)).muted)
+    }
+
     private companion object {
         const val NOW = 1_800_000_000_000L
         const val HOUR = 60 * 60 * 1000L

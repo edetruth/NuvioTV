@@ -58,7 +58,8 @@ class SportsLiveEmulatorFixesTest {
             item = item("m", "Orlando Magic vs Philadelphia 76ers"), group = ScoreboardGroup.LIVE,
             chip = ScoreChip.Live("Q4 11:22", ChipScore(97, 92)), art = art,
             firstFollowed = false, secondFollowed = false, probablyEnded = false,
-            status = GameStatus.Live(null), twoSided = true
+            // MD3 (#1219): a live game is one ESPN has in play (its event attached).
+            status = GameStatus.Live(com.nuvio.tv.core.sportslive.alerts.AlertFixtures.live(97, 92)), twoSided = true
         )
         val status = stageArtStatus(live, strings, kickoff = "7:00 PM")
         assertEquals(ScoreboardScores.Shown(97, 92, leader = 0), status.score)
@@ -66,10 +67,13 @@ class SportsLiveEmulatorFixesTest {
         assertTrue(status.live)
         assertFalse(status.status!!.contains("7:00 PM"))
 
-        // Live with no score feed: LIVE, still not the start time.
+        // In play with no score drawn: LIVE, still not the start time.
         val unmatched = stageArtStatus(live.copy(chip = null), strings, kickoff = "7:00 PM")
         assertEquals("LIVE", unmatched.status)
         assertEquals(ScoreboardScores.None, unmatched.score)
+        // MD3: a game ESPN does not confirm (Probably live) is never drawn live on the stage.
+        val probable = live.copy(chip = null, group = ScoreboardGroup.PROBABLY_LIVE, status = GameStatus.ProbablyLive(now - 90 * minute))
+        assertFalse(stageArtStatus(probable, strings, kickoff = "7:00 PM").live)
 
         // A game yet to start keeps its kickoff.
         val soon = live.copy(group = ScoreboardGroup.STARTING_SOON, chip = null, status = GameStatus.StartingSoon(now + 60 * minute, null))
