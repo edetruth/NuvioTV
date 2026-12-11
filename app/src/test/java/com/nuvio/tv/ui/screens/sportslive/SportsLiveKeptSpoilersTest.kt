@@ -418,13 +418,20 @@ class SportsLiveKeptSpoilersTest {
         val back = backgroundScope.launch {
             viewModel.board.collect { board -> board?.let { if (it.unansweredAll) unanswered += it } }
         }
-        val backShown = backgroundScope.launch { viewModel.screenState.collect {} }
+        // Every state the screen reads while the state kept from before the absence is the one shown (the build of the
+        // current state replaces it a moment later; on the TV seconds later).
+        val staleReads = mutableListOf<SportsLiveUiState>()
+        val backShown = backgroundScope.launch {
+            viewModel.screenState.collect { if (sportsLiveStaleLiveNow(it, viewModel.nowMs())) staleReads += it }
+        }
         runCurrent()
         assertTrue("precondition: a board drawn over the stale state", unanswered.isNotEmpty())
-        val read = viewModel.screenState.value
-        assertEquals("stale tab count", 0, read.countOf(SportsLiveTab.LIVE_NOW))
-        assertEquals("stale Results line", 0, read.liveGameCount)
-        assertEquals("stale chip", 0, read.filterCounts[null] ?: 0)
+        assertTrue("precondition: the screen read the stale state", staleReads.isNotEmpty())
+        staleReads.forEach { read ->
+            assertEquals("stale tab count", 0, read.countOf(SportsLiveTab.LIVE_NOW))
+            assertEquals("stale Results line", 0, read.liveGameCount)
+            assertEquals("stale chip", 0, read.filterCounts[null] ?: 0)
+        }
         // The state built now counts it again.
         advanceTimeBy(3_000); runCurrent()
         assertEquals("counted again", 1, viewModel.screenState.value.countOf(SportsLiveTab.LIVE_NOW))
