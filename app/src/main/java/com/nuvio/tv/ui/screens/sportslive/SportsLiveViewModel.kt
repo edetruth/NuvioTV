@@ -118,6 +118,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -1138,6 +1139,77 @@ class SportsLiveViewModel internal constructor(
     /** Upcoming's board built ahead while Live now is browsed (#143), so its first open shows at once. */
     private var prewarmJob: Job? = null
 
+    /**
+     * #608: Upcoming's visit, part of its boards' key: bumped by a tab or chip chosen, a manual refresh on Upcoming and a
+     * profile or setting change (the kept boards dropped). Every board of a visit keeps the order of its first one shown.
+     */
+    private val upcomingVisits = MutableStateFlow(0)
+    private val upcomingVisit: Int get() = upcomingVisits.value
+
+    /** #608: the visit whose cold open holds its first board ([UPCOMING_HOLD_MS]); -1 for none. */
+    @Volatile
+    private var upcomingHoldVisit = -1
+
+    /** #608: the visit whose hold has run out: its board shows as it is (part of the key, so it is sent then). */
+    private val upcomingHoldOver = MutableStateFlow(-1)
+    private var upcomingHoldJob: Job? = null
+
+    /** #608: the Upcoming board first shown in [upcomingVisit] (its order is kept), and that visit. */
+    private var upcomingShown: Pair<Int, SportsLiveBoard>? = null
+    private val upcomingLock = Any()
+
+    /**
+     * What a board is built for: its inputs; for Upcoming (#608) also its visit, the card keys the score feeds confirmed
+     * they do not have (readiness, [upcomingReady]) and whether the visit's hold has run out. Other tabs: the inputs alone.
+     */
+    private data class BoardKey(
+        val inputs: SportsLiveBoardInputs,
+        val visit: Int = 0,
+        val unmatched: Set<String> = emptySet(),
+        val holdOver: Boolean = false
+    )
+
+    /**
+     * #608: what a tab opened shows at once (#143). For Upcoming only a recent board of a real build (never the one built
+     * ahead) of the very games listed now (a refresh's new or gone games show as built), judged ready by the scores it was
+     * built from while the visit waits ([landUpcoming]). Its order is then kept for the visit.
+     */
+    private fun instantBoard(key: BoardKey): SportsLiveBoard? {
+        val inputs = key.inputs
+        if (inputs.tab != SportsLiveTab.UPCOMING) return boardCache.instantFor(inputs)
+        val (kept, keptInputs) = boardCache.keptFor(inputs, UPCOMING_KEPT_MAX_AGE_MS) ?: return null
+        if (keptInputs.logoRevision == PREWARM_LOGO_REVISION || keptInputs.items != inputs.items) return null
+        return landUpcoming(key, kept) { keptInputs.scores.scores.keys }
+    }
+
+    /** #608: a new visit of Upcoming ([upcomingVisit]); [hold]: its cold open waits up to [UPCOMING_HOLD_MS] for its board. */
+    private fun openUpcomingVisit(hold: Boolean) {
+        upcomingVisits.update { it + 1 }
+        upcomingHoldJob?.cancel()
+        if (!hold) {
+            upcomingHoldVisit = -1
+            return
+        }
+        val visit = upcomingVisit
+        upcomingHoldVisit = visit
+        upcomingHoldJob = viewModelScope.launch {
+            delay(UPCOMING_HOLD_MS)
+            upcomingHoldOver.value = visit
+        }
+    }
+
+    /**
+     * #608: Upcoming's [built] board as the screen may show it in [key]'s visit: laid out as the visit's first board
+     * shown ([upcomingKeptOn]); the first one held (null) while the visit's cold open waits and it is not ready.
+     */
+    private fun landUpcoming(key: BoardKey, built: SportsLiveBoard, matched: () -> Set<String>): SportsLiveBoard? = synchronized(upcomingLock) {
+        val shown = upcomingShown?.takeIf { (visit, board) -> visit == key.visit && board.shows(built.tab, built.filter) }?.second
+        if (shown != null) return upcomingKeptOn(built, shown).also { upcomingShown = key.visit to it }
+        if (upcomingHoldVisit == key.visit && !key.holdOver && !upcomingReady(built, matched(), key.unmatched)) return null
+        upcomingShown = key.visit to built
+        built
+    }
+
     /** Builds a board; tests swap it to see where it runs. */
     @VisibleForTesting
     internal var buildBoard: suspend (SportsLiveBoardInputs) -> SportsLiveBoard = { SportsLiveBoard.build(it) }
@@ -1163,7 +1235,10 @@ class SportsLiveViewModel internal constructor(
             // #558: only the tab the user is on. A state built for a tab focus has since left (it was the tab when its build
             // started) builds no board: on the TV each such board (5-7 s) took a compute thread from the chosen tab's build.
             // Coming back to that tab re-reads it here, so its board is built then.
-            combine(uiState.filter { sportsLiveListsBoard(it) }, chosenTabState, ::Pair),
+            // #608: a new Upcoming visit (or its hold running out) builds its board again even when nothing else changed.
+            combine(uiState.filter { sportsLiveListsBoard(it) }, chosenTabState, upcomingHoldOver, upcomingVisits) { state, chosen, holdOver, _ ->
+                Triple(state, chosen, holdOver)
+            },
             // live.25 #226: back from the player, the current scores right after the stale first value, never a window later.
             boardScores.firstThenCoalesce(scoresSettleMs, SCORES_CATCH_UP_MS),
             repo.followedTeams,
@@ -1174,13 +1249,16 @@ class SportsLiveViewModel internal constructor(
                 combine(combine(repo.claimedCatalogs, mySports, hiddenTitles, ::Triple), activeProfile, protectionScope, ::Triple),
                 ::Triple
             )
-        ) { (state, chosen), scores, followed, revision, (books, listsAndUnmatched, profileIdAndProtection) ->
+        ) { (state, chosen, holdOver), scores, followed, revision, (books, listsAndUnmatched, profileIdAndProtection) ->
             val (lists, unmatched) = listsAndUnmatched
             // #143: another profile or setting drops every tab's kept board before any is shown again; so does a
             // spoiler protection change (a Watch later save, Hide my teams' scores; review S2).
             val (profile, profileId, protection) = profileIdAndProtection
             val (claimed, sports, hidden) = profile
+            val generationBefore = boardCache.generation
             boardCache.scopeTo(SportsLiveBoardScope(profileId, claimed.mapTo(HashSet()) { it.key }, sports, hidden, followed, scores.mode, protection))
+            // #608: a dropped scope (follow, My sports, Scores, profile) is a new visit of Upcoming, laid out afresh.
+            if (boardCache.generation != generationBefore) upcomingVisits.update { it + 1 }
             if (liveNowInPlayProfile != profileId) {
                 liveNowInPlayProfile = profileId
                 liveNowInPlay = emptySet()
@@ -1192,7 +1270,7 @@ class SportsLiveViewModel internal constructor(
             // #610: back after more than the live age (the player), the state kept from before it still has its LIVE
             // marks, scores and clocks: Live now waits on loading rows for the state built at the current time.
             if (sportsLiveStaleLiveNow(state, nowMs())) return@combine null
-            sportsLiveBoardInputsOf(
+            val inputs = sportsLiveBoardInputsOf(
                 state = state,
                 tab = state.selectedTab,
                 filter = state.selectedFilter,
@@ -1204,16 +1282,25 @@ class SportsLiveViewModel internal constructor(
                 channelLists = lists,
                 unmatched = unmatched
             )
+            if (inputs.tab != SportsLiveTab.UPCOMING) return@combine BoardKey(inputs)
+            // #608: Upcoming's visit is in its key, so a new visit always builds (or reuses) its board, even with the same
+            // inputs (a quick hop off the tab and back, a setting change during the hold); never left on loading rows.
+            val visit = upcomingVisit
+            val keys = inputs.items.mapTo(HashSet()) { it.streamKey }
+            BoardKey(inputs, visit, unmatched.filterTo(HashSet()) { it in keys }, holdOver = holdOver == visit)
         }
             .filterNotNull()
             .distinctUntilChanged()
             // F21: an update of the same tab and filter lets the board being built finish (the newest follows); another
-            // tab or filter cancels it.
+            // tab, filter or Upcoming visit cancels it.
             // #143: a tab or filter opened again shows its last board at once ([SportsLiveBoardCache.shownFor]).
             .mapFinishing(
-                supersedes = { running, next -> running.tab != next.tab || running.filter != next.filter },
-                instant = { inputs -> boardCache.instantFor(inputs) }
-            ) { inputs ->
+                supersedes = { running, next ->
+                    running.inputs.tab != next.inputs.tab || running.inputs.filter != next.inputs.filter || running.visit != next.visit
+                },
+                instant = { key -> instantBoard(key) }
+            ) { key ->
+                val inputs = key.inputs
                 val generation = boardCache.generation
                 withContext(computeDispatcher) {
                     // Live.23 RC upshift: Upcoming's matches as last seen, so a board built before its feeds answer again
@@ -1221,23 +1308,28 @@ class SportsLiveViewModel internal constructor(
                     knownMatches.learn(inputs.scores.scores, generation)
                     // Nothing it reads changed since it was built (back on a tab within the minute): no build at all. Not
                     // Channels, whose Popular now also reads the links found dead this session (outside the inputs).
-                    if (inputs.tab != SportsLiveTab.CHANNELS) boardCache.reusable(inputs)?.let { return@withContext it }
-                    val startedAt = System.nanoTime()
-                    // #143: unchanged rows keep their instances, so the list redraws only the rows that changed.
-                    // live.26 settled screens: once Live now is settled, rows stay where the shown board had them.
-                    // #510: a game ESPN had in play, or the focused one, ends in its place, after any gap in ESPN's answer.
-                    buildBoard(knownMatches.fill(inputs)).let { built ->
-                        if (inputs.settled) built.settledOn(settleBaseFor(inputs), liveNowInPlay, selectionState.value.itemId) else built
-                    }
-                        // #610 review F1: stamped, so the screen never draws a Live now board over 90 s old.
-                        .reusingRows(boardCache.shownFor(inputs)).copy(builtAtMs = nowMs()).also {
-                        boardCache.putIfCurrent(generation, inputs, it)
-                        SportsLiveDebugTiming.log {
-                            "sportsOpen stage=board ms=${(System.nanoTime() - startedAt) / 1_000_000} t=${sinceOpenMs()} tab=${inputs.tab.name} items=${inputs.items.size}"
+                    val built = (if (inputs.tab != SportsLiveTab.CHANNELS) boardCache.reusable(inputs) else null) ?: run {
+                        val startedAt = System.nanoTime()
+                        // #143: unchanged rows keep their instances, so the list redraws only the rows that changed.
+                        // live.26 settled screens: once Live now is settled, rows stay where the shown board had them.
+                        // #510: a game ESPN had in play, or the focused one, ends in its place, after any gap in ESPN's answer.
+                        buildBoard(knownMatches.fill(inputs)).let { built ->
+                            if (inputs.settled) built.settledOn(settleBaseFor(inputs), liveNowInPlay, selectionState.value.itemId) else built
+                        }
+                            // #610 review F1: stamped, so the screen never draws a Live now board over 90 s old.
+                            .reusingRows(boardCache.shownFor(inputs)).copy(builtAtMs = nowMs()).also {
+                            boardCache.putIfCurrent(generation, inputs, it)
+                            SportsLiveDebugTiming.log {
+                                "sportsOpen stage=board ms=${(System.nanoTime() - startedAt) / 1_000_000} t=${sinceOpenMs()} tab=${inputs.tab.name} items=${inputs.items.size}"
+                            }
                         }
                     }
+                    // #608: Upcoming as first shown this visit (held while a cold open waits); content updates in place.
+                    if (inputs.tab != SportsLiveTab.UPCOMING) built
+                    else landUpcoming(key, built) { knownMatches.fill(inputs).scores.scores.keys }
                 }
             }
+            .filterNotNull()
             .onEach(::onBoardShown)
             // live.24 RC review H2: back from the player, never the Live now board from before the game.
             .stateIn(
@@ -1303,9 +1395,14 @@ class SportsLiveViewModel internal constructor(
             if (selection.filterByTab[SportsLiveTab.UPCOMING] != null || boardCache.has(SportsLiveTab.UPCOMING, null)) return@launch
             // Upcoming's scoreboards for today and tomorrow too, so its games match at once on open (capped in the repository).
             // Not under Data saver (live.23 review F4), as the link prefetch.
-            if (SportsLiveDataSaver.prefetchAllowed(dataSaverActive)) launch {
-                val asked = prefetchUpcomingScores()
+            // #608: awaited (at most PREWARM_SCORES_WAIT_MS) before the build, so ESPN's answers are cached when Upcoming opens
+            // (its cards are matched only then, quickly from them) and the fetch and the build never compete on a weak TV;
+            // still only after Live now has drawn (fact-check (d)).
+            if (SportsLiveDataSaver.prefetchAllowed(dataSaverActive)) {
+                val asked = withTimeoutOrNull(PREWARM_SCORES_WAIT_MS) { prefetchUpcomingScores() }
                 SportsLiveDebugTiming.log { "sportsOpen stage=prefetchScores requests=$asked" }
+                val after = selectionState.value
+                if (after.tab != SportsLiveTab.LIVE_NOW || !screenVisible || ambientShowing) return@launch
             }
             val generation = boardCache.generation
             val state = uiState.value
@@ -1441,6 +1538,10 @@ class SportsLiveViewModel internal constructor(
         if (tab != SportsLiveTab.LIVE_NOW) leaveAddSportCard()
         tabOpening = tab to System.nanoTime()
         noteUpcomingFilter(tab, remembered)
+        // #608: a new visit of Upcoming: its first board waits until ready ([upcomingReady]: a kept board that is shows at
+        // once), at most UPCOMING_HOLD_MS. Scores Off has no Games to watch to wait for.
+        val scoresOn = boardScores.value.mode.let { it != null && it != ScoresMode.OFF }
+        openUpcomingVisit(hold = tab == SportsLiveTab.UPCOMING && scoresOn)
         // #558 review F2: the chosen tab first, so no board is built for a state of the tab being left meanwhile.
         chosenTabState.value = tab
         if (tab == SportsLiveTab.CHANNELS) takeChannelOrder() else channelBrowseState.value = null
@@ -1472,6 +1573,8 @@ class SportsLiveViewModel internal constructor(
         // Another filter lists other cards: the preview stops until a card is focused again.
         if (value != selectionState.value.filter) previewController.onFocus(null)
         noteUpcomingFilter(selectionState.value.tab, value)
+        // #608: another chip on Upcoming is a new visit, shown as built.
+        if (selectionState.value.tab == SportsLiveTab.UPCOMING && value != selectionState.value.filter) openUpcomingVisit(hold = false)
         selectionState.update {
             val remembered = if (value == null) it.filterByTab - it.tab else it.filterByTab + (it.tab to value)
             // My sports or My teams picked in My sports ▾ leaves More live's or All sports' view (gemini review #4).
@@ -1639,6 +1742,8 @@ class SportsLiveViewModel internal constructor(
     fun refresh(force: Boolean = true) {
         // A manual refresh also forgets ended verdicts: those games show and are re-checked on focus.
         if (force) repo.clearEnded()
+        // #608: a refresh asked for on Upcoming shows its result as built (a new visit).
+        if (force && selectionState.value.tab == SportsLiveTab.UPCOMING) openUpcomingVisit(hold = false)
         takeChannelOrder()
         fullLoadJob = launchFullLoad(force)
     }
@@ -2398,6 +2503,9 @@ class SportsLiveViewModel internal constructor(
 
         /** Debug duplicate log (#669): waits this long after a pinning so it never competes with the open or a return. */
         const val DUPES_LOG_DELAY_MS = 5_000L
+
+        /** #608: how long Upcoming built ahead waits for its scoreboards' answers before it builds anyway. */
+        const val PREWARM_SCORES_WAIT_MS = 5_000L
 
         /** A built-ahead board's logo revision: no real build has it, so the board is only shown, never reused. */
         const val PREWARM_LOGO_REVISION = Int.MIN_VALUE
