@@ -46,7 +46,7 @@ not over yet. The row also exists as the entry to the section: its last card is 
   clock + score (Show), "Live" + "Score hidden" (Hide), "Live" alone (Off) > "Starts <time>" for a game ESPN has not
   started > "Live" + "Watching" for the game playing now > "Live" + "Listed live" or "No score yet" (Show only).
 - **Hero** (the focused card): eyebrow "NBA - Live now" (league or sport word; "Starts 7:00 PM" or the waiting/ended word
-  replaces "Live now"), title cleaned of pipes, status line "● 4:12 - Q4 - BOS 91-88 NYK" (Show only), last line
+  replaces "Live now"; a listed-live game ESPN does not confirm reads "Probably live" under the classic list too, as its card, #1337), title cleaned of pipes, status line "● 4:12 - Q4 - BOS 91-88 NYK" (Show only), last line
   "★ Your team - 2 streams".
 - **Count**: See all reads "N live" once the first pass has landed (every live game but channels, over games, and cards
   still waiting for ESPN); no count before then.

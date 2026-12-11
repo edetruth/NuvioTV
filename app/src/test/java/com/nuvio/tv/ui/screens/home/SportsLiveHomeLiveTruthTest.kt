@@ -190,12 +190,27 @@ class SportsLiveHomeLiveTruthTest {
     fun `live 29 step 7a - the hero of a probably live game reads Probably live, never Live now`() {
         val starts = SportsLiveHomeRow.starts(
             listOf(covered, uncovered), emptyMap(), "Starts %1\$s", "Tomorrow %1\$s", nowMs, ZoneOffset.UTC, Locale.US,
-            probablyLive = setOf(uncovered.streamKey), probablyLiveWord = "Probably live"
+            probablyLive = setOf(uncovered.streamKey), probablyLiveWord = "Probably live",
+            // The ESPN-first path (truth words given, none for these games): the classic label rule is not applied (#1337).
+            truthWords = { null }
         )
         assertEquals(mapOf(uncovered.streamKey to "Probably live"), starts)
         // Classic (no word given): as before, no eyebrow word of its own.
         val classic = SportsLiveHomeRow.starts(listOf(uncovered), emptyMap(), "Starts %1\$s", "Tomorrow %1\$s", nowMs, ZoneOffset.UTC, Locale.US, probablyLive = setOf(uncovered.streamKey))
         assertTrue(classic.isEmpty())
+    }
+
+    @Test
+    fun `#1337 - the classic hero of a listed live game ESPN does not confirm reads Probably live, as its card, never Live now`() {
+        // No ESPN game for the rugby card (no truth words, no probablyLive set: the classic path): the hero's label is the card's.
+        val starts = SportsLiveHomeRow.starts(
+            listOf(uncovered), emptyMap(), "Starts %1\$s", "Tomorrow %1\$s", nowMs, ZoneOffset.UTC, Locale.US,
+            probablyLiveWord = "Probably live"
+        )
+        assertEquals(mapOf(uncovered.streamKey to "Probably live"), starts)
+        val words = SportsLiveHomeRow.Words(liveNow = "Live now", yourTeam = "Your team", streams = { "$it streams" })
+        val eyebrow = SportsLiveHomeRow.build(listOf(uncovered), "Live now", emptyMap(), words, emptyMap(), starts).items.single().genres.single()
+        assertTrue(eyebrow, eyebrow.endsWith("Probably live"))
     }
 
     @Test
