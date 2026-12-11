@@ -66,8 +66,12 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   game may be on it, with no score and no clock. OK plays.
 - **Main card preview** (#714 M4-C): while the main card has focus (and the All N grid is closed), after the hover preview's settle
   time (2 s) its live stream plays in a 16:9 box at the card's end with the "Preview" tag; sound on by default (audio focus asked).
-  It stops and frees its decoder at once when focus leaves (Down, Up to the header, the grid), the screen pauses or leaves, the
-  screensaver shows, the mini player plays, or after the idle time with no key (#71); focus back waits the settle time again.
+  The box is mounted as soon as the stream loads, under a poster cover until the first frame (tag and hint from then;
+  `mainCardVideoOf`), and takes the stage's own height (16:9 from the height), so the card never grows and rows never move (#1292 r2).
+  It stops and frees its decoder at once when the stage is obscured: focus leaves (Down, Up to the header), the grid opens, any
+  Dialog window is up (stream picker, Resolving, menus, sheets), OK was pressed (play host not idle, hand-over or not) or the
+  Hold OK sheet is up (one signal, `mainCardStageFree`, #1292 r2; alert cards over Matchday: #1366); also when the screen pauses
+  or leaves, the screensaver shows, the mini player plays, or after the idle time with no key (#71); back to free waits the settle time again.
   OK hands the playing stream to the full player (no new lookup). Poster only (no lookup, no frame) when: the Scores setting is
   not read yet (cold open, profile switch), any Hide, Never show, a protected game (my teams, Watch later), a game with no
   snapshot while my teams are protected (the #1299 gate `sportsLivePreviewSpoilerSafe`, the same one Classic's hover preview uses,
