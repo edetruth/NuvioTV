@@ -138,7 +138,9 @@ internal fun SportsLiveHeader(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     /** Stale-while-revalidate (live.20 B1): when the list shown was loaded, while a refresh runs; null shows nothing. */
-    updatedAtMs: Long? = null
+    updatedAtMs: Long? = null,
+    /** I2 (#1265, Q2): "Updating…" in the same slot while unanswered Live now rows show and a load runs. */
+    updating: Boolean = false
 ) {
     val activeTabFocusRequester = tabFocusRequesters.getValue(selectedTab)
     val downModifier = Modifier.focusProperties { downFocusRequester?.let { down = it } }
@@ -245,11 +247,15 @@ internal fun SportsLiveHeader(
         }
         // live.20 B1: a quiet "Updated 7:42 PM" beside Refresh while a refresh runs over an older list (the TV pattern of
         // a timestamp on cached guide data); it goes when the fresh list lands.
-        if (updatedAtMs != null) {
+        if (updating || updatedAtMs != null) {
             val context = LocalContext.current
             val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
             Text(
-                text = stringResource(R.string.sports_live_updated_at, timeFormat.format(Date(updatedAtMs))),
+                text = if (updating || updatedAtMs == null) {
+                    stringResource(R.string.sports_live_updating)
+                } else {
+                    stringResource(R.string.sports_live_updated_at, timeFormat.format(Date(updatedAtMs)))
+                },
                 style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
                 color = Colors.TextMuted,
                 maxLines = 1,

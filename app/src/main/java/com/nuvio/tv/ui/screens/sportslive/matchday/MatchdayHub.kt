@@ -11,8 +11,7 @@ import com.nuvio.tv.ui.screens.sportslive.mayDrawUnder
 import com.nuvio.tv.ui.screens.sportslive.spoilerStamp
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveBoardPending
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveListsBoard
-import com.nuvio.tv.ui.screens.sportslive.sportsLiveStaleBoard
-import com.nuvio.tv.ui.screens.sportslive.sportsLiveStaleLiveNow
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveBoardDrawable
 
 /**
  * How sure the Matchday look is that a game is on (M2, #266). [ENDED] and [CALLED_OFF] (postponed or cancelled): drawn only where
@@ -65,8 +64,9 @@ internal fun matchdayTierOf(row: ScoreboardRow): MatchdayTier {
  */
 internal fun matchdayHubOf(state: SportsLiveUiState, board: SportsLiveBoard?, spoilers: SpoilerStamp, nowMs: Long): MatchdayHub {
     if (!state.hasClaimedCatalogs && !state.isLoading && state.lastRefreshedMs != null) return MatchdayHub.NoAddons
-    if (!sportsLiveListsBoard(state) || sportsLiveStaleLiveNow(state, nowMs)) return MatchdayHub.Loading
-    if (board == null || sportsLiveStaleBoard(board, nowMs)) return MatchdayHub.Loading
+    if (!sportsLiveListsBoard(state)) return MatchdayHub.Loading
+    // #610 + I2 (#1265): the same rule as Classic; over a stale state only the board with every row Checking.
+    if (board == null || !sportsLiveBoardDrawable(board, state, nowMs)) return MatchdayHub.Loading
     if (state.selectedTab != SportsLiveTab.LIVE_NOW || state.selectedFilter != null || state.moreLiveOpen) return MatchdayHub.Loading
     if (!board.shows(SportsLiveTab.LIVE_NOW, null) || board.moreLive) return MatchdayHub.Loading
     if (sportsLiveBoardPending(state.selectedTab, board.items, state.visibleItems)) return MatchdayHub.Loading

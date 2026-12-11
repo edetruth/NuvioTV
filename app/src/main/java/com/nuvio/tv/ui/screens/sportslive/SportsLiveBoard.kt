@@ -149,7 +149,10 @@ internal fun sportsLiveBoardInputsOf(
         settled = live && state.liveNowSettled && !state.moreLiveOpen,
         settleEpoch = if (live) state.liveNowEpoch else 0,
         truth = if (live) state.truthStatuses.orEmpty() else emptyMap(),
-        why = if (live) state.truthWhy else emptyMap()
+        why = if (live) state.truthWhy else emptyMap(),
+        // I2 (#1265): rows no load of this visit answers for read Checking (gated in groupPanelRows).
+        unanswered = if (live) state.liveNowUnansweredKeys else emptySet(),
+        unansweredAll = live && state.liveNowUnanswered
     )
 }
 
@@ -320,7 +323,8 @@ data class SportsLiveBoard(
                 moreLive = liveNow && inputs.moreLive.isNotEmpty(),
                 moreLiveAll = liveNow && inputs.moreLive.isNotEmpty() && inputs.moreLiveAll,
                 settleEpoch = inputs.settleEpoch, mode = inputs.scores.mode,
-                myTeams = unread || scores.protection.myTeams, myTeamsResults = unread || scores.protection.myTeamsResults
+                myTeams = unread || scores.protection.myTeams, myTeamsResults = unread || scores.protection.myTeamsResults,
+                unansweredAll = inputs.unansweredAll
             )
         }
     }

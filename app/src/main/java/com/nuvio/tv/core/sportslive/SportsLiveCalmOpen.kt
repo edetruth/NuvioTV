@@ -11,7 +11,8 @@ import java.time.ZoneId
  * - The first load publishes an early list once [mostAnswered] (three in four catalogs), so one slow addon (up to its
  *   15 s timeout) never holds the whole list; the full load follows ([earlyListDue]: also once every addon but one
  *   answered, #657). The rows the full load adds join below the focus (`sportsLiveLateRows`, #657).
- * - The saved list of an earlier visit shows only once [HOLD_MS] passed with no load of this visit yet.
+ * - I2 (#1265): the saved list of an earlier visit shows at once, its rows Checking until a load of this visit answers
+ *   for them ([answered]); [HOLD_MS] / [holding] no longer gate it.
  * - Once Live now has been shown this visit, every later build keeps its rows in place ([sportsLiveFreeze]): new rows
  *   wait behind "N new" whether or not the list holds focus.
  */
@@ -49,24 +50,6 @@ object SportsLiveCalmOpen {
      */
     fun holding(hasVisitLoad: Boolean, openedAtMs: Long, nowMs: Long): Boolean =
         !hasVisitLoad && nowMs - openedAtMs < HOLD_MS
-
-    /** Settled screens (live.26, amendment 2 "show ready in 1 s"): a recent saved list shows this long after opening. */
-    const val READY_MS = 1_000L
-
-    /** A saved list this recent (one Live now refresh, as a kept list may be: brief question 1) counts as ready. */
-    const val RECENT_LIST_MS = 3 * 60_000L
-
-    /**
-     * Whether Live now still shows its loading rows rather than the list it has: no load of this visit yet
-     * ([hasVisitLoad] false) and [HOLD_MS] not passed ([holdOver] false), unless [READY_MS] passed ([readyOver]) and the
-     * saved list is at most [RECENT_LIST_MS] old ([savedAgeMs]; null: none). An older saved list still waits for this
-     * visit's load, at most [HOLD_MS], as J1.
-     */
-    fun holdsLiveNow(hasVisitLoad: Boolean, readyOver: Boolean, holdOver: Boolean, savedAgeMs: Long?): Boolean {
-        if (hasVisitLoad || holdOver) return false
-        val recent = savedAgeMs != null && savedAgeMs in 0..RECENT_LIST_MS
-        return !(readyOver && recent)
-    }
 
     /**
      * I2 (#1265): Live now unwatched this long (player, screensaver, another screen) starts a new visit ([newVisit]): what

@@ -49,13 +49,20 @@ internal fun sportsLiveStaleLiveNow(state: SportsLiveUiState, nowMs: Long): Bool
 internal fun sportsLiveStaleBoard(board: SportsLiveBoard, nowMs: Long): Boolean =
     board.tab == SportsLiveTab.LIVE_NOW && board.builtAtMs > 0L && nowMs - board.builtAtMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS
 
+/** I2 (#1265): card keys of the [shown] rows that [listed] (Live now as built from the current load) no longer has. */
+internal fun sportsLiveUnlistedKeys(shown: List<SportsLiveItem>, listed: List<SportsLiveItem>?): Set<String> {
+    if (listed == null) return emptySet()
+    val ids = listed.mapTo(HashSet()) { it.id }
+    return shown.filter { it.id !in ids }.mapTo(HashSet()) { it.streamKey }
+}
+
 /**
  * Whether the screen (Classic and Matchday) may draw Live now's [board] over [state] at [nowMs]: never a board built over
  * 90 s ago (#610 F1); over a state judged over 90 s ago (#610) only a board built with every row unanswered (I2, #1265:
  * Checking, no mark of that state), so the rows come back at once without their old LIVE marks, scores or clocks.
  */
 internal fun sportsLiveBoardDrawable(board: SportsLiveBoard, state: SportsLiveUiState, nowMs: Long): Boolean =
-    !sportsLiveStaleBoard(board, nowMs) && !sportsLiveStaleLiveNow(state, nowMs)
+    !sportsLiveStaleBoard(board, nowMs) && (board.unansweredAll || !sportsLiveStaleLiveNow(state, nowMs))
 
 /**
  * #954: what a kept list (a board, Results) was built under: the Scores setting (null: not read yet, so it holds no score)
