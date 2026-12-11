@@ -15,6 +15,8 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveMoreSheet.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/GameReminders.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/scores/GamesToWatch.kt
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveUpcomingLanding.kt
+  - resource: issue:#608
 ---
 
 # Purpose
@@ -69,6 +71,16 @@ always second.
 # Rules
 - Reminders and what they raise: [Alerts](/sports-live/alerts.md). A reminder is offered only for a game with a timed start.
 - Upcoming refreshes every 10 minutes while open (`SportsLiveRefreshPlan`); opening it with a stale sort sorts again at once.
+- **First landing** (#608, `SportsLiveUpcomingLanding.kt` + the board key in `SportsLiveViewModel`): each visit of
+  Upcoming (a tab or chip chosen, a manual Refresh on it, a profile or setting change) builds once and shows once. With
+  Scores on, its first board waits until its Today games are all answered by the score feeds (matched or confirmed
+  absent) or its Games to watch is full, at most 1.5 s after the open (the tab chip is selected at once; the list area
+  shows its loading rows). A recent board of the same games kept from a real build shows at
+  once when it is ready. Once shown, the order is frozen for the whole visit: rows update in place, a game that left is
+  dropped where it was (an emptied day goes), a game whose start moved keeps its time slot and that slot's time, a pick
+  no longer big leaves Games to watch, and new games and late picks wait for the next visit. Back from the player keeps
+  the visit.
+- Upcoming built ahead (from Live now, after Live now has drawn) waits for its scoreboards' answers (at most 5 s) before it builds.
 - A start time never comes from an add-on's `released` when that is the time of the request (milliseconds in it, at most 2 min after now and at most 30 min before it, no start in releaseInfo; a start on a whole second is a real kickoff before, at and after it, and a start further ahead always is, #694): such a row has no start, so it is never live by the clock (`SportsLiveTimeParser.parseStart` with nowMs, #546).
 - Scores, where any apply, follow [Scores modes](/sports-live/scores-modes.md).
 - Games hidden with Hide from Live Now are filtered out of Live now and Upcoming only.
@@ -84,6 +96,7 @@ always second.
 * 2026-12-04 (#812): **Game preview** is always in the card menu of an Upcoming game (not a channel), in the same slot after Remind me, matched to an ESPN game yet or not (`sportsLiveAlwaysOffersGamePreview`). Matched: it opens the Game page. Not matched yet: it opens the Game page on a pending preview (`SportsLivePendingPreview`, #846): the card's name and "Loading the game preview..." (`sports_live_game_preview_loading`) while ESPN has not answered for the card (#850: never "No preview" while loading); the page tracks the card's scores itself and, once matched, the full Game page replaces it. "No preview for this game" (`sports_live_no_preview`) shows only once ESPN confirmed it has no game for the card, the match is an individual sport, or Scores is Off (`sportsLivePreviewMatch`), or ESPN is unreachable for the card, or it has not answered within 30 s (`SPORTS_LIVE_PREVIEW_WAIT_MS`, one score-feed retry cycle, #852): the page then stops asking. Back always works. Other tabs keep the match gate.
 
 * 2026-12-06 (#905): A big game's reason line and the stage's tennis round never show a round or event name that is a game status word by itself (`RoundLabel`). "Final"/"Finals" reads "Tournament final", so a scheduled tennis final never reads as over. Any other status word ("Live", "Postponed", "Full time"...) is dropped.
+* 2026-11-26 (#607 #608): Upcoming builds once, holds an open up to 1.5 s for its Today to be answered, and never re-sorts during a visit; a moved game keeps its slot and slot time; late picks and new games wait for the next visit (full freeze).
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)
