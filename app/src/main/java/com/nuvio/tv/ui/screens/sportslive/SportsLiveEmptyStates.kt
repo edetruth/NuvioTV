@@ -41,6 +41,10 @@ internal enum class SportsLiveEmptyKind {
  * its LIVE marks, scores and clocks may have moved on, so neither its board nor its rows are drawn until the state
  * built now lands (a stale status is worse than a late one).
  */
+/** I2 r6 (#1265): [state] built more than [SportsLiveBoardCache.LIVE_MAX_AGE_MS] before [nowMs], on any tab (its live counts are as old). */
+internal fun sportsLiveStateAged(state: SportsLiveUiState, nowMs: Long): Boolean =
+    state.nowMs > 0L && nowMs - state.nowMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS
+
 internal fun sportsLiveStaleLiveNow(state: SportsLiveUiState, nowMs: Long): Boolean =
     state.selectedTab == SportsLiveTab.LIVE_NOW && state.nowMs > 0L && nowMs - state.nowMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS
 
@@ -58,7 +62,7 @@ internal fun sportsLiveStaleBoard(board: SportsLiveBoard, nowMs: Long): Boolean 
  * I2 r5 (Q2): the same while "Updating…" shows (unanswered rows while a load runs): counts come with the answered build.
  */
 internal fun sportsLiveCountedAt(state: SportsLiveUiState, nowMs: Long): SportsLiveUiState {
-    if (!sportsLiveStaleLiveNow(state, nowMs) && !state.liveNowUpdating) return state
+    if (!sportsLiveStateAged(state, nowMs) && !state.liveNowUpdating) return state
     fun List<SportsLiveMoreLive.Group>.uncounted() = mapNotNull { group ->
         group.copy(items = group.items.filter { it.streamKey in state.moreLiveOther }).takeIf { it.items.isNotEmpty() }
     }
