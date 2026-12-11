@@ -134,7 +134,7 @@ internal fun sportsLiveReplayTitle(context: Context, item: SportsLiveItem, match
 internal class SportsLiveCatchUpTodayUi(
     val today: CatchUpToday?,
     val resumeAt: (CatchUpTodayEntry) -> Long?,
-    val start: (CatchUpTodayEntry) -> Unit
+    val startReplay: (CatchUpTodayEntry) -> Unit
 )
 
 /**
@@ -169,7 +169,7 @@ internal fun rememberSportsLiveCatchUpToday(
         resumeAt = { entry ->
             entry.replays.firstOrNull()?.let { first -> sportsLiveReplayPlace(entry.replays, matches[first.streamKey], resume).resumeAt }
         },
-        start = { entry ->
+        startReplay = { entry ->
             entry.replays.firstOrNull()?.let { first -> catchUpViewModel.startReplay(entry.replays, matches[first.streamKey]) }
         }
     )

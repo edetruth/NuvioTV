@@ -249,7 +249,7 @@ internal fun MatchdayScreen(
     // the app-wide Hold OK sheet), behind the one play guard; its start is recorded first for resume.
     val playCatchUp: (CatchUpTodayEntry) -> Unit = { entry ->
         if (entry.replays.isNotEmpty() && viewModel.allowMatchdayPlay(entry.replays.first())) {
-            catchUp.start(entry)
+            catchUp.startReplay(entry)
             playViewModel.playReplay(entry.replays, entry.title)
         }
     }

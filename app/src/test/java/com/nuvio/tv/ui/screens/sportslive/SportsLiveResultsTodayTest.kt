@@ -678,4 +678,23 @@ class SportsLiveResultsTodayTest {
         vm.setCatchUpActive(false)
         vm.close()
     }
+
+    /** Verifier red proof (#263 Gemini BLOCK 1): a final the score delay still holds back must not reach Catch Up. */
+    @Test
+    fun `Catch Up finals leave out a final the score delay holds back`() = runTest(timeout = kotlin.time.Duration.parse("30s")) {
+        settings.value = ScoreSettings(mode = ScoresMode.SHOW, delaySeconds = 60)
+        provider.respond = { feed ->
+            ScoreboardResult(if (feed.date == today) listOf(
+                aFinal.copy(eventId = "long-over", startMs = base - 20 * 60 * 60_000L),
+                aFinal.copy(eventId = "recent", startMs = base - 3 * 60 * 60_000L)
+            ) else emptyList())
+        }
+        val vm = viewModel()
+        backgroundScope.launch { vm.catchUpFinals.collect {} }
+        vm.setCatchUpActive(true)
+        runCurrent()
+        assertEquals(listOf("long-over"), vm.catchUpFinals.value!![SportsResults.TODAY]?.map { it.eventId })
+        vm.setCatchUpActive(false)
+        vm.close()
+    }
 }

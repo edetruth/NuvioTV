@@ -11,7 +11,6 @@ import com.nuvio.tv.core.sportslive.scores.ResultsLoad
 import com.nuvio.tv.core.sportslive.scores.ResultsRepository
 import com.nuvio.tv.core.sportslive.scores.ScoreSide
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
-import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerContext
 import com.nuvio.tv.core.sportslive.scores.SpoilerPolicy
@@ -420,8 +419,8 @@ class SportsLiveResultsViewModel internal constructor(
     }
 
     /**
-     * #263 MD1 Catch Up: ESPN's finals of Today and Yesterday (by days ago), from the same loads as [replayMatches] (cached
-     * per feed and day), while Catch Up is shown ([setCatchUpActive]). Null while not shown or before the Scores setting is
+     * #263 MD1 Catch Up: ESPN's finals of Today and Yesterday (by days ago): Results' own rows of the same loads as [replayMatches]
+     * (cached per feed and day), so a final the score delay still holds is left out as on Results, while Catch Up is shown ([setCatchUpActive]). Null while not shown or before the Scores setting is
      * read (nothing drawn, fail closed); empty under Scores Off, with no request. A day that failed to load is left out.
      */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -435,7 +434,7 @@ class SportsLiveResultsViewModel internal constructor(
                     else -> buildMap<Int, List<ScoreSnapshot>> {
                         for (days in listOf(SportsResults.TODAY, SportsResults.YESTERDAY)) {
                             val loaded = results.load(days) as? ResultsLoad.Loaded ?: continue
-                            put(days, loaded.events.filter { it.state == ScoreState.POST && it.isFinal }.distinctBy { it.eventId })
+                            put(days, loaded.rows.map { it.event })
                         }
                     }
                 }
