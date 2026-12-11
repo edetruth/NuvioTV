@@ -129,6 +129,10 @@ class SportsLiveCatchUpTodayTest {
         val built = build(replays = listOf(folder, old, undated, today), matches = emptyMap())!!
         val listed = built.entries.flatMap { it.replays }
         assertEquals(listOf(today), listed)
+        // An individual sport's final has no sides to name: left out.
+        val solo = pacersGame.copy(eventId = "solo", individual = com.nuvio.tv.core.sportslive.scores.RaceResult(null, emptyList()))
+        val withSolo = build(replays = emptyList(), matches = emptyMap(), finals = mapOf(SportsResults.TODAY to listOf(solo)))!!
+        assertTrue(withSolo.entries.isEmpty())
     }
 
     @Test

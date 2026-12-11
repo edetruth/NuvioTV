@@ -94,7 +94,8 @@ internal fun catchUpTodayOf(
     val listedEvents = HashSet<String>()
     for ((daysAgo, shelf) in listOf(SportsResults.TODAY to CatchUpShelfKind.TODAY, SportsResults.YESTERDAY to CatchUpShelfKind.YESTERDAY)) {
         for (event in days[daysAgo].orEmpty()) {
-            if (!listedEvents.add(event.eventId)) continue
+            // An individual sport's event has no sides to name (CatchUp.select leaves it out too).
+            if (event.individual != null || !listedEvents.add(event.eventId)) continue
             add(shelf, eventEntry(event, byEvent[event.eventId].orEmpty()))
         }
     }
