@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive.matchday
 
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +50,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
@@ -58,6 +60,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveToasts
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.ui.screens.sportslive.CatchUpTodayEntry
 import com.nuvio.tv.ui.screens.sportslive.PublishSportsLiveBoardScores
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.spoilerStamp
@@ -70,6 +73,9 @@ import com.nuvio.tv.ui.screens.sportslive.SportsLiveStateAction
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveReminderAction
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveStateCard
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveViewModel
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveCatchUpViewModel
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveResultsViewModel
+import com.nuvio.tv.ui.screens.sportslive.rememberSportsLiveCatchUpToday
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveZapTarget
 import com.nuvio.tv.ui.screens.sportslive.mayDrawUnder
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniPlacement
@@ -106,7 +112,9 @@ internal fun MatchdayScreen(
     viewModel: SportsLiveViewModel = hiltViewModel(),
     playViewModel: SportsLivePlayViewModel = hiltViewModel(),
     scoresViewModel: SportsLiveScoresViewModel = hiltViewModel(),
-    remindersViewModel: SportsLiveRemindersViewModel = hiltViewModel()
+    remindersViewModel: SportsLiveRemindersViewModel = hiltViewModel(),
+    resultsViewModel: SportsLiveResultsViewModel = hiltViewModel(),
+    catchUpViewModel: SportsLiveCatchUpViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.screenState.collectAsStateWithLifecycle()
     val profileId by viewModel.activeProfileId.collectAsStateWithLifecycle(initialValue = null)
@@ -125,6 +133,32 @@ internal fun MatchdayScreen(
     PublishSportsLiveBoardScores(viewModel, feed)
     val keptBoard by viewModel.board.collectAsStateWithLifecycle()
     val board = keptBoard?.takeIf { it.spoilerStamp.mayDrawUnder(feed.spoilerStamp) }
+
+    // #263 (MD1): the pane the header pills chose, kept across the player for its profile; Catch Up is local, never a tab.
+    val paneState = rememberSaveable(saver = MatchdayPaneSaver) { MatchdayPaneState() }
+    paneState.forProfile(profileId)
+    val pane = paneState.shown()
+    val resumed = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
+    val catchUp = rememberSportsLiveCatchUpToday(
+        active = matchdayCatchUpActive(pane, resumed),
+        replays = uiState.tabs[SportsLiveTab.REPLAYS].orEmpty(),
+        feed = feed,
+        nowMs = uiState.nowMs.takeIf { it > 0L } ?: System.currentTimeMillis(),
+        resultsViewModel = resultsViewModel,
+        catchUpViewModel = catchUpViewModel
+    )
+    // The Catch Up card left for the player (focused again on the way back); a pill press starts the pane afresh.
+    var catchUpKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val livePillRequester = remember { FocusRequester() }
+    var focusLivePill by remember { mutableStateOf(0) }
+    val selectPane: (MatchdayPane) -> Unit = { next ->
+        if (next != pane) catchUpKey = null
+        paneState.select(next)
+    }
+    BackHandler(enabled = pane == MatchdayPane.CATCH_UP) {
+        if (paneState.back()) focusLivePill++
+    }
+    LaunchedEffect(focusLivePill) { if (focusLivePill > 0) focusWhenDrawn(livePillRequester) }
 
     // Set before the full guide opens on a tab: the guide's tab must not be taken back by the entry steps below.
     var leaving by remember { mutableStateOf(false) }
@@ -211,6 +245,15 @@ internal fun MatchdayScreen(
         }
     }
 
+    // #263 #344: a Catch Up replay plays full screen through the masked replay path (no zap session, so no mini player and
+    // the app-wide Hold OK sheet), behind the one play guard; its start is recorded first for resume.
+    val playCatchUp: (CatchUpTodayEntry) -> Unit = { entry ->
+        if (entry.replays.isNotEmpty() && viewModel.allowMatchdayPlay(entry.replays.first())) {
+            catchUp.start(entry)
+            playViewModel.playReplay(entry.replays, entry.title)
+        }
+    }
+
     // #986: afresh until the first key press, then held. A viewer who presses nothing gets the same hold once the first games
     // have been on screen for MATCHDAY_COLD_OPEN_MS (#1002: rows must not reflow under someone just looking).
     var keyPressed by remember { mutableStateOf(false) }
@@ -270,7 +313,9 @@ internal fun MatchdayScreen(
     val cardRequesters = remember { HashMap<String, FocusRequester>() }
     val columnState = remember { LazyListState() }
     val rowStates = remember { HashMap<MatchdayTier, LazyListState>() }
-    LaunchedEffect(target, epoch, applied) {
+    LaunchedEffect(target, epoch, applied, pane) {
+        // #263: Live now's focus steps only while Live now is shown; Catch Up places its own.
+        if (pane != MatchdayPane.LIVE_NOW) return@LaunchedEffect
         when (target) {
             MatchdayFocus.None -> Unit
             MatchdayFocus.FullGuide ->
@@ -295,7 +340,7 @@ internal fun MatchdayScreen(
     val restPlace = restKey?.let { layout?.placeOf(it) }
     LaunchedEffect(restPlace) {
         val now = layout ?: return@LaunchedEffect
-        if (keyPressed || !settled || restKey == null || restPlace == null || restPlace == lastFocusPlace[0]) return@LaunchedEffect
+        if (pane != MatchdayPane.LIVE_NOW || keyPressed || !settled || restKey == null || restPlace == null || restPlace == lastFocusPlace[0]) return@LaunchedEffect
         revealCard(now, restKey, state == MatchdayScreenState.NOTHING_LIVE, columnState, rowStates)
         focusWhenDrawn(cardRequesters.getOrPut(restKey) { FocusRequester() })
     }
@@ -320,7 +365,8 @@ internal fun MatchdayScreen(
     ) {
         MatchdayHeader(
             liveCount = layout?.liveCount ?: 0,
-            newRows = uiState.newLiveRows + (layout?.pending ?: 0),
+            // "N new" is Live now's.
+            newRows = if (pane == MatchdayPane.LIVE_NOW) uiState.newLiveRows + (layout?.pending ?: 0) else 0,
             onShowNew = {
                 startRefocus(false)
                 // #1058 F1: one reflow per press; the board's bump also lays out the games the held layout withheld.
@@ -331,8 +377,30 @@ internal fun MatchdayScreen(
                 }
             },
             onFullGuide = onFullGuide?.let { { openGuide(null, false) } },
-            fullGuideModifier = Modifier.focusRequester(fullGuideRequester)
+            fullGuideModifier = Modifier.focusRequester(fullGuideRequester),
+            pane = pane.takeIf { MATCHDAY_CATCH_UP_ON },
+            onPane = selectPane,
+            livePillModifier = Modifier.focusRequester(livePillRequester)
         )
+        if (pane == MatchdayPane.CATCH_UP) {
+            val today = catchUp.today
+            when {
+                today == null -> MatchdayLoading(slow = false, onRetry = {})
+                today.entries.isEmpty() -> SportsLiveStateCard(
+                    title = stringResource(R.string.sports_live_matchday_catch_up_empty),
+                    line = stringResource(R.string.sports_live_matchday_catch_up_empty_line),
+                    primary = SportsLiveStateAction(stringResource(R.string.sports_live_state_see_upcoming), { openGuide(SportsLiveTab.UPCOMING, false) })
+                )
+                else -> MatchdayCatchUpShelves(
+                    today = today,
+                    resumeAt = catchUp.resumeAt,
+                    onPlay = playCatchUp,
+                    restoreKey = catchUpKey,
+                    onRested = { catchUpKey = it }
+                )
+            }
+            return@Column
+        }
         val stateModifier = Modifier.focusRequester(stateRequester)
         when (state) {
             MatchdayScreenState.NO_ADDONS -> SportsLiveStateCard(
@@ -410,7 +478,7 @@ private val MatchdayFocusMemorySaver = listSaver<MatchdayFocusMemory, String>(
 )
 
 /** Takes focus once [requester] is on screen (a lazy item needs a frame or two after it was scrolled to). */
-private suspend fun focusWhenDrawn(requester: FocusRequester): Boolean {
+internal suspend fun focusWhenDrawn(requester: FocusRequester): Boolean {
     repeat(4) {
         withFrameNanos { }
         if (runCatching { requester.requestFocus() }.getOrDefault(false)) return true
@@ -482,19 +550,28 @@ private fun MatchdayHeader(
     newRows: Int,
     onShowNew: () -> Unit,
     onFullGuide: (() -> Unit)?,
-    fullGuideModifier: Modifier
+    fullGuideModifier: Modifier,
+    /** #263: the pane shown, null draws Live now's title with no pills (Catch Up rolled back). */
+    pane: MatchdayPane?,
+    onPane: (MatchdayPane) -> Unit,
+    livePillModifier: Modifier
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(bottom = SportsLiveTokens.Size.HeaderBottomGap),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.ButtonGap)
     ) {
-        Text(
-            text = stringResource(R.string.sports_live_tab_live_now),
-            style = SportsLiveTokens.style(SportsLiveTokens.Type.PageTitle),
-            color = Colors.TextPrimary,
-            maxLines = 1
-        )
+        if (pane == null) {
+            Text(
+                text = stringResource(R.string.sports_live_tab_live_now),
+                style = SportsLiveTokens.style(SportsLiveTokens.Type.PageTitle),
+                color = Colors.TextPrimary,
+                maxLines = 1
+            )
+        } else {
+            // OK picks a pill (never focus alone, #328: a plain OK path); the chosen one is filled.
+            MatchdayPanePill(R.string.sports_live_tab_live_now, pane == MatchdayPane.LIVE_NOW, livePillModifier) { onPane(MatchdayPane.LIVE_NOW) }
+        }
         if (liveCount > 0) {
             Box(Modifier.background(Colors.LiveRed.copy(alpha = 0.18f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp)) {
                 Text(
@@ -504,6 +581,9 @@ private fun MatchdayHeader(
                     maxLines = 1
                 )
             }
+        }
+        if (pane != null) {
+            MatchdayPanePill(R.string.sports_live_matchday_catch_up, pane == MatchdayPane.CATCH_UP, Modifier) { onPane(MatchdayPane.CATCH_UP) }
         }
         Box(Modifier.weight(1f))
         if (newRows > 0) {
@@ -518,6 +598,19 @@ private fun MatchdayHeader(
         }
     }
 }
+
+@Composable
+private fun MatchdayPanePill(label: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    SportsLiveButton(onClick = onClick, modifier = modifier, role = if (selected) SportsLiveButtonRole.PRIMARY else SportsLiveButtonRole.SECONDARY) {
+        Text(stringResource(label), style = SportsLiveTokens.style(SportsLiveTokens.Type.Button), maxLines = 1)
+    }
+}
+
+/** Saves [MatchdayPaneState] across the player. */
+private val MatchdayPaneSaver = listSaver<MatchdayPaneState, String>(
+    save = { it.save() },
+    restore = { MatchdayPaneState.restore(it) }
+)
 
 /** [game] is the one the mini player plays (or another addon's copy of it); [playing] is the mini player's game, null when it plays none. */
 internal fun isWatching(game: MatchdayGame, playing: SportsLiveItem?): Boolean =

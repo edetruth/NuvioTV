@@ -35,7 +35,7 @@ How to use this note (live.36, #1105):
 | Held final | `core HeldFinal.hides` via results and page models | finals held by the delay | show ESPN finals unheld | SportsLiveHeldFinalGuardTest |
 | Score block | `SportsLiveScoreDetails.kt`, `SportsLiveScoreboard.kt`, `SportsLiveScores.kt` | scoreline and "Score hidden" | draw a score without the gate | none yet |
 | Hidden tags | `SportsLiveTags` (core) via rows | score-derived tags only where the score shows | a tag from a raw score | none yet (tests Live35HiddenTagsTest) |
-| Catch Up today | `SportsLiveCatchUpToday.kt:catchUpTodayOf`, `SportsLiveCatchUp.kt:sportsLiveReplayTitle/sportsLiveMatchupTitle`, `SportsLiveResultsViewModel.kt:catchUpFinals` | Matchday Catch Up's score-free entries; a replay's title (ESPN matchup, else its own) | a score, note, clock or duration field on a Catch Up entry; an inline replay title | none yet (SportsLiveCatchUpTodayTest) |
+| Catch Up today | `SportsLiveCatchUpToday.kt:catchUpTodayOf`, `SportsLiveCatchUp.kt:sportsLiveReplayTitle/sportsLiveMatchupTitle`, `SportsLiveResultsViewModel.kt:catchUpFinals`, `SportsLiveCatchUp.kt:rememberSportsLiveCatchUpToday` (the glue Matchday calls), `matchday/MatchdayCatchUp.kt` (pane, OK, word), `matchday/MatchdayCatchUpPane.kt` | Matchday Catch Up's score-free entries; a replay's title (ESPN matchup, else its own) | a score, note, clock or duration field on a Catch Up entry; an inline replay title; a score type in matchday/ | MatchdaySeamTest (Catch Up route), SportsLiveCatchUpTodayTest |
 | Matchday seam | `matchday/*`, `matchday/MatchdayStatus.kt` | Matchday look in own files, one score feed | raw score reads in Matchday | MatchdaySeamTest |
 
 ## Time and day bucketing, agenda

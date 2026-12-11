@@ -69,7 +69,12 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   replay no game matched goes to Other replays when it starts on Today or Yesterday. A card has no score, note, clock or
   duration under any setting (#1249): ESPN's "Away at Home" or the replay's own title with any result masked, ESPN logos
   without records, no addon art. Scores Off: no finals, replays listed masked. Nothing drawn before the setting is read.
-  Team folders never. OK on a replay plays it full screen through the masked replay path (#344).
+  Team folders never. OK on a replay plays it full screen through the masked replay path (#344), no zap session (no mini
+  player; Hold OK is the app-wide sheet); OK on a final with no replay says its word. Cards: the word ("Replay", "Resume
+  12:34", "Final · No replay yet") then the teams. Pills pick on OK only; the chosen pill is filled; "N new" is Live now's.
+  Back on Catch Up returns to Live now (focus on its pill). The pane is kept across the player (focus back on the card
+  left) and resets to Live now for another profile; finals load only while Catch Up is shown and the screen resumed.
+  "Nothing to catch up on" with See upcoming when there is nothing. Rollback: `MATCHDAY_CATCH_UP_ON`.
 - Channels and other streams are never on the stage or in a shelf (#330). Followed teams come first through Classic's order;
   with no followed team there is no empty shelf and no gate (#333).
 - **Zap lineup** (#342): OK on a card opens the player with CH+ / CH- (and the panel and guide) walking the games as Matchday

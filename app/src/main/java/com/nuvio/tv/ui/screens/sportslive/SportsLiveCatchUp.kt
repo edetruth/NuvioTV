@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import com.nuvio.tv.core.sportslive.scores.EspnDay
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
@@ -119,6 +124,56 @@ internal fun sportsLiveMatchupTitle(context: Context, event: ScoreSnapshot): Str
  */
 internal fun sportsLiveReplayTitle(context: Context, item: SportsLiveItem, match: ScoreSnapshot?): String =
     match?.let { sportsLiveMatchupTitle(context, it) } ?: singleLineTitle(item)
+
+/**
+ * #263 (MD1): Matchday's Catch Up as shown now. Built here, outside matchday/, so no score-bearing type reaches the Matchday
+ * files (MatchdaySeamTest): they get only [CatchUpToday]'s score-free entries. [today] null: nothing drawn yet (not shown,
+ * or the Scores setting or the finals not read: fail closed). [resumeAt]: where an entry's replay picks up (as the Replays
+ * tab keys it); [start]: records the replay started under its one key before it plays (Catch up's resume and watched marks).
+ */
+internal class SportsLiveCatchUpTodayUi(
+    val today: CatchUpToday?,
+    val resumeAt: (CatchUpTodayEntry) -> Long?,
+    val start: (CatchUpTodayEntry) -> Unit
+)
+
+/**
+ * Catch Up's inputs while [active] (#263): Today's and Yesterday's finals and the replays' strict games from the Results
+ * view model (loaded only while active), the Replays bucket [replays], and the one score feed's Scores setting and
+ * protection, read on every rebuild (never a kept copy).
+ */
+@Composable
+internal fun rememberSportsLiveCatchUpToday(
+    active: Boolean,
+    replays: List<SportsLiveItem>,
+    feed: SportsLiveScoreFeed,
+    nowMs: Long,
+    resultsViewModel: SportsLiveResultsViewModel,
+    catchUpViewModel: SportsLiveCatchUpViewModel
+): SportsLiveCatchUpTodayUi {
+    LaunchedEffect(replays) { resultsViewModel.setReplays(replays) }
+    LaunchedEffect(active) { resultsViewModel.setCatchUpActive(active) }
+    DisposableEffect(resultsViewModel) { onDispose { resultsViewModel.setCatchUpActive(false) } }
+    val finals by resultsViewModel.catchUpFinals.collectAsStateWithLifecycle()
+    val matches by resultsViewModel.replayMatches.collectAsStateWithLifecycle()
+    val resume by catchUpViewModel.resume.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val day = EspnDay.of(nowMs)
+    val today = remember(active, finals, replays, matches, feed.mode, feed.protection, day) {
+        val loaded = finals
+        if (!active || loaded == null) null
+        else catchUpTodayOf(loaded, replays, matches, feed.mode, feed.protection, nowMs) { sportsLiveMatchupTitle(context, it) }
+    }
+    return SportsLiveCatchUpTodayUi(
+        today = today,
+        resumeAt = { entry ->
+            entry.replays.firstOrNull()?.let { first -> sportsLiveReplayPlace(entry.replays, matches[first.streamKey], resume).resumeAt }
+        },
+        start = { entry ->
+            entry.replays.firstOrNull()?.let { first -> catchUpViewModel.startReplay(entry.replays, matches[first.streamKey]) }
+        }
+    )
+}
 
 /** The Game page for a catch-up item: its replay, the score behind Reveal whatever the Scores setting. */
 internal fun catchUpGameRequest(item: CatchUpItem): SportsLiveGameRequest =
