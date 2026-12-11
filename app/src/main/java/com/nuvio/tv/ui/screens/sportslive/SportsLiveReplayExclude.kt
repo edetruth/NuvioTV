@@ -519,13 +519,30 @@ class SportsLiveSettledScene<T : Any>(
     private val stamp: () -> SportsLiveReplayGate.Stamp = SportsLiveReplayGate::stamp
 ) {
     private var value: T? = null
+    private var settledAt: SportsLiveReplayGate.Stamp? = null
+    // The key of the scene the last gate change withdrew, until another scene is settled.
+    private var withdrawn: Any? = null
+    private var hasWithdrawn = false
 
     @Suppress("UNUSED_PARAMETER")
-    operator fun get(index: Int): T? = value
+    operator fun get(index: Int): T? {
+        val scene = value ?: return null
+        if (settledAt == stamp()) return scene
+        withdrawn = key(scene)
+        hasWithdrawn = true
+        value = null
+        settledAt = null
+        return null
+    }
 
     @Suppress("UNUSED_PARAMETER")
     operator fun set(index: Int, scene: T?) {
+        get(0)
+        if (scene != null && hasWithdrawn && key(scene) == withdrawn) return
+        withdrawn = null
+        hasWithdrawn = false
         value = scene
+        settledAt = scene?.let { stamp() }
     }
 }
 
