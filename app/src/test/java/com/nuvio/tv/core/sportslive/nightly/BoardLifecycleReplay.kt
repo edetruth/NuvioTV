@@ -20,7 +20,6 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -149,15 +148,6 @@ internal class BoardLifecycleReplay(
                 else -> null
             }
         }
-
-        /**
-         * The repository's published Finished-line set (`finishedEndable`, #984 r2-r5 on l37-984), or null on a tip
-         * without one. Only for the reference proof; G1's per-card rule is passed as [endable] directly.
-         */
-        @Suppress("UNCHECKED_CAST")
-        fun publishedEndable(repo: LiveScoresRepository): Set<String>? =
-            repo.javaClass.methods.firstOrNull { it.name == "getFinishedEndable" && it.parameterCount == 0 }
-                ?.let { (it.invoke(repo) as StateFlow<Set<String>>).value }
 
         /**
          * A feed-lab step as a [Step]: an ANSWERED board gives its league's games of that ESPN day, a FAILING or PAUSED

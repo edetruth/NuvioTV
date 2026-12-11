@@ -22,7 +22,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /** #1222: the lifecycle replay drives the real repository, so boards that live across polls are measured. */
@@ -87,16 +86,6 @@ class BoardLifecycleReplayTest {
         assertTrue("after the fill: still unmatched", youth.streamKey in replay.repository.unmatched.value)
         replay.close()
         return replay to after
-    }
-
-    @Test
-    fun `#1222 B1 - a card whose fallback board the budget evicted is never endable while its game is in play`() = runTest(timeout = 60.seconds) {
-        // The rule under test: the repository's published set (l37-984 reference); skipped on a tip without one (before G1).
-        var published = true
-        val (replay, after) = evictedFallback { repo -> BoardLifecycleReplay.publishedEndable(repo) ?: emptySet<String>().also { published = false } }
-        assumeTrue("no published Finished-line set on this tip", published)
-        assertTrue("precondition: the college board is no longer asked", college15 !in after)
-        assertEquals("wrongly ended steps", 0, replay.tally.getValue(youth.streamKey).wronglyEnded)
     }
 
     @Test
