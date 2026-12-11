@@ -165,6 +165,14 @@ fun sportsLiveKeyAfterRemoval(previousKeys: List<String>, currentKeys: List<Stri
         ?: currentKeys.first()
 }
 
+/**
+ * #1266: focus on the already selected tab (the tab row, [sameTab]) clears the focused card (BUG8: the tab row shows the
+ * list's own first game). Not before the return from another screen ran ([returnHandled] false, [SportsLiveSectionFocusEffects]):
+ * back from Details the tab row holds focus while the board is rebuilt, and clearing then lost the card left, so
+ * the stage showed the first game (the player return survived on the game played).
+ */
+internal fun sportsLiveTabFocusClearsCard(sameTab: Boolean, returnHandled: Boolean): Boolean = sameTab && returnHandled
+
 /** What a change of the listed cards (same tab and filter) does to the focused card ([sportsLiveListChange]). */
 internal sealed interface SportsLiveListChange {
     /** The list is still being built: no change, the focused card and the list last shown stay. */

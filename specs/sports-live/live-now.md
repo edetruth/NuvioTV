@@ -258,6 +258,7 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   LIVE marks, scores or clocks a game may have left meanwhile (#610).
   Those loading rows are no change to the list: once the rows are back, focus and the stage return to the card left,
   else its nearest row still listed, never the tab row or the first row (#1226, `sportsLiveListChange`).
+  Focus landing on the tab row before that return ran does not clear the card left (#1266, `sportsLiveTabFocusClearsCard`).
   Back from Settings after it hid more scores (Show to Hide, my teams only or Never show; Hide to Never show; a my-teams
   switch on), the list kept from before is never drawn, not for a frame: loading rows for about one build, on whichever
   tab the section is on (#954, rule in [Scores modes](/sports-live/scores-modes.md)). Any other return draws as before.

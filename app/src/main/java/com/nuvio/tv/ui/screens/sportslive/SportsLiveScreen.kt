@@ -1356,8 +1356,7 @@ private fun SportsLiveContent(
     val returnHandledState = remember { mutableStateOf(false) }
     // The list's rows as the user left this screen (BUG-E): a watched game gone from it hands focus to its nearest row.
     val leftKeysState = rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
-    val leftKeys by leftKeysState
-    val keysBeforeReturn = remember { leftKeys }
+    val keysBeforeReturn = remember { leftKeysState.value }
     // A refresh or an ended verdict can drop the focused card ([SportsLiveSectionFocusEffects]): the list last shown.
     // #1226: back onto a list still being built (after 90 s, #610), the list as it was left.
     val shownListingState = remember { mutableStateOf(filterKey to if (boardPending) keysBeforeReturn else itemKeys) }
@@ -1505,6 +1504,7 @@ private fun SportsLiveContent(
         listHasFocusState = listHasFocusState,
         paneHasFocusState = paneHasFocusState,
         focusedCardKeyState = focusedCardKeyState,
+        returnHandledState = returnHandledState,
         stripStageKeyState = stripStageKeyState,
         channelBarHasFocusState = channelBarHasFocusState,
         countriesOpenState = countriesOpenState,
