@@ -115,7 +115,7 @@ internal fun catchUpTodayOf(
             CatchUpTodayEntry(
                 key = "r|${item.streamKey}",
                 kind = CatchUpTodayKind.REPLAY,
-                title = hiddenReplayText(singleLineTitle(item)).orEmpty(),
+                title = singleLineTitle(item),
                 league = null,
                 startMs = start,
                 logoArt = null,
