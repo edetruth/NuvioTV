@@ -24,6 +24,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveChannelBrowseKind
 import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
 import com.nuvio.tv.core.sportslive.SportsLiveAddSportPrompt
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.scores.ProtectedGame
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.core.sportslive.scores.MySport
 import com.nuvio.tv.core.sportslive.scores.MySports
@@ -2313,8 +2314,10 @@ class SportsLiveViewModelTest {
     )
 
     /** The section with the hover preview on and [previewGame] focused on Live now; [scores] published first when not null. */
-    private fun TestScope.previewSection(scores: SportsLiveBoardScores?): Pair<SportsLiveViewModel, SportsLivePreviewState.Playing> {
-        val game = previewGame()
+    private fun TestScope.previewSection(
+        scores: SportsLiveBoardScores?,
+        game: SportsLiveItem = previewGame()
+    ): Pair<SportsLiveViewModel, SportsLivePreviewState.Playing> {
         nextLoad = load(listOf(game))
         val stream = dualStream("a")
         val viewModel = SportsLiveViewModel(
@@ -2415,6 +2418,35 @@ class SportsLiveViewModelTest {
         val (viewModel, playing) = previewSection(
             SportsLiveBoardScores(scores = mapOf(game.streamKey to previewSnapshot(protected = false)), mode = ScoresMode.SHOW)
         )
+        assertEquals(playing, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    /** A Watch later save of Celtics vs Knicks (no my-teams protection, no followed teams). */
+    private fun savedOnly(home: String = "Boston Celtics", away: String = "New York Knicks") = SpoilerProtection(
+        games = listOf(ProtectedGame("1", home, away, NOW, savedAtMs = NOW)), nowMs = NOW
+    )
+
+    @Test
+    fun `hover preview stays on the art for a Watch later game with no score snapshot (1299 r2-a)`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val (viewModel, _) = previewSection(SportsLiveBoardScores(mode = ScoresMode.SHOW, protection = savedOnly()))
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `hover preview stays on the art for a card without sides while a game is saved for later (1299 r2-b)`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val game = item("a", isLive = true, sport = "Basketball", name = "NBA Tonight")
+        assertEquals(null, game.teams)
+        val (viewModel, _) = previewSection(SportsLiveBoardScores(mode = ScoresMode.SHOW, protection = savedOnly()), game)
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `hover preview plays an unmatched game while a different game is saved for later (1299 r2-c)`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val protection = savedOnly(home = "Los Angeles Lakers", away = "Miami Heat")
+        val (viewModel, playing) = previewSection(SportsLiveBoardScores(mode = ScoresMode.SHOW, protection = protection))
         assertEquals(playing, viewModel.preview.value)
         viewModel.onScreenVisible(false)
     } }
