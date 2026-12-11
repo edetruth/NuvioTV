@@ -9,11 +9,19 @@ import com.nuvio.tv.core.sportslive.scores.ScoreFeed
 import com.nuvio.tv.core.sportslive.scores.ScoreProvider
 import com.nuvio.tv.core.sportslive.scores.ScoreSettings
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoreTeam
 import com.nuvio.tv.core.sportslive.scores.ScoreboardResult
+import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.WatchingNow
 import com.nuvio.tv.domain.model.SportsLiveItem
+import com.nuvio.tv.ui.screens.sportslive.ScoreboardGroup
+import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoard
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardInputs
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardScores
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveTab
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.coroutines.EmptyCoroutineContext
@@ -67,6 +75,25 @@ internal class BoardLifecycleReplay(
         override fun toString() = "wrong=$wronglyEnded right=$rightEnded lost=$lost moved=$moved"
     }
 
+    /**
+     * #1287 (MD3 #1219 merge gate): what the classic board READS per step, not what the Finished rule does. Per step the
+     * classic Live now board is built ([SportsLiveBoard.build], the repository's scores, unmatched and awaiting sets, Scores
+     * Show) and each row is read. [redWithoutEspn]: row-steps drawn red LIVE while no strict ESPN IN match
+     * ([ScoreChips.matchedEvent], the board's own matcher) exists for the card (must be 0 after #1219). [moves]: row-steps
+     * whose (group, red) differs from the card's previous tracked step. [redKeys]: the offending cards, for the report.
+     */
+    class LabelTally {
+        var rowSteps = 0
+        var red = 0
+        var redWithoutEspn = 0
+        var moves = 0
+        val redKeys = LinkedHashSet<String>()
+        override fun toString() = "rowSteps=$rowSteps red=$red redWithoutEspn=$redWithoutEspn moves=$moves"
+    }
+
+    val labels = LabelTally()
+    private val labelBefore = HashMap<String, Pair<ScoreboardGroup, Boolean>>()
+
     private var current: Step? = null
 
     /** Every board the repository asked, in order. */
@@ -119,8 +146,41 @@ internal class BoardLifecycleReplay(
             if (!ends && state == ScoreState.POST && key in unmatched) counts.lost++
             if (!ends && key in endableBefore) counts.moved++
         }
+        readLabels(step.cards)
         endableBefore = now.filterTo(HashSet()) { key -> step.cards.any { it.streamKey == key } }
         return now
+    }
+
+    private fun readLabels(cards: List<SportsLiveItem>) {
+        val scores = repository.scores.value
+        val board = SportsLiveBoard.build(
+            SportsLiveBoardInputs(
+                tab = SportsLiveTab.LIVE_NOW, filter = null, items = cards,
+                scores = SportsLiveBoardScores(scores = scores, mode = ScoresMode.SHOW),
+                ended = emptyMap(), unmatched = repository.unmatched.value, awaiting = repository.awaiting.value,
+                excitement = emptyMap(), followed = emptyList(), clockMs = clock(), logoRevision = 0
+            ),
+            zone = ZoneId.of("UTC")
+        )
+        val seen = HashSet<String>()
+        for (row in board.rows.orEmpty()) {
+            if (row.item.isChannel) continue
+            val key = row.item.streamKey
+            seen += key
+            val red = redLive(row)
+            val label = row.group to red
+            labels.rowSteps++
+            if (red) {
+                labels.red++
+                if (ScoreChips.matchedEvent(row.item, scores[key])?.state != ScoreState.IN) {
+                    labels.redWithoutEspn++
+                    labels.redKeys += key
+                }
+            }
+            labelBefore[key]?.let { if (it != label) labels.moves++ }
+            labelBefore[key] = label
+        }
+        labelBefore.keys.retainAll(seen)
     }
 
     /** Stops tracking, so no poller outlives the test. */
@@ -130,6 +190,18 @@ internal class BoardLifecycleReplay(
     }
 
     companion object {
+        private val redLiveGetter = runCatching { ScoreboardRow::class.java.getMethod("getRedLive") }.getOrNull()
+
+        /** True once the build under test has the one-label rule (#1219, `ScoreboardRow.redLive`). */
+        val readsRedLive: Boolean get() = redLiveGetter != null
+
+        /**
+         * The seam: a row drawn red LIVE. Reads `redLive` when the build has it (#1219); before it, the drawing rule of
+         * the classic board (every LIVE-group row is red: row fill, league tag, count). Delete the fallback once it lands.
+         */
+        fun redLive(row: ScoreboardRow): Boolean =
+            redLiveGetter?.invoke(row) as? Boolean ?: (row.group == ScoreboardGroup.LIVE)
+
         private val BREAK = Regex("[^a-z0-9]+")
 
         fun words(text: String): Set<String> = text.lowercase().split(BREAK).filterTo(HashSet()) { it.length > 2 }
