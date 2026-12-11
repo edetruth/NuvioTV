@@ -486,6 +486,11 @@ internal class SportsLiveBoardCache(
     @Synchronized
     fun has(tab: SportsLiveTab, filter: String?): Boolean = entries.containsKey(viewOf(tab, filter, null))
 
+    /** #608: the board kept for [inputs]' view with the inputs it was built from, when built at most [maxAgeMs] ago. */
+    @Synchronized
+    fun keptFor(inputs: SportsLiveBoardInputs, maxAgeMs: Long): Pair<SportsLiveBoard, SportsLiveBoardInputs>? =
+        entries[viewOf(inputs)]?.takeIf { now() - it.builtAtMs <= maxAgeMs }?.let { it.board to it.inputs }
+
     companion object {
         const val MAX_VIEWS = 8
 

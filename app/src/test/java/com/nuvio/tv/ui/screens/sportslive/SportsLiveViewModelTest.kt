@@ -723,6 +723,127 @@ class SportsLiveViewModelTest {
         assertEquals("nothing changed: no build", built, builds)
     }
 
+    /** #608: a view model on Live now with Upcoming's [soon] game, Scores on, its board collected as the screen does. */
+    private fun TestScope.upcomingViewModel(
+        unmatched: Flow<Set<String>> = flowOf(emptySet()),
+        hidden: Flow<Set<String>> = flowOf(emptySet())
+    ): SportsLiveViewModel {
+        nextLoad = load(listOf(item("live", isLive = true, sport = "Soccer", name = "A vs B"), soonGame))
+        val viewModel = SportsLiveViewModel(
+            repo, unmatchedScores = unmatched, hiddenTitles = hidden, hideTitle = {},
+            computeDispatcher = StandardTestDispatcher(testScheduler, name = "compute")
+        )
+        viewModel.nowMs = { NOW }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        backgroundScope.launch { viewModel.board.collect {} }
+        viewModel.setBoardScores(SportsLiveBoardScores(mode = ScoresMode.SHOW))
+        advanceUntilIdle()
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.board.value!!.tab)
+        return viewModel
+    }
+
+    private val soonGame = item("soon", isLive = false, sport = "Soccer", startMs = NOW + 10 * MINUTE, name = "C vs D")
+
+    @Test
+    fun `Upcoming's cold open waits for its Today, and a quick hop off and back still lands it (608)`() = runTest {
+        val viewModel = upcomingViewModel()
+        // No score answered for today's game yet: its board waits (loading rows meanwhile).
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        advanceTimeBy(500)
+        runCurrent()
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.board.value!!.tab)
+        // A hop off Upcoming and back brings the same inputs: the new visit still builds (or reuses) and lands it.
+        viewModel.selectTab(SportsLiveTab.LIVE_NOW)
+        runCurrent()
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        runCurrent()
+        advanceTimeBy(UPCOMING_HOLD_MS + 1)
+        runCurrent()
+        assertEquals(SportsLiveTab.UPCOMING, viewModel.board.value!!.tab)
+        assertEquals(listOf("soon"), viewModel.board.value!!.items.map { it.id })
+    }
+
+    @Test
+    fun `Upcoming shows once its Today is answered, and a warm open shows at once (608)`() = runTest {
+        val unmatched = MutableStateFlow<Set<String>>(emptySet())
+        val viewModel = upcomingViewModel(unmatched = unmatched)
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        runCurrent()
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.board.value!!.tab)
+        // The feeds confirm they do not have it: answered, shown before the hold runs out.
+        unmatched.value = setOf(soonGame.streamKey)
+        runCurrent()
+        assertEquals(SportsLiveTab.UPCOMING, viewModel.board.value!!.tab)
+        advanceUntilIdle()
+
+        viewModel.selectTab(SportsLiveTab.LIVE_NOW)
+        advanceUntilIdle()
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        runCurrent()
+        assertEquals(SportsLiveTab.UPCOMING, viewModel.board.value!!.tab)
+    }
+
+    @Test
+    fun `a setting change while Upcoming's cold open waits never leaves it on loading rows (608)`() = runTest {
+        val hidden = MutableStateFlow<Set<String>>(emptySet())
+        val viewModel = upcomingViewModel(hidden = hidden)
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        runCurrent()
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.board.value!!.tab)
+        // A title hidden that is on no list: the kept boards drop, Upcoming's inputs stay the same.
+        hidden.value = setOf("Elsewhere vs Nowhere")
+        runCurrent()
+        advanceTimeBy(UPCOMING_HOLD_MS + 1)
+        runCurrent()
+        assertEquals(SportsLiveTab.UPCOMING, viewModel.board.value!!.tab)
+    }
+
+    @Test
+    fun `Live now chosen as Upcoming's hold runs out stays Live now (608)`() = runTest {
+        val viewModel = upcomingViewModel()
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        advanceTimeBy(UPCOMING_HOLD_MS - 1)
+        runCurrent()
+        viewModel.selectTab(SportsLiveTab.LIVE_NOW)
+        advanceUntilIdle()
+        assertEquals(SportsLiveTab.LIVE_NOW, viewModel.board.value!!.tab)
+    }
+
+    @Test
+    fun `Upcoming never re-sorts in a visit, a new game shows on the next open or a refresh (608)`() = runTest {
+        val unmatched = MutableStateFlow<Set<String>>(emptySet())
+        val viewModel = upcomingViewModel(unmatched = unmatched)
+        unmatched.value = setOf(soonGame.streamKey)
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        advanceUntilIdle()
+        assertEquals(listOf("soon"), viewModel.board.value!!.items.map { it.id })
+
+        // A new game earlier than the one shown lands while Upcoming is open: it waits, nothing moves.
+        val early = item("early", isLive = false, sport = "Soccer", startMs = NOW + 5 * MINUTE, name = "E vs F")
+        nextLoad = load(listOf(item("live", isLive = true, sport = "Soccer", name = "A vs B"), soonGame, early))
+        latestFlow.value = nextLoad
+        advanceUntilIdle()
+        assertEquals(listOf("early", "soon"), viewModel.uiState.value.visibleItems.map { it.id }.sorted())
+        assertEquals(listOf("soon"), viewModel.board.value!!.items.map { it.id })
+
+        // Refresh asked for: shown as built.
+        viewModel.refresh(force = true)
+        advanceUntilIdle()
+        assertEquals(listOf("early", "soon"), viewModel.board.value!!.items.map { it.id })
+
+        // The next open (other games than the kept board's): as built too.
+        val later = item("later", isLive = false, sport = "Soccer", startMs = NOW + 30 * MINUTE, name = "G vs H")
+        viewModel.selectTab(SportsLiveTab.LIVE_NOW)
+        advanceUntilIdle()
+        nextLoad = load(listOf(item("live", isLive = true, sport = "Soccer", name = "A vs B"), soonGame, early, later))
+        latestFlow.value = nextLoad
+        advanceUntilIdle()
+        viewModel.selectTab(SportsLiveTab.UPCOMING)
+        advanceTimeBy(UPCOMING_HOLD_MS + 1)
+        advanceUntilIdle()
+        assertEquals(listOf("early", "soon", "later"), viewModel.board.value!!.items.map { it.id })
+    }
+
     @Test
     fun `no board is published before the first list, so a cold open never reads Nothing live`() = runTest {
         // live.26 TV: a Live now board built from the placeholder or loading state (no rows) was still the board shown
