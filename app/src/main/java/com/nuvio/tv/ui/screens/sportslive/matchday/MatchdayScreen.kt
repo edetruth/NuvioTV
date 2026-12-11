@@ -269,8 +269,12 @@ internal fun MatchdayScreen(
     // #990: another profile drops the held layout.
     // #1028: "N new" also lays out the games a held layout withheld ([applied] counts its presses).
     var applied by remember { mutableStateOf(0) }
-    val layout = remember(hub, epoch, feed.spoilerStamp, held, profileId, applied) {
-        holder.update(hub, epoch, feed.spoilerStamp, held, profileId, applied)
+    // #1292: a game's row is its league, the tag Classic draws (the game identity's).
+    val sportWord = com.nuvio.tv.ui.screens.sportslive.rememberSportWord()
+    val layout = remember(hub, epoch, feed.spoilerStamp, held, profileId, applied, sportWord) {
+        holder.update(hub, epoch, feed.spoilerStamp, held, profileId, applied) { row ->
+            com.nuvio.tv.ui.screens.sportslive.GameIdentities.of(row, sportWord, com.nuvio.tv.core.sportslive.SportsLiveSportKind.plainTagOf(row.item)).tag
+        }
     }
     SideEffect { zapLineup = layout?.zapLineup() }
     val coldOpenArmed = matchdayColdOpenArmed(layout)
@@ -312,7 +316,7 @@ internal fun MatchdayScreen(
     val stateRequester = remember { FocusRequester() }
     val cardRequesters = remember { HashMap<String, FocusRequester>() }
     val columnState = remember { LazyListState() }
-    val rowStates = remember { HashMap<MatchdayTier, LazyListState>() }
+    val rowStates = remember { HashMap<MatchdayRowKey, LazyListState>() }
     LaunchedEffect(target, epoch, applied, pane) {
         // #263: Live now's focus steps only while Live now is shown; Catch Up places its own.
         if (pane != MatchdayPane.LIVE_NOW) return@LaunchedEffect
@@ -492,7 +496,7 @@ private suspend fun revealCard(
     key: String,
     nothingLive: Boolean,
     columnState: LazyListState,
-    rowStates: MutableMap<MatchdayTier, LazyListState>
+    rowStates: MutableMap<MatchdayRowKey, LazyListState>
 ) {
     when (val place = layout.placeOf(key)) {
         null -> Unit
@@ -503,7 +507,7 @@ private suspend fun revealCard(
                 columnState.scrollToItem(item)
                 withFrameNanos { }
             }
-            val row = rowStates.getOrPut(layout.shelves[place.shelf].tier) { LazyListState() }
+            val row = rowStates.getOrPut(layout.shelves[place.shelf].key) { LazyListState() }
             if (row.layoutInfo.visibleItemsInfo.none { it.index == place.index }) row.scrollToItem(place.index)
         }
     }
@@ -627,7 +631,7 @@ private fun MatchdayBody(
     lastFocusPlace: Array<MatchdayPlace?>,
     cardRequesters: MutableMap<String, FocusRequester>,
     columnState: LazyListState,
-    rowStates: MutableMap<MatchdayTier, LazyListState>,
+    rowStates: MutableMap<MatchdayRowKey, LazyListState>,
     onCardFocus: (ScoreboardRow?) -> Unit
 ) {
     val strings = rememberGameStatusStrings()
@@ -678,12 +682,14 @@ private fun MatchdayBody(
         }
         if (nothingLive) item(key = "nothing-live", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.NOTE) { MatchdayNote(stringResource(R.string.sports_live_matchday_nothing_live)) }
         layout.shelves.forEach { shelf ->
-            item(key = "shelf:${shelf.tier}", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.ROW) {
+            item(key = "shelf:${shelf.key}", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.ROW) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val name = when (shelf.tier) {
-                        MatchdayTier.LIVE -> stringResource(R.string.sports_live_matchday_shelf_live)
-                        MatchdayTier.PROBABLY_LIVE -> stringResource(R.string.sports_live_probably_live)
-                        else -> stringResource(R.string.sports_live_matchday_shelf_soon)
+                    // M4-A (#1292): rows by key; titles, subtitles and All N are M4-B's.
+                    val name = when (val key = shelf.key) {
+                        MatchdayRowKey.YourTeams -> stringResource(R.string.sports_live_your_teams_title)
+                        is MatchdayRowKey.League -> key.tag
+                        MatchdayRowKey.MoreLive -> stringResource(R.string.sports_live_more_live_title)
+                        MatchdayRowKey.Soon -> stringResource(R.string.sports_live_matchday_shelf_soon)
                     }
                     // #1002: a shelf that runs off the screen says how many games it holds.
                     val count = matchdayShelfCount(shelf.games.size)
@@ -693,7 +699,7 @@ private fun MatchdayBody(
                         color = Colors.TextPrimary
                     )
                     LazyRow(
-                        state = rowStates.getOrPut(shelf.tier) { LazyListState() },
+                        state = rowStates.getOrPut(shelf.key) { LazyListState() },
                         modifier = Modifier.matchdayFocusRoom(endRoom = 0.dp),
                         contentPadding = PaddingValues(SportsLiveTokens.Focus.MatchdayRoom),
                         horizontalArrangement = Arrangement.spacedBy(SportsLiveTokens.Matchday.CardGap)

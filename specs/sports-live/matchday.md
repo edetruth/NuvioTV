@@ -41,6 +41,9 @@ sources:
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/matchday/MatchdayCards.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/SportsLiveFace.kt
   - resource: notes:docs/design/matchday/principles.md
+  - resource: issue:#1292
+  - resource: issue:#1293
+  - resource: notes:m4-design-rev-20261210.md
 ---
 
 # Purpose
@@ -54,10 +57,12 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
 # What it shows
 - **Header**: `Live Now`, `LIVE N` (confirmed games on screen only, so it drops when the stage game ends), `N new` (when new
   games arrived while browsing; OK applies them), `Full guide`.
-- **Stage**: a focusable poster card (165 dp, #1316) for one game: the first confirmed-live game of Classic's order (followed teams first),
-  fixed for the visit. It does not follow focus and its game is not repeated in a shelf. No confirmed game: no stage. A protected
+- **Stage** (main card): a focusable poster card (165 dp, #1316) for one confirmed-live game (#1293): a followed team's game first; else the
+  highest pre-game big-game rating (`BigGame.pregameScore`: ranks, records, playoffs, national channel, event note, tennis rankings and
+  round; never a score, margin, clock, spread, standings or the followed boost, so it is the same before kickoff and in play and under
+  every Scores mode); a tie or nothing rated: Classic's order. Probably live never. Fixed for the visit. It does not follow focus and its game is not repeated in a shelf. No confirmed game: no stage. A protected
   game may be on it, with no score and no clock. OK plays; nothing plays by itself.
-- **Shelves** (cards 235 x 97 dp with an 11 dp gap, 13.5 sp team names and 10 sp status or league lines, all from `SportsLiveTokens.Matchday` and `Type.Matchday*` = the design's px / 2 (#1316, #1291), focus lift 1.055, a shelf clips at the 48 dp safe edge so the peeking 4th card never shows past it, shelf titles near-white and black weight, lazy rows with stable keys): **Live**, **Probably live**, **Starting soon**; none empty. Each card
+- **Shelves** (cards 235 x 97 dp with an 11 dp gap, 13.5 sp team names and 10 sp status or league lines, all from `SportsLiveTokens.Matchday` and `Type.Matchday*` = the design's px / 2 (#1316, #1291), focus lift 1.055, a shelf clips at the 48 dp safe edge so the peeking 4th card never shows past it, shelf titles near-white and black weight, lazy rows with stable keys), by row key (M4-A, #1292), none empty, each game in exactly one: **Your teams** (every followed game live, Probably live or soon; absent with no follows), then **one row per league** (the game identity's tag, `boardTagText`'s; rows in order of the league's first appearance in Classic's order; only leagues with 2+ games left after the stage and Your teams), **More live** (leagues left with one game and games with no tag, owner 2026-12-11), **Starting soon** (not followed). Inside a row: confirmed, then Probably live, then soon; then the pre-game rating; then Classic's order (no score is a sort key). The row titles are the tag or the row's name; subtitles, `n of N` and All N come with M4-B. Each card
   is worded by its own tier (`matchdayStatusOf`), never its shelf's: only a confirmed game reads LIVE or shows a score and clock; a
   listed-live game with no ESPN match reads "Probably live" with its start; hidden or protected: "Score hidden", no clock; a game
   that ended while on screen reads "Ended" in place; one called off while on screen keeps its card with ESPN's word (Postponed,
@@ -173,6 +178,8 @@ from the row's own chip, never a raw event. One score feed and the section's own
 * Cold open: lay out afresh until the first key press (2026-12-08, #986)
 * Matchday judges Classic's list with option A (confirmed = ESPN in play and matched) for good; "the ESPN-first list must be the default first" is dropped from the default gate. The gate becomes: classic list plus option A, the replay gate, a TV pass on the release list, the screen wording alignment (live.38) and the #1209 return fix (owner, 2026-12-10, #1104, #955)
 * Catch Up (owner 2026-12-10, #263): Today + Yesterday shelves; Classic's five catch-up places stay until Matchday is the default (M11); Reveal result in Hold OK and the duration/OT tells of the player wait for the live.39 spoiler model (#710)
+* Rows: Your Teams, one per league in Classic's order, More live, Starting soon; main card = followed confirmed game, else highest pre-game rating, else Classic's first (owner 2026-12-10 "Yes to all", #1292 #1293)
+* Leagues with only one live game (counted after the main card and Your Teams took theirs) share one "More live" row (owner 2026-12-11, #1292)
 - MD3 (owner 2026-12-10, #1219): Matchday's Live / Probably live reading is the one rule every other surface now follows (`gameLabelOf`)
 
 # Related specs
