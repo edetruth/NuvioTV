@@ -68,7 +68,7 @@ class ScoreMatcherSchoolShortFormTest {
     }
 
     // C4: the compass word is rewritten, never dropped: the short forms add no reading of "Southeastern Louisiana" as Louisiana.
-    // (The older suffix rule already reads it WEAK as "Louisiana" with the other side STRONG; that is a separate issue.)
+    // (#1298: nor does the suffix rule any more; ScoreMatcherCollegeSuffixTest.)
     @Test
     fun `the short forms never make Southeastern Louisiana into Louisiana`() {
         val game = game("ul", california, louisiana)
@@ -106,8 +106,8 @@ class ScoreMatcherSchoolShortFormTest {
     fun `the replay's before side reads none of it`() {
         ScoreMatcher.collegeShortFormsOn = false
         assertNull(match("California vs Southeastern Louisiana", game("sela-off", california, seLouisiana)))
-        // C2 matched before too: the suffix rule reads "CS Fullerton" WEAK as ESPN's short name "Fullerton".
-        assertEquals("csuf-off", match("Idaho State vs CS Fullerton", game("csuf-off", idahoState, fullerton)))
+        // C2: #1298, the suffix rule no longer reads "CS Fullerton" as ESPN's short name "Fullerton" (a school, not a nickname).
+        assertNull(match("Idaho State vs CS Fullerton", game("csuf-off", idahoState, fullerton)))
         assertNull(match("CSU SAN MARCOS vs UC SAN DIEGO", game("cssm-off", ucSanDiego, sanMarcos, EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN)))
         assertEquals("blu-off", match("Bluefield College vs VMI", game("blu-off", vmi, bluefield)))
     }

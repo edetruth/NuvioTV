@@ -176,7 +176,8 @@ data class ScoreCard(
  *   equality with the competitor's abbreviation, displayName, shortDisplayName, name or location+name
  *   (normalised, diacritics stripped, folded through [SportsLiveTeams.canonicalise]; the abbreviation
  *   is only lowercased), or WEAK (2) by equality with its location alone or by the
- *   [SportsLiveTeams.matches] suffix rule ("Raiders" ↔ "Las Vegas Raiders"). The total must be at least
+ *   [SportsLiveTeams.matches] suffix rule ("Raiders" ↔ "Las Vegas Raiders"; on a college feed only by the team's nickname,
+ *   #1298: "Southeastern Louisiana" is not "Louisiana"). The total must be at least
  *   5, so one side must match STRONG. A card side's "Sport: League:" heading is no part of its name, and a full name
  *   with one stray inner word ("Minnesota Lynx Timberwolves") still matches STRONG (nightly 2026-11-23).
  * - A women's, youth or reserve qualifier ([SportsLiveSquad]: "(W)", "Frauen", "U21", "Sub-17", "II", "Jong"...) must be
@@ -845,7 +846,7 @@ class ScoreMatcher(
         fun names(side: Side): Boolean =
             (code != null && code in side.codes) ||
                 side.keys.any { it in strongKeys || it in locationKeys } || side.schoolKeys.any { it in strongKeys } ||
-                byCollegeLocation(side) || fullNames.any { SportsLiveTeams.matches(side.base, it) }
+                byCollegeLocation(side) || bySuffix(side)
 
         /** #749 B3: [names], or a name only [score] or [level] reads: a two-word variant, a soccer club's name with its city. */
         fun namesLoosely(side: Side, soccer: Boolean): Boolean =
@@ -861,7 +862,7 @@ class ScoreMatcher(
             // Only a full name of two words or more (a variant has at least two), never an abbreviation or a city.
             side.looseKeys.any { it in strongKeys } -> STRONG
             side.keys.any { it in locationKeys } -> if (college) STRONG else WEAK
-            fullNames.any { SportsLiveTeams.matches(side.base, it) } -> WEAK
+            bySuffix(side) -> WEAK
             else -> 0
         }
 
@@ -882,6 +883,24 @@ class ScoreMatcher(
          * itself may ("CS Fullerton" is ESPN's location "Cal State Fullerton", whose short name is "Fullerton").
          */
         private fun byCollegeLocation(side: Side): Boolean = college && collegeShortFormsOn && side.schoolKeys.any { it in locationKeys }
+
+        // #1298: the team's nickname as ESPN gives it ("ragin cajuns"), the one tail the suffix rule may share on a college feed.
+        private val nicknameKey: String? = team.name?.let { SportsLiveTeams.normalise(splitQualifier(fold(it)).first) }?.takeIf { it.isNotEmpty() }
+
+        /**
+         * The [SportsLiveTeams.matches] suffix rule ("Raiders" is "Las Vegas Raiders"). #1298: on a [college] feed only when the
+         * shorter name is the team's nickname ([nicknameKey]): a school's name is never a tail, so "Southeastern Louisiana" is
+         * not ESPN's "Louisiana", "Texas Southern" not "Southern", "Michigan" not "C Michigan". No nickname: no suffix match.
+         */
+        private fun bySuffix(side: Side): Boolean = fullNames.any { name ->
+            SportsLiveTeams.matches(side.base, name) && (!college || !collegeSuffixNicknameOn || shorterIsNickname(side.base, name))
+        }
+
+        private fun shorterIsNickname(a: String, b: String): Boolean {
+            val x = SportsLiveTeams.normalise(a)
+            val y = SportsLiveTeams.normalise(b)
+            return nicknameKey != null && (if (x.length <= y.length) x else y) == nicknameKey
+        }
 
         private fun byCityTail(side: Side): Boolean = side.cityTail?.let { it in oneWordKeys } == true
 
@@ -922,6 +941,11 @@ class ScoreMatcher(
         @androidx.annotation.VisibleForTesting
         @Volatile
         internal var collegeShortFormsOn = true
+
+        /** Off only in the feed-lab replay's before side (CollegeSuffixReplayRun): the old suffix rule on college feeds (#1298). */
+        @androidx.annotation.VisibleForTesting
+        @Volatile
+        internal var collegeSuffixNicknameOn = true
 
         /** How close to a timed card's start a game must be to win a tie with another league's game (#163). */
         internal const val TIE_BREAK_MS = 45 * 60 * 1000L
