@@ -112,6 +112,8 @@ import coil3.request.CachePolicy
 import coil3.request.crossfade
 import coil3.request.transformations
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import com.nuvio.tv.core.image.collectionCover
 import com.nuvio.tv.R

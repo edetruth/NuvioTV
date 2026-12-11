@@ -357,13 +357,13 @@ internal fun ModernHeroMediaLayer(
     val rawBackdrop by remember { derivedStateOf { latestHeroBackdrop.value() } }
     val enriching by remember { derivedStateOf { latestEnrichmentActive.value() } }
     val displayedBackdropRef = remember { arrayOf(HeroBackdropState.lastDisplayedUrl ?: rawBackdrop) }
-    val displayedBackdrop = if (rawBackdrop != null && !enriching) {
+    val heldBackdrop = if (rawBackdrop != null && !enriching) {
         rawBackdrop!!.also { displayedBackdropRef[0] = it }
     } else {
         displayedBackdropRef[0]
     }
     val artStamp = com.nuvio.tv.ui.screens.sportslive.sportsLiveArtStamp() // Fork #686: read before the art is judged, so a later change only fails closed
-    displayedBackdrop = com.nuvio.tv.ui.screens.sportslive.sportsLiveHeldArt(displayedBackdrop, rawBackdrop) // Fork #686: no art held from before a gate change
+    val displayedBackdrop = com.nuvio.tv.ui.screens.sportslive.sportsLiveHeldArt(heldBackdrop, rawBackdrop).also { displayedBackdropRef[0] = it } // Fork #686: no art held from before a gate change (and not held again)
     val imageModel = remember(
         localContext,
         displayedBackdrop,
@@ -381,7 +381,7 @@ internal fun ModernHeroMediaLayer(
     val currentDisplayedBackdrop by rememberUpdatedState(displayedBackdrop)
     // Persistent 2-slot A/B ping-pong layers keep AsyncImagePainter alive across focus moves
     // and crossfade strictly inside graphicsLayer draw phase (0 painter teardowns, 0 black flashes).
-    val slotController = remember { HeroBackdropSlotController<ImageRequest>(initialModel = imageModel) }
+    val slotController = remember(imageModel == null) { HeroBackdropSlotController<ImageRequest>(initialModel = imageModel) } // Fork #686: withdrawn art (hidden replay) leaves no slot behind
     val backdropBlend = remember { Animatable(0f) }
     LaunchedEffect(imageModel) {
         if (imageModel == null) return@LaunchedEffect

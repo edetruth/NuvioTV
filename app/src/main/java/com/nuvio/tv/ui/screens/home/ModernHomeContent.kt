@@ -543,8 +543,6 @@ fun ModernHomeContent(
                 pendingRowFocusIndex.value = resolvedIndex
                 pendingRowFocusNonce.intValue++
             }
-        } else if (droppedActive) {
-            heroItem.value = null // Fork #686: no row left, no hero of a hidden replay
         }
 
         if (!restoredFromSavedState.value && carouselRows.list.isNotEmpty()) {
