@@ -2202,8 +2202,8 @@ class LiveScoresRepository internal constructor(
      * first served, and none of a game being watched (its picture runs behind; it keeps the delay's first-seen hold).
      * A live game's kept score is drawn without its clock, scorers and situation (live.23 review A4): it may be minutes
      * old, so only the score shows until the first fresh answer.
-     * I2 (#1265 r2): a copy read from disk is served only before its game starts: an in-play or ended one is saved data
-     * (no score, LIVE, final, attachment or spine status from it on any surface); it still runs out like the others.
+     * I2 (#1265 r3): a copy read from disk is never served, whatever its state: it is saved data (no score, LIVE, final,
+     * start, attachment or spine status from it on any surface); it still counts for the watched hold and runs out like the others.
      */
     private fun keptServedLocked(watched: Set<String>): Map<String, ScoreSnapshot> {
         if (keptShown.isEmpty()) return emptyMap()
@@ -2216,7 +2216,7 @@ class LiveScoresRepository internal constructor(
                 kept -= key
                 continue
             }
-            if (keptCard.fromDisk && keptCard.snapshot.state != ScoreState.PRE) continue
+            if (keptCard.fromDisk) continue
             served[key] = keptCard.snapshot.let { s ->
                 if (s.state == ScoreState.IN) s.copy(kept = true, clockText = null, scorers = emptyList(), situation = null) else s.copy(kept = true)
             }

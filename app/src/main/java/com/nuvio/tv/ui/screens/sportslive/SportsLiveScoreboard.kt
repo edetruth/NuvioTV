@@ -10,7 +10,6 @@ import com.nuvio.tv.core.sportslive.LabelTone
 import com.nuvio.tv.core.sportslive.awaitingAs
 import com.nuvio.tv.core.sportslive.confirmedLive
 import com.nuvio.tv.core.sportslive.gameLabelOf
-import com.nuvio.tv.core.sportslive.savedAs
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveChannelBrowseKind
 import com.nuvio.tv.core.sportslive.SportsLiveChannelCountries
@@ -155,11 +154,24 @@ internal fun scoreboardRows(
     /** Live now (J2): [items] are in importance order already; each group keeps it. */
     keepOrder: Boolean = false,
     /** live.29 step 6: Live now's statuses from the truth pass (the ESPN-first list), by card key; empty under classic. */
-    truth: Map<String, GameStatus> = emptyMap()
+    truth: Map<String, GameStatus> = emptyMap(),
+    /**
+     * I2 (#1265 r3): rows this visit's add-on list has not answered yet (every row when [unansweredAll]), gated in
+     * [groupPanelRows]; their ended verdict with no ESPN game (an estimate, a final remembered from an earlier run) is not
+     * read, so no "Probably ended" either.
+     */
+    unanswered: Set<String> = emptySet(),
+    unansweredAll: Boolean = false
 ): List<ScoreboardRow> {
     val scoresOn = mode != null && mode != ScoresMode.OFF
-    return groupPanelRows(items, scores, mode, revealed, nowMs, ended, listedLive = tab != SportsLiveTab.UPCOMING, keepOrder = keepOrder, truth = truth).map { row ->
-        val endedGame = ended[row.item.streamKey]
+    val answeredEnded = if (!unansweredAll && unanswered.isEmpty()) ended else ended.filter { (key, endedGame) ->
+        endedGame.event != null || !(unansweredAll || key in unanswered)
+    }
+    return groupPanelRows(
+        items, scores, mode, revealed, nowMs, answeredEnded, listedLive = tab != SportsLiveTab.UPCOMING, keepOrder = keepOrder, truth = truth,
+        unanswered = unanswered, unansweredAll = unansweredAll
+    ).map { row ->
+        val endedGame = answeredEnded[row.item.streamKey]
         val snapshot = (scores[row.item.streamKey] ?: endedGame?.event).takeIf { scoresOn }
         scoreboardRowOf(row, snapshot, endedGame, nowMs, followsSide, GameArt.of(row.item, snapshot), tab, scoresMode = mode)
             // A score-derived tag shows only where the score does (#1032): never on a "Score hidden" row.
@@ -481,25 +493,6 @@ internal fun withAwaitingScore(rows: List<ScoreboardRow>, awaiting: Set<String>)
         val waiting = status is GameStatus.Checking && row.status !is GameStatus.Checking
         // F6: no live progress bar either while it is not LIVE.
         if (!waiting && !row.awaitingScore) row else row.copy(status = status, awaitingScore = waiting, progress = if (waiting) null else row.progress)
-    }
-
-/**
- * I2 (#1265): [rows] with no mark from data this visit has not answered: each row of [unanswered] (card keys; every row
- * when [all]) reads [savedAs] (Checking for anything on, over or off) with no score chip, clock, progress, excitement,
- * close-game or tennis columns, no "Probably ended", "Listed live" or "No streams" and nothing to reveal. Title, teams, art,
- * start and the row's place (its group) stay: nothing moves (settled screens); the answered build replaces the marks in
- * place. r2 (Opus B3): an over row (Just ended, Not playing) takes its new status's group on [tab] under [mode], so no
- * Checking row sits under Just ended, in its count, the Timeline's FINAL block or the dimmed rows.
- */
-internal fun withUnanswered(rows: List<ScoreboardRow>, unanswered: Set<String>, all: Boolean, tab: SportsLiveTab, mode: ScoresMode?): List<ScoreboardRow> =
-    if (!all && unanswered.isEmpty()) rows else rows.map { row ->
-        if (!all && row.item.streamKey !in unanswered) return@map row
-        val status = savedAs(row.status, row.item.startMs?.takeIf { row.item.startHasTimeOfDay })
-        row.copy(
-            status = status, group = if (row.group.over) scoreboardGroupOf(status, row.item, tab, mode) else row.group, chip = null, progress = null, excitement = null, tennis = null, tennisRound = null, closeGame = false,
-            probablyEnded = false, listedOnly = false, noStreams = false, revealable = false,
-            awaitingScore = status is GameStatus.Checking
-        )
     }
 
 /**

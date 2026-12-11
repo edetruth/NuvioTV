@@ -55,22 +55,19 @@ fun awaitingAs(status: GameStatus, awaiting: Boolean): GameStatus =
     if (awaiting && status is GameStatus.ProbablyLive) GameStatus.Checking(status.startMs) else status
 
 /**
- * I2 (#1265): what a row not answered yet this visit reads (a saved row, or a score kept from before the app closed): every
- * status that claims the game is on, over or off ([GameStatus.Live], [GameStatus.ProbablyLive], [GameStatus.Final],
- * [GameStatus.JustEnded], [GameStatus.Postponed]) reads [GameStatus.Checking] at its start (ESPN's when it has one, else
- * [startMs], the listing's timed start); a schedule status (Starting soon, Upcoming), a channel or Checking reads as it is:
- * they only read the start. Read on every build, never stored. A wrong LIVE or a result from old data is worse than none.
+ * I2 (#1265 r3): what a row this visit's add-on list has not answered yet reads, in [awaitingAs]' pattern. A status built
+ * from the listing alone reads [GameStatus.Checking] at its start ([startMs], the listing's timed start): Probably live,
+ * [GameStatus.Live] with no ESPN game, and a [GameStatus.JustEnded] with none (an estimate, or a final remembered from an
+ * earlier run). ESPN's answer reads as it is: [GameStatus.Live] with its game, [GameStatus.Final], a Just ended with its
+ * game and [GameStatus.Postponed] (only ever built from ESPN) are this session's, as the repository never serves a score
+ * read from disk. Schedule statuses, a channel and Checking read as they are. Read on every build ([groupPanelRows]
+ * gates the status before group, chip, sort and counts), never stored. A wrong LIVE or result from old data is worse than none.
  */
-fun savedAs(status: GameStatus, startMs: Long? = null): GameStatus {
-    fun timed(event: ScoreSnapshot?): Long? = event?.takeIf { it.timeValid }?.startMs ?: startMs
-    return when (status) {
-        is GameStatus.Live -> GameStatus.Checking(timed(status.event))
-        is GameStatus.ProbablyLive -> GameStatus.Checking(status.startMs ?: startMs)
-        is GameStatus.Final -> GameStatus.Checking(timed(status.event))
-        is GameStatus.JustEnded -> GameStatus.Checking(timed(status.ended.event))
-        is GameStatus.Postponed -> GameStatus.Checking(startMs)
-        is GameStatus.StartingSoon, is GameStatus.Upcoming, is GameStatus.Checking, GameStatus.Channel -> status
-    }
+fun savedAs(status: GameStatus, startMs: Long? = null): GameStatus = when (status) {
+    is GameStatus.Live -> if (status.event != null) status else GameStatus.Checking(startMs)
+    is GameStatus.ProbablyLive -> GameStatus.Checking(status.startMs ?: startMs)
+    is GameStatus.JustEnded -> if (status.ended.event != null && !status.estimate) status else GameStatus.Checking(startMs)
+    is GameStatus.Final, is GameStatus.Postponed, is GameStatus.StartingSoon, is GameStatus.Upcoming, is GameStatus.Checking, GameStatus.Channel -> status
 }
 
 /**
