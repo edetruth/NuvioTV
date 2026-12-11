@@ -82,6 +82,7 @@ import com.nuvio.tv.ui.screens.sportslive.matchday.MatchdayPlayGuard
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewController
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewLookup
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewState
+import com.nuvio.tv.ui.screens.sportslive.preview.sportsLivePreviewSpoilerSafe
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniPlayers
 import com.nuvio.tv.ui.screens.sportslive.mini.SportsLiveMiniState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -1028,6 +1029,8 @@ class SportsLiveViewModel internal constructor(
     /** The scores, Scores setting and reveals the screen shows: the Scoreboard and drawn cards read them. */
     fun setBoardScores(scores: SportsLiveBoardScores) {
         boardScores.value = scores
+        // #1299: a Scores change (Hide chosen, a profile switch) reaches a running hover preview at once.
+        applyPreviewFocus()
         // The big-game score's standings (#137): only leagues in My sports with games on screen (the precision rule).
         if (scores.mode != null && scores.mode != ScoresMode.OFF) {
             val sports = lastMySports
@@ -1471,7 +1474,8 @@ class SportsLiveViewModel internal constructor(
      * focus and no dialog, menu or pick mode is open; null otherwise.
      */
     fun setPreviewFocus(item: SportsLiveItem?) {
-        previewController.onFocus(item)
+        previewFocus = item
+        applyPreviewFocus()
         // B2: a live row rested on is looked up, so OK on it starts on a found link; never under Data saver.
         prefetcher?.onFocus(
             item?.takeIf {
@@ -1482,6 +1486,12 @@ class SportsLiveViewModel internal constructor(
             }
         )
     }
+
+    /** The focused card as the screen reports it; the preview gets it only while [sportsLivePreviewSpoilerSafe] (#1299). */
+    private var previewFocus: SportsLiveItem? = null
+
+    private fun applyPreviewFocus() =
+        previewController.onFocus(previewFocus?.takeIf { sportsLivePreviewSpoilerSafe(it, boardScores.value) })
 
     private val prefetcher = prefetchHooks?.let { SportsLiveStreamPrefetcher(viewModelScope, it) }
 

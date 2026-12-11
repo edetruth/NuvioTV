@@ -1,8 +1,11 @@
 package com.nuvio.tv.ui.screens.sportslive.preview
 
+import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.domain.model.SportsLiveItem
+import com.nuvio.tv.domain.model.SportsLiveKind
 import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardScores
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveRequestGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -47,6 +50,22 @@ sealed interface SportsLivePreviewLookup {
 
 /** Upcoming has nothing to play and Replays would spoil results, so only these tabs preview. */
 fun SportsLiveTab.offersPreview(): Boolean = this == SportsLiveTab.LIVE_NOW || this == SportsLiveTab.CHANNELS
+
+/**
+ * #1299 (the gate of Matchday's main card, #322): a preview's video carries the broadcast's own score, so [item] previews
+ * only under Scores Show when nothing protects it. Fail closed: the setting not read yet (null: a cold open, a profile
+ * switch), any Hide, Never show, a protected game ([com.nuvio.tv.core.sportslive.scores.ScoreSnapshot.spoilerProtected]),
+ * or, while my teams are protected, a game with no matched snapshot to tell whose it is. Read on every focus and every
+ * [scores] change, so a mode change mid-visit stops a running preview.
+ */
+fun sportsLivePreviewSpoilerSafe(item: SportsLiveItem, scores: SportsLiveBoardScores): Boolean {
+    if (scores.mode != ScoresMode.SHOW) return false
+    if (item.isChannel || item.kind == SportsLiveKind.CHANNELS) return true
+    val snapshot = scores.scores[item.streamKey]
+    if (snapshot != null) return !snapshot.spoilerProtected
+    val protection = scores.protection
+    return protection.followed.isEmpty() || !(protection.myTeams || protection.myTeamsResults)
+}
 
 /**
  * The hover preview: once the focused card has rested for [settleMs] on a tab that
