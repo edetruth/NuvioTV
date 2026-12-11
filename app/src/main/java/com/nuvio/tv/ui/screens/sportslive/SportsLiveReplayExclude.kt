@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -544,7 +545,17 @@ class SportsLiveSettledScene<T : Any>(
         value = scene
         settledAt = scene?.let { stamp() }
     }
+
+    /** #1281 r2 B1: settles [scene] (as `ref[0] = scene`) and returns what of it may be shown now (`ref[0]`). */
+    fun settle(scene: T?): T? = scene
 }
+
+/** #1281 r2 B2 stub. */
+fun <T : Any> sportsLiveSettledScene(
+    changes: State<Long>,
+    key: (T) -> Any?,
+    stamp: () -> SportsLiveReplayGate.Stamp = SportsLiveReplayGate::stamp
+): SportsLiveSettledScene<T> = SportsLiveSettledScene(key, stamp)
 
 /** HeroBackdropState's last shown art ([url], kept under [stamp]) only while no gate change came since (claim 1). */
 fun sportsLiveArtStillShown(url: String?, stamp: SportsLiveReplayGate.Stamp?): String? =
