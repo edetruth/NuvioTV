@@ -385,6 +385,8 @@ class SportsLiveResultsViewModel internal constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SportsLiveResultsUiState())
 
     private val replaysShown = MutableStateFlow(false)
+    /** #263: Matchday's Catch Up is shown (its pane open and the screen resumed). */
+    private val catchUpShown = MutableStateFlow(false)
 
     /**
      * Replays' strict ESPN matches (V2 P4, #90): each replay's game by its stream key, from Today's and
@@ -393,7 +395,7 @@ class SportsLiveResultsViewModel internal constructor(
      */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val replayMatches: StateFlow<Map<String, ScoreSnapshot>> =
-        combine(replaysShown, mode, replayItems, ::Triple)
+        combine(replaysShown, catchUpShown, mode, replayItems) { replays, catchUp, mode, items -> Triple(replays || catchUp, mode, items) }
             .distinctUntilChanged()
             .mapLatest { (shown, mode, replays) ->
                 if (!shown || mode == ScoresMode.OFF || replays.isEmpty()) return@mapLatest emptyMap()
@@ -414,6 +416,35 @@ class SportsLiveResultsViewModel internal constructor(
     /** True while Replays is the selected tab and on screen: its replays' games are matched then. */
     fun setReplaysActive(isActive: Boolean) {
         replaysShown.value = isActive
+    }
+
+    /**
+     * #263 MD1 Catch Up: ESPN's finals of Today and Yesterday (by days ago): Results' own rows of the same loads as [replayMatches]
+     * (cached per feed and day), so a final the score delay still holds is left out as on Results, while Catch Up is shown ([setCatchUpActive]). Null while not shown or before the Scores setting is
+     * read (nothing drawn, fail closed); empty under Scores Off, with no request. A day that failed to load is left out.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val catchUpFinals: StateFlow<Map<Int, List<ScoreSnapshot>>?> =
+        combine(catchUpShown, mode, ::Pair)
+            .distinctUntilChanged()
+            .mapLatest<Pair<Boolean, ScoresMode>, Map<Int, List<ScoreSnapshot>>?> { (shown, mode) ->
+                when {
+                    !shown -> null
+                    mode == ScoresMode.OFF -> emptyMap()
+                    else -> buildMap<Int, List<ScoreSnapshot>> {
+                        for (days in listOf(SportsResults.TODAY, SportsResults.YESTERDAY)) {
+                            val loaded = results.load(days) as? ResultsLoad.Loaded ?: continue
+                            put(days, loaded.rows.map { it.event })
+                        }
+                    }
+                }
+            }
+            .flowOn(computeDispatcher)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** #263: true while Matchday's Catch Up is shown and the screen resumed: its finals load and its replays are matched. */
+    fun setCatchUpActive(isActive: Boolean) {
+        catchUpShown.value = isActive
     }
 
     init {

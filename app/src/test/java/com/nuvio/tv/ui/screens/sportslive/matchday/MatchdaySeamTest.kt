@@ -67,8 +67,9 @@ class MatchdaySeamTest {
             "matchdayScreenStateOf(", "matchdayFocusOf(", "activeProfileId", "profileId)"
         )
         assertEquals(emptyList<String>(), needed.filter { it !in screen })
-        // #995: four shared view models since the Nothing live card offers Remind me as Classic's does (was three on purpose).
-        assertTrue("plain hiltViewModel only", Regex("""hiltViewModel\(\)""").findAll(screen).count() == 4)
+        // #995: Remind me on the Nothing live card made four; #263 (MD1) Catch Up adds the shared Results view model (its finals
+        // and replay matches) and Catch up's (resume places), so six, each the section's own instance.
+        assertEquals("plain hiltViewModel only", 6, Regex("""hiltViewModel\(\)""").findAll(screen).count())
         assertTrue("Remind me from Classic's one helper", "sportsLiveReminderAction(" in screen && "remindersViewModel::toggle" in screen)
     }
 
@@ -113,5 +114,26 @@ class MatchdaySeamTest {
         // from Offline, Nothing live, Loading and the games alike.
         val header = screen.indexOf("MatchdayHeader(")
         assertTrue("MatchdayHeader must come before the state switch", header in 0 until screen.indexOf("when (state) {"))
+    }
+
+    @Test
+    fun `Catch Up plays only through the masked replay path and never touches Live now's board (263)`() {
+        val screen = sources.single { it.name == "MatchdayScreen.kt" }.readText()
+        // #344: OK on a Catch Up card opens the replay full screen, masked, through the one play guard; no zap session (so
+        // Back opens no mini player and Hold OK is the app-wide sheet, as on the Replays tab).
+        val play = Regex("""val playCatchUp: \(CatchUpTodayEntry\) -> Unit = \{(.*?)\n    \}""", RegexOption.DOT_MATCHES_ALL).find(screen)
+        assertTrue("the screen has one playCatchUp", play != null)
+        val body = play!!.groupValues[1]
+        assertTrue(body.contains("viewModel.allowMatchdayPlay(") && body.contains("playViewModel.playReplay(entry.replays, entry.title)"))
+        assertTrue(body.indexOf("allowMatchdayPlay(") < body.indexOf("playReplay("))
+        assertFalse("no live play or zap session for a replay", Regex("""playCard\(|startZapSession\(|onChannelPlayed\(""").containsMatchIn(body))
+        // The pane files: no play of their own, no tab switch (MatchdayHub draws nothing off Live now), no score names.
+        val pane = sources.filter { it.invariantSeparatorsPath.contains("/sportslive/matchday/") && it.name.startsWith("MatchdayCatchUp") }
+        assertEquals(2, pane.size)
+        val banned = Regex("""playCard\(|playReplay\(|startZapSession\(|selectTab\(|GameStatus|matchdayStatusOf|gameLabelOf|ScoreSnapshot|\.scores\b""")
+        assertEquals(emptyList<String>(), pane.filter { banned.containsMatchIn(it.readText()) }.map { it.name })
+        // #1249: the screen hands Catch Up only score-free entries, built outside matchday/.
+        assertTrue(screen.contains("rememberSportsLiveCatchUpToday("))
+        assertFalse("Catch Up never selects a tab", Regex("""selectTab\(SportsLiveTab\.(REPLAYS|RESULTS)\)""").containsMatchIn(screen))
     }
 }

@@ -1127,6 +1127,11 @@
     <string name="sports_live_matchday_live_count">LIVE %1$d</string>
     <string name="sports_live_matchday_new">%1$d new</string>
     <string name="sports_live_matchday_full_guide">Full guide</string>
+    <!-- #263 MD1: Matchday's Catch Up pill (finished games of today and yesterday and their replays; never a score). -->
+    <string name="sports_live_matchday_catch_up">Catch Up</string>
+    <string name="sports_live_matchday_catch_up_empty">Nothing to catch up on</string>
+    <string name="sports_live_matchday_catch_up_empty_line">Finished games and replays from today and yesterday show here.</string>
+    <string name="sports_live_matchday_no_replay_yet">Final · No replay yet</string>
     <string name="sports_live_matchday_shelf_live">Live</string>
     <string name="sports_live_matchday_shelf_soon">Starting soon</string>
     <string name="sports_live_matchday_ended">Ended</string>
