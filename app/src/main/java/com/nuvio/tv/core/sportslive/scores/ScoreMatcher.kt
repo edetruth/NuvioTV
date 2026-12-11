@@ -843,10 +843,13 @@ class ScoreMatcher(
             ?.let { setOf(SportsLiveTeams.normalise(it), SportsLiveTeams.canonicalise(it)) - "" }.orEmpty()
 
         /** True when [side] names this team at all (any of [score]'s ways), its qualifier aside ([touches]). */
-        fun names(side: Side): Boolean =
+        fun names(side: Side): Boolean = namesSchool(side) || bySuffix(side)
+
+        /** [names] without the suffix rule: the side is the team's code, one of its names, its location or a college form of them. */
+        private fun namesSchool(side: Side): Boolean =
             (code != null && code in side.codes) ||
                 side.keys.any { it in strongKeys || it in locationKeys } || side.schoolKeys.any { it in strongKeys } ||
-                byCollegeLocation(side) || bySuffix(side)
+                byCollegeLocation(side)
 
         /** #749 B3: [names], or a name only [score] or [level] reads: a two-word variant, a soccer club's name with its city. */
         fun namesLoosely(side: Side, soccer: Boolean): Boolean =
@@ -891,9 +894,27 @@ class ScoreMatcher(
          * The [SportsLiveTeams.matches] suffix rule ("Raiders" is "Las Vegas Raiders"). #1298: on a [college] feed only when the
          * shorter name is the team's nickname ([nicknameKey]): a school's name is never a tail, so "Southeastern Louisiana" is
          * not ESPN's "Louisiana", "Texas Southern" not "Southern", "Michigan" not "C Michigan". No nickname: no suffix match.
+         * #1305: and the words before the nickname, if any, name this school ([namesSchool]): schools share nicknames, so
+         * "Texas Southern Tigers" is not Grambling's Tigers, while "UL Ragin Cajuns" (its code) and "Fullerton Titans" (its short
+         * name) are still its own.
          */
         private fun bySuffix(side: Side): Boolean = fullNames.any { name ->
-            SportsLiveTeams.matches(side.base, name) && (!college || !collegeSuffixNicknameOn || shorterIsNickname(side.base, name))
+            SportsLiveTeams.matches(side.base, name) &&
+                (!college || !collegeSuffixNicknameOn || (shorterIsNickname(side.base, name) && leadNamesSchool(side.base)))
+        }
+
+        /** #1305: [base] without its trailing [nicknameKey] names this school, or is the nickname alone (nothing before it). */
+        private fun leadNamesSchool(base: String): Boolean {
+            if (!collegeSuffixLeadOn) return true
+            val nickname = nicknameKey ?: return false
+            val team = withoutHeading(base)
+            val full = SportsLiveTeams.normalise(team)
+            if (full == nickname || !full.endsWith(" $nickname")) return true
+            val lead = full.dropLast(nickname.length + 1)
+            // The lead as written (its capitals kept for a code like "UL"): the shortest run of leading words that normalises to it.
+            val words = team.split(' ').filter { it.isNotEmpty() }
+            val written = (1..words.size).map { words.take(it).joinToString(" ") }.firstOrNull { SportsLiveTeams.normalise(it) == lead } ?: lead
+            return namesSchool(sideOf(written))
         }
 
         private fun shorterIsNickname(a: String, b: String): Boolean {
@@ -946,6 +967,11 @@ class ScoreMatcher(
         @androidx.annotation.VisibleForTesting
         @Volatile
         internal var collegeSuffixNicknameOn = true
+
+        /** Off only in the feed-lab replay's before side (CollegeSuffixLeadReplayRun): the nickname tail without its school check (#1305). */
+        @androidx.annotation.VisibleForTesting
+        @Volatile
+        internal var collegeSuffixLeadOn = true
 
         /** How close to a timed card's start a game must be to win a tie with another league's game (#163). */
         internal const val TIE_BREAK_MS = 45 * 60 * 1000L
