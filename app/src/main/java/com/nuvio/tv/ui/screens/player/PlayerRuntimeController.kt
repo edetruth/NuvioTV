@@ -782,6 +782,8 @@ class PlayerRuntimeController(
             }
         }
     internal var pendingResumeProgress: WatchProgress? = null
+    internal val autoSyncOverrides = mutableMapOf<String, AutoSyncOverride>()
+    internal var subtitleBeforeToggleOff: SubtitleBeforeToggleOff? = null
     internal var hasRetriedCurrentStreamAfter416: Boolean = false
 
     /** The link already retried from the start after a 416; it is not retried again (#138). */
