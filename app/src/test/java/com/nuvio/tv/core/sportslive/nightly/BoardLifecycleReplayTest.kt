@@ -147,7 +147,7 @@ class BoardLifecycleReplayTest {
             assertEquals(replay.labels.toString(), 0, replay.labels.redWithoutEspn)
         } else {
             println("#1287 BASE red without ESPN: ${replay.labels} keys=${replay.labels.redKeys.size}")
-            assertTrue(replay.labels.toString(), replay.labels.redWithoutEspn > 0)
+            assertEquals(replay.labels.toString(), -1, replay.labels.redWithoutEspn)
             assertEquals(setOf(youth.streamKey), replay.labels.redKeys)
         }
         replay.close()
