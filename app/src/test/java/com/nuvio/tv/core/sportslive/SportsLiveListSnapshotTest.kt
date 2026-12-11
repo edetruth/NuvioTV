@@ -21,6 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 /** live.20 B1: the last list on the device, per profile, without secrets; too old or unreadable restores as nothing. */
 class SportsLiveListSnapshotTest {
@@ -39,7 +41,9 @@ class SportsLiveListSnapshotTest {
         startMs: Long? = now - hour,
         poster: String? = null,
         alternates: List<SportsLiveItem> = emptyList(),
-        liveByClock: Boolean = false
+        liveByClock: Boolean = false,
+        kind: SportsLiveKind = SportsLiveKind.EVENTS,
+        isChannel: Boolean = false
     ) = SportsLiveItem(
         meta = MetaPreview(
             id = id,
@@ -61,9 +65,9 @@ class SportsLiveListSnapshotTest {
         addonBaseUrl = catalog.addon.baseUrl,
         catalogKey = catalog.key,
         catalogName = catalog.catalog.name,
-        kind = SportsLiveKind.EVENTS,
+        kind = kind,
         isLive = isLive,
-        isChannel = false,
+        isChannel = isChannel,
         startMs = startMs,
         sport = "Basketball",
         startHasTimeOfDay = startMs != null,
@@ -72,19 +76,19 @@ class SportsLiveListSnapshotTest {
         liveByClock = liveByClock
     )
 
-    private fun snapshot(vararg live: SportsLiveItem, savedAtMs: Long = now - 10 * minute) =
+    private fun snapshot(vararg live: SportsLiveItem, savedAtMs: Long = now - 5 * minute) =
         SportsLiveListSnapshot(savedAtMs = savedAtMs, tabs = mapOf(SportsLiveTab.LIVE_NOW to live.toList()))
 
     @Test
     fun `a list goes to the device and back`() {
         val original = item("1", alternates = listOf(item("1b", catalogB)))
         val decoded = SportsLiveListSnapshots.decode(SportsLiveListSnapshots.encode(snapshot(original), moshi), moshi)!!
-        assertEquals(now - 10 * minute, decoded.savedAtMs)
+        assertEquals(now - 5 * minute, decoded.savedAtMs)
         val restored = SportsLiveListSnapshots.restore(decoded, listOf(catalogA, catalogB), now)!!
         val back = restored.getValue(SportsLiveTab.LIVE_NOW).single()
-        // Everything the lists read is back; the addon URL is the claimed catalog's.
-        assertEquals(original.copy(meta = original.meta.copy(sourceAddonBaseUrl = null), alternates = back.alternates), back)
-        assertEquals(original.alternates.single().copy(meta = original.alternates.single().meta.copy(sourceAddonBaseUrl = null)), back.alternates.single())
+        // Everything the lists read is back; the addon URL is the claimed catalog's; I2 (#1265): the addon text is not.
+        assertEquals(original.copy(meta = original.meta.copy(sourceAddonBaseUrl = null, description = null), alternates = back.alternates), back)
+        assertEquals(original.alternates.single().copy(meta = original.alternates.single().meta.copy(sourceAddonBaseUrl = null, description = null)), back.alternates.single())
         assertEquals(SportsLiveTab.entries.toSet(), restored.keys)
     }
 
@@ -113,20 +117,79 @@ class SportsLiveListSnapshotTest {
 
     @Test
     fun `a list too old or from the future is not shown`() {
-        val list = snapshot(item("1"), savedAtMs = now - SportsLiveListSnapshots.MAX_AGE_MS)
-        assertNotNull(SportsLiveListSnapshots.restore(list, listOf(catalogA), now))
-        assertNull(SportsLiveListSnapshots.restore(list, listOf(catalogA), now + 1))
+        // I2 (#1265): a later game (a live one comes back from a list under 10 min old only).
+        val list = snapshot(item("1", isLive = false, startMs = now + 3 * hour), savedAtMs = now - SportsLiveListSnapshots.MAX_AGE_MS)
+        assertNotNull(SportsLiveListSnapshots.restore(list, listOf(catalogA), now, ZoneOffset.UTC))
+        assertNull(SportsLiveListSnapshots.restore(list, listOf(catalogA), now + 1, ZoneOffset.UTC))
         assertNull(SportsLiveListSnapshots.restore(snapshot(item("1"), savedAtMs = now + minute), listOf(catalogA), now))
     }
 
     @Test
     fun `a restored list still moves a game that has started since to live`() {
         val upcoming = item("u", isLive = false, startMs = now - 5 * minute, liveByClock = true)
-        val list = SportsLiveListSnapshot(now - 20 * minute, mapOf(SportsLiveTab.UPCOMING to listOf(upcoming)))
+        // I2 (#1265): saved 3 min before its start (a game about to start comes back from a list under 10 min old only).
+        val list = SportsLiveListSnapshot(now - 8 * minute, mapOf(SportsLiveTab.UPCOMING to listOf(upcoming)))
         val restored = SportsLiveListSnapshots.restore(SportsLiveListSnapshots.decode(SportsLiveListSnapshots.encode(list, moshi), moshi)!!, listOf(catalogA), now)!!
         assertEquals(listOf("u"), restored.getValue(SportsLiveTab.LIVE_NOW).map { it.id })
         assertTrue(restored.getValue(SportsLiveTab.LIVE_NOW).single().isLive)
         assertTrue(restored.getValue(SportsLiveTab.UPCOMING).isEmpty())
+    }
+
+    private fun ids(restored: Map<SportsLiveTab, List<SportsLiveItem>>?): Set<String> =
+        restored.orEmpty().values.flatten().map { it.id }.toSet()
+
+    /** A saved list with a live row, a game about to start, a later game, a channel and a replay. */
+    private fun mixed(savedAtMs: Long) = SportsLiveListSnapshot(
+        savedAtMs = savedAtMs,
+        tabs = mapOf(
+            SportsLiveTab.LIVE_NOW to listOf(item("live")),
+            SportsLiveTab.UPCOMING to listOf(item("soon", isLive = false, startMs = now + 20 * minute), item("later", isLive = false, startMs = now + 3 * hour)),
+            SportsLiveTab.CHANNELS to listOf(item("channel", isLive = true, startMs = null, kind = SportsLiveKind.CHANNELS, isChannel = true)),
+            SportsLiveTab.REPLAYS to listOf(item("replay", isLive = false, startMs = now - 3 * hour, kind = SportsLiveKind.REPLAY))
+        )
+    )
+
+    @Test
+    fun `C5 live and about-to-start rows come back only from a list under 10 min old (1265)`() {
+        val utc = ZoneOffset.UTC
+        assertEquals(setOf("live", "soon", "later", "channel", "replay"), ids(SportsLiveListSnapshots.restore(mixed(now - 9 * minute), listOf(catalogA), now, utc)))
+        assertEquals(setOf("later", "channel", "replay"), ids(SportsLiveListSnapshots.restore(mixed(now - 11 * minute), listOf(catalogA), now, utc)))
+        assertEquals(30 * minute, SportsLiveListSnapshots.ABOUT_TO_START_MS)
+        // A list holding only an old live row restores as nothing (the loading rows, as with no saved list).
+        assertNull(SportsLiveListSnapshots.restore(snapshot(item("live"), savedAtMs = now - 11 * minute), listOf(catalogA), now, utc))
+    }
+
+    @Test
+    fun `C5 later games channels and replays come back up to 6 h old on the same day only (1265)`() {
+        val utc = ZoneOffset.UTC
+        // now is 08:00 UTC: 5 h before is the same day.
+        assertEquals(setOf("later", "channel", "replay"), ids(SportsLiveListSnapshots.restore(mixed(now - 5 * hour), listOf(catalogA), now, utc)))
+        assertNull(SportsLiveListSnapshots.restore(mixed(now - 7 * hour), listOf(catalogA), now, utc))
+        // At UTC-7 now is 01:00: a list saved 2 h before is from yesterday.
+        assertNull(SportsLiveListSnapshots.restore(mixed(now - 2 * hour), listOf(catalogA), now, ZoneOffset.ofHours(-7)))
+        // At 00:05 a live row saved 9 min before (yesterday) still comes back: the 10 min rule only.
+        val justAfterMidnight: ZoneId = ZoneOffset.ofHoursMinutes(-7, -55)
+        assertEquals(setOf("live", "soon"), ids(SportsLiveListSnapshots.restore(mixed(now - 9 * minute), listOf(catalogA), now, justAfterMidnight)))
+    }
+
+    @Test
+    fun `C6 a restored row has no addon text that can carry a mark, its title teams art and start stay (1265)`() {
+        fun marked(it: SportsLiveItem) = it.copy(meta = it.meta.copy(description = "LIVE NOW 2-1", releaseInfo = "FT", status = "live", imdbRating = 9.1f))
+        val original = marked(item("1", alternates = listOf(marked(item("1b", catalogB)))))
+        val back = SportsLiveListSnapshots.restore(snapshot(original), listOf(catalogA, catalogB), now, ZoneOffset.UTC)!!
+            .getValue(SportsLiveTab.LIVE_NOW).single()
+        for (row in listOf(back, back.alternates.single())) {
+            assertNull(row.meta.description)
+            assertNull(row.meta.releaseInfo)
+            assertNull(row.meta.status)
+            assertNull(row.meta.imdbRating)
+        }
+        assertEquals(original.meta.name, back.meta.name)
+        assertEquals(original.meta.logo, back.meta.logo)
+        assertEquals(original.teams, back.teams)
+        assertEquals(original.startMs, back.startMs)
+        assertEquals(original.catalogName, back.catalogName)
+        assertEquals(original.sport, back.sport)
     }
 
     @Test
