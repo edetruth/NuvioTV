@@ -67,4 +67,24 @@ class ScoreMatcherCollegeAnyTest {
         val women = game("wbb", EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN, offsetMs = 60 * 60_000L)
         assertEquals("mbb", matcher.match(stated, listOf(men, women), start)?.eventId)
     }
+
+    @Test
+    fun `B1 the pair's sole basketball meeting hours off gives nothing while the college hockey board has not answered`() {
+        val men = game("mbb", EspnLeagueMap.COLLEGE_BASKETBALL, offsetMs = 2 * 60 * 60_000L)
+        val held = listOf(EspnLeagueMap.COLLEGE_BASKETBALL, EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN)
+        val hockeyLate: (EspnLeague, java.time.LocalDate) -> Boolean = { league, _ -> league !in EspnLeagueMap.COLLEGE_HOCKEY_FEEDS }
+        assertNull(matcher.soleMeetingNear(card("b1"), listOf(men), listOf(men), held, hockeyLate))
+        // Every board answered and none has a second meeting: the basketball game is the pair's sole meeting.
+        assertEquals("mbb", matcher.soleMeetingNear(card("b1"), listOf(men), listOf(men), held) { _, _ -> true }?.eventId)
+    }
+
+    @Test
+    fun `B2 a College card naming no sport gets no score when the pair is on two sports' boards near its start`() {
+        val college = ScoreCard("b2", SportsLiveTeams.parse("Stonehill vs Dartmouth")!!, start, hasTimeOfDay = true)
+        val men = game("mbb", EspnLeagueMap.COLLEGE_BASKETBALL)
+        val hockey = game("hockey", EspnLeagueMap.COLLEGE_HOCKEY, offsetMs = 30 * 60_000L)
+        assertNull(matcher.match(college, listOf(men, hockey), start))
+        // The hockey board drops the game: the basketball game is the card's again.
+        assertEquals("mbb", matcher.match(college, listOf(men), start)?.eventId)
+    }
 }
