@@ -2211,6 +2211,33 @@ class SportsLiveViewModelTest {
     } }
 
     @Test
+    fun `1377 Matchday's main card of a game that is not mine is checked ahead too`() = runTest { hidingShownAtEnd {
+        SportsLivePrefetchBudget.shared.clear()
+        val other = item("other", isLive = true, sport = "Soccer", name = "C vs D")
+        nextLoad = load(listOf(other))
+        val asked = mutableListOf<String>()
+        val hooks = SportsLivePrefetchHooks(
+            prefetch = { asked += it.id; SportsLiveLookup.NothingFound },
+            isWarm = { false },
+            isCooling = { false }
+        )
+        val viewModel = SportsLiveViewModel(repo, prefetchHooks = hooks, isMyGame = { false }, computeDispatcher = compute)
+        viewModel.nowMs = { NOW }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.show()
+
+        viewModel.setMatchdayPreview(MainCardPreviewPlay.MUTED)
+        viewModel.setPreviewFocus(other)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(listOf("other"), asked)
+        viewModel.setPreviewFocus(null)
+        viewModel.setMatchdayPreview(null)
+        viewModel.onScreenVisible(false)
+        SportsLivePrefetchBudget.shared.clear()
+    } }
+
+    @Test
     fun `tab, filter, visibility and the setting each reach the hover preview`() = runTest { hidingShownAtEnd {
         nextLoad = load(listOf(item("a", isLive = true, sport = "Soccer"), item("b", isLive = true, sport = "Tennis")))
         val enabled = MutableStateFlow(false)
