@@ -68,4 +68,27 @@ class MainCardPreviewTest {
         assertEquals(MainCardPreviewSetting.WITH_SOUND, MainCardPreviewSetting.fromStored(null))
         assertEquals(MainCardPreviewSetting.WITH_SOUND, MainCardPreviewSetting.fromStored("LOUD"))
     }
+
+    @Test
+    fun `1364 the sound hint shows on the first 3 opens with sound only`() {
+        for (opens in 0..2) assertTrue("opens $opens", mainCardPreviewHint(MainCardPreviewPlay.SOUND, opens))
+        assertFalse(mainCardPreviewHint(MainCardPreviewPlay.SOUND, MAIN_CARD_HINT_OPENS))
+        assertFalse(mainCardPreviewHint(MainCardPreviewPlay.SOUND, 40))
+        assertFalse(mainCardPreviewHint(MainCardPreviewPlay.MUTED, 0))
+        assertFalse(mainCardPreviewHint(MainCardPreviewPlay.POSTER, 0))
+    }
+
+    @Test
+    fun `1364 a screen reader never gets the sound hint and a muted choice neither`() {
+        assertFalse(mainCardPreviewHint(play(screenReader = true), 0))
+        assertFalse(mainCardPreviewHint(play(MainCardPreviewSetting.MUTED), 0))
+        assertTrue(mainCardPreviewHint(play(), 0))
+    }
+
+    @Test
+    fun `1364 the card is described as sound only while it plays with sound`() {
+        assertTrue(mainCardPreviewSpokenWithSound(MainCardPreviewPlay.SOUND))
+        assertFalse(mainCardPreviewSpokenWithSound(MainCardPreviewPlay.MUTED))
+        assertFalse(mainCardPreviewSpokenWithSound(MainCardPreviewPlay.POSTER))
+    }
 }
