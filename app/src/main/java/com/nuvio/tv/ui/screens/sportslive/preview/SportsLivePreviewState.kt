@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive.preview
 
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import com.nuvio.tv.domain.model.SportsLiveTab
@@ -55,7 +56,9 @@ fun SportsLiveTab.offersPreview(): Boolean = this == SportsLiveTab.LIVE_NOW || t
  * #1299 (the gate of Matchday's main card, #322): a preview's video carries the broadcast's own score, so [item] previews
  * only under Scores Show when nothing protects it. Fail closed: the setting not read yet (null: a cold open, a profile
  * switch), any Hide, Never show, a protected game ([com.nuvio.tv.core.sportslive.scores.ScoreSnapshot.spoilerProtected]),
- * or, while my teams are protected, a game with no matched snapshot to tell whose it is. Read on every focus and every
+ * a game with no matched snapshot that is a Watch later game by its sides ([SpoilerProtection.sameGame]) or has no sides to
+ * tell while any game is saved (#1299 r2), or, while my teams are protected, a game with no matched snapshot to tell whose
+ * it is. Read on every focus and every
  * [scores] change, so a mode change mid-visit stops a running preview.
  */
 fun sportsLivePreviewSpoilerSafe(item: SportsLiveItem, scores: SportsLiveBoardScores): Boolean {
@@ -64,6 +67,8 @@ fun sportsLivePreviewSpoilerSafe(item: SportsLiveItem, scores: SportsLiveBoardSc
     val snapshot = scores.scores[item.streamKey]
     if (snapshot != null) return !snapshot.spoilerProtected
     val protection = scores.protection
+    val saved = protection.saved
+    if (saved.isNotEmpty() && (item.teams == null || saved.any { SpoilerProtection.sameGame(it, item) })) return false
     return protection.followed.isEmpty() || !(protection.myTeams || protection.myTeamsResults)
 }
 

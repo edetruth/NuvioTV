@@ -60,7 +60,8 @@ replay stage has no preview.
 - **Spoiler gate** (#1299, the gate of Matchday's main card, #322; `sportsLivePreviewSpoilerSafe`): the video carries the
   broadcast's score, so a preview plays only under Scores Show for a card nothing protects. Fail closed: while the Scores
   setting is not read yet (cold open, profile switch), under any Hide, under Never show, for a protected game (Watch later,
-  my teams), and, while my teams are protected, for a game with no matched score to tell whose it is: the art stays. A
+  my teams), for a game with no matched score that is a Watch later game by its two sides, or has no sides while any
+  game is saved (#1299 r2), and, while my teams are protected, for a game with no matched score to tell whose it is: the art stays. A
   Scores change mid-visit stops a running preview at once. Channels preview under Show.
 - **Any input change** (focus, tab, setting, visibility) drops the preview and starts a fresh settle; scrolling past cards
   looks nothing up.
