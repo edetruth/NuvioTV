@@ -1281,7 +1281,10 @@ class SportsLiveViewModel internal constructor(
                 standings = books,
                 channelLists = lists,
                 unmatched = unmatched
-            ).let { if (stale) it.copy(unansweredAll = true) else it }
+            ).let {
+                // #1265 r2 (review B1): nor any ESPN copy, final or badge of before the absence; the state built now reads them.
+                if (stale) it.copy(unansweredAll = true, scores = it.scores.copy(scores = emptyMap()), ended = emptyMap(), truth = emptyMap(), why = emptyMap(), excitement = emptyMap()) else it
+            }
             if (inputs.tab != SportsLiveTab.UPCOMING) return@combine BoardKey(inputs)
             // #608: Upcoming's visit is in its key, so a new visit always builds (or reuses) its board, even with the same
             // inputs (a quick hop off the tab and back, a setting change during the hold); never left on loading rows.
@@ -2332,6 +2335,14 @@ class SportsLiveViewModel internal constructor(
             identify(if (selection.tab == SportsLiveTab.LIVE_NOW) fullItems + truthOthers else fullItems)
         }
         val scopedItems = scopedTabs[selection.tab].orEmpty()
+        // I2 r2 (#1265 review B2): a row no load of this visit answers for counts live only on this session's ESPN answer in
+        // play (as its board row reads, [savedAs]): never from the saved or dropped listing.
+        val uncounted = if (!onLiveNow) emptySet<String>() else {
+            val unlisted = if (liveNowUnanswered) null else sportsLiveUnlistedKeys(fullItems, lastBuiltLiveNow)
+            fullItems.filter { item ->
+                (unlisted == null || item.streamKey in unlisted) && ScoreChips.matchedEvent(item, inputs.scores[item.streamKey])?.state != ScoreState.IN
+            }.mapTo(HashSet()) { it.streamKey }
+        }
         // live.24: Upcoming games My sports leaves waiting are not sorted yet (All sports sorts them): counted, not listed.
         val waiting = if (selection.tab == SportsLiveTab.UPCOMING) bucketed.upcomingWaiting else 0
         val mySportsScoped = scopedItems.size < fullItems.size || waiting > 0
@@ -2346,7 +2357,7 @@ class SportsLiveViewModel internal constructor(
         // The chips' counts (#79): Live now counts live, zappable games (#145), as the player's panel and CH banner
         // do: its Just ended strip, finals in their grace and "no streams yet" games are left out.
         fun counted(items: List<SportsLiveItem>) = if (selection.tab == SportsLiveTab.LIVE_NOW) {
-            items.filter { it.streamKey !in justEnded && it.streamKey !in finals && it.streamKey !in noStreams && it.streamKey !in postponed }
+            items.filter { it.streamKey !in justEnded && it.streamKey !in finals && it.streamKey !in noStreams && it.streamKey !in postponed && it.streamKey !in uncounted }
         } else {
             items
         }
@@ -2451,6 +2462,7 @@ class SportsLiveViewModel internal constructor(
             // Stale-while-revalidate (live.20 B1): a list over 5 minutes old shown while the refresh runs says when it is from.
             staleListAtMs = bucketed.listAtMs?.takeIf { selection.isRefreshing && now - it >= STALE_MARK_MS && !updating },
             liveNowUnanswered = liveNowUnanswered,
+            liveNowUncounted = uncounted,
             liveNowUnansweredKeys = unansweredKeys,
             liveNowUpdating = updating,
             newLiveRows = newRows,
