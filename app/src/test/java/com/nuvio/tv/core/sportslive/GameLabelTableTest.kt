@@ -135,26 +135,30 @@ class GameLabelTableTest {
     }
 
     @Test
-    fun `C4 savedAs reads Checking for every status that claims on over or off, schedule statuses as they are (1265)`() {
+    fun `C4 K6 savedAs reads Checking for a status built from the listing alone, an ESPN answer and schedule statuses as they are (1265)`() {
         val final = inPlay.copy(state = ScoreState.POST, isFinal = true)
         val start = NOW - HOUR
-        assertEquals(GameStatus.Checking(start), savedAs(GameStatus.Live(inPlay)))
         assertEquals(GameStatus.Checking(start), savedAs(GameStatus.Live(null), start))
         assertEquals(GameStatus.Checking(null), savedAs(GameStatus.Live(null)))
         assertEquals(GameStatus.Checking(start), savedAs(GameStatus.ProbablyLive(start)))
-        assertEquals(GameStatus.Checking(start), savedAs(GameStatus.Final(final)))
-        assertEquals(GameStatus.Checking(start), savedAs(GameStatus.JustEnded(EndedGame(EndedSignal.FINAL, NOW, final))))
+        assertEquals(GameStatus.Checking(start), savedAs(GameStatus.ProbablyLive(null), start))
         assertEquals(GameStatus.Checking(start), savedAs(GameStatus.JustEnded(EndedGame(EndedSignal.ESTIMATE, NOW)), start))
-        assertEquals(GameStatus.Checking(start), savedAs(GameStatus.Postponed("Delayed", mayResume = true), start))
-        // An ESPN start that is not valid is never used: the listing's own.
-        assertEquals(GameStatus.Checking(start - HOUR), savedAs(GameStatus.Live(inPlay.copy(timeValid = false)), start - HOUR))
+        // A final remembered from an earlier run carries no ESPN game: not this session's answer.
+        assertEquals(GameStatus.Checking(start), savedAs(GameStatus.JustEnded(EndedGame(EndedSignal.FINAL, NOW, null, graced = false)), start))
+        // r3: ESPN's answer (served this session only, the repository never serves a disk copy) is kept.
+        for (answer in listOf(
+            GameStatus.Live(inPlay), GameStatus.Final(final), GameStatus.JustEnded(EndedGame(EndedSignal.FINAL, NOW, final)),
+            GameStatus.Postponed("Delayed", mayResume = true), GameStatus.Postponed("Postponed")
+        )) {
+            assertEquals(answer, savedAs(answer, start))
+        }
         val soon = GameStatus.StartingSoon(NOW + HOUR, 1 to 0)
         val later = GameStatus.Upcoming(NOW + 5 * HOUR, hasTimeOfDay = true)
         assertEquals(soon, savedAs(soon))
         assertEquals(later, savedAs(later))
         assertEquals(GameStatus.Channel, savedAs(GameStatus.Channel))
         assertEquals(GameStatus.Checking(start), savedAs(GameStatus.Checking(start)))
-        for (status in listOf(GameStatus.Live(inPlay), GameStatus.Final(final), GameStatus.Postponed("Postponed"))) {
+        for (status in listOf(GameStatus.Live(null), GameStatus.ProbablyLive(start))) {
             val label = gameLabelOf(savedAs(status), ScoresMode.OFF)
             assertEquals(LabelWord.CHECKING, label.word)
             assertFalse(label.counted)

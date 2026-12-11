@@ -2143,7 +2143,7 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
-    fun `R2 a pre-game score saved before the app closed is still drawn on a reopen until the feed answers (1265 r2)`() = runTest {
+    fun `R2 K7 a pre-game score saved before the app closed is not drawn on a reopen either (1265 r3)`() = runTest {
         val file = keptFile()
         val base = ms("2026-11-15T19:00:00Z")
         file.write(KeptScores.encode(mapOf(pacersCard.streamKey to game(ScoreState.PRE)), base - 60_000L))
@@ -2152,8 +2152,10 @@ class LiveScoresRepositoryTest {
         collect(repo)
         repo.track(SECTION, listOf(pacersCard))
         runCurrent()
-        assertTrue(repo.scores.value.getValue(pacersCard.streamKey).kept)
-        assertEquals(ScoreState.PRE, repo.scores.value.getValue(pacersCard.streamKey).state)
+        // r3: a copy read from disk is saved data whatever its state; ESPN's first answer of this session draws it.
+        assertTrue(repo.scores.value.isEmpty())
+        assertTrue(repo.spineStatus.value.isEmpty())
+        assertTrue(repo.attachments.value.isEmpty())
     }
 
     @Test
@@ -2212,16 +2214,19 @@ class LiveScoresRepositoryTest {
 
     @Test
     fun `a kept score is drawn for one poll at most when the feed never answers`() = runTest {
-        val file = keptFile()
-        val base = ms("2026-11-15T19:00:00Z")
-        // r2: a pre-game copy (an in-play one from disk is never drawn).
-        file.write(KeptScores.encode(mapOf(pacersCard.streamKey to game(ScoreState.PRE)), base - 60_000L))
-        provider.gate = CompletableDeferred()
-        val repo = repository("2026-11-15T19:00:00Z", keptFile = file)
+        // r3 (#1265): a copy kept this session (a card untracked and tracked again); one read from disk is never drawn.
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48, "Q2 5:00"))) }
+        val repo = repository("2026-11-15T19:00:00Z")
         collect(repo)
         repo.track(SECTION, listOf(pacersCard))
         runCurrent()
-        assertTrue(pacersCard.streamKey in repo.scores.value)
+        repo.untrack(SECTION)
+        runCurrent()
+        advanceTimeBy(90_000L); runCurrent()
+        provider.gate = CompletableDeferred()
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(repo.scores.value.getValue(pacersCard.streamKey).kept)
         advanceTimeBy(ScoreCadence.LIVE_MS); runCurrent()
         assertTrue(pacersCard.streamKey in repo.scores.value)
         advanceTimeBy(2); runCurrent()
@@ -2254,12 +2259,12 @@ class LiveScoresRepositoryTest {
         runCurrent()
         assertTrue(repo.scores.value.isEmpty())
         assertTrue(repo.watchedScores.value.isEmpty())
-        // Another game playing: the Pacers' kept score is drawn.
+        // Another game playing: r3 (#1265), a copy read from disk is still not drawn.
         watching.watch("player", setOf("another card"), "addon-a")
         runCurrent()
         repo.track(SECTION, listOf(lakers, pacersCard))
         runCurrent()
-        assertEquals(setOf(pacersCard.streamKey), repo.scores.value.keys)
+        assertTrue(repo.scores.value.isEmpty())
     }
 
     @Test
@@ -2304,7 +2309,8 @@ class LiveScoresRepositoryTest {
         runCurrent()
         repo.track(SECTION, listOf(pacersCard, item("Los Angeles Lakers at Phoenix Suns", "Basketball", "2026-11-15T20:30:00Z")))
         runCurrent()
-        assertTrue(repo.scores.value.getValue(pacersCard.streamKey).kept)
+        // r3 (#1265): not drawn for that profile either: a copy read from disk is never drawn.
+        assertTrue(pacersCard.streamKey !in repo.scores.value)
     }
 
     /** Runs its work at once, or (#256) holds it while [holding] until [release]: a file read in progress. */
