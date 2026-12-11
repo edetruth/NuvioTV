@@ -21,7 +21,7 @@ import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoard
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardInputs
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardScores
-import com.nuvio.tv.ui.screens.sportslive.SportsLiveTab
+import com.nuvio.tv.domain.model.SportsLiveTab
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.coroutines.EmptyCoroutineContext
