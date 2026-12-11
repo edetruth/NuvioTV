@@ -1503,6 +1503,7 @@ private fun SportsLiveContent(
         listHasFocusState = listHasFocusState,
         paneHasFocusState = paneHasFocusState,
         focusedCardKeyState = focusedCardKeyState,
+        returnHandledState = returnHandledState,
         stripStageKeyState = stripStageKeyState,
         channelBarHasFocusState = channelBarHasFocusState,
         countriesOpenState = countriesOpenState,

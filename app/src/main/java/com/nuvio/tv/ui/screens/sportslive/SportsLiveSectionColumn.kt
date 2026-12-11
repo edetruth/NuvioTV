@@ -282,6 +282,7 @@ internal fun SportsLiveSectionColumn(
             )
         }
         SportsLiveSectionHeaderHost(
+            returnHandledState = returnHandledState,
             uiState = uiState,
             chosenTab = chosenTab,
             shownTabs = shownTabs,
