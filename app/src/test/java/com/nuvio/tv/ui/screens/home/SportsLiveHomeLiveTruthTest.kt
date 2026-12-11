@@ -190,7 +190,9 @@ class SportsLiveHomeLiveTruthTest {
     fun `live 29 step 7a - the hero of a probably live game reads Probably live, never Live now`() {
         val starts = SportsLiveHomeRow.starts(
             listOf(covered, uncovered), emptyMap(), "Starts %1\$s", "Tomorrow %1\$s", nowMs, ZoneOffset.UTC, Locale.US,
-            probablyLive = setOf(uncovered.streamKey), probablyLiveWord = "Probably live"
+            probablyLive = setOf(uncovered.streamKey), probablyLiveWord = "Probably live",
+            // The ESPN-first path (truth words given, none for these games): the classic label rule is not applied (#1337).
+            truthWords = { null }
         )
         assertEquals(mapOf(uncovered.streamKey to "Probably live"), starts)
         // Classic (no word given): as before, no eyebrow word of its own.
