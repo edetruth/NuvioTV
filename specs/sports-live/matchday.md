@@ -43,12 +43,14 @@ sources:
   - resource: notes:docs/design/matchday/principles.md
   - resource: issue:#1292
   - resource: issue:#1293
+  - resource: issue:#714
+  - resource: issue:#322
   - resource: notes:m4-design-rev-20261210.md
 ---
 
 # Purpose
 Classic's Live Now is a long list. Matchday is a calmer first screen: one big poster for the top live game and up to three rows of
-game cards. Nothing plays until OK. It is an opt-in preview ("Try Matchday (preview)" in Settings), off for everyone until they choose it.
+game cards. The main card plays its game live (with sound by default) only while it has focus; nothing else plays until OK. It is an opt-in preview ("Try Matchday (preview)" in Settings), off for everyone until they choose it.
 
 # Where it appears
 Same route and side-rail entry as Live Now ([Live Now](/sports-live/live-now.md), "One dispatch point"). Only for a profile that
@@ -61,7 +63,18 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   highest pre-game big-game rating (`BigGame.pregameScore`: ranks, records, playoffs, national channel, event note, tennis rankings and
   round; never a score, margin, clock, spread, standings or the followed boost, so it is the same before kickoff and in play and under
   every Scores mode); a tie or nothing rated: Classic's order. Probably live never. Fixed for the visit. It does not follow focus and its game is not repeated in a shelf. No confirmed game: no stage. A protected
-  game may be on it, with no score and no clock. OK plays; nothing plays by itself.
+  game may be on it, with no score and no clock. OK plays.
+- **Main card preview** (#714 M4-C): while the main card has focus (and the All N grid is closed), after the hover preview's settle
+  time (2 s) its live stream plays in a 16:9 box at the card's end with the "Preview" tag; sound on by default (audio focus asked).
+  It stops and frees its decoder at once when focus leaves (Down, Up to the header, the grid), the screen pauses or leaves, the
+  screensaver shows, the mini player plays, or after the idle time with no key (#71); focus back waits the settle time again.
+  OK hands the playing stream to the full player (no new lookup). Poster only (no lookup, no frame) when: the Scores setting is
+  not read yet (cold open, profile switch), any Hide, Never show, a protected game (my teams, Watch later), a game with no
+  snapshot while my teams are protected (the #1299 gate `sportsLivePreviewSpoilerSafe`, the same one Classic's hover preview uses,
+  re-read on every scores change so Hide or protection mid-visit stops it); the setting Off or not read yet; Data saver on or
+  not read yet; a low-class box (`isLowClassBox`: low-RAM flag or <= 2 GB) until the weak-box check passes
+  (`LOW_CLASS_PREVIEW_PASSED`). With sound plays muted while a screen reader is on and under the debug test mute (silent TV tests).
+  One rule: `preview/MainCardPreview.kt:mainCardPreviewPlay`; one player: `matchday/MatchdayStagePreview.kt`.
 - **Shelves** (cards 235 x 97 dp with an 11 dp gap, 13.5 sp team names and 10 sp status or league lines, all from `SportsLiveTokens.Matchday` and `Type.Matchday*` = the design's px / 2 (#1316, #1291), focus lift 1.055, a shelf clips at the 48 dp safe edge so the peeking 4th card never shows past it, shelf titles near-white and black weight, lazy rows with stable keys), by row key (M4-A, #1292), none empty, each game in exactly one: **Your teams** (every followed game live, Probably live or soon; absent with no follows), then **one row per league** (the game identity's tag, `boardTagText`'s; rows in order of the league's first appearance in Classic's order; only leagues with 2+ games left after the stage and Your teams), **More live** (leagues left with one game and games with no tag, owner 2026-12-11), **Starting soon** (not followed). Inside a row: confirmed, then Probably live, then soon; then the pre-game rating; then Classic's order (no score is a sort key). A row draws at most 10 cards (`MATCHDAY_ROW_CAP`), then a focusable **All N** tile (N = the full row) whose OK opens a full-screen grid of the whole row (4 per line, same cards and order; Back closes it with focus on that tile; OK on a card plays it). A game only the grid draws is restored, after the player, onto its row's All N tile, never the top (`MatchdayLayout.slotOf`). The title line is the row's name and a subtitle derived from its own full list, first match wins (`matchdayRowSubtitleOf`): `N live` (confirmed games), else `Probably live`, else `Starting soon`, else none; Scores off: `N games` on every row. Counts and subtitles read the full lists, never the drawn 10, so LIVE N and a row's `N live` agree with Classic (M4-B, #1292). Each card
   is worded by its own tier (`matchdayStatusOf`), never its shelf's: only a confirmed game reads LIVE or shows a score and clock; a
   listed-live game with no ESPN match reads "Probably live" with its start; hidden or protected: "Score hidden", no clock; a game
@@ -168,7 +181,7 @@ from the row's own chip, never a raw event. One score feed and the section's own
 
 # Hard invariants
 - The preview is never the default: `MATCHDAY_PREVIEW` only offers the switch; the stored value is absent = off per profile.
-- Only tier LIVE reads LIVE or shows a score. Matchday creates no player (`MatchdaySeamTest`); autoplay is live.37.
+- Only tier LIVE reads LIVE or shows a score. Matchday's only player is the main card preview in `MatchdayStagePreview.kt`, reached through the #1299 gate (`MatchdaySeamTest`).
 - No card leaves a shelf under focus. The view model entry steps (`selectTab(LIVE_NOW)`, `selectFilter(null)`, `closeMoreLive()`) run only when the state differs.
 
 # Decisions
@@ -179,6 +192,7 @@ from the row's own chip, never a raw event. One score feed and the section's own
 * Catch Up (owner 2026-12-10, #263): Today + Yesterday shelves; Classic's five catch-up places stay until Matchday is the default (M11); Reveal result in Hold OK and the duration/OT tells of the player wait for the live.39 spoiler model (#710)
 * Rows: Your Teams, one per league in Classic's order, More live, Starting soon; main card = followed confirmed game, else highest pre-game rating, else Classic's first (owner 2026-12-10 "Yes to all", #1292 #1293)
 * Leagues with only one live game (counted after the main card and Your Teams took theirs) share one "More live" row (owner 2026-12-11, #1292)
+* Main card preview plays live WITH sound by default while the main card has focus; stops on leaving it; poster for protected games and under Hide; setting With sound / Muted / Off on this TV (owner 2026-12-10 23:28, #714, #322)
 - MD3 (owner 2026-12-10, #1219): Matchday's Live / Probably live reading is the one rule every other surface now follows (`gameLabelOf`)
 
 # Related specs
@@ -188,4 +202,4 @@ from the row's own chip, never a raw event. One score feed and the section's own
 
 # Known gaps
 Nothing here has been seen on a TV yet (draft): focus map, sizes, the mini player against a focused card, open and Back timings (#715).
-Names show as the addon wrote them (capitals for some, no crest): never rewritten or re-cased (owner, #1002 item 2). OK on an Ended card does not play (see Cards). A key pressed before ESPN answers leaves no stage that visit (#986). "Next up" is not built (#333).
+Names show as the addon wrote them (capitals for some, no crest): never rewritten or re-cased (owner, #1002 item 2). OK on an Ended card does not play (see Cards). A key pressed before ESPN answers leaves no stage that visit (#986). "Next up" is not built (#333). Main card preview (#714): the Settings row "Main card preview: With sound / Muted / Off" is not built yet (stored value is device-local, default With sound), nor the "Sound on" hint for the first 3 opens and the card's TalkBack label; the weak-box check has no 2 GB reference box (#714 TV pass); the video box has not been seen on a TV.
