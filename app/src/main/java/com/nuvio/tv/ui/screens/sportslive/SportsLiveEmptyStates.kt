@@ -49,6 +49,24 @@ internal fun sportsLiveStaleLiveNow(state: SportsLiveUiState, nowMs: Long): Bool
 internal fun sportsLiveStaleBoard(board: SportsLiveBoard, nowMs: Long): Boolean =
     board.tab == SportsLiveTab.LIVE_NOW && board.builtAtMs > 0L && nowMs - board.builtAtMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS
 
+/**
+ * I2 r4 (#1265 review r2 B-c): [state] as the screen reads its counts at [nowMs]. Over a stale Live now state (its board is
+ * drawn with every row Checking and no ESPN copy, [sportsLiveStaleLiveNow]) no game counts live: the tab, chips, Results'
+ * line, More live and All sports agree with that board until the state built now lands. Derived on each read, never stored.
+ */
+internal fun sportsLiveCountedAt(state: SportsLiveUiState, nowMs: Long): SportsLiveUiState {
+    if (!sportsLiveStaleLiveNow(state, nowMs)) return state
+    fun List<SportsLiveMoreLive.Group>.uncounted() = mapNotNull { group ->
+        group.copy(items = group.items.filter { it.streamKey in state.moreLiveOther }).takeIf { it.items.isNotEmpty() }
+    }
+    return state.copy(
+        liveNowUncounted = state.tabs[SportsLiveTab.LIVE_NOW].orEmpty().mapTo(HashSet()) { it.streamKey },
+        filterCounts = state.filterCounts.mapValues { 0 },
+        moreLive = state.moreLive.uncounted(),
+        allSports = state.allSports.uncounted()
+    )
+}
+
 /** I2 (#1265): card keys of the [shown] rows that [listed] (Live now as built from the current load) no longer has. */
 internal fun sportsLiveUnlistedKeys(shown: List<SportsLiveItem>, listed: List<SportsLiveItem>?): Set<String> {
     if (listed == null) return emptySet()

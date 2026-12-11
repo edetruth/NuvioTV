@@ -1019,7 +1019,8 @@ class SportsLiveViewModel internal constructor(
      * reads) emits nothing, so a D-pad move no longer recomposes the whole section a second time, every row included.
      */
     val screenState: StateFlow<SportsLiveUiState> =
-        uiState.distinctUntilChanged(::sportsLiveSameScreen)
+        // I2 r4 (#1265): read at each emission, so a stale state's counts agree with the all-Checking board drawn over it.
+        uiState.map { sportsLiveCountedAt(it, nowMs()) }.distinctUntilChanged(::sportsLiveSameScreen)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SportsLiveUiState())
 
     private val boardScores = MutableStateFlow(SportsLiveBoardScores())
@@ -2337,12 +2338,13 @@ class SportsLiveViewModel internal constructor(
             identify(if (selection.tab == SportsLiveTab.LIVE_NOW) fullItems + truthOthers else fullItems)
         }
         val scopedItems = scopedTabs[selection.tab].orEmpty()
-        // I2 r2 (#1265 review B2): a row no load of this visit answers for counts live only on this session's ESPN answer in
-        // play (as its board row reads, [savedAs]): never from the saved or dropped listing.
-        val uncounted = if (!onLiveNow) emptySet<String>() else {
-            val unlisted = if (liveNowUnanswered) null else sportsLiveUnlistedKeys(fullItems, lastBuiltLiveNow)
-            fullItems.filter { item ->
-                (unlisted == null || item.streamKey in unlisted) && !GameStatus.of(item, inputs.scores[item.streamKey], null, now, listedLive = false).confirmedLive
+        // I2 r4 (#1265): Live now's rows no load of this visit answers for (whatever tab is shown) count as the board reads
+        // them ([panelGatedCounted]: the same status, gate and Scores mode), never from the saved or dropped listing.
+        val uncounted = tabs[SportsLiveTab.LIVE_NOW].orEmpty().let { live ->
+            val unlisted = if (liveNowUnanswered) null else sportsLiveUnlistedKeys(live, lastBuiltLiveNow)
+            live.filter { item ->
+                (unlisted == null || item.streamKey in unlisted) &&
+                    !panelGatedCounted(item, inputs.scores[item.streamKey], truthRows?.statuses?.get(item.streamKey), mode, now)
             }.mapTo(HashSet()) { it.streamKey }
         }
         // live.24: Upcoming games My sports leaves waiting are not sorted yet (All sports sorts them): counted, not listed.
