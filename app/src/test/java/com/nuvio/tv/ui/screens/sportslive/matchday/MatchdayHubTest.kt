@@ -318,6 +318,20 @@ class MatchdayHubTest {
         assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), pending, ScoresMode.SHOW, NOW))
     }
 
+    @Test
+    fun `B6 a stale state draws the board built with every row unanswered, never a kept one (T13)`() {
+        val items = listOf(pacers)
+        val staleState = state(items, nowMs = NOW - 91_000L)
+        // I2 (#1265): the board of the stale state, rebuilt with every row Checking, shows at once: no loading rows.
+        val gated = SportsLiveBoard.build(inputs(items, emptyMap()).copy(unansweredAll = true)).copy(builtAtMs = NOW)
+        val hub = matchdayHubOf(staleState, gated, ScoresMode.SHOW, NOW) as MatchdayHub.Ready
+        assertTrue(hub.games.all { it.row.status is GameStatus.Checking })
+        assertTrue("nothing counted live", hub.live.isEmpty())
+        // A board with its marks (not gated) stays undrawn against the stale state, and a board built over 90 s ago too.
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(staleState, board(items, emptyMap()), ScoresMode.SHOW, NOW))
+        assertEquals(MatchdayHub.Loading, matchdayHubOf(state(items), gated.copy(builtAtMs = NOW - 91_000L), ScoresMode.SHOW, NOW))
+    }
+
     private companion object {
         const val NOW = 1_800_000_000_000L
         const val HOUR = 3_600_000L

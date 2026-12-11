@@ -50,6 +50,14 @@ internal fun sportsLiveStaleBoard(board: SportsLiveBoard, nowMs: Long): Boolean 
     board.tab == SportsLiveTab.LIVE_NOW && board.builtAtMs > 0L && nowMs - board.builtAtMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS
 
 /**
+ * Whether the screen (Classic and Matchday) may draw Live now's [board] over [state] at [nowMs]: never a board built over
+ * 90 s ago (#610 F1); over a state judged over 90 s ago (#610) only a board built with every row unanswered (I2, #1265:
+ * Checking, no mark of that state), so the rows come back at once without their old LIVE marks, scores or clocks.
+ */
+internal fun sportsLiveBoardDrawable(board: SportsLiveBoard, state: SportsLiveUiState, nowMs: Long): Boolean =
+    !sportsLiveStaleBoard(board, nowMs) && !sportsLiveStaleLiveNow(state, nowMs)
+
+/**
  * #954: what a kept list (a board, Results) was built under: the Scores setting (null: not read yet, so it holds no score)
  * and the two my-teams switches ("Hide scores for my teams only" is Show plus [myTeams], so the mode alone misses it).
  */
