@@ -82,6 +82,17 @@ data class SportsLiveUiState(
      * old (the one saved on the device, or the last load); the header reads "Updated ‹time›". Null otherwise.
      */
     val staleListAtMs: Long? = null,
+    /**
+     * I2 (#1265): Live now's list is not from a load that answers this visit ([SportsLiveCalmOpen.answered]: the saved
+     * list, or a load from before the visit started): every row is gated to Checking on its board. Derived on each build.
+     */
+    val liveNowUnanswered: Boolean = false,
+    /** I2 (#1265): card keys of rows kept on screen (browsed, focused) that this visit's load no longer lists: Checking. */
+    val liveNowUnansweredKeys: Set<String> = emptySet(),
+    /** I2 r2 (#1265): unanswered Live now rows with no ESPN answer in play this session, by card key: never counted live. */
+    val liveNowUncounted: Set<String> = emptySet(),
+    /** I2 (#1265, Q2): "Updating…" in the "Updated ‹time›" slot: unanswered Live now rows show while a load runs. */
+    val liveNowUpdating: Boolean = false,
     /** Live now's new rows waiting while it is browsed (TV QA BUG7 / Q5): "N new" on Refresh shows them. */
     val newLiveRows: Int = 0,
     /** A followed team among [newLiveRows]' games, its short name (live.25 M): "Mavericks game started · 13 new — OK to show". */
@@ -186,7 +197,8 @@ data class SportsLiveUiState(
     // live.29 §1.7 (review #528 M3): under the ESPN-first list the "Live" count counts confirmed games only, by a positive
     // list (never one not started, waiting or probably live); classic as before.
     private fun SportsLiveItem.counted(): Boolean =
-        if (truthStatuses != null) streamKey in truthCounted
+        if (streamKey in liveNowUncounted) false
+        else if (truthStatuses != null) streamKey in truthCounted
         else streamKey !in justEnded && streamKey !in postponed && streamKey !in awaitingScore && streamKey !in notStarted
 
     companion object {

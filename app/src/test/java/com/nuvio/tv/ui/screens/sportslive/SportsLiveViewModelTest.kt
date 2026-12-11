@@ -1220,7 +1220,7 @@ class SportsLiveViewModelTest {
     } }
 
     @Test
-    fun `back after a long absence Live now waits behind its loading rows, and a failed refresh ends the fresh open (O)`() = runTest { hidingShownAtEnd {
+    fun `back after a long absence Live now shows its rows at once all Checking, and a failed refresh keeps them Checking (O, I2)`() = runTest { hidingShownAtEnd {
         // Golf: untimed cards whose cap (12 h) outlasts the absence (#808).
         val tonight = listOf("a", "b").map { item(it, isLive = true, sport = "Golf", name = it.uppercase()) }
         nextLoad = load(tonight)
@@ -1251,15 +1251,17 @@ class SportsLiveViewModelTest {
         runCurrent()
 
         assertEquals("the return refreshed", 2, kindsAsked.size)
+        // I2 (#1265): no loading rows; last night's rows at once, unanswered (Checking on the board) by this visit.
         val waiting = viewModel.uiState.value
-        assertEquals("last night's rows are not shown", emptyList<String>(), waiting.visibleItems.map { it.id })
-        assertTrue("loading rows", waiting.firstLoadPending)
+        assertEquals(setOf("a", "b"), waiting.visibleItems.map { it.id }.toSet())
+        assertTrue("unanswered", waiting.liveNowUnanswered)
 
         gate.complete(Unit)
         runCurrent()
         val failed = viewModel.uiState.value
         assertEquals("a failed load keeps the previous items", setOf("a", "b"), failed.visibleItems.map { it.id }.toSet())
         assertFalse(failed.firstLoadPending)
+        assertTrue("fail closed: still unanswered", failed.liveNowUnanswered)
 
         // The fresh open is over: a later load is held as usual while browsed, never shown as built.
         loadGate = null
@@ -1270,6 +1272,7 @@ class SportsLiveViewModelTest {
         val held = viewModel.uiState.value
         assertEquals(setOf("a", "b"), held.visibleItems.map { it.id }.toSet())
         assertEquals(1, held.newLiveRows)
+        assertFalse("this visit's load answers", held.liveNowUnanswered)
     } }
 
     @Test

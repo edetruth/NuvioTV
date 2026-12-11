@@ -4,6 +4,7 @@ import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.core.sportslive.EndedGame
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.confirmedLive
+import com.nuvio.tv.core.sportslive.gameLabelOf
 import com.nuvio.tv.core.sportslive.savedAs
 import com.nuvio.tv.core.sportslive.SportsLiveCarriers
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
@@ -225,6 +226,21 @@ private fun sectionOf(group: ZapPanelGroup): ScoreboardGroup = when (group) {
 }
 
 /**
+ * I2 r4 (#1265): a row's status before the unanswered gate, as [groupPanelRows] reads it: the truth pass's, else
+ * [GameStatus.of] over [tracked] (none while Scores is Off or not read yet).
+ */
+internal fun panelListedStatus(
+    item: SportsLiveItem, tracked: ScoreSnapshot?, endedGame: EndedGame?, truthStatus: GameStatus?, mode: ScoresMode?, nowMs: Long, listedLive: Boolean
+): GameStatus = truthStatus ?: GameStatus.of(item, tracked.takeIf { mode != null && mode != ScoresMode.OFF }, endedGame, nowMs, listedLive)
+
+/**
+ * I2 r4 (#1265): whether a row no load of this visit answers for counts live: its board status ([panelListedStatus], gated
+ * by [savedAs]) read through [gameLabelOf], so every count of it agrees with the row drawn.
+ */
+internal fun panelGatedCounted(item: SportsLiveItem, tracked: ScoreSnapshot?, truthStatus: GameStatus?, mode: ScoresMode?, nowMs: Long): Boolean =
+    gameLabelOf(savedAs(panelListedStatus(item, tracked, null, truthStatus, mode, nowMs, listedLive = false)), mode).counted
+
+/**
  * The panel's [items] grouped by game state (#17): **Live now** first, then **Starting soon** (within [SOON_WINDOW_MS]),
  * then the rest (channels, later games, finished or postponed ones; under Hide until focused too, as the cards label it
  * final, its score still hidden). With [keepOrder] (Live now, the panel, the guide and CH±: [items] in the shared order,
@@ -277,8 +293,7 @@ internal fun groupPanelRows(
         // One status source (#102): a final is grouped as one in every mode, as the cards label it (C3);
         // Hide until focused keeps only its score hidden (the chip).
         val truthStatus = truth[item.streamKey]
-        val statusSnapshot = tracked.takeIf { mode != null && mode != ScoresMode.OFF }
-        val listed = truthStatus ?: GameStatus.of(item, statusSnapshot, endedGame, nowMs, listedLive && item.streamKey !in unconfirmed)
+        val listed = panelListedStatus(item, tracked, endedGame, truthStatus, mode, nowMs, listedLive && item.streamKey !in unconfirmed)
         val gated = unansweredAll || item.streamKey in unanswered
         val status = if (gated) savedAs(listed, item.startMs?.takeIf { item.startHasTimeOfDay }) else listed
         val group = panelGroupOf(status)

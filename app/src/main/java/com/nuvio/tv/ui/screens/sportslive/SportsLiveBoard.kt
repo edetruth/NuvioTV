@@ -149,7 +149,10 @@ internal fun sportsLiveBoardInputsOf(
         settled = live && state.liveNowSettled && !state.moreLiveOpen,
         settleEpoch = if (live) state.liveNowEpoch else 0,
         truth = if (live) state.truthStatuses.orEmpty() else emptyMap(),
-        why = if (live) state.truthWhy else emptyMap()
+        why = if (live) state.truthWhy else emptyMap(),
+        // I2 (#1265): rows no load of this visit answers for read Checking (gated in groupPanelRows).
+        unanswered = if (live) state.liveNowUnansweredKeys else emptySet(),
+        unansweredAll = live && state.liveNowUnanswered
     )
 }
 
@@ -196,7 +199,9 @@ data class SportsLiveBoard(
     val mode: ScoresMode? = null,
     /** #954: the my-teams switches it was built under ([SpoilerStamp]); both on while they were not read (no score was served). */
     val myTeams: Boolean = false,
-    val myTeamsResults: Boolean = false
+    val myTeamsResults: Boolean = false,
+    /** I2 (#1265): built with every row unanswered ([SportsLiveBoardInputs.unansweredAll]): drawable over a stale state. */
+    val unansweredAll: Boolean = false
 ) {
     /** True when this board shows [tab] with [filter]. */
     fun shows(tab: SportsLiveTab, filter: String?): Boolean = this.tab == tab && this.filter == filter
@@ -326,7 +331,8 @@ data class SportsLiveBoard(
                 moreLive = liveNow && inputs.moreLive.isNotEmpty(),
                 moreLiveAll = liveNow && inputs.moreLive.isNotEmpty() && inputs.moreLiveAll,
                 settleEpoch = inputs.settleEpoch, mode = inputs.scores.mode,
-                myTeams = unread || scores.protection.myTeams, myTeamsResults = unread || scores.protection.myTeamsResults
+                myTeams = unread || scores.protection.myTeams, myTeamsResults = unread || scores.protection.myTeamsResults,
+                unansweredAll = inputs.unansweredAll
             )
         }
     }

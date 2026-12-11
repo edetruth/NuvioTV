@@ -12,6 +12,8 @@ import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveTab
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.StateFlow
 
 /** Why a tab's list is empty (#134): each one names its own next step. */
 internal enum class SportsLiveEmptyKind {
@@ -39,6 +41,10 @@ internal enum class SportsLiveEmptyKind {
  * its LIVE marks, scores and clocks may have moved on, so neither its board nor its rows are drawn until the state
  * built now lands (a stale status is worse than a late one).
  */
+/** I2 r6 (#1265): [state] built more than [SportsLiveBoardCache.LIVE_MAX_AGE_MS] before [nowMs], on any tab (its live counts are as old). */
+internal fun sportsLiveStateAged(state: SportsLiveUiState, nowMs: Long): Boolean =
+    state.nowMs > 0L && nowMs - state.nowMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS
+
 internal fun sportsLiveStaleLiveNow(state: SportsLiveUiState, nowMs: Long): Boolean =
     state.selectedTab == SportsLiveTab.LIVE_NOW && state.nowMs > 0L && nowMs - state.nowMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS
 
@@ -48,6 +54,52 @@ internal fun sportsLiveStaleLiveNow(state: SportsLiveUiState, nowMs: Long): Bool
  */
 internal fun sportsLiveStaleBoard(board: SportsLiveBoard, nowMs: Long): Boolean =
     board.tab == SportsLiveTab.LIVE_NOW && board.builtAtMs > 0L && nowMs - board.builtAtMs > SportsLiveBoardCache.LIVE_MAX_AGE_MS
+
+/**
+ * I2 r4 (#1265 review r2 B-c): [state] as the screen reads its counts at [nowMs]. Over a stale Live now state (its board is
+ * drawn with every row Checking and no ESPN copy, [sportsLiveStaleLiveNow]) no game counts live: the tab, chips, Results'
+ * line, More live and All sports agree with that board until the state built now lands. Derived on each read, never stored.
+ * I2 r5 (Q2): the same while "Updating…" shows (unanswered rows while a load runs): counts come with the answered build.
+ */
+internal fun sportsLiveCountedAt(state: SportsLiveUiState, nowMs: Long): SportsLiveUiState {
+    if (!sportsLiveStateAged(state, nowMs) && !state.liveNowUpdating) return state
+    fun List<SportsLiveMoreLive.Group>.uncounted() = mapNotNull { group ->
+        group.copy(items = group.items.filter { it.streamKey in state.moreLiveOther }).takeIf { it.items.isNotEmpty() }
+    }
+    return state.copy(
+        liveNowUncounted = state.tabs[SportsLiveTab.LIVE_NOW].orEmpty().mapTo(HashSet()) { it.streamKey },
+        filterCounts = state.filterCounts.mapValues { 0 },
+        moreLive = state.moreLive.uncounted(),
+        allSports = state.allSports.uncounted()
+    )
+}
+
+/**
+ * I2 r5 (#1265): [source] as the screen reads it, [sportsLiveCountedAt] at the clock of each read ([value] and every
+ * collected value). Never a stored gated copy: a state kept through an absence is gated again when the screen returns.
+ */
+internal fun sportsLiveCountedStateFlow(source: StateFlow<SportsLiveUiState>, nowMs: () -> Long): StateFlow<SportsLiveUiState> =
+    object : StateFlow<SportsLiveUiState> {
+        override val value: SportsLiveUiState get() = sportsLiveCountedAt(source.value, nowMs())
+        override val replayCache: List<SportsLiveUiState> get() = listOf(value)
+        override suspend fun collect(collector: FlowCollector<SportsLiveUiState>): Nothing =
+            source.collect { collector.emit(sportsLiveCountedAt(it, nowMs())) }
+    }
+
+/** I2 (#1265): card keys of the [shown] rows that [listed] (Live now as built from the current load) no longer has. */
+internal fun sportsLiveUnlistedKeys(shown: List<SportsLiveItem>, listed: List<SportsLiveItem>?): Set<String> {
+    if (listed == null) return emptySet()
+    val ids = listed.mapTo(HashSet()) { it.id }
+    return shown.filter { it.id !in ids }.mapTo(HashSet()) { it.streamKey }
+}
+
+/**
+ * Whether the screen (Classic and Matchday) may draw Live now's [board] over [state] at [nowMs]: never a board built over
+ * 90 s ago (#610 F1); over a state judged over 90 s ago (#610) only a board built with every row unanswered (I2, #1265:
+ * Checking, no mark of that state), so the rows come back at once without their old LIVE marks, scores or clocks.
+ */
+internal fun sportsLiveBoardDrawable(board: SportsLiveBoard, state: SportsLiveUiState, nowMs: Long): Boolean =
+    !sportsLiveStaleBoard(board, nowMs) && (board.unansweredAll || !sportsLiveStaleLiveNow(state, nowMs))
 
 /**
  * #954: what a kept list (a board, Results) was built under: the Scores setting (null: not read yet, so it holds no score)

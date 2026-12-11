@@ -2,6 +2,8 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CompletableDeferred
+import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.confirmedLive
 import com.nuvio.tv.core.sportslive.SportsLiveGameReadiness
 import com.nuvio.tv.core.sportslive.scores.TeamStanding
 import com.nuvio.tv.core.sportslive.scores.StandingsRepository
@@ -367,12 +369,8 @@ class SportsLiveViewModel internal constructor(
         val moreLiveOpen: Boolean = false,
         /** That view lists every live game, My sports' own too (the menu's All sports), not only the ones it leaves out. */
         val moreLiveAll: Boolean = false,
-        /** J1: [SportsLiveCalmOpen.HOLD_MS] has passed since opening: Live now may show the saved list of an earlier visit. */
-        val holdOver: Boolean = false,
-        /** live.26: [SportsLiveCalmOpen.READY_MS] has passed since opening: a recent saved list may show. */
-        val readyOver: Boolean = false,
-        /** O (live.25): back after a long absence, at most [SportsLiveCalmOpen.HOLD_MS] ago: Live now may still wait. */
-        val freshHold: Boolean = false,
+        /** I2 (#1265): bumped when Live now is watched again as a new visit ([SportsLiveCalmOpen.newVisit]): built again. */
+        val visit: Int = 0,
         /** The sport of a More live game just played, to offer adding to My sports ([SportsLiveAddSportPrompt]). */
         val addSport: MySport? = null,
         /** Its card is on screen now (Live now shown since the game was played): leaving it unanswered counts. */
@@ -458,9 +456,10 @@ class SportsLiveViewModel internal constructor(
     // Live now's layout epoch ([SportsLiveUiState.liveNowEpoch]): bumped by each build laid out afresh.
     private var liveNowEpoch = 0
 
-    // [SportsLiveCalmOpen.HOLD_MS] has passed since opening ([Selection.holdOver] is set only while Live now still waits).
+    // I2 (#1265): when this visit of Live now started (the first state build, or a return after NEW_VISIT_MS unwatched);
+    // a load answers for its rows only from SportsLiveCalmOpen.answered on. Null until the first build.
     @Volatile
-    private var holdPassed = false
+    private var visitStartMs: Long? = null
 
     // The profile's answers to "Add ‹sport› to My sports?", as last read.
     @Volatile
@@ -519,7 +518,6 @@ class SportsLiveViewModel internal constructor(
     private var absentListAtMs: Long? = null
     @Volatile
     private var lastListAtMs: Long? = null
-    private var freshHoldJob: Job? = null
 
     // M3 (live.25 RC2): a Player round trip is no idle absence. When a player opens it is noted (with the time); if the
     // section is then left within PLAYER_LEAVE_MS, coming back (at any length of absence) puts focus on the game PLAYING
@@ -1032,9 +1030,11 @@ class SportsLiveViewModel internal constructor(
      * [uiState] as the screen draws it (#143): a focus move alone (only the selected id changed, which the screen never
      * reads) emits nothing, so a D-pad move no longer recomposes the whole section a second time, every row included.
      */
-    val screenState: StateFlow<SportsLiveUiState> =
+    val screenState: StateFlow<SportsLiveUiState> = sportsLiveCountedStateFlow(
+        // I2 r5 (#1265): counts gated at each read, after the stored state, so a replayed stale state is gated too.
         uiState.distinctUntilChanged(::sportsLiveSameScreen)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SportsLiveUiState())
+    ) { nowMs() }
 
     private val boardScores = MutableStateFlow(SportsLiveBoardScores())
 
@@ -1284,7 +1284,8 @@ class SportsLiveViewModel internal constructor(
             if (state.selectedTab != chosen) return@combine null
             // #610: back after more than the live age (the player), the state kept from before it still has its LIVE
             // marks, scores and clocks: Live now waits on loading rows for the state built at the current time.
-            if (sportsLiveStaleLiveNow(state, nowMs())) return@combine null
+            // I2 (#1265): a stale state's board is built again from its inputs with every row unanswered (Checking).
+            val stale = sportsLiveStaleLiveNow(state, nowMs())
             val inputs = sportsLiveBoardInputsOf(
                 state = state,
                 tab = state.selectedTab,
@@ -1296,7 +1297,10 @@ class SportsLiveViewModel internal constructor(
                 standings = books,
                 channelLists = lists,
                 unmatched = unmatched
-            )
+            ).let {
+                // #1265 r2 (review B1): nor any ESPN copy, final or badge of before the absence; the state built now reads them.
+                if (stale) it.copy(unansweredAll = true, scores = it.scores.copy(scores = emptyMap()), ended = emptyMap(), truth = emptyMap(), why = emptyMap(), excitement = emptyMap()) else it
+            }
             if (inputs.tab != SportsLiveTab.UPCOMING) return@combine BoardKey(inputs)
             // #608: Upcoming's visit is in its key, so a new visit always builds (or reuses) its board, even with the same
             // inputs (a quick hop off the tab and back, a setting change during the hold); never left on loading rows.
@@ -1462,17 +1466,7 @@ class SportsLiveViewModel internal constructor(
 
     init {
         fullLoadJob = launchFullLoad(force = false)
-        // J1: Live now waits behind its loading rows for this visit's load, at most HOLD_MS.
-        viewModelScope.launch {
-            // live.26 (amendment 2): a recent saved list shows after READY_MS; an older one waits up to HOLD_MS.
-            delay(SportsLiveCalmOpen.READY_MS)
-            // Only while Live now still waits: a state build costs 1-2 s on the onn.
-            if (uiState.value.tabs[SportsLiveTab.LIVE_NOW].isNullOrEmpty()) selectionState.update { it.copy(readyOver = true) }
-            delay(SportsLiveCalmOpen.HOLD_MS - SportsLiveCalmOpen.READY_MS)
-            // Read by every later build; a build of its own only while Live now still waits (gemini review #10).
-            holdPassed = true
-            if (uiState.value.tabs[SportsLiveTab.LIVE_NOW].isNullOrEmpty()) selectionState.update { it.copy(holdOver = true) }
-        }
+        // I2 (#1265): no J1 / live.26 hold: a saved list shows at once, its rows unanswered (Checking) until this visit's load.
         // An active mini player counts as the setting off; once it stops, a fresh settle starts.
         viewModelScope.launch {
             // #714: while Matchday is drawn its main card setting decides instead of Classic's hover setting.
@@ -1868,13 +1862,11 @@ class SportsLiveViewModel internal constructor(
         if (SportsLiveCalmOpen.longAbsence(since, now, zone)) {
             absentListAtMs = lastListAtMs
             freshAfterAbsence = true
-            // Review M1: the list the absence left waits behind the loading rows, not shown as built, for at most HOLD_MS.
-            selectionState.update { it.copy(freshHold = true) }
-            freshHoldJob?.cancel()
-            freshHoldJob = viewModelScope.launch {
-                delay(SportsLiveCalmOpen.HOLD_MS)
-                selectionState.update { it.copy(freshHold = false) }
-            }
+        }
+        // I2 (#1265): a new visit; the list shown answers again only from a load of this visit (its rows read Checking till then).
+        if (SportsLiveCalmOpen.newVisit(now - since)) {
+            visitStartMs = now
+            selectionState.update { it.copy(visit = it.visit + 1) }
         }
     }
 
@@ -1885,7 +1877,6 @@ class SportsLiveViewModel internal constructor(
     private fun endFreshIfNothingNewer() {
         if (!freshAfterAbsence || repo.latest.value?.loadedAtMs != absentListAtMs) return
         freshAfterAbsence = false
-        selectionState.update { it.copy(freshHold = false) }
     }
 
     /**
@@ -2157,24 +2148,16 @@ class SportsLiveViewModel internal constructor(
         // live.29 step 6: Live now's rows read from the truth pass (the ESPN-first list); null under classic.
         var truthRows: SportsLiveTruthRows? = null
         var truthHolding = false
-        // J1 (live.23): Live now shows its loading rows, not the saved list of an earlier visit, until this visit's load
-        // (most addons answered) lands or HOLD_MS passed; then the whole list at once.
-        // O (live.25, review M1): back after a long absence, the same way the list the absence left waits for the newer load,
-        // at most HOLD_MS from the return; then that load's board shows once, as built.
-        val freshHolding = selection.freshHold && freshAfterAbsence && bucketed.listAtMs == absentListAtMs
-        val holdLiveNow = SportsLiveCalmOpen.holdsLiveNow(
-            hasVisitLoad = bucketed.fromLoad,
-            readyOver = selection.readyOver,
-            holdOver = selection.holdOver || holdPassed,
-            savedAgeMs = bucketed.listAtMs?.let { now - it }
-        ) || freshHolding
+        // I2 (#1265): no hold; Live now's rows show at once and read Checking until a load of this visit answers for them.
+        val liveNowUnanswered = !SportsLiveCalmOpen.answered(
+            bucketed.listAtMs.takeIf { bucketed.fromLoad },
+            visitStartMs ?: now.also { visitStartMs = it }
+        )
         // #628 stage A: the first cold open's settle counts from the section's first build under the ESPN-first list (its
         // loading rows, J1 included), not from its rows' first build: about 1 s from the open, then statuses fill in place.
         if (truth != null && truthSettleSinceMs == null && !truthSettleDone) truthSettleSinceMs = now
         val tabs = bucketed.tabs.mapValues { (tab, allItems) ->
-            if (tab == SportsLiveTab.LIVE_NOW && holdLiveNow) {
-                emptyList<SportsLiveItem>()
-            } else if (tab == SportsLiveTab.LIVE_NOW) {
+            if (tab == SportsLiveTab.LIVE_NOW) {
                 // live.29 step 5: every row Live now lists is the truth hub's LIVE_NOW demand; #579: for the profile this
                 // build took its inputs under, so a build finishing after a profile switch never feeds the new profile.
                 truthSeam?.invoke(allItems, profileId)
@@ -2391,6 +2374,15 @@ class SportsLiveViewModel internal constructor(
             identify(if (selection.tab == SportsLiveTab.LIVE_NOW) fullItems + truthOthers else fullItems)
         }
         val scopedItems = scopedTabs[selection.tab].orEmpty()
+        // I2 r4 (#1265): Live now's rows no load of this visit answers for (whatever tab is shown) count as the board reads
+        // them ([panelGatedCounted]: the same status, gate and Scores mode), never from the saved or dropped listing.
+        val uncounted = tabs[SportsLiveTab.LIVE_NOW].orEmpty().let { live ->
+            val unlisted = if (liveNowUnanswered) null else sportsLiveUnlistedKeys(live, lastBuiltLiveNow)
+            live.filter { item ->
+                (unlisted == null || item.streamKey in unlisted) &&
+                    !panelGatedCounted(item, inputs.scores[item.streamKey], truthRows?.statuses?.get(item.streamKey), mode, now)
+            }.mapTo(HashSet()) { it.streamKey }
+        }
         // live.24: Upcoming games My sports leaves waiting are not sorted yet (All sports sorts them): counted, not listed.
         val waiting = if (selection.tab == SportsLiveTab.UPCOMING) bucketed.upcomingWaiting else 0
         val mySportsScoped = scopedItems.size < fullItems.size || waiting > 0
@@ -2405,7 +2397,7 @@ class SportsLiveViewModel internal constructor(
         // The chips' counts (#79): Live now counts live, zappable games (#145), as the player's panel and CH banner
         // do: its Just ended strip, finals in their grace and "no streams yet" games are left out.
         fun counted(items: List<SportsLiveItem>) = if (selection.tab == SportsLiveTab.LIVE_NOW) {
-            items.filter { it.streamKey !in justEnded && it.streamKey !in finals && it.streamKey !in noStreams && it.streamKey !in postponed }
+            items.filter { it.streamKey !in justEnded && it.streamKey !in finals && it.streamKey !in noStreams && it.streamKey !in postponed && it.streamKey !in uncounted }
         } else {
             items
         }
@@ -2457,6 +2449,10 @@ class SportsLiveViewModel internal constructor(
             else -> tabItems.filter { filterOf(it) == filter }
         }
         val selectedId = selectedIdOf(selection, visible)
+        // I2 (#1265): rows kept on screen (browsed, focused) that this visit's load no longer lists answer for nothing.
+        val unansweredKeys = if (onLiveNow && !liveNowUnanswered) sportsLiveUnlistedKeys(visible, lastBuiltLiveNow) else emptySet()
+        // Q2 (owner 2026-12-11): "Updating…" replaces "Updated ‹time›" while unanswered rows show and a load runs.
+        val updating = onLiveNow && selection.isRefreshing && visible.isNotEmpty() && (liveNowUnanswered || unansweredKeys.isNotEmpty())
         // "N new" (TV QA Q5): the waiting rows this tab and filter would list.
         val newList = if (heldBack.isEmpty() || selection.tab != SportsLiveTab.LIVE_NOW) {
             emptyList<SportsLiveItem>()
@@ -2480,7 +2476,6 @@ class SportsLiveViewModel internal constructor(
             // #214: until the first load of this visit lands (or fails), an empty tab is loading, never "nothing here".
             firstLoadPending = (hasClaimed && !bucketed.fromLoad && selection.failures.isEmpty() &&
                 (selection.isRefreshing || selection.lastRefreshedMs == null)) || selection.tab in bucketed.sortingTabs ||
-                (freshHolding && selection.tab == SportsLiveTab.LIVE_NOW) ||
                 // live.29 step 6 (G5): the first cold open waits for the first covered answers behind its loading rows.
                 (truthHolding && selection.tab == SportsLiveTab.LIVE_NOW),
             hasClaimedCatalogs = hasClaimed,
@@ -2505,7 +2500,11 @@ class SportsLiveViewModel internal constructor(
             nowMs = now,
             whyTags = whyTags,
             // Stale-while-revalidate (live.20 B1): a list over 5 minutes old shown while the refresh runs says when it is from.
-            staleListAtMs = bucketed.listAtMs?.takeIf { selection.isRefreshing && now - it >= STALE_MARK_MS },
+            staleListAtMs = bucketed.listAtMs?.takeIf { selection.isRefreshing && now - it >= STALE_MARK_MS && !updating },
+            liveNowUnanswered = liveNowUnanswered,
+            liveNowUncounted = uncounted,
+            liveNowUnansweredKeys = unansweredKeys,
+            liveNowUpdating = updating,
             newLiveRows = newRows,
             newLiveFollowedTeam = newFollowedTeam,
             moreLive = moreLiveGroups,

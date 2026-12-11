@@ -7,6 +7,7 @@ verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:18Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
+  - resource: issue:#1265
   - resource: issue:#1219
   - resource: issue:#808
   - resource: issue:#954
@@ -253,9 +254,17 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   refresh (and a stale Upcoming is sorted again) on opening only once it has stayed chosen 1.5 s.
   Back from the player (or Dual) with the list unchanged, every tab lands as before: the list kept from before is sent
   again as it is (never sorted again), so no tab is left on loading rows (#604, #599; log `stage=bucketResent`).
-  When Live now's list was judged more than 90 s ago (back from the player, however long away), it shows loading rows
-  until the list is judged at the current time: never the board, Resume row or Your teams strip from before, with
-  LIVE marks, scores or clocks a game may have left meanwhile (#610).
+  When Live now's list was judged more than 90 s ago (back from the player, however long away), its rows show at once
+  but every one reads Checking (no LIVE, Probably live, score, clock or ended word; nothing counted) until the list is
+  judged at the current time: the board is built again from that state's inputs with every row unanswered, never the
+  board, Resume row or Your teams strip from before (#610; I2 #1265). Matchday draws by the same rule
+  (`sportsLiveBoardDrawable`).
+- **Saved list and visits** (I2, #1265): the section opens on the saved list at once (no 1 s ready wait, no 3 s hold);
+  each row reads Checking until a load of this visit answers for it: the list's load is at most 3 min older than the
+  visit start (`SportsLiveCalmOpen.answered`). A visit starts when the section opens or is watched again after 90 s or
+  more unwatched (`newVisit`). A row kept on screen (browsed, focused) that this visit's load no longer lists reads
+  Checking until "N new". While unanswered rows show and a load runs, the header reads "Updating…" in the slot of
+  "Updated ‹time›" (never both). With no saved list Live now shows its loading rows until the first load, as before.
   Those loading rows are no change to the list: once the rows are back, focus and the stage return to the card left,
   else its nearest row still listed, never the tab row or the first row (#1226, `sportsLiveListChange`).
   Focus landing on the tab row before that return ran does not clear the card left (#1266, `sportsLiveTabFocusClearsCard`).
@@ -381,6 +390,7 @@ States × events (lane = where the row is shown; status = what it reads):
 | new row of a slow addon (full load after the early list, #657) | — | its status | joins in its built place below the focus; at or above it, behind "N new" |
 
 # Decisions
+- Saved list at once, marks blank until this visit answers; old live rows only from a list under 10 min old (stricter rule, no ESPN-schedule door until I3); "Updating…" replaces "Updated ‹time›" in the same slot while unanswered rows show (owner 2026-12-11, #1265 Q1 Q2)
 - A card whose own texts state its sport never takes an ESPN game of another sport on any score, status or start path (owner 2026-12-09, #1174)
 - An add-on card listed live with no time of day on any source that no score source confirms (#808, #825; owner 2026-12-04, plan-live34 Q4) goes to Other streams (neutral: never LIVE or Probably live, never counted, still playable, never dropped while listed; why line "Listed by add-on, not confirmed", shown from #854) once it has been listed longer than its sport's cap (the #454 overdue table: soccer 3 h 45, basketball 3 h 50, unknown 4 h 50, fights/motorsport 6 h, tennis 8 h, cricket 9 h, golf 12 h), counted from its first sighting (kept across restarts, per source and its two sides, forgotten after two days unseen; the cap is judged on the card as the lists infer its sport and kept with that sighting, so every surface reads the same limit, #857, review B1); an empty stream lookup is no end (#145; Q2's early move applies to a dead-link verdict, which classic runs on timed cards only, #856). Channels, live coverage and timed cards are never capped; a score source's match brings it back. One rule (`SportsLiveUnconfirmedCards`) for Live now, Home, the player panel and alerts; under ESPN-first an untimed row the pass ends is an Other stream too (2026-12-04, #808)
 - A score source's match keeps an untimed card out of the cap only while ESPN confirmed it on the current Eastern day or in the last 2 hours (the limit `SportsLiveNoEspnGames` uses); each poll that still confirms it renews that, so a game in play past midnight or its cap stays LIVE. Every surface rechecks when it runs out (Home and the panel wake at that time, Live now rebuilds on the rule's change notice, not only on its 30 s tick), a capped card ESPN matches again and a restore that moves a clock tell every list at once (live.35, #886 #885 #887)

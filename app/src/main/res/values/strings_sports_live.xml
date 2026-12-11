@@ -461,6 +461,8 @@
     <string name="sports_live_refresh">Refresh</string>
     <!-- live.20 B1: the saved list shown while the refresh runs; %1$s is a time ("7:42 PM"). -->
     <string name="sports_live_updated_at">Updated %1$s</string>
+    <!-- I2 (#1265): in the same slot while Live now's rows wait for this visit's answer. -->
+    <string name="sports_live_updating">Updating…</string>
     <string name="sports_live_live_pill">LIVE</string>
     <!-- #215: a game its addon lists live that ESPN could not place (no LIVE, no red dot). -->
     <string name="sports_live_listed_live">No score yet</string>

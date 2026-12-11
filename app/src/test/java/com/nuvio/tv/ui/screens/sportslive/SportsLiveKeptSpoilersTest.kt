@@ -2,8 +2,12 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.MainDispatcherRule
+import com.nuvio.tv.core.sportslive.EndedInputs
+import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveCalmOpen
 import com.nuvio.tv.core.sportslive.SportsLiveEspnStarts
+import com.nuvio.tv.core.sportslive.SportsLiveListCache
+import com.nuvio.tv.core.sportslive.SportsLiveListSnapshot
 import com.nuvio.tv.core.sportslive.SportsLiveSharedBuckets
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.EspnFixtures
@@ -42,6 +46,8 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.runs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -321,6 +327,137 @@ class SportsLiveKeptSpoilersTest {
         val hidden = rowOf(saved.stamp(match))
         assertEquals(ScoreChip.Hidden, hidden.chip)
         assertNull(hidden.tennis)
+    }
+
+    @Test
+    fun `I2 B1 back after 2 minutes the board drawn over the stale state holds no old LIVE mark, score or clock`() = runTest(mainDispatcherRule.dispatcher) {
+        // #1265 r2 (review B1): the stale state's board is built with every row unanswered; the ESPN copy it reads first is
+        // the one from before the absence (the screen pushes the current one later), so it must keep none of it.
+        val (viewModel, screen) = section(pushed(ScoresMode.SHOW))
+        assertTrue("precondition: the score shows", viewModel.board.value!!.showsScore())
+        screen.cancel()
+        advanceTimeBy(2 * 60_000L); runCurrent()
+        val unanswered = mutableListOf<SportsLiveBoard>()
+        val boards = mutableListOf<SportsLiveBoard>()
+        val back = backgroundScope.launch {
+            viewModel.board.collect { board -> board?.let { boards += it; if (it.unansweredAll) unanswered += it } }
+        }
+        runCurrent()
+        assertTrue("precondition: a board drawn over the stale state", unanswered.isNotEmpty())
+        unanswered.forEach { board ->
+            assertFalse("no old score or clock", board.showsScore())
+            board.rows.orEmpty().forEach { row -> assertTrue("never live: ${row.status}", row.status is GameStatus.Checking) }
+        }
+        // The state built now reads the current scores again (still in play here).
+        advanceTimeBy(3_000); runCurrent()
+        assertTrue("answered again", boards.last().showsScore())
+        back.cancel()
+        viewModel.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `I2 r4 B-b under Scores Off a saved row with an ESPN answer in play reads Checking and counts as no live game`() = runTest(mainDispatcherRule.dispatcher) {
+        // #1265 r4 (review r2 B-b): the count reads the board's status, which reads no ESPN snapshot under Scores Off.
+        val pending = mockk<SportsLiveRepository> {
+            every { claimedCatalogs } returns MutableStateFlow(listOf(CLAIMED))
+            every { latest } returns MutableStateFlow<SportsLiveLoad?>(null)
+            every { endedKeys } returns MutableStateFlow(emptySet())
+            every { followedTeams } returns MutableStateFlow<List<FollowedTeam>>(emptyList())
+            every { reprobeIfStale(any()) } just runs
+            every { hasRecentLinks(any()) } returns false
+            every { clearEnded() } just runs
+            coEvery { load(any(), any(), any()) } coAnswers { awaitCancellation() }
+        }
+        val saved = object : SportsLiveListCache {
+            val snapshot = SportsLiveListSnapshot(now - 5 * 60_000L, mapOf(SportsLiveTab.LIVE_NOW to listOf(pacers)))
+            override fun peek() = snapshot
+            override suspend fun read() = snapshot
+            override fun save(snapshot: SportsLiveListSnapshot) = Unit
+        }
+        val viewModel = SportsLiveViewModel(
+            pending, refreshClock = { testScheduler.currentTime }, listCache = saved, sharedBuckets = SportsLiveSharedBuckets(),
+            computeDispatcher = mainDispatcherRule.dispatcher,
+            endedInputs = flowOf(EndedInputs(scores = mapOf(pacers.streamKey to inPlay))), scoresMode = flowOf(ScoresMode.OFF)
+        )
+        viewModel.nowMs = { now + testScheduler.currentTime }
+        viewModel.setBoardScores(pushed(ScoresMode.OFF).copy(scores = emptyMap()))
+        val screen = backgroundScope.launch { viewModel.board.collect {} }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+        val state = viewModel.uiState.value
+        assertTrue("precondition: unanswered", state.liveNowUnanswered)
+        val row = viewModel.board.value!!.rows.orEmpty().single()
+        assertTrue("the board reads ${row.status}", row.status is GameStatus.Checking)
+        assertEquals(0, state.liveGameCount)
+        assertEquals(0, state.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals(0, state.filterCounts[null] ?: 0)
+        screen.cancel()
+        viewModel.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `I2 r4 B-c back after 2 minutes the counts the screen reads over the all-Checking board are 0`() = runTest(mainDispatcherRule.dispatcher) {
+        // #1265 r4 (review r2 B-c): the stale state's counts read the same gate as the board drawn over it.
+        // ESPN answers it in play for the state's own build too, so it counts before the absence and after it.
+        latest.value = SportsLiveLoad(items = listOf(pacers), failures = emptyList(), loadedAtMs = now, claimedKeys = setOf(CLAIMED.key))
+        val viewModel = SportsLiveViewModel(
+            sportsLive, refreshClock = { testScheduler.currentTime }, sharedBuckets = SportsLiveSharedBuckets(),
+            computeDispatcher = mainDispatcherRule.dispatcher,
+            endedInputs = flowOf(EndedInputs(scores = mapOf(pacers.streamKey to inPlay))), scoresMode = flowOf(ScoresMode.SHOW)
+        )
+        viewModel.nowMs = { now + testScheduler.currentTime }
+        viewModel.setBoardScores(pushed(ScoresMode.SHOW))
+        val screen = backgroundScope.launch { viewModel.board.collect {} }
+        val shown = backgroundScope.launch { viewModel.screenState.collect {} }
+        advanceTimeBy(SportsLiveCalmOpen.HOLD_MS + 1); runCurrent()
+        assertEquals("precondition: counted", 1, viewModel.screenState.value.countOf(SportsLiveTab.LIVE_NOW))
+        screen.cancel()
+        shown.cancel()
+        advanceTimeBy(2 * 60_000L); runCurrent()
+        val unanswered = mutableListOf<SportsLiveBoard>()
+        val back = backgroundScope.launch {
+            viewModel.board.collect { board -> board?.let { if (it.unansweredAll) unanswered += it } }
+        }
+        // Every state the screen reads while the state kept from before the absence is the one shown (the build of the
+        // current state replaces it a moment later; on the TV seconds later).
+        val staleReads = mutableListOf<SportsLiveUiState>()
+        val backShown = backgroundScope.launch {
+            viewModel.screenState.collect { if (sportsLiveStaleLiveNow(it, viewModel.nowMs())) staleReads += it }
+        }
+        runCurrent()
+        assertTrue("precondition: a board drawn over the stale state", unanswered.isNotEmpty())
+        assertTrue("precondition: the screen read the stale state", staleReads.isNotEmpty())
+        staleReads.forEach { read ->
+            assertEquals("stale tab count", 0, read.countOf(SportsLiveTab.LIVE_NOW))
+            assertEquals("stale Results line", 0, read.liveGameCount)
+            assertEquals("stale chip", 0, read.filterCounts[null] ?: 0)
+        }
+        // The state built now counts it again.
+        advanceTimeBy(3_000); runCurrent()
+        assertEquals("counted again", 1, viewModel.screenState.value.countOf(SportsLiveTab.LIVE_NOW))
+        back.cancel()
+        backShown.cancel()
+        viewModel.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `I2 r5 while Updating shows no live count is drawn`() {
+        // #1265 r5 (Q2): while unanswered rows show and a load runs, no live count until the answered build lands.
+        val state = SportsLiveUiState(selectedTab = SportsLiveTab.LIVE_NOW, nowMs = now, tabs = mapOf(SportsLiveTab.LIVE_NOW to listOf(pacers)))
+        assertEquals("precondition: counted", 1, sportsLiveCountedAt(state, now).countOf(SportsLiveTab.LIVE_NOW))
+        val updating = sportsLiveCountedAt(state.copy(liveNowUpdating = true), now)
+        assertEquals("tab count", 0, updating.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals("Results line", 0, updating.liveGameCount)
+    }
+
+    @Test
+    fun `I2 r6 back after 2 minutes on Results the Live now count and the Results line are 0`() {
+        // #1265 r6 (Gemini r5 BLOCK): the age of the state, not the selected tab, gates the live counts.
+        val state = SportsLiveUiState(selectedTab = SportsLiveTab.RESULTS, nowMs = now, tabs = mapOf(SportsLiveTab.LIVE_NOW to listOf(pacers)))
+        assertEquals("precondition: counted", 1, sportsLiveCountedAt(state, now).countOf(SportsLiveTab.LIVE_NOW))
+        val stale = sportsLiveCountedAt(state, now + 2 * 60_000L)
+        assertEquals("tab count", 0, stale.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals("Results line", 0, stale.liveGameCount)
     }
 
     private companion object {

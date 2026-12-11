@@ -40,6 +40,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import com.nuvio.tv.core.sportslive.SportsLiveCalmOpen
+import com.nuvio.tv.core.sportslive.GameStatus
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneOffset
@@ -109,75 +110,232 @@ class SportsLiveOpenSpeedTest {
     }
 
     @Test
-    fun `Live now waits for the first load up to the hold, then shows the last list, and later rows wait for N new`() = runTest {
-        // I2 (#1265): under 10 min old, so its live row comes back (an older one is dropped at restore).
-        val savedAt = NOW - 5 * MINUTE
-        // On the device: no addon URL (it comes from the claimed catalog).
-        val saved = SportsLiveListSnapshot(savedAt, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
+    fun `B1 a saved list shows at once on opening, every row Checking until this visit's load answers (T6)`() = runTest {
+        // I2 (#1265): no 1 s ready wait and no 3 s hold. Under 10 min old, so its live row comes back at restore.
+        val saved = SportsLiveListSnapshot(NOW - 5 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
         loadGate = CompletableDeferred()
         val viewModel = newViewModel(MemoryCache(saved))
+        backgroundScope.launch { viewModel.board.collect {} }
         runCurrent()
 
-        // J1: the loading rows, not the saved list, while this visit's load runs.
-        val holding = viewModel.uiState.value
-        assertTrue(holding.visibleItems.isEmpty())
-        assertTrue(holding.firstLoadPending)
+        val opened = viewModel.uiState.value
+        assertEquals(listOf("a"), opened.visibleItems.map { it.id })
+        assertEquals(CLAIMED.addon.baseUrl, opened.visibleItems.single().addonBaseUrl)
+        assertTrue(opened.liveNowUnanswered)
+        // The board reads no mark from the saved list: Checking, not Probably live, nothing counted live.
+        assertTrue("${viewModel.liveStatus("a")}", viewModel.liveStatus("a") is GameStatus.Checking)
 
-        // The hold is over: the saved list at once, marked with its time.
-        advanceTimeBy(SportsLiveCalmOpen.HOLD_MS + 1)
-        runCurrent()
-        val shown = viewModel.uiState.value
-        assertFalse(shown.isLoading)
-        assertEquals(listOf("a"), shown.visibleItems.map { it.id })
-        assertEquals(CLAIMED.addon.baseUrl, shown.visibleItems.single().addonBaseUrl)
-        assertEquals(savedAt, shown.staleListAtMs)
-
-        // The fresh list refreshes the shown row in place; its new row waits behind "N new", and the mark goes.
+        // This visit's load lands after the landing second: the row reads its own mark in place, the new one waits.
+        advanceTimeBy(SportsLiveSettledRows.READY_MS + 1)
         loadGate!!.complete(load(listOf(item("b", isLive = true), item("a", isLive = true))))
         runCurrent()
-        val fresh = viewModel.uiState.value
-        assertEquals(listOf("a"), fresh.visibleItems.map { it.id })
-        assertEquals(1, fresh.newLiveRows)
-        assertNull(fresh.staleListAtMs)
+        val answered = viewModel.uiState.value
+        assertFalse(answered.liveNowUnanswered)
+        assertEquals(listOf("a"), answered.visibleItems.map { it.id })
+        assertEquals(1, answered.newLiveRows)
+        assertTrue("${viewModel.liveStatus("a")}", viewModel.liveStatus("a") is GameStatus.ProbablyLive)
 
-        // "N new": the whole list, in its order.
+        // "N new": the whole list, in its order, all answered.
         viewModel.showNewRows()
         runCurrent()
         assertEquals(listOf("a", "b"), viewModel.uiState.value.visibleItems.map { it.id })
+        assertFalse(viewModel.uiState.value.liveNowUnanswered)
     }
 
     @Test
-    fun `a first load that lands within the hold shows at once, whole`() = runTest {
+    fun `a first load that lands within the landing second shows at once, whole`() = runTest {
         val saved = SportsLiveListSnapshot(NOW - 5 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("old", isLive = true).copy(addonBaseUrl = ""))))
         loadGate = CompletableDeferred()
         val viewModel = newViewModel(MemoryCache(saved))
         runCurrent()
-        assertTrue(viewModel.uiState.value.visibleItems.isEmpty())
-        advanceTimeBy(1_000L)
+        // I2: the saved row at once, unanswered.
+        assertEquals(listOf("old"), viewModel.uiState.value.visibleItems.map { it.id })
+        advanceTimeBy(SportsLiveSettledRows.READY_MS / 2)
         loadGate!!.complete(load(listOf(item("a", isLive = true), item("b", isLive = true))))
         runCurrent()
-        // Never the old list first: the new one, all of it.
+        // Inside the landing second the new list lays out as built, all of it.
         assertEquals(listOf("a", "b"), viewModel.uiState.value.visibleItems.map { it.id })
         assertEquals(0, viewModel.uiState.value.newLiveRows)
+        assertFalse(viewModel.uiState.value.liveNowUnanswered)
     }
 
     @Test
-    fun `a saved list under one refresh old shows after the ready second, not the whole hold (live26)`() = runTest {
-        val saved = SportsLiveListSnapshot(NOW - MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
+    fun `B4 a shown row the visit load no longer lists reads Checking until N new (T10)`() = runTest {
+        val saved = SportsLiveListSnapshot(NOW - 5 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
+        loadGate = CompletableDeferred()
+        val viewModel = newViewModel(MemoryCache(saved))
+        backgroundScope.launch { viewModel.board.collect {} }
+        runCurrent()
+        viewModel.setBrowsing(true)
+        advanceTimeBy(SportsLiveSettledRows.READY_MS + 1)
+        // The load drops "a": browsed, it stays in place, but nothing of this visit answers for it.
+        loadGate!!.complete(load(listOf(item("b", isLive = true))))
+        runCurrent()
+        val kept = viewModel.uiState.value
+        assertEquals(listOf("a"), kept.visibleItems.map { it.id })
+        assertFalse(kept.liveNowUnanswered)
+        assertEquals(setOf(item("a", isLive = true).streamKey), kept.liveNowUnansweredKeys)
+        assertTrue("${viewModel.liveStatus("a")}", viewModel.liveStatus("a") is GameStatus.Checking)
+
+        // "N new" lays the list out afresh: the gone row leaves, nothing is unanswered.
+        viewModel.showNewRows()
+        runCurrent()
+        assertEquals(listOf("b"), viewModel.uiState.value.visibleItems.map { it.id })
+        assertTrue(viewModel.uiState.value.liveNowUnansweredKeys.isEmpty())
+        assertTrue("${viewModel.liveStatus("b")}", viewModel.liveStatus("b") is GameStatus.ProbablyLive)
+    }
+
+    @Test
+    fun `I2 B2 a saved row read Checking counts as no live game until this visit's load answers`() = runTest {
+        // #1265 r2 (review B2): the tab count, the chips and Results' line count what the board calls live, never a saved row.
+        val saved = SportsLiveListSnapshot(NOW - 5 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
+        loadGate = CompletableDeferred()
+        val viewModel = newViewModel(MemoryCache(saved))
+        backgroundScope.launch { viewModel.board.collect {} }
+        runCurrent()
+        val opened = viewModel.uiState.value
+        assertTrue(opened.liveNowUnanswered)
+        assertTrue("${viewModel.liveStatus("a")}", viewModel.liveStatus("a") is GameStatus.Checking)
+        assertEquals(0, opened.liveGameCount)
+        assertEquals(0, opened.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals(0, opened.filterCounts[null] ?: 0)
+
+        loadGate!!.complete(load(listOf(item("a", isLive = true))))
+        runCurrent()
+        val answered = viewModel.uiState.value
+        assertFalse(answered.liveNowUnanswered)
+        assertEquals(1, answered.liveGameCount)
+        assertEquals(1, answered.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals(1, answered.filterCounts[null] ?: 0)
+    }
+
+    @Test
+    fun `I2 r4 B-a off the Live now tab a saved row read Checking still counts as no live game`() = runTest {
+        // #1265 r4 (review r2 B-a): the counts read the board's gate whatever tab is selected (Results' "N games live now").
+        val saved = SportsLiveListSnapshot(NOW - 5 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
+        loadGate = CompletableDeferred()
+        val viewModel = newViewModel(MemoryCache(saved))
+        backgroundScope.launch { viewModel.board.collect {} }
+        runCurrent()
+        assertTrue("${viewModel.liveStatus("a")}", viewModel.liveStatus("a") is GameStatus.Checking)
+        assertEquals(0, viewModel.uiState.value.liveGameCount)
+
+        viewModel.selectTab(SportsLiveTab.RESULTS)
+        runCurrent()
+        val offTab = viewModel.uiState.value
+        assertEquals(SportsLiveTab.RESULTS, offTab.selectedTab)
+        assertTrue(offTab.liveNowUnanswered)
+        assertEquals(0, offTab.liveGameCount)
+        assertEquals(0, offTab.countOf(SportsLiveTab.LIVE_NOW))
+
+        viewModel.selectTab(SportsLiveTab.LIVE_NOW)
+        runCurrent()
+        assertEquals(0, viewModel.uiState.value.liveGameCount)
+        assertEquals(0, viewModel.uiState.value.countOf(SportsLiveTab.LIVE_NOW))
+
+        // Answered: counted again, on Live now and off it.
+        loadGate!!.complete(load(listOf(item("a", isLive = true))))
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.liveGameCount)
+        viewModel.selectTab(SportsLiveTab.RESULTS)
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.liveGameCount)
+        assertEquals(1, viewModel.uiState.value.countOf(SportsLiveTab.LIVE_NOW))
+    }
+
+    @Test
+    fun `I2 B2 a browsed row the visit load dropped counts as no live game, N new then lists the load's own`() = runTest {
+        val saved = SportsLiveListSnapshot(NOW - 5 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
+        loadGate = CompletableDeferred()
+        val viewModel = newViewModel(MemoryCache(saved))
+        backgroundScope.launch { viewModel.board.collect {} }
+        runCurrent()
+        viewModel.setBrowsing(true)
+        loadGate!!.complete(load(listOf(item("b", isLive = true))))
+        runCurrent()
+        val kept = viewModel.uiState.value
+        assertEquals(setOf(item("a", isLive = true).streamKey), kept.liveNowUnansweredKeys)
+        assertEquals(0, kept.liveGameCount)
+        assertEquals(0, kept.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals(0, kept.filterCounts[null] ?: 0)
+
+        viewModel.showNewRows()
+        runCurrent()
+        assertEquals(listOf("b"), viewModel.uiState.value.visibleItems.map { it.id })
+        assertEquals(1, viewModel.uiState.value.liveGameCount)
+        assertEquals(1, viewModel.uiState.value.filterCounts[null] ?: 0)
+    }
+
+    @Test
+    fun `B5 Updating shows in the Updated slot while unanswered rows show and the load runs (T11)`() = runTest {
+        // Over 5 min old: before I2 the header read "Updated <time>" here.
+        val saved = SportsLiveListSnapshot(NOW - 6 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
         loadGate = CompletableDeferred()
         val viewModel = newViewModel(MemoryCache(saved))
         runCurrent()
-        assertTrue(viewModel.uiState.value.visibleItems.isEmpty())
+        val updating = viewModel.uiState.value
+        assertTrue(updating.liveNowUpdating)
+        assertNull("one line, never both", updating.staleListAtMs)
 
-        advanceTimeBy(SportsLiveCalmOpen.READY_MS + 1)
+        loadGate!!.complete(load(listOf(item("a", isLive = true))))
+        runCurrent()
+        assertFalse(viewModel.uiState.value.liveNowUpdating)
+        assertNull(viewModel.uiState.value.staleListAtMs)
+    }
+
+    @Test
+    fun `B7 with no saved list Live now shows its loading rows until the first load, as before (T14)`() = runTest {
+        loadGate = CompletableDeferred()
+        val viewModel = newViewModel(MemoryCache())
+        runCurrent()
+        val waiting = viewModel.uiState.value
+        assertTrue(waiting.visibleItems.isEmpty())
+        assertTrue(waiting.firstLoadPending)
+        assertFalse("no rows, nothing to call Updating", waiting.liveNowUpdating)
+        advanceTimeBy(SportsLiveCalmOpen.HOLD_MS + 1)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.firstLoadPending)
+
+        loadGate!!.complete(load(listOf(item("a", isLive = true))))
         runCurrent()
         assertEquals(listOf("a"), viewModel.uiState.value.visibleItems.map { it.id })
+        assertFalse(viewModel.uiState.value.firstLoadPending)
+        assertFalse(viewModel.uiState.value.liveNowUnanswered)
+    }
 
-        // The fresh load that follows keeps the shown row; its new one waits behind "N new".
-        loadGate!!.complete(load(listOf(item("b", isLive = true), item("a", isLive = true))))
+    @Test
+    fun `B3 back after 5 minutes Live now reads Checking until the return refresh answers, under 90 s nothing changes`() = runTest {
+        latestFlow.value = load(listOf(item("a", isLive = true)))
+        val viewModel = newViewModel(SportsLiveListCache.NONE)
+        backgroundScope.launch { viewModel.board.collect {} }
+        viewModel.onScreenVisible(true)
         runCurrent()
-        assertEquals(listOf("a"), viewModel.uiState.value.visibleItems.map { it.id })
-        assertEquals(1, viewModel.uiState.value.newLiveRows)
+        assertFalse(viewModel.uiState.value.liveNowUnanswered)
+
+        // Away 60 s: the same visit, still answered.
+        viewModel.onScreenVisible(false)
+        advanceTimeBy(MINUTE)
+        viewModel.onScreenVisible(true)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.liveNowUnanswered)
+
+        // Away 5 min: a new visit; the list (loaded at the open) no longer answers while the return refresh runs.
+        viewModel.onScreenVisible(false)
+        advanceTimeBy(5 * MINUTE)
+        loadGate = CompletableDeferred()
+        viewModel.onScreenVisible(true)
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS * 2)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.liveNowUnanswered)
+        assertTrue("${viewModel.liveStatus("a")}", viewModel.liveStatus("a") is GameStatus.Checking)
+
+        // The refresh lands: answered again, its mark back in place.
+        loadGate!!.complete(load(listOf(item("a", isLive = true)), loadedAtMs = NOW + testScheduler.currentTime))
+        advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS * 2)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.liveNowUnanswered)
+        assertTrue("${viewModel.liveStatus("a")}", viewModel.liveStatus("a") is GameStatus.ProbablyLive)
+        viewModel.onScreenVisible(false)
     }
 
     @Test
@@ -532,10 +690,10 @@ class SportsLiveOpenSpeedTest {
     }
 
     @Test
-    fun `back on Live now after 2 minutes away a game that ended meanwhile is never shown live (610)`() = runTest {
-        // #610: back from the player after more than 90 s, Live now's board was built again from the state kept from
-        // before the player (its LIVE badges, scores and clocks) until the fresh state landed. A stale status is worse
-        // than a late one: the board waits for a state judged at the current time.
+    fun `B2 back on Live now after 2 minutes away a game that ended meanwhile is never shown live (610, T7)`() = runTest {
+        // #610 by intent (I2): back from the player after more than 90 s, the state kept from before still has its marks.
+        // Rows come back at once, but the board of that state is built with every row unanswered (Checking), never with
+        // its old LIVE marks; the state built now then drops the ended game.
         latestFlow.value = load(listOf(item("live", isLive = true), item("other", isLive = true)))
         val viewModel = SportsLiveViewModel(
             repo,
@@ -553,14 +711,26 @@ class SportsLiveOpenSpeedTest {
         screen.cancel()
         advanceTimeBy(2 * MINUTE)
         runCurrent()
+        val staleState = viewModel.uiState.value
         latestFlow.value = load(listOf(item("other", isLive = true)))
         val shown = mutableListOf<SportsLiveBoard>()
         screen = backgroundScope.launch { viewModel.board.collect { board -> board?.let(shown::add) } }
+        runCurrent()
+        // What the screen may draw at once against the state from before the player: a board with every row Checking.
+        val first = shown.first()
+        assertTrue(sportsLiveStaleLiveNow(staleState, viewModel.nowMs()))
+        if (first.items.any { it.id == "live" }) {
+            assertTrue("drawn at once", sportsLiveBoardDrawable(first, staleState, viewModel.nowMs()))
+        }
         advanceTimeBy(SPORTS_LIVE_TAB_REFRESH_SETTLE_MS * 2)
         runCurrent()
 
         assertTrue("a board landed", shown.isNotEmpty())
-        shown.forEach { board -> assertTrue("never the ended game: ${board.items.map { it.id }}", board.items.none { it.id == "live" }) }
+        shown.forEach { board ->
+            board.rows.orEmpty().filter { it.item.id == "live" }.forEach { row ->
+                assertTrue("never live: ${row.status}", row.status is GameStatus.Checking)
+            }
+        }
         assertEquals(listOf("other"), viewModel.board.value!!.items.map { it.id })
         screen.cancel()
     }
@@ -1009,8 +1179,11 @@ class SportsLiveOpenSpeedTest {
         viewModel.onScreenVisible(false)
     }
 
-    private fun load(items: List<SportsLiveItem>) =
-        SportsLiveLoad(items = items, failures = emptyList(), loadedAtMs = NOW, claimedKeys = setOf(CLAIMED.key))
+    private fun load(items: List<SportsLiveItem>, loadedAtMs: Long = NOW) =
+        SportsLiveLoad(items = items, failures = emptyList(), loadedAtMs = loadedAtMs, claimedKeys = setOf(CLAIMED.key))
+
+    /** The status Live now's board gives [id]'s row (null: no board, or no such row). */
+    private fun SportsLiveViewModel.liveStatus(id: String): GameStatus? = board.value?.rows?.firstOrNull { it.item.id == id }?.status
 
     private fun item(id: String, isLive: Boolean, startMs: Long? = null, liveByClock: Boolean = false) = SportsLiveItem(
         meta = MetaPreview(
