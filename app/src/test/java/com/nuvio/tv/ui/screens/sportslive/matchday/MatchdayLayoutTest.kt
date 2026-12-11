@@ -56,7 +56,7 @@ class MatchdayLayoutTest {
         matchdayLayoutOf(on, games(*games), epoch, stamp(mode))
 
     private val MatchdayLayout.stageName get() = stage?.row?.item?.id
-    private val MatchdayLayout.names get() = shelves.map { shelf -> shelf.tier to shelf.games.map { it.row.item.id } }
+    private val MatchdayLayout.names get() = shelves.map { shelf -> shelf.key to shelf.games.map { it.row.item.id } }
 
     @Test
     fun `the stage takes only a confirmed game`() {
@@ -68,7 +68,7 @@ class MatchdayLayoutTest {
     fun `no confirmed game, no stage`() {
         val shown = layout("P" to probably, "S" to soon)
         assertNull(shown.stage)
-        assertEquals(listOf(MatchdayTier.PROBABLY_LIVE to listOf("P"), MatchdayTier.SOON to listOf("S")), shown.names)
+        assertEquals(listOf(MatchdayRowKey.MoreLive to listOf("P"), MatchdayRowKey.Soon to listOf("S")), shown.names)
     }
 
     @Test
@@ -78,14 +78,14 @@ class MatchdayLayoutTest {
         val shown = layout("A" to live, "B" to live)
         val off = layout("A" to GameStatus.Live(null), "B" to GameStatus.Live(null), on = shown, mode = ScoresMode.OFF)
         assertNull(off.stage)
-        assertEquals(listOf(MatchdayTier.PROBABLY_LIVE to listOf("A", "B")), off.names)
+        assertEquals(listOf(MatchdayRowKey.MoreLive to listOf("A", "B")), off.names)
     }
 
     @Test
     fun `the stage game is not in a shelf`() {
         val shown = layout("A" to live, "B" to live, "P" to probably)
         assertEquals("A", shown.stageName)
-        assertEquals(listOf(MatchdayTier.LIVE to listOf("B"), MatchdayTier.PROBABLY_LIVE to listOf("P")), shown.names)
+        assertEquals(listOf(MatchdayRowKey.MoreLive to listOf("B", "P")), shown.names)
         assertTrue(layout("A" to live).shelves.isEmpty())
     }
 
@@ -104,14 +104,14 @@ class MatchdayLayoutTest {
         val shown = layout("A" to live, "B" to live)
         val held = layout("B" to live, on = shown)
         assertNull(held.stage)
-        assertEquals(listOf(MatchdayTier.LIVE to listOf("B")), held.names)
+        assertEquals(listOf(MatchdayRowKey.MoreLive to listOf("B")), held.names)
     }
 
     @Test
     fun `a game confirmed later keeps its shelf`() {
         val shown = layout("A" to live, "P" to probably, "Q" to probably)
         val held = layout("A" to live, "P" to live, "Q" to probably, on = shown)
-        assertEquals(listOf(MatchdayTier.PROBABLY_LIVE to listOf("P", "Q")), held.names)
+        assertEquals(listOf(MatchdayRowKey.MoreLive to listOf("P", "Q")), held.names)
         // Its badge is its own tier, not its shelf's.
         assertEquals(MatchdayTier.LIVE, held.shelves.single().games.first().tier)
     }
@@ -120,7 +120,7 @@ class MatchdayLayoutTest {
     fun `a game that lost ESPN keeps its place`() {
         val shown = layout("A" to live, "B" to live, "C" to live)
         val held = layout("A" to live, "C" to live, "B" to GameStatus.Live(null), on = shown)
-        assertEquals(listOf(MatchdayTier.LIVE to listOf("B", "C")), held.names)
+        assertEquals(listOf(MatchdayRowKey.MoreLive to listOf("B", "C")), held.names)
         assertEquals(MatchdayTier.PROBABLY_LIVE, held.shelves.single().games.first().tier)
     }
 
@@ -130,7 +130,7 @@ class MatchdayLayoutTest {
         val held = layout("C" to live, "A" to over, "B" to over, on = shown)
         assertEquals("A", held.stageName)
         assertEquals(MatchdayTier.ENDED, held.stage!!.tier)
-        assertEquals(listOf(MatchdayTier.LIVE to listOf("B", "C")), held.names)
+        assertEquals(listOf(MatchdayRowKey.MoreLive to listOf("B", "C")), held.names)
         assertEquals(MatchdayTier.ENDED, held.shelves.single().games.first().tier)
         // It goes when the list is laid out afresh.
         val fresh = layout("C" to live, "A" to over, "B" to over, on = held, epoch = 1)
@@ -143,10 +143,10 @@ class MatchdayLayoutTest {
         val calledOff = GameStatus.Postponed("Postponed", mayResume = false)
         val shown = layout("A" to live, "B" to live, "C" to live)
         val held = layout("A" to live, "B" to calledOff, "C" to live, "D" to calledOff, on = shown)
-        assertEquals(listOf(MatchdayTier.LIVE to listOf("B", "C")), held.names)
+        assertEquals(listOf(MatchdayRowKey.MoreLive to listOf("B", "C")), held.names)
         assertEquals(MatchdayTier.CALLED_OFF, held.shelves.single().games.first().tier)
         // It goes when the list is laid out afresh, and a game called off before never gets a card.
-        assertEquals(listOf(MatchdayTier.LIVE to listOf("C")), layout("A" to live, "B" to calledOff, "C" to live, on = held, epoch = 1).names)
+        assertEquals(listOf(MatchdayRowKey.MoreLive to listOf("C")), layout("A" to live, "B" to calledOff, "C" to live, on = held, epoch = 1).names)
         assertTrue(layout("D" to calledOff).shelves.isEmpty())
     }
 
@@ -163,7 +163,7 @@ class MatchdayLayoutTest {
         val shown = layout("A" to live, "S" to soon, "P1" to probably)
         val held = layout("N" to live, "A" to live, "P" to probably, "P1" to probably, "S2" to soon, "S" to soon, on = shown)
         assertEquals("A", held.stageName)
-        assertEquals(listOf(MatchdayTier.PROBABLY_LIVE to listOf("P1"), MatchdayTier.SOON to listOf("S")), held.names)
+        assertEquals(listOf(MatchdayRowKey.MoreLive to listOf("P1"), MatchdayRowKey.Soon to listOf("S")), held.names)
         assertEquals(3, held.pending)
         // A game that was not a card (no tier yet) and turns into one is a new game too.
         assertEquals(1, layout("A" to live, "S" to soon, "P1" to probably, "Z" to probably, on = shown).pending)
@@ -177,7 +177,7 @@ class MatchdayLayoutTest {
         assertEquals("A", applied.stageName)
         assertEquals(0, applied.pending)
         assertEquals(
-            listOf(MatchdayTier.LIVE to listOf("N"), MatchdayTier.PROBABLY_LIVE to listOf("P"), MatchdayTier.SOON to listOf("S")),
+            listOf(MatchdayRowKey.MoreLive to listOf("N", "P"), MatchdayRowKey.Soon to listOf("S")),
             applied.names
         )
         // Held again on the applied layout.
@@ -194,7 +194,7 @@ class MatchdayLayoutTest {
     fun `with no followed team there is no empty shelf`() {
         assertTrue(layout().shelves.isEmpty())
         val shown = layout("A" to live, "P" to probably)
-        assertEquals(listOf(MatchdayTier.PROBABLY_LIVE), shown.shelves.map { it.tier })
+        assertEquals(listOf<MatchdayRowKey>(MatchdayRowKey.MoreLive), shown.shelves.map { it.key })
         assertTrue(layout("A" to live, on = shown).shelves.isEmpty())
     }
 
@@ -202,7 +202,7 @@ class MatchdayLayoutTest {
     fun `a game listed twice is drawn once`() {
         val shown = layout("A" to live, "A" to live, "P" to probably, "P" to probably)
         assertEquals("A", shown.stageName)
-        assertEquals(listOf(MatchdayTier.PROBABLY_LIVE to listOf("P")), shown.names)
+        assertEquals(listOf(MatchdayRowKey.MoreLive to listOf("P")), shown.names)
     }
 
     @Test

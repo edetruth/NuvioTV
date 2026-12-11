@@ -129,7 +129,8 @@ class SportsLiveSettingsHelpTest {
         val shown = sportsLiveSettingsItems(
             moreExpanded = true, setupAvailable = false, pipSystemAvailable = false, catalogCount = 0, matchdayAvailable = true
         )
-        assertEquals(row(CLASSIC_LIVE_NOW), shown[shown.indexOf(row(MATCHDAY)) + 1])
+        assertEquals(row(CLASSIC_LIVE_NOW), shown[shown.indexOf(row(MATCHDAY)) + 2])
+        assertEquals(row(SportsLiveSetting.MAIN_CARD_PREVIEW), shown[shown.indexOf(row(MATCHDAY)) + 1])
         assertTrue(MATCHDAY.isSwitch)
         val hiddenSection = SportsLiveSettingsUiState(showSection = false)
         assertFalse(MATCHDAY in sportsLiveSwitchedOffBy(SHOW_SECTION, hiddenSection))
@@ -285,8 +286,8 @@ class SportsLiveSettingsHelpTest {
         assertEquals(listOf(CATCH_UP_ROW), sportsLiveSwitchedOffBy(HOME_ROW, SportsLiveSettingsUiState(showHomeRow = false)))
         assertEquals(listOf(HOVER_PREVIEW), sportsLiveSwitchedOffBy(DATA_SAVER, SportsLiveSettingsUiState(dataSaver = true)))
         assertEquals(
-            // Matchday is not listed (not available), so never named.
-            SportsLiveSetting.entries - setOf(SHOW_SECTION, RESET_STREAM_MEMORY, MY_TEAMS, RUN_SETUP, HIDDEN, REPORT_PROBLEM, MATCHDAY),
+            // Matchday and its preview row are not listed (not available), so never named.
+            SportsLiveSetting.entries - setOf(SHOW_SECTION, RESET_STREAM_MEMORY, MY_TEAMS, RUN_SETUP, HIDDEN, REPORT_PROBLEM, MATCHDAY, SportsLiveSetting.MAIN_CARD_PREVIEW),
             sportsLiveSwitchedOffBy(SHOW_SECTION, SportsLiveSettingsUiState(showSection = false))
         )
     }

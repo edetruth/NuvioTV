@@ -75,3 +75,6 @@ internal fun matchdayHubOf(state: SportsLiveUiState, board: SportsLiveBoard?, sp
     if (rows.isEmpty() && state.firstLoadPending) return MatchdayHub.Loading
     return MatchdayHub.Ready(rows.map { MatchdayGame(it, matchdayTierOf(it)) }.filter { it.tier != MatchdayTier.OUT })
 }
+
+/** Scores off (M4-B, #1292): no game is called live, so a row only counts its games. */
+internal val SpoilerStamp.scoresOff: Boolean get() = mode == com.nuvio.tv.core.sportslive.scores.ScoresMode.OFF

@@ -116,6 +116,7 @@ internal fun SportsLiveSettingsContent(
     val gameEndAction by viewModel.gameEndAction.collectAsStateWithLifecycle()
     val okOnLive by viewModel.okOnLive.collectAsStateWithLifecycle()
     val guideStyle by viewModel.guideStyle.collectAsStateWithLifecycle()
+    val mainCardPreview by viewModel.mainCardPreview.collectAsStateWithLifecycle()
     val classicLiveNow by viewModel.classicLiveNow.collectAsStateWithLifecycle()
     val matchdayPreview by viewModel.matchdayPreview.collectAsStateWithLifecycle()
     // Scores status (#70): worked out on a 30 s clock, so a feed no longer in use drops out.
@@ -279,6 +280,7 @@ internal fun SportsLiveSettingsContent(
                 SportsLiveSetting.GAME_END -> gameEndLabel(gameEndAction) to { picker = ScorePicker.GAME_END }
                 SportsLiveSetting.OK_ON_LIVE -> okOnLiveLabel(okOnLive) to { picker = ScorePicker.OK_ON_LIVE }
                 SportsLiveSetting.GUIDE_TABLE -> guideStyleLabel(guideStyle) to { picker = ScorePicker.GUIDE_STYLE }
+                SportsLiveSetting.MAIN_CARD_PREVIEW -> mainCardPreviewLabel(mainCardPreview) to { picker = ScorePicker.MAIN_CARD_PREVIEW }
                 SportsLiveSetting.TIP_OFF -> tipOffLabel(alerts.tipOff) to { picker = ScorePicker.TIP_OFF }
                 // Live.28: the level reads Off while Scores is not Show (the help line says why).
                 SportsLiveSetting.SCORE_ALERTS -> scoreAlertLevelLabel(if (enabled) alerts.scoreAlertLevel else ScoreAlertLevel.OFF) to {
@@ -540,6 +542,17 @@ internal fun SportsLiveSettingsContent(
             },
             onDismiss = { picker = null }
         )
+        ScorePicker.MAIN_CARD_PREVIEW -> SettingsSingleChoiceDialog(
+            title = stringResource(R.string.sports_live_setting_main_card_preview),
+            subtitle = stringResource(R.string.sports_live_setting_main_card_preview_help),
+            options = com.nuvio.tv.ui.screens.sportslive.preview.MainCardPreviewSetting.entries.map { SettingsPickerOption(it, mainCardPreviewLabel(it)) },
+            selectedValue = mainCardPreview,
+            onOptionSelected = { value ->
+                picker = null
+                viewModel.setMainCardPreview(value)
+            },
+            onDismiss = { picker = null }
+        )
         ScorePicker.TIP_OFF -> SettingsSingleChoiceDialog(
             title = stringResource(R.string.sports_live_setting_tip_off),
             subtitle = stringResource(R.string.sports_live_setting_tip_off_help),
@@ -643,7 +656,7 @@ private const val LEAGUES_PREFIX = "leagues:"
 private val PageSaver = Saver<SportsLiveSettingsPage, String>(save = { it.token }, restore = ::sportsLiveSettingsPageOf)
 
 /** The dialog open: scores mode, score delay, "When I open a game", or Scores status. */
-private enum class ScorePicker { MODE, DELAY, OPEN_GAME, GAME_END, OK_ON_LIVE, GUIDE_STYLE, TIP_OFF, SCORE_ALERTS, STATUS }
+private enum class ScorePicker { MODE, DELAY, OPEN_GAME, GAME_END, OK_ON_LIVE, GUIDE_STYLE, MAIN_CARD_PREVIEW, TIP_OFF, SCORE_ALERTS, STATUS }
 
 /** Asked for the first row of a page, once it has composed. */
 private const val FIRST_ROW = "\u0000first"
@@ -765,6 +778,15 @@ private fun guideStyleLabel(value: com.nuvio.tv.core.sportslive.SportsLiveGuideS
         com.nuvio.tv.core.sportslive.SportsLiveGuideStyle.PANEL -> R.string.sports_live_guide_style_panel
         com.nuvio.tv.core.sportslive.SportsLiveGuideStyle.TABLE_SMOOTH -> R.string.sports_live_guide_style_smooth
         com.nuvio.tv.core.sportslive.SportsLiveGuideStyle.TABLE_JUMP -> R.string.sports_live_guide_style_jump
+    }
+)
+
+@Composable
+private fun mainCardPreviewLabel(value: com.nuvio.tv.ui.screens.sportslive.preview.MainCardPreviewSetting): String = stringResource(
+    when (value) {
+        com.nuvio.tv.ui.screens.sportslive.preview.MainCardPreviewSetting.WITH_SOUND -> R.string.sports_live_main_card_preview_sound
+        com.nuvio.tv.ui.screens.sportslive.preview.MainCardPreviewSetting.MUTED -> R.string.sports_live_main_card_preview_muted
+        com.nuvio.tv.ui.screens.sportslive.preview.MainCardPreviewSetting.OFF -> R.string.sports_live_main_card_preview_off
     }
 )
 

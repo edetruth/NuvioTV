@@ -90,7 +90,8 @@ class SportsLiveSettingsViewModelTest {
 
     private fun TestScope.newViewModel(): SportsLiveSettingsViewModel {
         val viewModel = SportsLiveSettingsViewModel(
-            prefs, addonRepository, sportsLiveRepository, playerSettingsDataStore, EspnFeedHealth(), liveScores
+            prefs, addonRepository, sportsLiveRepository, playerSettingsDataStore, EspnFeedHealth(), liveScores,
+            com.nuvio.tv.data.local.SportsLiveDevicePreferences(com.nuvio.tv.TestPreferencesStore())
         )
         backgroundScope.launch { viewModel.uiState.collect {} }
         return viewModel

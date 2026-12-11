@@ -300,4 +300,35 @@ class BigGameTest {
         assertEquals("ESPN", BigGame.nationalNetwork(listOf("ESPN+", "ESPN")))
         assertNull(BigGame.nationalNetwork(listOf("SECN+", "BlazerVision")))
     }
+    /**
+     * Case 7 on #1292 (#1293, PRE == IN): the main card's rating reads only what cannot move once a game is under way, so a
+     * real game rated before kickoff and rated in play (score, clock, a live line) is the same, and a spread never counts.
+     */
+    @Test
+    fun `the main card rating of a game in play equals its pre-game rating`() {
+        val slates = EspnFixtures.events(EspnFixtures.NBA_20261115, EspnLeagueMap.NBA) +
+            EspnFixtures.events(EspnFixtures.CBB_LIVE_20261117, EspnLeagueMap.COLLEGE_BASKETBALL) +
+            EspnFixtures.events(EspnFixtures.CFB_FBS_20261120, EspnLeagueMap.COLLEGE_FOOTBALL) +
+            EspnFixtures.events(EspnFixtures.ENG1_20261108, EspnFixtures.ENG1) +
+            EspnFixtures.events(EspnFixtures.SOCCER_ALL_LIVE_20261117, EspnLeague("soccer", "all"))
+        assertTrue("fixtures hold 20 events, got ${slates.size}", slates.size >= 20)
+        val rated = slates.map { event ->
+            val pre = event.copy(state = ScoreState.PRE, clockText = null, isFinal = false, spread = -2.5,
+                home = event.home.copy(score = null), away = event.away.copy(score = null))
+            val inPlay = event.copy(state = ScoreState.IN, clockText = "Q3 4:12", isFinal = false, spread = 14.5,
+                home = event.home.copy(score = 71), away = event.away.copy(score = 40))
+            assertEquals(event.eventId, BigGame.pregameScore(pre), BigGame.pregameScore(inPlay), 0.0)
+            assertEquals(event.eventId, BigGame.pregameScore(event.copy(spread = null)), BigGame.pregameScore(pre), 0.0)
+            BigGame.pregameScore(pre)
+        }
+        // Not vacuous: real slates carry ranks, records, channels or notes that rate.
+        assertTrue(rated.any { it > 0.0 })
+    }
+
+    @Test
+    fun `the main card rating never carries the followed boost or a spread`() {
+        val game = game(EspnLeagueMap.NBA, team("A", record = "12-3"), team("B", record = "11-4"), spread = -1.5)
+        assertEquals(BigGame.rate(game.copy(spread = null), followed = false).score, BigGame.pregameScore(game), 0.0)
+        assertTrue(BigGame.rate(game, followed = true).score > BigGame.pregameScore(game))
+    }
 }

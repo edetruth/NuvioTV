@@ -234,6 +234,13 @@ data class SportsLiveBoard(
             row.copy(bigGame = rating.copy(reasons = reasons, eventId = event.eventId))
         }
 
+        /** Live now's rows (M4-A, #1293): each with a strict ESPN match carries its [BigGame.pregameScore] for Matchday. */
+        internal fun withPregameRatings(rows: List<ScoreboardRow>, scores: Map<String, ScoreSnapshot>): List<ScoreboardRow> = rows.map { row ->
+            val event = ScoreChips.matchedEvent(row.item, scores[row.item.streamKey]) ?: return@map row
+            val rating = BigGame.pregameScore(event)
+            if (rating == 0.0) row else row.copy(pregameRating = rating)
+        }
+
         /**
          * Builds the board for [inputs]: pure but for [channelDead] (Channels' Popular now leaves out channels whose
          * links all failed this session), and slow for a large list, so callers run it off the main thread.
@@ -290,6 +297,7 @@ data class SportsLiveBoard(
                     .let { built -> withListedLive(built, scoresOn = scores.mode != null && scores.mode != ScoresMode.OFF, unmatched = inputs.unmatched) }
                     .let { built -> withAwaitingScore(built, inputs.awaiting) }
                     .let { built -> if (tab == SportsLiveTab.UPCOMING) withBigGames(built, scores.scores, inputs.standings) else built }
+                    .let { built -> if (liveNow) withPregameRatings(built, scores.scores) else built }
             } else {
                 when (tab) {
                     // Channels (phases 1 and 2): Favorites, Recent and Popular now, or the browse view; Replays under

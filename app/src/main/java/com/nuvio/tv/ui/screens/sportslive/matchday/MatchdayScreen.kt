@@ -66,6 +66,7 @@ import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.spoilerStamp
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveEmptyKind
 import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayHost
+import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayState
 import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayViewModel
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveScoresViewModel
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveRemindersViewModel
@@ -119,6 +120,8 @@ internal fun MatchdayScreen(
     val uiState by viewModel.screenState.collectAsStateWithLifecycle()
     val profileId by viewModel.activeProfileId.collectAsStateWithLifecycle(initialValue = null)
     val reminders by remindersViewModel.state.collectAsStateWithLifecycle()
+    // #1292 r2: OK pressed (lookup, picker): the main card's preview stops behind it, hand-over or not.
+    val playHostState by playViewModel.state.collectAsStateWithLifecycle()
 
     // Contract 1 and trap 7: no docking slot here, so the mini player takes the corner.
     val miniSection = remember { Any() }
@@ -240,7 +243,8 @@ internal fun MatchdayScreen(
             val backToGame = mini != null && SportsLivePlayingGame.isSameGame(item, mini.item) && SportsLiveMiniPlayers.controller.requestExpand()
             if (!backToGame) {
                 viewModel.onChannelPlayed(item)
-                playViewModel.playCard(item) { null }
+                // #714: the main card's preview on screen hands its stream over (no new lookup); any other card: null.
+                playViewModel.playCard(item) { viewModel.takeOverPreview(item)?.stream }
             }
         }
     }
@@ -269,8 +273,12 @@ internal fun MatchdayScreen(
     // #990: another profile drops the held layout.
     // #1028: "N new" also lays out the games a held layout withheld ([applied] counts its presses).
     var applied by remember { mutableStateOf(0) }
-    val layout = remember(hub, epoch, feed.spoilerStamp, held, profileId, applied) {
-        holder.update(hub, epoch, feed.spoilerStamp, held, profileId, applied)
+    // #1292: a game's row is its league, the tag Classic draws (the game identity's).
+    val sportWord = com.nuvio.tv.ui.screens.sportslive.rememberSportWord()
+    val layout = remember(hub, epoch, feed.spoilerStamp, held, profileId, applied, sportWord) {
+        holder.update(hub, epoch, feed.spoilerStamp, held, profileId, applied) { row ->
+            com.nuvio.tv.ui.screens.sportslive.GameIdentities.of(row, sportWord, com.nuvio.tv.core.sportslive.SportsLiveSportKind.plainTagOf(row.item)).tag
+        }
     }
     SideEffect { zapLineup = layout?.zapLineup() }
     val coldOpenArmed = matchdayColdOpenArmed(layout)
@@ -311,8 +319,12 @@ internal fun MatchdayScreen(
     val fullGuideRequester = remember { FocusRequester() }
     val stateRequester = remember { FocusRequester() }
     val cardRequesters = remember { HashMap<String, FocusRequester>() }
+    // #1292 M4-B: a game only the grid draws is reached through its row's All N tile; one grid open at a time.
+    val allTiles = remember { HashMap<MatchdayRowKey, FocusRequester>() }
+    var gridRow by remember { mutableStateOf<MatchdayRowKey?>(null) }
+    BackHandler(enabled = gridRow != null) { gridRow = null }
     val columnState = remember { LazyListState() }
-    val rowStates = remember { HashMap<MatchdayTier, LazyListState>() }
+    val rowStates = remember { HashMap<MatchdayRowKey, LazyListState>() }
     LaunchedEffect(target, epoch, applied, pane) {
         // #263: Live now's focus steps only while Live now is shown; Catch Up places its own.
         if (pane != MatchdayPane.LIVE_NOW) return@LaunchedEffect
@@ -326,7 +338,7 @@ internal fun MatchdayScreen(
             }
             is MatchdayFocus.Card -> {
                 layout?.let { revealCard(it, target.key, state == MatchdayScreenState.NOTHING_LIVE, columnState, rowStates) }
-                if (focusWhenDrawn(cardRequesters.getOrPut(target.key) { FocusRequester() })) {
+                if (focusWhenDrawn(layout?.requesterOf(target.key, cardRequesters, allTiles) ?: cardRequesters.getOrPut(target.key) { FocusRequester() })) {
                     settled = true
                     if (refocus && matchdayRefocusDone(refocusAt, reflow)) refocus = false
                 }
@@ -342,7 +354,7 @@ internal fun MatchdayScreen(
         val now = layout ?: return@LaunchedEffect
         if (pane != MatchdayPane.LIVE_NOW || keyPressed || !settled || restKey == null || restPlace == null || restPlace == lastFocusPlace[0]) return@LaunchedEffect
         revealCard(now, restKey, state == MatchdayScreenState.NOTHING_LIVE, columnState, rowStates)
-        focusWhenDrawn(cardRequesters.getOrPut(restKey) { FocusRequester() })
+        focusWhenDrawn(now.requesterOf(restKey, cardRequesters, allTiles))
     }
 
     // The guide opens on a tab (Upcoming from the empty card) or on More live: set first, then leave.
@@ -358,6 +370,8 @@ internal fun MatchdayScreen(
             .background(Colors.Background)
             .onPreviewKeyEvent { event ->
                 if (!keyPressed && event.type == KeyEventType.KeyDown && matchdayCountsAsKeyPress(event.key)) keyPressed = true
+                // #714: a key restarts the main card preview's idle stop (#71).
+                if (event.type == KeyEventType.KeyDown) viewModel.onPreviewKey()
                 // #1103: a held OK is one press; its repeats are eaten before they click a card.
                 matchdayIsOkRepeat(event.key, event.type, event.nativeKeyEvent.repeatCount)
             }
@@ -454,9 +468,15 @@ internal fun MatchdayScreen(
                 memory = memory,
                 lastFocusPlace = lastFocusPlace,
                 cardRequesters = cardRequesters,
+                allTiles = allTiles,
+                gridRow = gridRow,
+                onGrid = { gridRow = it },
+                scoresOff = feed.spoilerStamp.scoresOff,
                 columnState = columnState,
                 rowStates = rowStates,
-                onCardFocus = { row -> scoresViewModel.onCardFocus(row, SportsLiveTab.LIVE_NOW) }
+                onCardFocus = { row -> scoresViewModel.onCardFocus(row, SportsLiveTab.LIVE_NOW) },
+                playHostIdle = playHostState == SportsLivePlayState.Idle,
+                viewModel = viewModel
             )
         }
     }
@@ -492,7 +512,7 @@ private suspend fun revealCard(
     key: String,
     nothingLive: Boolean,
     columnState: LazyListState,
-    rowStates: MutableMap<MatchdayTier, LazyListState>
+    rowStates: MutableMap<MatchdayRowKey, LazyListState>
 ) {
     when (val place = layout.placeOf(key)) {
         null -> Unit
@@ -503,8 +523,9 @@ private suspend fun revealCard(
                 columnState.scrollToItem(item)
                 withFrameNanos { }
             }
-            val row = rowStates.getOrPut(layout.shelves[place.shelf].tier) { LazyListState() }
-            if (row.layoutInfo.visibleItemsInfo.none { it.index == place.index }) row.scrollToItem(place.index)
+            val row = rowStates.getOrPut(layout.shelves[place.shelf].key) { LazyListState() }
+            val at = place.index.coerceAtMost(MATCHDAY_ROW_CAP)
+            if (row.layoutInfo.visibleItemsInfo.none { it.index == at }) row.scrollToItem(at)
         }
     }
 }
@@ -626,10 +647,20 @@ private fun MatchdayBody(
     memory: MatchdayFocusMemory,
     lastFocusPlace: Array<MatchdayPlace?>,
     cardRequesters: MutableMap<String, FocusRequester>,
+    allTiles: MutableMap<MatchdayRowKey, FocusRequester>,
+    gridRow: MatchdayRowKey?,
+    onGrid: (MatchdayRowKey?) -> Unit,
+    scoresOff: Boolean,
     columnState: LazyListState,
-    rowStates: MutableMap<MatchdayTier, LazyListState>,
-    onCardFocus: (ScoreboardRow?) -> Unit
+    rowStates: MutableMap<MatchdayRowKey, LazyListState>,
+    onCardFocus: (ScoreboardRow?) -> Unit,
+    playHostIdle: Boolean,
+    viewModel: SportsLiveViewModel
 ) {
+    // #714 M4-C, #1292 r2: the main card previews only while it has focus and nothing covers it (design 3.1, 3.2); the one
+    // "stage obscured" signal also reads any Dialog window and the Hold OK sheet.
+    var stageFocused by remember { mutableStateOf(false) }
+    val stagePreview = rememberMatchdayStagePreview(viewModel, layout.stage?.row?.item, stageFocused, gridOpen = gridRow != null, playHostIdle = playHostIdle)
     val strings = rememberGameStatusStrings()
     val endedWord = stringResource(R.string.sports_live_matchday_ended)
     // #1027: the game our mini player plays has its score and clock withheld on purpose; its card says so (Classic's "Watching").
@@ -647,12 +678,52 @@ private fun MatchdayBody(
         val playingNow = isWatching(game, (miniPlaying as? SportsLiveMiniState.Playing)?.item)
         if (matchdayOkOf(game, playingNow) == MatchdayOk.PLAY) play(game.row.item) else SportsLiveToasts.show(SportsLiveToastKind.INFO, statusOf(game).word)
     }
+    // #1292 M4-B: where focus is, for "n of N" (derived on read from the key, never stored per row).
+    var focusedKey by remember { mutableStateOf<String?>(null) }
     val focusOf: (MatchdayGame, Boolean) -> Unit = { game, focused ->
+        focusedKey = game.row.item.streamKey.takeIf { focused } ?: focusedKey.takeIf { it != game.row.item.streamKey }
         if (focused) {
             memory.restedOn(game.row.item.streamKey, layout)
             lastFocusPlace[0] = layout.placeOf(game.row.item.streamKey)
         }
         onCardFocus(game.row.takeIf { focused })
+    }
+    val rowName: @Composable (MatchdayRowKey) -> String = { key ->
+        when (key) {
+            MatchdayRowKey.YourTeams -> stringResource(R.string.sports_live_your_teams_title)
+            is MatchdayRowKey.League -> key.tag
+            MatchdayRowKey.MoreLive -> stringResource(R.string.sports_live_more_live_title)
+            MatchdayRowKey.Soon -> stringResource(R.string.sports_live_matchday_shelf_soon)
+        }
+    }
+    val cardOf: @Composable (MatchdayGame, String) -> Unit = { game, name ->
+        MatchdayCard(
+            game = game,
+            status = statusOf(game),
+            onClick = { openGame(game) },
+            onFocus = { focused -> focusOf(game, focused) },
+            modifier = Modifier.focusRequester(cardRequesters.getOrPut(game.row.item.streamKey) { FocusRequester() }),
+            shelfName = name
+        )
+    }
+    // #1292 M4-B: the grid replaces the column while open; Back closes it with focus on the row's All N tile.
+    var gridWas by remember { mutableStateOf<MatchdayRowKey?>(null) }
+    LaunchedEffect(gridRow) {
+        val open = gridRow
+        if (open != null) {
+            gridWas = open
+            layout.shelves.firstOrNull { it.key == open }?.games?.firstOrNull()?.let { focusWhenDrawn(cardRequesters.getOrPut(it.row.item.streamKey) { FocusRequester() }) }
+        } else gridWas?.let { was ->
+            gridWas = null
+            rowStates.getOrPut(was) { LazyListState() }.scrollToItem(MATCHDAY_ROW_CAP)
+            focusWhenDrawn(allTiles.getOrPut(was) { FocusRequester() })
+        }
+    }
+    val gridShelf = gridRow?.let { open -> layout.shelves.firstOrNull { it.key == open } }
+    if (gridShelf != null) {
+        val name = rowName(gridShelf.key)
+        MatchdayGrid(name = stringResource(R.string.sports_live_matchday_row_title, stringResource(R.string.sports_live_matchday_all_tile, gridShelf.games.size), name), shelf = gridShelf) { game -> cardOf(game, name) }
+        return
     }
     LazyColumn(
         state = columnState,
@@ -667,46 +738,44 @@ private fun MatchdayBody(
     ) {
         layout.stage?.let { stage ->
             item(key = "stage", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.CARD) {
-                MatchdayStage(
-                    game = stage,
-                    status = statusOf(stage),
-                    onClick = { openGame(stage) },
-                    onFocus = { focused -> focusOf(stage, focused) },
-                    modifier = Modifier.focusRequester(cardRequesters.getOrPut(stage.row.item.streamKey) { FocusRequester() })
-                )
+                // The stage scrolled out and disposed takes its focus with it: the preview stops.
+                DisposableEffect(Unit) { onDispose { stageFocused = false } }
+                Box {
+                    MatchdayStage(
+                        game = stage,
+                        status = statusOf(stage),
+                        onClick = { openGame(stage) },
+                        onFocus = { focused ->
+                            stageFocused = focused
+                            focusOf(stage, focused)
+                        },
+                        modifier = Modifier.focusRequester(cardRequesters.getOrPut(stage.row.item.streamKey) { FocusRequester() })
+                    )
+                    // The stage's own size: the video's 16:9 comes from its height, so the card never grows (#1292 r2).
+                    Box(Modifier.matchParentSize()) { MatchdayStageVideo(stagePreview, stage.row.item, Modifier.align(Alignment.CenterEnd)) }
+                }
             }
         }
         if (nothingLive) item(key = "nothing-live", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.NOTE) { MatchdayNote(stringResource(R.string.sports_live_matchday_nothing_live)) }
         layout.shelves.forEach { shelf ->
-            item(key = "shelf:${shelf.tier}", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.ROW) {
+            item(key = "shelf:${shelf.key}", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.ROW) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val name = when (shelf.tier) {
-                        MatchdayTier.LIVE -> stringResource(R.string.sports_live_matchday_shelf_live)
-                        MatchdayTier.PROBABLY_LIVE -> stringResource(R.string.sports_live_probably_live)
-                        else -> stringResource(R.string.sports_live_matchday_shelf_soon)
-                    }
-                    // #1002: a shelf that runs off the screen says how many games it holds.
-                    val count = matchdayShelfCount(shelf.games.size)
-                    Text(
-                        text = if (count != null) stringResource(R.string.sports_live_matchday_shelf_count, name, count) else name,
-                        style = SportsLiveTokens.style(SportsLiveTokens.Type.SectionHeader).copy(fontWeight = FontWeight.Black),
-                        color = Colors.TextPrimary
-                    )
+                    val name = rowName(shelf.key)
+                    // #1292 M4-B: subtitle and "n of N" read the row's full list; at most ten cards are drawn, then All N.
+                    val at = focusedKey?.let { key -> shelf.games.indexOfFirst { it.row.item.streamKey == key }.takeIf { it >= 0 } }
+                    MatchdayRowHeader(name, matchdayRowSubtitleOf(shelf.games, scoresOff), at?.let { matchdayPositionOf(shelf.games.size, it) })
+                    val drawn = matchdayDrawnOf(shelf.games.distinctBy { it.row.item.streamKey })
                     LazyRow(
-                        state = rowStates.getOrPut(shelf.tier) { LazyListState() },
+                        state = rowStates.getOrPut(shelf.key) { LazyListState() },
                         modifier = Modifier.matchdayFocusRoom(endRoom = 0.dp),
                         contentPadding = PaddingValues(SportsLiveTokens.Focus.MatchdayRoom),
                         horizontalArrangement = Arrangement.spacedBy(SportsLiveTokens.Matchday.CardGap)
                     ) {
-                        items(shelf.games.distinctBy { it.row.item.streamKey }, key = { it.row.item.streamKey }, contentType = { com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.CARD }) { game ->
-                            MatchdayCard(
-                                game = game,
-                                status = statusOf(game),
-                                onClick = { openGame(game) },
-                                onFocus = { focused -> focusOf(game, focused) },
-                                modifier = Modifier.focusRequester(cardRequesters.getOrPut(game.row.item.streamKey) { FocusRequester() }),
-                                shelfName = name
-                            )
+                        items(drawn.cards, key = { it.row.item.streamKey }, contentType = { com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.CARD }) { game -> cardOf(game, name) }
+                        drawn.allCount?.let { all ->
+                            item(key = "all", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.CARD) {
+                                MatchdayAllTile(all, name, { onGrid(shelf.key) }, Modifier.focusRequester(allTiles.getOrPut(shelf.key) { FocusRequester() }))
+                            }
                         }
                     }
                 }

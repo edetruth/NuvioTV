@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.sportslive.matchday
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import com.nuvio.tv.domain.model.SportsLiveTab
+import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.SpoilerStamp
 
 /**
@@ -19,15 +20,24 @@ internal class MatchdayLayoutHolder {
 
     /**
      * The layout for [hub], or null when it has no games to lay out (Loading, No add-ons). Another [profile] than the one the
-     * layout was made for drops it first (#990): the first board of a new profile lays out afresh, held or not.
+     * layout was made for drops it first (#990): the first board of a new profile lays out afresh, held or not. [leagueOf]: a
+     * game's league tag for its row (#1292), read only when laying out afresh.
      */
-    fun update(hub: MatchdayHub, epoch: Int, spoilers: SpoilerStamp, held: Boolean, profile: Int? = this.profile, applied: Int = 0): MatchdayLayout? {
+    fun update(
+        hub: MatchdayHub,
+        epoch: Int,
+        spoilers: SpoilerStamp,
+        held: Boolean,
+        profile: Int? = this.profile,
+        applied: Int = 0,
+        leagueOf: (ScoreboardRow) -> String = { "" }
+    ): MatchdayLayout? {
         if (profile != this.profile) {
             this.profile = profile
             current = null
         }
         val ready = hub as? MatchdayHub.Ready ?: return null
-        return matchdayLayoutOf(current.takeIf { held }, ready.games, epoch, spoilers, applied).also { current = it }
+        return matchdayLayoutOf(current.takeIf { held }, ready.games, epoch, spoilers, applied, leagueOf).also { current = it }
     }
 
     /** Another profile or a new visit: nothing to hold on. */

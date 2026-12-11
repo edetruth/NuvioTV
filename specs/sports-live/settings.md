@@ -91,6 +91,7 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
   `SportsLiveFace.MATCHDAY_PREVIEW` is true; it only offers the row, the stored choice stays off until the user turns it on). See [Matchday](/sports-live/matchday.md). Stored per
   profile on this TV (`sports_live_matchday_preview`, absent = off), never in the account sync (`SportsLiveSettingsSync`
   is an allow-list and the key is not on it). Needs the section shown.
+- **Main card preview** (#1364, #714): a picker in More, right after **Try Matchday**, listed only where Try Matchday is: **With sound** (default) / **Muted** / **Off**. Stored on this TV for every profile (`SportsLiveDevicePreferences`), never synced. Help: "What the big card on Matchday plays while it has focus. With TalkBack on, it plays muted. This TV, every profile". Muted = picture only; Off = poster only. With a screen reader on, With sound plays muted (`mainCardPreviewPlay`). The first 3 Matchday opens that play with sound show "Sound on · move to silence · change in Settings" for 4 s on the video (count on this TV, `mainCardHintOpens`); never muted, never under TalkBack.
 - Stopping to follow a team is never one press (Cancel has focus).
 - Every row works with the D-pad alone.
 
@@ -107,6 +108,7 @@ read On / Off; other rows show their value or a chevron. Sections in order, rows
 * 2026-11-27 #626 style rule (user-approved names): (1) pickers and settings use league names as the league writes them, descriptive names in sentence case ("Men's college basketball"), one name per sport everywhere (American Football, Soccer); (2) chips are upper case, at most 10 characters, a name fans use, never truncated, else country or sport word (#217); (3) say gender when a men's and women's version exist (WORLD CUP / WOMEN'S WC); (4) no sponsor names, current official name, one spelling per brand (LALIGA). Changed: sport word Football to American Football; chips EFL CHAMP, SCOT PREM, WOMEN'S WC, ACL ELITE, EFL CUP, J1 LEAGUE, LALIGA (also LALIGA 2 unchanged); picker National teams, LPGA Tour, LALIGA.
 
 # Known gaps
+- **Main card preview** has no TV check yet: the picker, the 3-open hint and the muted-under-TalkBack path have only run in unit tests (#1364).
 * Not yet read from code: the exact set of settings synced to the account (`SportsLiveSettingsSync`), and each picker dialog's wording.
 * Code comment that contradicts the code (already listed on the issue): `SportsLiveGuideStyle` documentation versus its
   default `TABLE_SMOOTH` (the in-player guide spec follows the code).
