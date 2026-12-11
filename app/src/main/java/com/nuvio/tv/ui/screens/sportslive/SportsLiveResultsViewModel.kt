@@ -11,6 +11,7 @@ import com.nuvio.tv.core.sportslive.scores.ResultsLoad
 import com.nuvio.tv.core.sportslive.scores.ResultsRepository
 import com.nuvio.tv.core.sportslive.scores.ScoreSide
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
+import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerContext
 import com.nuvio.tv.core.sportslive.scores.SpoilerPolicy
@@ -427,11 +428,11 @@ class SportsLiveResultsViewModel internal constructor(
     val catchUpFinals: StateFlow<Map<Int, List<ScoreSnapshot>>?> =
         combine(catchUpShown, mode, ::Pair)
             .distinctUntilChanged()
-            .mapLatest { (shown, mode) ->
+            .mapLatest<Pair<Boolean, ScoresMode>, Map<Int, List<ScoreSnapshot>>?> { (shown, mode) ->
                 when {
                     !shown -> null
                     mode == ScoresMode.OFF -> emptyMap()
-                    else -> buildMap {
+                    else -> buildMap<Int, List<ScoreSnapshot>> {
                         for (days in listOf(SportsResults.TODAY, SportsResults.YESTERDAY)) {
                             val loaded = results.load(days) as? ResultsLoad.Loaded ?: continue
                             put(days, loaded.events.filter { it.state == ScoreState.POST && it.isFinal }.distinctBy { it.eventId })
