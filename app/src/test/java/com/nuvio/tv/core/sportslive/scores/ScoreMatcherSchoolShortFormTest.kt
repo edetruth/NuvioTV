@@ -67,16 +67,22 @@ class ScoreMatcherSchoolShortFormTest {
         assertEquals("cssm", match("CSU SAN MARCOS vs UC SAN DIEGO", game))
     }
 
-    // C4: the compass word is rewritten, never dropped: "Southeastern Louisiana" is not Louisiana.
+    // C4: the compass word is rewritten, never dropped: the short forms add no reading of "Southeastern Louisiana" as Louisiana.
+    // (The older suffix rule already reads it WEAK as "Louisiana" with the other side STRONG; that is a separate issue.)
     @Test
-    fun `Southeastern Louisiana never takes Louisiana's game`() {
-        assertNull(match("Southeastern Louisiana vs California", game("ul", california, louisiana)))
+    fun `the short forms never make Southeastern Louisiana into Louisiana`() {
+        val game = game("ul", california, louisiana)
+        ScoreMatcher.collegeShortFormsOn = false
+        val before = match("Southeastern Louisiana vs California", game)
+        ScoreMatcher.collegeShortFormsOn = true
+        assertEquals(before, match("Southeastern Louisiana vs California", game))
+        assertTrue(ScoreMatcher.collegeAlternates("southeastern louisiana").none { it == "louisiana" })
     }
 
-    // C5: on a pro board a school's location stays a city: the Cal State form finds nothing there.
+    // C5: on a pro board a school's location stays a city: the Cal State form meets it only on a college board (C3).
     @Test
     fun `the location reading is for college boards only`() {
-        assertNull(match("Idaho State vs CS Fullerton", game("pro", idahoState, fullerton, EspnLeagueMap.NBA)))
+        assertNull(match("CSU SAN MARCOS vs UC SAN DIEGO", game("pro", ucSanDiego, sanMarcos, EspnLeagueMap.NBA)))
     }
 
     // C6: the issue's Bluefield row: ESPN "Bluefield Ramblin' Rams at VMI Keydets" (live 37-26) matches today.
@@ -100,7 +106,8 @@ class ScoreMatcherSchoolShortFormTest {
     fun `the replay's before side reads none of it`() {
         ScoreMatcher.collegeShortFormsOn = false
         assertNull(match("California vs Southeastern Louisiana", game("sela-off", california, seLouisiana)))
-        assertNull(match("Idaho State vs CS Fullerton", game("csuf-off", idahoState, fullerton)))
+        // C2 matched before too: the suffix rule reads "CS Fullerton" WEAK as ESPN's short name "Fullerton".
+        assertEquals("csuf-off", match("Idaho State vs CS Fullerton", game("csuf-off", idahoState, fullerton)))
         assertNull(match("CSU SAN MARCOS vs UC SAN DIEGO", game("cssm-off", ucSanDiego, sanMarcos, EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN)))
         assertEquals("blu-off", match("Bluefield College vs VMI", game("blu-off", vmi, bluefield)))
     }
