@@ -440,6 +440,16 @@ class SportsLiveKeptSpoilersTest {
         viewModel.viewModelScope.cancel()
     }
 
+    @Test
+    fun `I2 r5 while Updating shows no live count is drawn`() {
+        // #1265 r5 (Q2): while unanswered rows show and a load runs, no live count until the answered build lands.
+        val state = SportsLiveUiState(selectedTab = SportsLiveTab.LIVE_NOW, nowMs = now, tabs = mapOf(SportsLiveTab.LIVE_NOW to listOf(pacers)))
+        assertEquals("precondition: counted", 1, sportsLiveCountedAt(state, now).countOf(SportsLiveTab.LIVE_NOW))
+        val updating = sportsLiveCountedAt(state.copy(liveNowUpdating = true), now)
+        assertEquals("tab count", 0, updating.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals("Results line", 0, updating.liveGameCount)
+    }
+
     private companion object {
         const val HOUR = 60 * 60_000L
         const val TENNIS_FIXTURE = "espn_tennis_atp_live_20261115.json"
