@@ -124,4 +124,44 @@ class BoardLifecycleReplayTest {
         assertEquals(0, counts.wronglyEnded)
         replay.close()
     }
+
+    private val pro = item("Indiana Pacers at Philadelphia 76ers", "NBA", "2026-11-15T18:00:00Z")
+
+    private fun nbaOnly(state: ScoreState): (ScoreFeed) -> ScoreboardResult? = { feed ->
+        ScoreboardResult(if (feed.league == EspnLeagueMap.NBA) nba(state) else emptyList())
+    }
+
+    /**
+     * Base (feature before #1219): a listed live game ESPN has not placed draws red LIVE, the bug #1219 fixes; with the
+     * one-label rule (`ScoreboardRow.redLive`) it never does. The expectation follows the build under test.
+     */
+    @Test
+    fun `#1287 label hook counts a red row with no ESPN game in play`() = runTest(timeout = 60.seconds) {
+        val replay = BoardLifecycleReplay(this, base, ZoneOffset.UTC, { emptySet() })
+        val truth = nba(ScoreState.PRE)
+        replay.step(BoardLifecycleReplay.Step(base, listOf(youth), answers(emptyList()), truth))
+        replay.step(BoardLifecycleReplay.Step(base + 2 * 60_000L, listOf(youth), answers(emptyList()), truth))
+        assertTrue("precondition: confirmed unmatched", youth.streamKey in replay.repository.unmatched.value)
+        assertEquals(2, replay.labels.rowSteps)
+        if (BoardLifecycleReplay.readsRedLive) {
+            assertEquals(replay.labels.toString(), 0, replay.labels.redWithoutEspn)
+        } else {
+            println("#1287 BASE red without ESPN: ${replay.labels} keys=${replay.labels.redKeys.size}")
+            assertEquals(replay.labels.toString(), 2, replay.labels.redWithoutEspn)
+            assertEquals(setOf(youth.streamKey), replay.labels.redKeys)
+        }
+        replay.close()
+    }
+
+    @Test
+    fun `#1287 label hook never counts a red row whose game ESPN has in play, and counts a move when it goes in play`() = runTest(timeout = 60.seconds) {
+        val replay = BoardLifecycleReplay(this, base, ZoneOffset.UTC, { emptySet() })
+        replay.step(BoardLifecycleReplay.Step(base, listOf(pro), nbaOnly(ScoreState.PRE), nba(ScoreState.PRE)))
+        assertEquals("not started on the feed: nothing red yet", 0, replay.labels.red)
+        replay.step(BoardLifecycleReplay.Step(base + 2 * 60_000L, listOf(pro), nbaOnly(ScoreState.IN), nba(ScoreState.IN)))
+        assertTrue("it drew red with ESPN IN: ${replay.labels}", replay.labels.red >= 1)
+        assertEquals(replay.labels.toString(), 0, replay.labels.redWithoutEspn)
+        assertTrue("its label moved when it went in play: ${replay.labels}", replay.labels.moves >= 1)
+        replay.close()
+    }
 }
