@@ -618,4 +618,64 @@ class SportsLiveResultsTodayTest {
         assertFalse(ready.copy(daysAgo = SportsResults.YESTERDAY).showsLiveNow(liveGames = 2))
         assertFalse(ready.copy(status = ResultsStatus.LOADING).showsLiveNow(liveGames = 2))
     }
+
+    /** #263 MD1 Catch Up: Today's and Yesterday's finals load only while Catch Up is shown, never under Scores Off. */
+    @Test
+    fun `Catch Up finals load only while shown, after the setting is read, never under Off`() = runTest(timeout = kotlin.time.Duration.parse("30s")) {
+        val yesterday = today.minusDays(1)
+        provider.respond = { feed ->
+            val final = when (feed.date) {
+                today -> aFinal.copy(eventId = "today", startMs = base - 4 * 60 * 60_000L)
+                yesterday -> aFinal.copy(eventId = "yesterday", startMs = base - 26 * 60 * 60_000L)
+                else -> null
+            }
+            // A game still in play is never a final.
+            ScoreboardResult(listOfNotNull(final, final?.copy(eventId = "live-${feed.date}", state = ScoreState.IN, isFinal = false)))
+        }
+        // The profile's Scores setting as the ViewModel reads it: nothing until it is read.
+        val settingsRead = kotlinx.coroutines.flow.MutableSharedFlow<ScoreSettings>(replay = 1)
+        val unread = mockk<SportsLivePreferencesDataStore> {
+            every { scoreSettings } returns settingsRead
+            every { followedTeams } returns followed
+            every { mySports } returns this@SportsLiveResultsTodayTest.mySports
+            every { spoilerProtection } returns kotlinx.coroutines.flow.flowOf(com.nuvio.tv.core.sportslive.scores.SpoilerProtection())
+        }
+        val vm = SportsLiveResultsViewModel(repository(), unread, mainDispatcherRule.dispatcher)
+        backgroundScope.launch { vm.catchUpFinals.collect {} }
+
+        // Not shown: nothing loads.
+        runCurrent()
+        assertNull(vm.catchUpFinals.value)
+        assertEquals(0, provider.calls.size)
+
+        // Shown, the setting not read yet: still nothing (fail closed).
+        vm.setCatchUpActive(true)
+        runCurrent()
+        assertNull(vm.catchUpFinals.value)
+        assertEquals(0, provider.calls.size)
+
+        // Setting read (Show): Today's and Yesterday's finals only.
+        settingsRead.emit(ScoreSettings(mode = ScoresMode.SHOW))
+        runCurrent()
+        val finals = vm.catchUpFinals.value!!
+        assertEquals(listOf("today"), finals[SportsResults.TODAY]?.map { it.eventId })
+        assertEquals(listOf("yesterday"), finals[SportsResults.YESTERDAY]?.map { it.eventId })
+        assertTrue(provider.calls.isNotEmpty())
+
+        // Hidden again: nothing kept, no new requests.
+        vm.setCatchUpActive(false)
+        runCurrent()
+        assertNull(vm.catchUpFinals.value)
+        val requests = provider.calls.size
+
+        // Scores Off, shown: no finals and no ESPN requests.
+        settingsRead.emit(ScoreSettings(mode = ScoresMode.OFF))
+        vm.setCatchUpActive(true)
+        runCurrent()
+        assertEquals(emptyMap<Int, Any>(), vm.catchUpFinals.value)
+        assertEquals(requests, provider.calls.size)
+
+        vm.setCatchUpActive(false)
+        vm.close()
+    }
 }
