@@ -3,8 +3,20 @@ package com.nuvio.tv.core.sportslive.scores
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.domain.model.SportsLiveItem
 
-/** A score in the card's own team order: [first] is the team its title names first. */
-data class ChipScore(val first: Int, val second: Int)
+/**
+ * A score in the card's own team order: [first] is the team its title names first. A tennis match ([sets]) scores in sets,
+ * and [games] is the set in play's games ("Sets 1–1 · Games 2–1", #1215); a match not in play has no [games].
+ */
+data class ChipScore(val first: Int, val second: Int, val sets: Boolean = false, val games: Pair<Int, Int>? = null) {
+    /** The one wording of this score on every surface: "97–92", a tennis match "Sets 0–0 · Games 0–3" (#1215). */
+    fun text(strings: ScoreChipStrings): String = text(strings.score, strings.tennisSets, strings.tennisScore)
+
+    fun text(score: String, tennisSets: String, tennisScore: String): String = when {
+        !sets -> String.format(score, first, second)
+        games == null -> String.format(tennisSets, first, second)
+        else -> String.format(tennisScore, first, second, games.first, games.second)
+    }
+}
 
 /** What a game card's score chip shows; no chip at all is null. */
 sealed interface ScoreChip {
@@ -39,7 +51,10 @@ data class ScoreChipStrings(
     val cancelled: String = "Cancelled",
     val suspended: String = "Suspended",
     val delayed: String = "Delayed",
-    val abandoned: String = "Abandoned"
+    val abandoned: String = "Abandoned",
+    /** #1215: a tennis match's sets won ("Sets %1$d–%2$d") and, in play, the set's games too. */
+    val tennisSets: String = "Sets %1\$d–%2\$d",
+    val tennisScore: String = "Sets %1\$d–%2\$d · Games %3\$d–%4\$d"
 ) {
     /**
      * #515: a game not playing in our own words, the same on every surface: ESPN's [text] ("Canceled", "Rain Delay",
@@ -118,14 +133,14 @@ object ScoreChips {
 
     fun text(chip: ScoreChip, strings: ScoreChipStrings): String = when (chip) {
         is ScoreChip.Live -> {
-            val score = chip.score?.let { String.format(strings.score, it.first, it.second) }
+            val score = chip.score?.text(strings)
             when {
                 chip.clock != null && score != null -> String.format(strings.live, chip.clock, score)
                 else -> chip.clock ?: score.orEmpty()
             }
         }
         is ScoreChip.Final ->
-            String.format(strings.final, finalWords(chip.note, strings.finalNote), String.format(strings.score, chip.score.first, chip.score.second))
+            String.format(strings.final, finalWords(chip.note, strings.finalNote), chip.score.text(strings))
         is ScoreChip.Status -> strings.offWord(chip.text)
         is ScoreChip.Hidden -> strings.hidden
     }
@@ -178,6 +193,9 @@ object ScoreChips {
     private fun scoreOf(snapshot: ScoreSnapshot, firstIsHome: Boolean): ChipScore? {
         val home = snapshot.homeScore ?: return null
         val away = snapshot.awayScore ?: return null
-        return if (firstIsHome) ChipScore(home, away) else ChipScore(away, home)
+        // A tennis match: sets won, and the games of the set in play (the row's last column, #1215).
+        val match = (snapshot.individual as? TennisMatch)?.takeIf { it.players.size == 2 }
+            ?: return if (firstIsHome) ChipScore(home, away) else ChipScore(away, home)
+        return if (firstIsHome) TennisSets.score(match, true, home, away) else TennisSets.score(match, false, away, home)
     }
 }

@@ -466,8 +466,8 @@ internal fun SportsLiveSettingsContent(
             // Room for the focused row's ring and lift.
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
         ) {
-            item(key = "page_header") { PageHeader(page, newSportsHint) }
-            items(items, key = { it.key }) { item -> itemRow(item) }
+            item(key = "page_header", contentType = "page_header") { PageHeader(page, newSportsHint) }
+            items(items, key = { it.key }, contentType = { it::class }) { item -> itemRow(item) }
         }
         SportsLiveHelpLine(helpText)
     }

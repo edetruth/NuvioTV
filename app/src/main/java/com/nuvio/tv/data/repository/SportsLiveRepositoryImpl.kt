@@ -70,7 +70,8 @@ class SportsLiveRepositoryImpl @Inject constructor(
     private val streamProbe: SportsLiveStreamProbe
 ) : SportsLiveRepository {
     private companion object {
-        const val CACHE_MS = 60_000L
+        /** #1173: as long as the section's own return rule (RETURN_STALE_MS), so a short trip to the player reuses the load. */
+        const val CACHE_MS = 3 * 60_000L
         const val REBUCKET_DEBOUNCE_MS = 2_000L
     }
 
@@ -173,18 +174,34 @@ class SportsLiveRepositoryImpl @Inject constructor(
         // A tab's refresh (#71) carries over every catalog of another kind the same way.
         fun carried(catalog: ClaimedCatalog): Boolean =
             (onlyKinds != null && catalog.kind !in onlyKinds) || (!includeChannels && catalog.kind == SportsLiveKind.CHANNELS)
-        val carriedItems: Map<String, List<SportsLiveItem>> =
-            if ((includeChannels && onlyKinds == null) || cached == null || cached.claimedKeys != claimedKeys) {
+        // What the last load listed for each claimed catalog, from the same addon install and pinned option (#1172: also
+        // what a refresh shows for a catalog that has not answered or timed out yet).
+        val previousItems: Map<String, List<SportsLiveItem>> =
+            if (cached == null || cached.claimedKeys != claimedKeys) {
                 emptyMap()
             } else {
                 val cachedByKey = cached.items.groupBy { it.catalogKey }
-                claimed.filter { carried(it) && cached.catalogOptions[it.key] == it.option }
+                claimed.filter { cached.catalogOptions[it.key] == it.option }
                     .mapNotNull { catalog ->
                         cachedByKey[catalog.key]
                             ?.takeIf { items -> items.all { it.addonBaseUrl == catalog.addon.baseUrl } }
                             ?.let { catalog.key to it }
                     }.toMap()
             }
+        fun itemsAtMs(key: String): Long = cached?.let { it.catalogItemsAtMs[key] ?: it.loadedAtMs } ?: nowMs()
+        // #1172: only what a load of the last 10 min listed (the section's own "fresh open" age, LONG_ABSENCE_MS) is shown
+        // in place of an answer that has not come; older, it is dropped, so last night's LIVE rows never come back.
+        val keptItems: Map<String, List<SportsLiveItem>> =
+            previousItems.filterKeys { nowMs() - itemsAtMs(it) in 0 until SportsLiveCalmOpen.LONG_ABSENCE_MS }
+        val carriedItems: Map<String, List<SportsLiveItem>> =
+            if (includeChannels && onlyKinds == null) {
+                emptyMap()
+            } else {
+                val carriedKeys = claimed.filter { carried(it) }.mapTo(HashSet()) { it.key }
+                previousItems.filterKeys { it in carriedKeys }
+            }
+        // #657: the catalogs that ran out of their wait (#1172: a refresh keeps their last items).
+        val timedOut = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
         SportsLiveDebugTiming.log { "sportsOpen stage=loadStart t=${elapsedMs()} catalogs=${claimed.size} carried=${carriedItems.size} force=$force" }
         // #657: a catalog the early list described is not described again by the full load (the same answer, seconds
@@ -200,24 +217,29 @@ class SportsLiveRepositoryImpl @Inject constructor(
             val items = mutableListOf<SportsLiveItem>()
             val failures = mutableListOf<SportsLiveFailure>()
             val stats = mutableMapOf<String, CatalogStats>()
+            val itemsAt = mutableMapOf<String, Long>()
             withContext(computeDispatcher) {
                 // In claimed order, as the bucketer keeps an item's first occurrence.
                 for (catalog in claimed) {
                     // The early list's pass stops when the full load no longer needs it (live.23 review L4): the full
                     // list waited on a describe pass that was thrown away.
                     ensureActive()
+                    var keptAtMs: Long? = null
                     val catalogItems = when (val result = fetched[catalog.key]) {
-                        null -> carriedItems[catalog.key].orEmpty()
+                        null -> (carriedItems[catalog.key] ?: keptItems[catalog.key].orEmpty()).also { keptAtMs = itemsAtMs(catalog.key) }
                         is NetworkResult.Success -> describedOnce[catalog.key]?.takeIf { it.first === result }?.second
                             ?: SportsLiveItemBucketer.describeCatalog(result.data.items, catalog, now)
                                 .also { describedOnce[catalog.key] = result to it }
                         is NetworkResult.Error -> {
                             failures += SportsLiveFailure(catalog, result.message)
-                            continue
+                            // #1172: a refresh that ran out of time keeps what the catalog listed last time.
+                            (if (catalog.key in timedOut) keptItems[catalog.key] else null)?.also { keptAtMs = itemsAtMs(catalog.key) }
+                                ?: continue
                         }
                         NetworkResult.Loading -> continue
                     }
                     items += catalogItems
+                    itemsAt[catalog.key] = keptAtMs ?: now
                     stats[catalog.key] = SportsLiveItemBucketer.stats(catalogItems, now)
                     // live.24: how many channels each catalog gives Channels ("kind=EVENTS" with channels: by its items).
                     SportsLiveDebugTiming.log {
@@ -239,7 +261,8 @@ class SportsLiveRepositoryImpl @Inject constructor(
                 claimedSources = claimed.mapTo(HashSet()) { it.addon.id },
                 partial = partial,
                 lateCatalogKeys = lateCatalogKeys,
-                catalogBaseUrls = baseUrls
+                catalogBaseUrls = baseUrls,
+                catalogItemsAtMs = itemsAt
             )
             return load to stats
         }
@@ -263,21 +286,22 @@ class SportsLiveRepositoryImpl @Inject constructor(
         val toFetch = claimed.filterNot { it.key in carriedItems }
         val answered = java.util.concurrent.ConcurrentHashMap<String, NetworkResult<CatalogRow>>()
         val answeredCount = MutableStateFlow(0)
-        // #657: each addon's wait per catalog, read once per load; the catalogs that ran out of it.
-        val budgets = toFetch.associate { it.addon.baseUrl to sourceBudget.budgetMs(it.addon.baseUrl) }
-        val timedOut = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        // #657: each addon's wait per catalog, read once per load.
+        // #1172: an addon whose last items are kept (a refresh) gets REFRESH_MS, not FULL_MS.
+        val keptBaseUrls = toFetch.filter { it.key in keptItems }.mapTo(HashSet()) { it.addon.baseUrl }
+        val budgets = toFetch.associate { it.addon.baseUrl to sourceBudget.budgetMs(it.addon.baseUrl, refresh = it.addon.baseUrl in keptBaseUrls) }
         SportsLiveDebugTiming.log {
-            val short = toFetch.filter { budgets.getValue(it.addon.baseUrl) < SportsLiveSourceBudget.FULL_MS }
+            val short = toFetch.filter { budgets.getValue(it.addon.baseUrl) < SportsLiveSourceBudget.REFRESH_MS }
                 .map { SportsLiveDebugTiming.label(it.addon.displayName) }.distinct()
             "sportsOpen stage=budget short=${short.size}${short.joinToString("") { " source=$it" }}"
         }
         val sources = toFetch.mapTo(HashSet()) { it.addon.baseUrl }.size
         fun pendingSources(): Int = toFetch.filter { !answered.containsKey(it.key) }.mapTo(HashSet()) { it.addon.baseUrl }.size
         val fetched = coroutineScope {
-            // J1 (live.23): on the first load (nothing in memory to show), the list goes out once most catalogs have
+            // J1 (live.23): the list goes out once most catalogs have
             // answered, or every addon but one (#657), so one slow addon never holds the whole list; the rest follow
             // with the full load.
-            val early = if (cached == null && SportsLiveCalmOpen.offersEarlyList(toFetch.size)) {
+            val early = if (SportsLiveCalmOpen.offersEarlyList(toFetch.size)) {
                 launch {
                     answeredCount.first { SportsLiveCalmOpen.earlyListDue(it, toFetch.size, pendingSources(), sources) }
                     val snapshot = HashMap(answered)

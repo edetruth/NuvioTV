@@ -316,8 +316,8 @@ class SportsLiveV2P4Test {
     @Test
     fun `the score column sits right after the names, inside the list's width`() {
         assertEquals(SportsLiveTokens.Size.ListWidth.value.toInt(), ResultRowColumns.ROW_DP)
-        // About 520 px from the row's start at 1080p (2 px a dp), not 1 200 px.
-        assertTrue("scores at ${ResultRowColumns.SCORES_START_DP} dp", ResultRowColumns.SCORES_START_DP * 2 in 400..560)
+        // About 700 px from the row's start at 1080p (2 px a dp, 480 dp list, #1204), not 1 200 px.
+        assertTrue("scores at ${ResultRowColumns.SCORES_START_DP} dp", ResultRowColumns.SCORES_START_DP * 2 in 400..760)
         assertEquals(ResultRowColumns.SCORES_START_DP + ResultRowColumns.SCORES_DP + ResultRowColumns.GAP_DP, ResultRowColumns.NOTE_START_DP)
         assertEquals(
             ResultRowColumns.ROW_DP,

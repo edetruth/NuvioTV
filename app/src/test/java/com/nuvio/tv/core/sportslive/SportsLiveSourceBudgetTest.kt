@@ -119,4 +119,14 @@ class SportsLiveSourceBudgetTest {
         assertEquals(true, SportsLiveSourceBudget.SHORT_MS >= 6_000L)
         assertEquals(15_000L, SportsLiveSourceBudget.FULL_MS)
     }
+
+    @Test
+    fun `1172 a refresh with items to carry waits 8 s, a short wait stays shorter, and an 8 s timeout is a strike`() {
+        assertEquals(SportsLiveSourceBudget.REFRESH_MS, budget.budgetMs(slow, refresh = true))
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(slow))
+        budget.noteLoad(slow, timedOut = true, waitedMs = SportsLiveSourceBudget.REFRESH_MS)
+        budget.noteLoad(slow, timedOut = true, waitedMs = SportsLiveSourceBudget.REFRESH_MS)
+        assertEquals(SportsLiveSourceBudget.SHORT_MS, budget.budgetMs(slow, refresh = true))
+        assertEquals(SportsLiveSourceBudget.FULL_MS, budget.budgetMs(fast))
+    }
 }

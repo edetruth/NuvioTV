@@ -622,7 +622,7 @@ private fun panelCodeOf(cardName: String?, lineName: String?): String? =
 private fun LineMiddle(scores: ScoreboardScores) {
     when (scores) {
         is ScoreboardScores.Shown -> {
-            val text = stringResource(R.string.sports_live_chip_score, scores.first, scores.second)
+            val text = scores.text(rememberScoreChipStrings())
             val bold = SportsLiveTokens.style(SportsLiveTokens.Type.PanelScore).sportsLiveBold().toSpanStyle()
             Text(
                 text = panelScoreText(text, scores, bold),

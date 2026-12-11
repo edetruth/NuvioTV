@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -266,12 +266,12 @@ fun SportsLiveTeamScreen(
                         // The first row of the left column takes the header's Down.
                         var firstTaken = false
                         fun first(): Modifier = if (firstTaken) Modifier else Modifier.focusRequester(bodyFocus).also { firstTaken = true }
-                        if (state.stale) item(key = "stale") { SportsLivePageMessage(stringResource(R.string.sports_live_team_stale)) }
-                        item(key = "next_title") { TeamHeading(stringResource(R.string.sports_live_team_next)) }
+                        if (state.stale) item(key = "stale", contentType = SportsLiveLazyType.NOTE) { SportsLivePageMessage(stringResource(R.string.sports_live_team_stale)) }
+                        item(key = "next_title", contentType = SportsLiveLazyType.HEADER) { TeamHeading(stringResource(R.string.sports_live_team_next)) }
                         if (data.upcoming.isEmpty()) {
-                            item(key = "no_games") { SportsLivePageMessage(stringResource(R.string.sports_live_team_no_games)) }
+                            item(key = "no_games", contentType = SportsLiveLazyType.NOTE) { SportsLivePageMessage(stringResource(R.string.sports_live_team_no_games)) }
                         }
-                        data.upcoming.forEach { event ->
+                        data.upcoming.distinctBy { it.eventId }.forEach { event ->
                             // A next game has no result: focus on it stops a Last 5 row's pending reveal.
                             val modifier = first().returning(teamGameKey(event.eventId))
                                 .onFocusChanged {
@@ -280,7 +280,7 @@ fun SportsLiveTeamScreen(
                                         viewModel.onRecentFocus(null)
                                     }
                                 }
-                            item(key = "n|${event.eventId}") {
+                            item(key = "n|${event.eventId}", contentType = SportsLiveLazyType.ROW) {
                                 val card = state.cards[event.eventId]
                                 NextGameRow(
                                     event = event,
@@ -300,13 +300,13 @@ fun SportsLiveTeamScreen(
                                 )
                             }
                         }
-                        item(key = "last_title") { TeamHeading(stringResource(R.string.sports_live_team_last, TeamPages.RECENT)) }
+                        item(key = "last_title", contentType = SportsLiveLazyType.HEADER) { TeamHeading(stringResource(R.string.sports_live_team_last, TeamPages.RECENT)) }
                         if (data.recent.isEmpty()) {
-                            item(key = "no_results") { SportsLivePageMessage(stringResource(R.string.sports_live_team_no_results)) }
+                            item(key = "no_results", contentType = SportsLiveLazyType.NOTE) { SportsLivePageMessage(stringResource(R.string.sports_live_team_no_results)) }
                         }
-                        data.recent.forEach { event ->
+                        data.recent.distinctBy { it.eventId }.forEach { event ->
                             val modifier = first().returning(teamGameKey(event.eventId))
-                            item(key = "r|${event.eventId}") {
+                            item(key = "r|${event.eventId}", contentType = SportsLiveLazyType.ROW) {
                                 val shown = state.showsResult(event, recentRevealed)
                                 RecentRow(
                                     event = event,
@@ -327,8 +327,9 @@ fun SportsLiveTeamScreen(
                     }
                     if (data.leaders.isNotEmpty()) {
                         LazyColumn(modifier = listModifier, verticalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.RowGap), contentPadding = rowsPadding) {
-                            item(key = "leaders_title") { TeamHeading(stringResource(R.string.sports_live_team_leaders)) }
-                            items(data.leaders, key = { it.category }) { leader ->
+                            item(key = "leaders_title", contentType = SportsLiveLazyType.HEADER) { TeamHeading(stringResource(R.string.sports_live_team_leaders)) }
+                            val leaderKeys = data.leaders.uniqueLazyKeys { it.category }
+                            itemsIndexed(data.leaders, key = { index, _ -> leaderKeys[index] }, contentType = { _, _ -> SportsLiveLazyType.ROW }) { _, leader ->
                                 val target = PlayerCards.targetFor(leader, team)
                                 LeaderRow(
                                     leader = leader,

@@ -41,7 +41,8 @@ internal fun matchdayStatusOf(
         MatchdayTier.PROBABLY_LIVE -> when {
             delay != null -> MatchdayStatus(delay)
             status is GameStatus.Checking || row.awaitingScore -> MatchdayStatus(startText(row, strings, nowMs) ?: strings.checkingScore)
-            else -> MatchdayStatus(strings.probablyLive, startText(row, strings, nowMs) ?: strings.noStartTime)
+            // MD2 (#1104): the game a player of ours plays reads Watching (as tier LIVE does), not Probably live.
+            else -> MatchdayStatus(watching ?: strings.probablyLive, startText(row, strings, nowMs) ?: strings.noStartTime)
         }
         MatchdayTier.SOON -> if (delay != null) MatchdayStatus(delay, kickoff) else soonStatus(row, strings, kickoff, nowMs)
         MatchdayTier.ENDED ->
@@ -77,7 +78,10 @@ private fun liveStatus(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Lo
     // A live tennis match draws its set columns from the row (#989), so it never says "No score yet" above them (#1058 F4).
     if (scores !is ScoreboardScores.Shown && clock == null && row.tennis == null) return MatchdayStatus(strings.live, watching ?: strings.listedLive, live = true)
     val period = lines?.secondary
-    val detail = if (clock != null && period != null) String.format(strings.clockPeriod, clock, period) else clock
+    val clockDetail = if (clock != null && period != null) String.format(strings.clockPeriod, clock, period) else clock
+    // A tennis match words its score as every surface does, "Sets 0-0 · Games 0-3", so the card never shows one number two ways (#1215).
+    val tennisScore = (scores as? ScoreboardScores.Shown)?.takeIf { it.score.sets }?.text(strings.chip)
+    val detail = listOfNotNull(clockDetail, tennisScore).joinToString(" · ").ifEmpty { null }
     return MatchdayStatus(strings.live, detail, scores as? ScoreboardScores.Shown, live = true)
 }
 
@@ -88,6 +92,9 @@ private val NO_SCORE_SPORTS = setOf(
 
 /** [row] is such an event: its card has no crest boxes and no score slot, a sport icon instead, and live it never says "No score yet" (#331). */
 internal fun matchdayNoScoreEvent(row: ScoreboardRow): Boolean = row.sportTag in NO_SCORE_SPORTS
+
+/** The art whose crests a card or the stage looks up: none for a no-score event, so it asks for no crest pair it never draws (#1158). */
+internal fun matchdayLogoArt(row: ScoreboardRow) = row.art.takeUnless { matchdayNoScoreEvent(row) }
 
 /** "Started 2:00 PM" ("Starts" while ahead) by the start its status trusts, else the card's own; null with no time of day. */
 private fun startText(row: ScoreboardRow, strings: GameStatusStrings, nowMs: Long): String? {

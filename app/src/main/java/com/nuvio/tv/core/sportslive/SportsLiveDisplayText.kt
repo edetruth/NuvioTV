@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive
 
+import com.nuvio.tv.core.sportslive.scores.ScoreMatcher
 import java.util.Locale
 
 /**
@@ -184,9 +185,10 @@ object SportsLiveDisplayText {
      * [competitionSuffix]) and a bare sport word ("Football", "Soccer") come off; a club's own words stay ("Real
      * Sociedad", "Inter Miami", "Club América"). Never empty when [side] is not. Generic: it knows no addon.
      */
-    fun teamSide(side: String): String = teamSides(side)
+    fun teamSide(side: String): String = teamSides(side to SportsLiveTitleCleanup.on)
 
-    private val teamSides = Memo(4_096) { side: String ->
+    // Keyed by the cleanup switch too: it is read inside (live.37 L1), and a test or the replay harness flips it.
+    private val teamSides = Memo(4_096) { (side, _): Pair<String, Boolean> ->
         var text = side.trim()
         while (true) {
             val q = QUALITY_SUFFIX.find(text)
@@ -237,6 +239,21 @@ object SportsLiveDisplayText {
      * [side] ends in no known competition, or is nothing but one. Generic: a list of competitions, no addon.
      */
     fun competitionSuffix(side: String): Pair<String, String>? {
+        // live.37 L1 (#787, #1073): first a league of ESPN's index written after the team ("Sassuolo Coppa Italia", "Feyenoord
+        // UEFA Champions League Football"), data from the league list; then the fixed list below.
+        ScoreMatcher.withoutTrailingLeague(SPORT_AFTER_COMPETITION.replace(side, ""))?.let { (_, rawTeam, rawCompetition) ->
+            // A bracketed league ("Dortmund (Bundesliga)") leaves no bracket on either part.
+            val team = rawTeam.trimEnd('(', '[', ' ')
+            val competition = collapse(rawCompetition).trimEnd(')', ']', ' ')
+            val kept = trimSeparators(collapse(team))
+            val dropped = trimSeparators(collapse(COUNTRY_BEFORE_COMPETITION.replace(team, "")))
+            // Fail closed: the country word goes only while a real team remains (two words, or one that is no generic club
+            // word: "Cagliari Italy Serie A" is Cagliari, "New England Leagues Cup" stays New England); no team, or a country alone, is no cut.
+            val left = dropped.split(' ')
+            val clean = if (left.size >= 2 || (dropped.length >= 3 && dropped.lowercase(Locale.ROOT) !in ScoreMatcher.CLUB_FILLER)) dropped else kept
+            if (clean.isEmpty() || competition.isEmpty() || COUNTRY_ONLY.matches(clean)) return null
+            return clean to competition
+        }
         val match = COMPETITION_SUFFIX.find(side) ?: return null
         val team = trimSeparators(collapse(side.substring(0, match.range.first))).takeIf { it.isNotEmpty() } ?: return null
         return team to collapse(match.groupValues[1])
@@ -266,9 +283,16 @@ object SportsLiveDisplayText {
     // A competition written after a team's name: basketball and soccer leagues addons append to sides, with the
     // league's country before it and the sport after it ("Espanyol Spain La Liga Football", "Arsenal English Premier
     // League", #210): both come off with it; the competition alone is the league.
+    private const val COUNTRY_WORDS = """spain|spanish|england|english|germany|german|italy|italian|france|french|""" +
+        """netherlands|holland|dutch|portugal|portuguese|turkey|turkish|scotland|scottish|usa|mexico|mexican"""
+
+    // The country an add-on writes between a team and its league ("Cruz Azul Mexico Liga MX"): it comes off with the league.
+    private val COUNTRY_BEFORE_COMPETITION = Regex("""\s+(?:$COUNTRY_WORDS)\s*$""", RegexOption.IGNORE_CASE)
+
+    private val COUNTRY_ONLY = Regex("""(?:$COUNTRY_WORDS)""", RegexOption.IGNORE_CASE)
+
     private val COMPETITION_SUFFIX = Regex(
-        """(?:^|\s+[-|·]?\s*|\s*[(\[])(?:(?:spain|spanish|england|english|germany|german|italy|italian|france|french|""" +
-            """netherlands|holland|dutch|portugal|portuguese|turkey|turkish|scotland|scottish|usa|mexico|mexican)\s+)?""" +
+        """(?:^|\s+[-|·]?\s*|\s*[(\[])(?:(?:$COUNTRY_WORDS)\s+)?""" +
             """((?:euro ?league|euro ?cup|liga (?:acb|endesa)|lega basket|basketball champions league|""" +
             """nba|wnba|ncaa[mbfw]?|nhl|khl|nfl|mlb|mls|premier league|premiership|la ?liga|liga mx|serie a|bundesliga|ligue 1|eredivisie|""" +
             """champions league|europa league|conference league|super lig|primeira liga|""" +
@@ -277,6 +301,9 @@ object SportsLiveDisplayText {
             """(?:\s+(?:football|soccer|basketball))?[)\]]?\s*$""",
         RegexOption.IGNORE_CASE
     )
+
+    // The sport word an add-on writes after a competition ("... Champions League Football").
+    private val SPORT_AFTER_COMPETITION = Regex("""\s+(?:football|soccer|basketball)\s*$""", RegexOption.IGNORE_CASE)
 
     /** A bare sport word at the end of a side ("Chelsea Football", #210). */
     // #216: "NEW vs India Cricket" listed a team "India Cricket": the sport word after a national side is the sport ("Dubai Basketball", "Bath Rugby" are clubs: kept).

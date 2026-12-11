@@ -2,6 +2,8 @@ package com.nuvio.tv.core.sportslive.scores
 
 import android.content.Context
 import com.nuvio.tv.R
+import com.nuvio.tv.core.sportslive.SportsLiveAppForeground
+import com.nuvio.tv.ui.screens.settings.MemoryBudget
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveEspnStarts
 import com.nuvio.tv.core.sportslive.SportsLiveSourceClock
@@ -24,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -48,6 +51,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -144,7 +148,27 @@ class LiveScoresRepository internal constructor(
     /** #683: where each match's listed start against ESPN's goes, to learn a source's clock offset. */
     private val sourceClock: SportsLiveSourceClock = SportsLiveSourceClock.shared,
     /** #867: where an unmatched untimed card's ESPN kickoff goes, for its cap clock only ([SportsLiveUnconfirmedCards.noteStarted]). */
-    private val unconfirmed: SportsLiveUnconfirmedCards = SportsLiveUnconfirmedCards.shared
+    private val unconfirmed: SportsLiveUnconfirmedCards = SportsLiveUnconfirmedCards.shared,
+    /**
+     * #1209: how long the tracked cards keep being polled after the last screen stops collecting [scores] (and an
+     * untracked screen's cards stay tracked), so a return from Game Details or the like finds fresh scores; 0: stop at once.
+     */
+    private val returnGraceMs: Long = 0L,
+    /** #1209: the app has a started activity; going to the background ends the grace at once. */
+    private val foreground: StateFlow<Boolean> = MutableStateFlow(true),
+    /**
+     * #1178: the first poll of an app session (the warm start and every feed) waits this long after scores were first
+     * collected, so Home's own start-up is not shared with ESPN requests (pattern: Nuvio One's AppSettled, 35 s). It does not
+     * wait once any screen but Home tracks cards (Sports & Live, the alerts' own tracking, the player): they poll at once.
+     * 0: no wait.
+     */
+    private val settleMs: Long = 0L,
+    /**
+     * #1176: a small heap or a nearly full one ([MemoryBudget.optionalWorkOneAtATime]): optional work (the warm start,
+     * Upcoming's feeds ahead, logo prefetch) goes one league at a time. Read when the work starts, never stored. The
+     * pollers of tracked cards are not optional work and never wait on it.
+     */
+    private val optionalWorkOneAtATime: () -> Boolean = { false }
 ) : LiveScoreTracking {
     @Inject
     constructor(
@@ -179,7 +203,11 @@ class LiveScoresRepository internal constructor(
         nudges = prefs.scoreNudges,
         keptFile = TeamLogoFile(File(context.filesDir, "sportslive/last_scores.json")),
         prewarm = true,
-        profile = profiles.activeProfileId
+        profile = profiles.activeProfileId,
+        returnGraceMs = RETURN_GRACE_MS,
+        foreground = SportsLiveAppForeground.started,
+        settleMs = SETTLE_MS,
+        optionalWorkOneAtATime = { MemoryBudget.optionalWorkOneAtATime() }
     )
 
     /** What the settings screen and surfaces read: Show / Hide until focused / Off. */
@@ -278,6 +306,9 @@ class LiveScoresRepository internal constructor(
     val spineFeedsVersion: StateFlow<Long> = spineFeedsVersionOutput.asStateFlow()
 
     private val pollingOutput = MutableStateFlow(false)
+
+    /** #1209: untracked screens whose cards stay tracked for the grace ([untrack]); written under [trackedCards]. */
+    private val lingering = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     /**
      * live.29 step 5 (#532 review F1): someone collects [scores], so the tracked cards' boards are polled. While false
@@ -481,6 +512,11 @@ class LiveScoresRepository internal constructor(
     private class KeptWrite(val games: Map<String, ScoreSnapshot>, val at: Long, val profile: Int?)
     private var keptPending: KeptWrite? = null
     private var keptWrite: Job? = null
+    /** #1178: the app session's first poll may start (settled, or another screen than Home asked); stays true. */
+    @Volatile
+    private var settled = false
+    /** #1178: when scores were first collected this app session. */
+    private var settleStartedAt: Long? = null
     /** [prewarmFeeds] ran this app session. */
     private var prewarmed = false
 
@@ -563,23 +599,43 @@ class LiveScoresRepository internal constructor(
                 }
         }
         scope.launch {
-            output.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { active ->
-                pollingOutput.value = active
-                if (active) {
-                    run()
-                } else {
-                    // No one looks: drop the shown scores, so a screen coming back never shows the
-                    // score from when polling stopped (fresh fetches bring them back).
-                    lock.withLock {
-                        raw = emptyMap()
-                        nextRelease.value = null
-                        output.value = emptyMap()
-                        watchedOutput.value = emptyMap()
-                        clearSpineLocked()
+            var collected = false
+            output.subscriptionCount.map { it > 0 }.distinctUntilChanged()
+                .transformLatest { active ->
+                    if (active) {
+                        collected = true
+                        emit(true)
+                    } else {
+                        // #1209: the last screen left (Game Details, the player's own page, another screen): polling goes
+                        // on for the grace, so a return finds fresh scores, never old ones. Not in the background.
+                        if (collected && returnGraceMs > 0 && foreground.value) {
+                            emit(true)
+                            withTimeoutOrNull(returnGraceMs) { foreground.first { !it } }
+                        }
+                        emit(false)
                     }
                 }
-            }
+                .distinctUntilChanged()
+                .collectLatest { active ->
+                    pollingOutput.value = active
+                    if (active) {
+                        run()
+                    } else {
+                        dropLingering()
+                        // No one looks: drop the shown scores, so a screen coming back never shows the
+                        // score from when polling stopped (fresh fetches bring them back).
+                        lock.withLock {
+                            raw = emptyMap()
+                            nextRelease.value = null
+                            output.value = emptyMap()
+                            watchedOutput.value = emptyMap()
+                            clearSpineLocked()
+                        }
+                    }
+                }
         }
+        // #1209: in the background no untracked screen's cards stay polled.
+        scope.launch { foreground.collect { if (!it) dropLingering() } }
     }
 
     /**
@@ -626,7 +682,10 @@ class LiveScoresRepository internal constructor(
         synchronized(trackedCards) {
             if (onlyIfChanged) {
                 if (trackedCards[screenId] !== cards) return
-            } else if (cards.isEmpty()) trackedCards.remove(screenId) else trackedCards[screenId] = cards
+            } else {
+                lingering.remove(screenId)?.cancel()
+                if (cards.isEmpty()) trackedCards.remove(screenId) else trackedCards[screenId] = cards
+            }
             tracked.update { current ->
                 if (onlyIfChanged && current[screenId]?.let { same(it, entries) } == true) current
                 else if (entries.isEmpty()) current - screenId else current + (screenId to entries)
@@ -709,7 +768,36 @@ class LiveScoresRepository internal constructor(
     override fun untrack(screenId: String) {
         synchronized(trackedCards) {
             trackedCards.remove(screenId)
-            tracked.update { it - screenId }
+            lingering.remove(screenId)?.cancel()
+            // #1209: a screen left while scores are polled keeps its cards tracked for the grace (a return re-tracks them),
+            // so the grace polls what the user comes back to. The spine's demand is the hub's own: dropped at once.
+            if (returnGraceMs > 0 && screenId != SCREEN_SPINE && pollingOutput.value && foreground.value && screenId in tracked.value) {
+                val linger = scope.launch(start = CoroutineStart.LAZY) {
+                    delay(returnGraceMs)
+                    synchronized(trackedCards) {
+                        if (lingering[screenId] === coroutineContext[Job]) {
+                            lingering.remove(screenId)
+                            tracked.update { it - screenId }
+                        }
+                    }
+                }
+                lingering[screenId] = linger
+                linger.start()
+            } else {
+                tracked.update { it - screenId }
+            }
+        }
+    }
+
+    /** #1209: polling stopped or the app went to the background: every lingering screen's cards go now. */
+    private fun dropLingering() {
+        // Read first: none lingers before the first [untrack] (and [trackedCards] may not exist yet while constructing).
+        if (lingering.isEmpty()) return
+        synchronized(trackedCards) {
+            val screens = lingering.keys.toSet()
+            lingering.values.forEach { it.cancel() }
+            lingering.clear()
+            tracked.update { it - screens }
         }
     }
 
@@ -792,13 +880,16 @@ class LiveScoresRepository internal constructor(
                     settingDelayMs = current.delaySeconds * 1_000L
                     realTime = current.realTime
                     sports = picked
-                    activePollerScope = pollerScope
-                }
-                if (prewarm && !prewarmed) {
-                    prewarmed = true
-                    launch { prewarmFeeds(picked) }
                 }
                 try {
+                    // #1178 review B1: the poller scope is set only after the settle wait, inside the try, so a wait
+                    // cancelled by Scores Off or by the collector stopping never leaves it set for a profile switch to use.
+                    awaitSettled()
+                    lock.withLock { activePollerScope = pollerScope }
+                    if (prewarm && !prewarmed) {
+                        prewarmed = true
+                        launch { prewarmFeeds(picked) }
+                    }
                     // The logo directory (#82): low priority, off the poll path, one league at a time.
                     launch(io) {
                         delay(DIRECTORY_START_DELAY_MS)
@@ -832,6 +923,20 @@ class LiveScoresRepository internal constructor(
     }
 
     /**
+     * #1178: holds the session's first poll until [settleMs] after scores were first collected, or until a screen other than
+     * Home tracks cards (Sports & Live, the alerts' own tracking, the player, the truth hub), whichever comes first. Nothing
+     * is fetched or published meanwhile (not even kept scores: no poller scope is set yet). Once passed, never again this
+     * app session. A wall clock set back meanwhile never stretches the wait past [settleMs].
+     */
+    private suspend fun awaitSettled() {
+        if (settled || settleMs <= 0L) return
+        val started = settleStartedAt ?: now().also { settleStartedAt = it }
+        val remaining = (settleMs - (now() - started)).coerceIn(0L, settleMs)
+        if (remaining > 0L) withTimeoutOrNull(remaining) { tracked.first { screens -> screens.keys.any { it != SCREEN_HOME } } }
+        settled = true
+    }
+
+    /**
      * Warm start (live.23): once per app session, when scores are first collected (Home's first show) and Scores is not
      * Off, today's (ESPN's Eastern day) scoreboards of followed teams' leagues, then My sports' team leagues, at most
      * [PREWARM_FEEDS] and none a poller already has: the cards tracked a moment later find them in the provider's
@@ -852,11 +957,24 @@ class LiveScoresRepository internal constructor(
         val leagues = (followedLeagues.first() + picked.feeds())
             .filter { it != EspnLeagueMap.SOCCER_ALL && !EspnIndividualResults.covers(it) }
             .distinct()
-        val requests = lock.withLock {
-            leagues.map { ScoreFeed(it, date) }.filter { it !in feeds && it !in earlyFailures }.take(PREWARM_FEEDS).map { fetchLocked(it) }
+        val oneAtATime = optionalWorkOneAtATime()
+        val wanted = lock.withLock {
+            leagues.map { ScoreFeed(it, date) }.filter { it !in feeds && it !in earlyFailures }.take(PREWARM_FEEDS)
         }
-        if (requests.isEmpty()) return
-        requests.awaitAll()
+        if (oneAtATime) {
+            // #1176: one league at a time; a feed a poller took meanwhile is not asked again.
+            var asked = false
+            for (feed in wanted) {
+                val request = lock.withLock { if (feed in feeds || feed in earlyFailures) null else fetchLocked(feed) } ?: continue
+                asked = true
+                request.await()
+            }
+            if (!asked) return
+        } else {
+            val requests = lock.withLock { wanted.map { fetchLocked(it) } }
+            if (requests.isEmpty()) return
+            requests.awaitAll()
+        }
         // A card tracked meanwhile has its answer recorded: shown now, not at its next poll.
         lock.withLock { activePollerScope?.let { refreshLocked(it, restartStopped = false) } }
     }
@@ -1044,7 +1162,7 @@ class LiveScoresRepository internal constructor(
 
     // The section or the player panel in use, and every feed failing for 10 minutes: the toast, once.
     private fun checkOutageLocked() {
-        val inUse = tracked.value.keys.any { it == SCREEN_SECTION || it == SCREEN_PLAYER_PANEL }
+        val inUse = tracked.value.keys.any { (it == SCREEN_SECTION || it == SCREEN_PLAYER_PANEL) && !lingering.containsKey(it) }
         if (outage.check(now(), scoresMode, inUse)) notifyOutage()
     }
 
@@ -1067,7 +1185,8 @@ class LiveScoresRepository internal constructor(
         } catch (_: Exception) {
             emptySet()
         }
-        val requests = lock.withLock {
+        val oneAtATime = optionalWorkOneAtATime()
+        val chosen = lock.withLock {
             if (scoresMode == ScoresMode.OFF) return@withLock emptyList()
             val at = now()
             val lastAsked = health.feeds.value
@@ -1080,11 +1199,10 @@ class LiveScoresRepository internal constructor(
                 val state = feeds[feed]
                 val retryAfter = state?.retryAfterMs?.let { wait -> state.lastAttemptAt?.let { at - it < wait } } == true
                 !retryAfter && (state?.failures ?: 0) == 0 && feed !in earlyFailures
-            }.take(PREWARM_FEEDS).map { feed ->
-                upcomingPrefetchedAt[feed] = at
-                fetchLocked(feed)
-            }
+            }.take(PREWARM_FEEDS).onEach { feed -> upcomingPrefetchedAt[feed] = at }
         }
+        // #1176: one league at a time on a small or full heap, else all at once.
+        val requests = if (oneAtATime) emptyList() else lock.withLock { chosen.map { fetchLocked(it) } }
         for (request in requests) {
             try {
                 request.await()
@@ -1093,7 +1211,17 @@ class LiveScoresRepository internal constructor(
             } catch (_: Exception) {
             }
         }
-        return requests.size
+        if (oneAtATime) {
+            for (feed in chosen) {
+                try {
+                    lock.withLock { fetchLocked(feed) }.await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return chosen.size
     }
 
     /**
@@ -1729,7 +1857,8 @@ class LiveScoresRepository internal constructor(
                 }
             }
         }
-        val fresh = urls.filter { it !in prefetched }
+        // #1176: on a small or full heap a few logos per poll (the rest stay unmarked and follow on later polls).
+        val fresh = urls.filter { it !in prefetched }.let { if (optionalWorkOneAtATime()) it.take(PACED_LOGO_BATCH) else it }
         if (fresh.isEmpty()) return
         if (prefetched.size + fresh.size > MAX_REMEMBERED) prefetched.clear()
         prefetched += fresh
@@ -2152,6 +2281,9 @@ class LiveScoresRepository internal constructor(
         leagues.flatMap { league -> dates.map { ScoreFeed(league, it) } }
 
     companion object {
+        /** #1209: as long as the truth hub's live hold (SportsLiveTruthConfig liveHoldMs): a return within it finds fresh scores. */
+        const val RETURN_GRACE_MS = 3 * 60_000L
+
         /**
          * #659: no source of [item] names a sport, not even one with no ESPN feed ("Handball", "Futsal"): its sport words
          * are none or generic ("Other Sports" with or without a symbol), and neither its title, genres, description nor
@@ -2188,6 +2320,9 @@ class LiveScoresRepository internal constructor(
         /** live.29: the truth hub's demanded rows ([demandSpine]). */
         const val SCREEN_SPINE = "spine"
 
+        /** #1178: how long the first poll of an app session waits for Home to settle ([settleMs]). */
+        internal const val SETTLE_MS = 35_000L
+
         private const val WINDOW_MS = 3 * 60 * 60 * 1000L
         /** The women's-league fallback's game is at most this far from the card's start (live.23 review B1). */
         private const val WOMEN_FALLBACK_NEAR_MS = 3 * 60 * 60 * 1000L
@@ -2208,6 +2343,8 @@ class LiveScoresRepository internal constructor(
         internal const val KEPT_WRITE_DELAY_MS = 10_000L
         /** Feeds fetched ahead when scores are first collected (live.23). */
         internal const val PREWARM_FEEDS = 6
+        /** #1176: logos handed to the image loader per poll while optional work is paced. */
+        internal const val PACED_LOGO_BATCH = 4
         private const val COLLEGE_MAX_MISSES = 2
         /** The logo directory waits this long after polling starts, so the first scoreboards go first. */
         internal const val DIRECTORY_START_DELAY_MS = 2_000L

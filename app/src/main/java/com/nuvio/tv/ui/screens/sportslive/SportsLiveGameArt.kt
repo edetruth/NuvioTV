@@ -111,7 +111,7 @@ internal fun scoreChipParts(chip: ScoreChip, strings: ScoreChipStrings, halves: 
         is ScoreChip.Live -> chip.score
         is ScoreChip.Final -> chip.score
         else -> null
-    }?.let { String.format(strings.score, it.first, it.second) }
+    }?.text(strings)
     if (score == null || !text.endsWith(score)) return text to null
     // The trailing space goes (the row spaces the two); a separator ("·") stays with the lead.
     return text.removeSuffix(score).trim() to score

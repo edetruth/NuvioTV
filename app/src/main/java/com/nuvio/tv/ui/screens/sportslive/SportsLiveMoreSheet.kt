@@ -87,7 +87,7 @@ internal fun rememberMoreHeading(item: SportsLiveItem, row: ScoreboardRow?, repl
         }
         if (row == null || item.isChannel) return@remember SportsLiveMoreHeading(title, tag.ifEmpty { null })
         val lines = scoreboardStatusLines(row, strings, kickoff)
-        val score = (scoreboardScoresOf(row.chip) as? ScoreboardScores.Shown)?.let { "${it.first}–${it.second}" }
+        val score = (scoreboardScoresOf(row.chip) as? ScoreboardScores.Shown)?.text(strings.chip)
         val status = listOfNotNull(tag.ifEmpty { null }, lines.primary, lines.secondary, score).joinToString(" · ")
         SportsLiveMoreHeading(title, status.ifEmpty { null }, live = lines.live)
     }

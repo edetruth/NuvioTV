@@ -47,7 +47,10 @@ data class FullTimeToastStrings(
     /** "Full time · %1$s": the score. */
     val withScore: String,
     /** "%1$d–%2$d" */
-    val score: String
+    val score: String,
+    /** #1221: a tennis match's score words, [ChipScore.text]'s. */
+    val tennisSets: String = "Sets %1\$d–%2\$d",
+    val tennisScore: String = "Sets %1\$d–%2\$d · Games %3\$d–%4\$d"
 )
 
 object SportsLiveFullTimeToasts {
@@ -75,6 +78,6 @@ object SportsLiveFullTimeToasts {
     /** "Full time · 2–1" with a score, "Full time" without. */
     fun text(toast: FullTimeToast, strings: FullTimeToastStrings): String {
         val score = toast.score ?: return strings.title
-        return String.format(strings.withScore, String.format(strings.score, score.first, score.second))
+        return String.format(strings.withScore, score.text(strings.score, strings.tennisSets, strings.tennisScore))
     }
 }

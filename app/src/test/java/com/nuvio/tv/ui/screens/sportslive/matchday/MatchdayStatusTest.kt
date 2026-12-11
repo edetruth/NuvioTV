@@ -17,9 +17,14 @@ import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.ScoreTeam
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
+import com.nuvio.tv.core.sportslive.scores.ScoreDetails
+import com.nuvio.tv.core.sportslive.scores.ScoreDetailsBuilder
+import com.nuvio.tv.core.sportslive.scores.ScoreDetailsStrings
+import com.nuvio.tv.core.sportslive.scores.ScoreChips
 import com.nuvio.tv.core.sportslive.scores.TennisEnding
 import com.nuvio.tv.core.sportslive.scores.TennisMatch
 import com.nuvio.tv.core.sportslive.scores.TennisPlayer
+import com.nuvio.tv.core.sportslive.scores.TennisSets
 import com.nuvio.tv.core.sportslive.scores.TennisSet
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
@@ -30,6 +35,10 @@ import com.nuvio.tv.domain.model.SportsLiveTab
 import com.nuvio.tv.ui.screens.sportslive.GameIdentities
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
+import com.nuvio.tv.ui.screens.sportslive.guideRowOf
+import com.nuvio.tv.ui.screens.sportslive.panelLineOf
+import com.nuvio.tv.ui.screens.sportslive.scoreboardScoresOf
+import com.nuvio.tv.ui.screens.sportslive.stageArtStatus
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoard
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardInputs
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveBoardScores
@@ -144,6 +153,20 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `a Probably live game a player of ours plays reads Watching and its start`() {
+        val listed = MatchdayGame(row(), MatchdayTier.PROBABLY_LIVE)
+        assertTrue(isWatching(listed, pacers))
+        val started = "Started ${agendaTimeText(START)}"
+        assertEquals(MatchdayStatus("Watching", started), matchdayStatusOf(listed, strings, "Ended", null, NOW, watching = "Watching"))
+        // With no player, or another game playing, the card reads as before.
+        assertEquals(MatchdayStatus("Probably live", started), matchdayStatusOf(listed, strings, "Ended", null, NOW, watching = null))
+        assertFalse(isWatching(listed, item("Lakers @ Celtics", "Basketball")))
+        // A delay keeps ESPN's word even while watched.
+        val delayed = MatchdayGame(row().copy(status = GameStatus.Postponed("Delayed", true)), MatchdayTier.PROBABLY_LIVE)
+        assertEquals("Delayed", matchdayStatusOf(delayed, strings, "Ended", null, NOW, watching = "Watching").word)
+    }
+
+    @Test
     fun `a game waiting for ESPN reads its start, as in Classic`() {
         val started = "Started ${agendaTimeText(START)}"
         assertEquals(MatchdayStatus(started), status(row().copy(status = GameStatus.Checking(START))))
@@ -211,6 +234,14 @@ class MatchdayStatusTest {
         assertEquals("LIVE", shown.word)
         assertNull(shown.score)
         assertEquals("Started ${agendaTimeText(START)}", shown.detail)
+    }
+
+    @Test
+    fun `a no-score event asks for no crest pair and a team game keeps its art (1158)`() {
+        val fight = liveOf(item("UFC Fight Night Smith vs Jones", "MMA"))
+        assertNull(matchdayLogoArt(fight.row))
+        val team = row()
+        assertTrue(team.art === matchdayLogoArt(team))
     }
 
     @Test
@@ -458,6 +489,41 @@ class MatchdayStatusTest {
     }
 
     @Test
+    fun `one live tennis match words its score the same on every surface and none when hidden`() {
+        val a = TennisPlayer("Carlos Alcaraz", false, listOf(TennisSet(6, won = true), TennisSet(2)), setsWon = 1)
+        val b = TennisPlayer("Flavio Cobolli", false, listOf(TennisSet(3), TennisSet(1)))
+        fun side(player: TennisPlayer, short: String) = ScoreTeam(
+            id = null, abbreviation = null, displayName = player.name, shortDisplayName = short, name = short, location = null,
+            logo = null, score = player.setsWon, linescores = player.sets.map { it.games }
+        )
+        val match = ScoreSnapshot(
+            eventId = "tennis-live:1215", league = EspnLeagueMap.ATP, startMs = START, state = ScoreState.IN, clockText = null,
+            isFinal = false, home = side(a, "Alcaraz"), away = side(b, "Cobolli"),
+            individual = TennisMatch("Semifinal", listOf(a, b), TennisEnding.COMPLETED, live = true)
+        )
+        val card = item("Carlos Alcaraz vs Flavio Cobolli", "Tennis")
+        val words = "Sets 1–0 · Games 2–1"
+        val shown = row(card, match)
+        // The chip, the Matchday card and stage line, the guide row, the panel row, the stage's preview and the title.
+        assertEquals(words, ScoreChips.text(shown.chip!!, strings.chip))
+        assertEquals(words, status(shown).detail)
+        assertEquals(words, guideRowOf(shown, strings, kickoff = null, tag = "ATP").score)
+        assertEquals(words, (panelLineOf(shown, strings, kickoff = null).scores as ScoreboardScores.Shown).text(strings.chip))
+        assertEquals(words, stageArtStatus(shown, strings, kickoff = null).score.let { (it as ScoreboardScores.Shown).text(strings.chip) })
+        val details = ScoreDetailsBuilder.of(card, match, ScoresMode.SHOW, revealed = false) as ScoreDetails.Shown
+        assertEquals("Alcaraz – Cobolli · $words", ScoreDetailsBuilder.scorelineText(details, SCORE_DETAILS_STRINGS))
+        // Hidden or protected: no number on any surface (Scores Off has no chip at all).
+        val hidden = row(card, match, mode = ScoresMode.HIDE_UNTIL_FOCUSED)
+        assertEquals(ScoreboardScores.Hidden, scoreboardScoresOf(hidden.chip))
+        assertNull(guideRowOf(hidden, strings, kickoff = null, tag = "ATP").score)
+        assertNull(status(hidden).score)
+        assertNull(row(card, match, protection = protect(match)).tennis)
+        // A match not in play reads its sets alone, never a games count.
+        val over = (match.individual as TennisMatch).copy(live = false)
+        assertEquals("Sets 2–1", TennisSets.score(over, true, 2, 1).text(strings.chip))
+    }
+
+    @Test
     fun `a card grows with the font scale and five sets use the compact digits`() {
         assertEquals(104f, matchdayScaledHeight(MatchdayCardHeight, 1f).value, 0.01f)
         assertEquals(104f, matchdayScaledHeight(MatchdayCardHeight, 0.85f).value, 0.01f)
@@ -466,6 +532,11 @@ class MatchdayStatusTest {
         assertFalse(matchdaySetsCompact(3))
         assertTrue(matchdaySetsCompact(5))
     }
+
+    private val SCORE_DETAILS_STRINGS = ScoreDetailsStrings(
+        scoreline = "%1\$s %2\$d–%3\$d %4\$s", sides = "%1\$s – %2\$s", overtime = "OT", overtimeN = "%1\$dOT", extraTime = "ET%1\$d",
+        shootout = "SO", emptyPeriod = "–", scorer = "%1\$s %2\$s", penalty = "%1\$s (pen)", ownGoal = "%1\$s (OG)", separator = ", "
+    )
 
     private companion object {
         const val NOW = 1_800_000_000_000L

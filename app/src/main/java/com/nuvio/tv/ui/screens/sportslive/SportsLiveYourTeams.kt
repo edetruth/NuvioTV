@@ -427,9 +427,10 @@ internal fun SportsLiveYourTeamsStrip(
                 // Room on every side for the ring and lift: the first card's left edge was clipped (TV QA BUG10).
                 contentPadding = PaddingValues(horizontal = FOCUS_ROOM, vertical = FOCUS_ROOM),
                 // Focus leaving for a menu keeps the card; leaving for anything else forgets it.
-                modifier = Modifier.onFocusChanged { if (!it.hasFocus && !menuOpen && focusedKey?.let { key -> key in keys } == true) focusedKey = null }
+                // The peeking card fades out at the column edge instead of being cut (#1210).
+                modifier = Modifier.chipsFadeEnd(listState).onFocusChanged { if (!it.hasFocus && !menuOpen && focusedKey?.let { key -> key in keys } == true) focusedKey = null }
             ) {
-                itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
+                itemsIndexed(entries, key = { _, entry -> entry.key }, contentType = { _, entry -> entry::class }) { index, entry ->
                     val art = when (entry) {
                         is YourTeamsEntry.Live -> entry.row.art
                         is YourTeamsEntry.LaterToday -> entry.row.art

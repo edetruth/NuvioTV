@@ -52,9 +52,25 @@ class SportsLiveTokensTest {
     }
 
     @Test
+    fun `a Matchday lane leaves room for the lifted card and its ring`() {
+        val lift = SportsLiveTokens.Focus.MATCHDAY_LIFT
+        val room = SportsLiveTokens.Focus.MatchdayRoom
+        val widest = SportsLiveTokens.Focus.overflowOf(900.dp, lift) // the hero, full width of the widest column
+        val card = maxOf(
+            SportsLiveTokens.Focus.overflowOf(com.nuvio.tv.ui.screens.sportslive.matchday.MatchdayCardWidth, lift),
+            SportsLiveTokens.Focus.overflowOf(com.nuvio.tv.ui.screens.sportslive.matchday.MatchdayCardHeight * 1.3f, lift)
+        )
+        assertTrue("hero overflow $widest > room $room", widest <= room)
+        assertTrue("card overflow $card > room $room", card <= room)
+    }
+
+    @Test
     fun `focus is a 4 px ring and fills 8 percent lighter`() {
         assertEquals(SportsLiveTokens.pxToDp(4), SportsLiveTokens.Focus.RingWidth)
         assertEquals(1.03f, SportsLiveTokens.Focus.LIFT)
+        assertEquals(1.055f, SportsLiveTokens.Focus.MATCHDAY_LIFT)
+        assertEquals(48.dp, Size.SafeStart) // #1204: the 5 % safe line, no rail inset
+        assertEquals(480.dp, Size.ListWidth) // #1204: the Matchday design's lift
         val lighter = SportsLiveTokens.focusFill(Colors.Row)
         assertTrue(lighter.red > Colors.Row.red && lighter.green > Colors.Row.green && lighter.blue > Colors.Row.blue)
         assertEquals(Colors.Row.red + (1f - Colors.Row.red) * 0.08f, lighter.red, 0.01f)

@@ -11,6 +11,7 @@ sources:
   - resource: issue:#954
   - resource: issue:#769
   - resource: issue:#266
+  - resource: issue:#1226
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/matchday/MatchdayHub.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScreen.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveScoreboard.kt
@@ -44,6 +45,8 @@ sources:
   - resource: issue:#719
   - resource: issue:#749
   - resource: issue:#751
+  - resource: issue:#1174
+  - resource: issue:#1201
   - resource: notes:plan-live32-719-720.md
   - resource: issue:#563
   - resource: issue:#628
@@ -73,7 +76,7 @@ Show every game that is live now, ranked so the user's teams come first, and pla
 speed: a game reads LIVE only when we have reason to believe it.
 
 # Where it appears
-Sports & Live section (side rail entry, or See all on Home's Live now row), first of the tabs
+Sports & Live section (side rail entry; the rail is hidden while the section shows, #1204: content starts on the 48 dp safe line, the list column is 480 dp, Left from the leftmost item brings the rail back, `sportsLiveRailHidden`; or See all on Home's Live now row), first of the tabs
 Live now / Upcoming / Channels / Replays / Results. Reached from Home, the section, or Back from the player.
 
 # One dispatch point (Matchday M1, #321)
@@ -101,7 +104,7 @@ is NoAddons by Classic's rule. Scores are drawn only from `row.chip` / `row.tenn
   Games My sports leaves out sit behind the list's last row "More live: <sport counts> >" (its own view; Back returns).
   "All sports" is a view of every live game.
 - **Your teams strip** (above the list when there is something): followed teams' live games, replays and later-today games,
-  heading "Your teams - 1 live - 2 replays - 3 tonight". Entry focus lands on its first live card, else the list's first row.
+  heading "Your teams - 1 live - 2 replays - 3 tonight". Entry focus lands on its first live card, else the list's first row. With more cards than fit, the next one peeks in at the right edge and fades out at the column edge (the same end fade as the Upcoming day chips, `chipsFadeEnd`, #1210); nothing is hard-cut, and the last card (end of scroll) has no fade.
   The live card of the game playing in the mini player (same game rule as OK on it, `SportsLivePlayingGame.isSameGame`) reads
   "Watching" (the list row's pill) alone on its top line: in place of the red dot and clock, or of "Checking score", with no score
   and no Ready corner. A delay or suspension keeps ESPN's word. Other live cards keep theirs (`YourTeams.readsWatching`).
@@ -173,6 +176,8 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
 - Under Off a game turns LIVE when ESPN says started and ends only by the clock; no estimate gate, no wait.
 - **No-sport card listed live hours early** (#659, owner decision 2026-11-30): a card that names no sport (no feed of its own, #206; "Other Sports" listings whose clock was 5-6 h early) is given the pair's game ESPN has later, found again on every refresh and never kept: it asks for ESPN's soccer/all itself on each ESPN day from 3 h before its listed start to 14 h after (within the feed budget), so the answer never depends on which other cards are tracked (no LIVE/Starts flip when Home or a sibling game drops a board); the game must be on those own boards, other boards at hand can only veto. A failed or slow fetch of an own board keeps its last good answer for this decision for up to 30 min while the game is not started (never a stale score), so the row does not flip back to LIVE; past that, or once the board pauses, the row shows as listed until the board answers again. While ESPN has it scheduled the row reads ESPN's start under STARTING SOON (classic and ESPN-first). #719 (owner 2026-12-02): it is a start hint only, never LIVE or a score: once ESPN has that game in play or final the row is shown as listed (classic LIVE with no score, ESPN-first Probably live), because the card's own game may be another sport ESPN does not cover. The card is not moved: it stays on Live now as listed, so tracking, alerts and its listing's keys are unchanged (`LiveScoresRepository.slippedMatch`). Only when the game can be told to be the card's, else the row stays as listed (classic LIVE, ESPN-first Probably live): no source names any sport (not even "Handball"), not two nations, the team lists don't hold the pair in two sports, across every board at hand of every sport and day the pair meets once, both names exact, 45 min to 14 h after the listed start (a card whose sport is not stated takes a game nearer than that only within ±45 min, #719, or within ±3 h as its full match, score and LIVE included, when that game is the pair's only meeting that ESPN day on every loaded board, #749), the competition is surely not a women's or youth one (a word in any language such as "Vrouwen", "Frauen", "Femminile", "Liga F", "NWSL", "U-17", or soccer/all naming no competition: uncertain), and every one of its own boards has answered (a failing one: stays as listed). A senior side never takes a youth game (the 2026-11-30 TV card "México vs Argentina" vs ESPN's U17 game stays Probably live; #666). Under Scores Off nothing is served, so such a card stays as listed. In classic, no live count counts a Live now game whose ESPN match is not started (it reads its start): the tab count, the chips, Results' "N games live now", Home's "N live" and the panel's chips leave it out, as the LIVE header and the Your teams strip already did (`LiveNowSplit.notStarted`, from the shared classic split); it is still listed and zapped to. More live lists it (its counts are of games listed, in both modes).
 - **A source whose clock is hours early** (#683 item 1, owner 2026-12-01; feed lab 2026-11-29: one addon's whole catalogs 5 h early, every sport, rows marked live): each ESPN match of a tracked card (Scores on or off) is a sample of its sources' clocks: the listed start minus ESPN's, per addon catalog, newest per listing, kept 6 h, never stored on the device. A catalog's offset is the samples' median rounded to half an hour, used only with at least 10 listings, at least 95 % of them within 20 min of it, and early by 1 to 14 h (never a late one). It only ever holds a LIVE back: a listing is corrected only while its own listing has it live, so a row it has ended or not started is never made live by it. Then that catalog's listings that ESPN did not match themselves and that ESPN cannot route (no covered league, no tennis tour: cricket, no-league, no-sport cards) or whose ESPN boards answered without them, read the corrected start everywhere the start is read (`SportsLiveItemBucketer.reclock`: the lists and their counts, Home, the panel, alerts, the next clock tick, the truth pass): an early red LIVE waits on Upcoming at the corrected time and goes live from it. A listing ESPN routes keeps its own match (and live.20's ESPN start); a game ESPN matched keeps what its match says. A mixed catalog, too few matches or old ones change nothing; a source that fixes its clock stops agreeing within a few matches.
+- **Stated sport vetoes another sport's score** (#1174, owner 2026-12-09): when a card's own texts state its sport (a copy's sport word or genres, its title, description or catalog name, each naming one sport; a bare "Football" is soccer or American football; volleyball, handball, Aussie rules, Gaelic games state a sport with no feed), no path gives it an ESPN game of another sport: score, LIVE, final, sole-meeting match, start hint or cap clock (`ScoreCard.sports`, `ScoreMatcher.allows`). UK hockey "Steelers vs Giants" never takes the NFL game, an NRL "Panthers vs Broncos" never the NFL one, a "College Football" Georgia vs Duke never the basketball one. The veto only removes a pick (two sports' games tied still give none). A refused pick is not kept for the day, and a card whose stated sports change picks again (#1201), so the stated sport's game still shows when its feed answers later. A text listing several sports beside a no-feed one ("Live Sports (Soccer, AFL, Tennis)") states none; beside one sport ("Gaelic Football", "Esports Football") it still vetoes (#1201). Copies stating different sports allow each; a soccer-filed pair the lists moved to another sport (#1091) keeps that sport's game.
+- **A soccer card side that is the first word of the club's name** (#1227, 2026-12-10): "KAIRAT" names ESPN's "Kairat Almaty", the mirror of "Sabah Baku" naming ESPN's "Sabah". Soccer only and WEAK, so the other side must match STRONG; the word has 4+ letters, no digit and is no filler ("Real", "Inter", "Sporting"), and the club's second word must read as a city (never "United", "City" or a squad word), so "Manchester" and "Real" never match by it. A pick resting on it gives no score while another team on that board the same ESPN day leads with the same word ("Borussia" with Dortmund and Monchengladbach), checked on every read. Women's, youth and reserve markers and the stated-sport veto still apply.
 - **Two pro teams of another sport than the source says** (#1091, owner 2026-12-09): a game card whose source files it under
   soccer (its sport word, texts or a single-sport catalog; #1167: only soccer, as hockey, basketball, baseball and American
   football have leagues abroad with the same nicknames, e.g. UK hockey's "Steelers vs Giants", which keep their sport) while every
@@ -189,7 +194,10 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   and score. A sport any copy states wins. The club list only ever takes a claim away (never resolves or merges a team,
   nor gives a code); while it is missing nothing changes. One club of the two ("Real Madrid vs Alavés") stays football.
 - Live now and Home share one bucketing and importance order (followed first, then My sports tiers); copies of one game from
-  several addons merge into one row with a stream count.
+  several addons merge into one row with a stream count. #1228: a national side written in another language ("Danmark",
+  "Dänemark", "Tanska" = Denmark; never a word that is also English or a club's, such as "Island" or "Polonia") is one side;
+  a feed letter "A" on one side only ("Vikings vs Patriots A") is read without it ("B" and "W" are squads, never cut), and
+  the row shows the copy whose sides resolve to ESPN teams.
 - **A league name written before a team** (#682, owner 2026-12-02, narrow version): when a side begins with a competition
   of ESPN's league index ("Bundesliga Hertha Berlin", "2. BUNDESLIGA BRAUNSCHWEIG", "SERIE A| LAZIO") or a feed's own name
   for one of those leagues, kept as data and each seen on feed-lab listings ("VALIOLIIGA COVENTRY": Finnish for the Premier
@@ -220,6 +228,11 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   loads in a row (within 10 min of each other) gets 6 s for 10 min from its last timeout, then one full 15 s try; one load
   where all its catalogs answer in time gives it 15 s back (`SportsLiveSourceBudget`, in memory, keyed by the addon's
   address, never logged). The full load reuses the early list's described rows instead of describing them again.
+  Refreshes too (#1172, #928 B): a load that has the last load's items for an addon (same install and pin) waits 8 s
+  (`REFRESH_MS`) for it, not 15 s, and shows its early list once most catalogs or all addons but one answered; a catalog that
+  has not answered (early list) or timed out (full load, still listed as a failure) shows what it listed last load, a load of the last 10 min at most (older: dropped; each catalog keeps the time its items were fetched, `SportsLiveLoad.catalogItemsAtMs`, never the new load's), through the same build, truth pass and #610 rules as any row. An 8 s timeout is a strike like a 15 s one.
+  A cold load (nothing kept) keeps 15 s. The load is reused for 3 min (`CACHE_MS`, same as `RETURN_STALE_MS`, #1173); the
+  list's sorting is already skipped for the same load (`bucketSkipped`/`bucketResent`).
   Scores, LIVE and spoiler rules are unchanged: a late row goes through the same build as every other row.
   Debug builds log `stage=budget short=N` and `stage=fetched ... timedOut=N`.
 - Hold OK works on a basic D-pad; no feature depends on Play/Pause, Info or colour keys.
@@ -242,6 +255,8 @@ Scores ahead; Details; Hide from Live Now (unmatched items); **Report a problem 
   When Live now's list was judged more than 90 s ago (back from the player, however long away), it shows loading rows
   until the list is judged at the current time: never the board, Resume row or Your teams strip from before, with
   LIVE marks, scores or clocks a game may have left meanwhile (#610).
+  Those loading rows are no change to the list: once the rows are back, focus and the stage return to the card left,
+  else its nearest row still listed, never the tab row or the first row (#1226, `sportsLiveListChange`).
   Back from Settings after it hid more scores (Show to Hide, my teams only or Never show; Hide to Never show; a my-teams
   switch on), the list kept from before is never drawn, not for a frame: loading rows for about one build, on whichever
   tab the section is on (#954, rule in [Scores modes](/sports-live/scores-modes.md)). Any other return draws as before.
@@ -364,6 +379,7 @@ States × events (lane = where the row is shown; status = what it reads):
 | new row of a slow addon (full load after the early list, #657) | — | its status | joins in its built place below the focus; at or above it, behind "N new" |
 
 # Decisions
+- A card whose own texts state its sport never takes an ESPN game of another sport on any score, status or start path (owner 2026-12-09, #1174)
 - An add-on card listed live with no time of day on any source that no score source confirms (#808, #825; owner 2026-12-04, plan-live34 Q4) goes to Other streams (neutral: never LIVE or Probably live, never counted, still playable, never dropped while listed; why line "Listed by add-on, not confirmed", shown from #854) once it has been listed longer than its sport's cap (the #454 overdue table: soccer 3 h 45, basketball 3 h 50, unknown 4 h 50, fights/motorsport 6 h, tennis 8 h, cricket 9 h, golf 12 h), counted from its first sighting (kept across restarts, per source and its two sides, forgotten after two days unseen; the cap is judged on the card as the lists infer its sport and kept with that sighting, so every surface reads the same limit, #857, review B1); an empty stream lookup is no end (#145; Q2's early move applies to a dead-link verdict, which classic runs on timed cards only, #856). Channels, live coverage and timed cards are never capped; a score source's match brings it back. One rule (`SportsLiveUnconfirmedCards`) for Live now, Home, the player panel and alerts; under ESPN-first an untimed row the pass ends is an Other stream too (2026-12-04, #808)
 - A score source's match keeps an untimed card out of the cap only while ESPN confirmed it on the current Eastern day or in the last 2 hours (the limit `SportsLiveNoEspnGames` uses); each poll that still confirms it renews that, so a game in play past midnight or its cap stays LIVE. Every surface rechecks when it runs out (Home and the panel wake at that time, Live now rebuilds on the rule's change notice, not only on its 30 s tick), a capped card ESPN matches again and a restore that moves a clock tell every list at once (live.35, #886 #885 #887)
 - Which game an untimed card's cap clock belongs to, and when it starts (#863, #867; owner 2026-12-05): a source its add-on's complete loads (every claimed game catalog answered, never the early list) were seen without for 12 h or more and that is then listed again is a new game with a new clock (a reused id for the pair's next meeting); a shorter absence, or one with no load at all (TV off), keeps the clock. The clock starts at the earlier of the first sighting and ESPN's kickoff of the pair's sole meeting in play or over on ESPN's yesterday or today (every board for both days loaded, #751's rule): read for the clock only, never a score, so a card first seen hours after its game ended is an Other stream at once. A card a score source matches is sighted too (never capped while matched), so once the match lapses (Eastern midnight) it keeps its real clock (2026-12-05, #863, #867)

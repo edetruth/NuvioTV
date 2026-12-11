@@ -18,6 +18,8 @@ sources:
   - resource: issue:#989
   - resource: issue:#998
   - resource: issue:#1002
+  - resource: issue:#1104
+  - resource: notes:md2-confirmed-live-design.md
   - resource: issue:#1012
   - resource: issue:#1013
   - resource: issue:#1058
@@ -49,7 +51,7 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
 - **Stage**: a focusable poster card (150 dp) for one game: the first confirmed-live game of Classic's order (followed teams first),
   fixed for the visit. It does not follow focus and its game is not repeated in a shelf. No confirmed game: no stage. A protected
   game may be on it, with no score and no clock. OK plays; nothing plays by itself.
-- **Shelves** (cards 196 x 104 dp, lazy rows with stable keys): **Live**, **Probably live**, **Starting soon**; none empty. Each card
+- **Shelves** (cards 235 x 104 dp (#1204), focus lift 1.055, shelf titles near-white and black weight, lazy rows with stable keys): **Live**, **Probably live**, **Starting soon**; none empty. Each card
   is worded by its own tier (`matchdayStatusOf`), never its shelf's: only a confirmed game reads LIVE or shows a score and clock; a
   listed-live game with no ESPN match reads "Probably live" with its start; hidden or protected: "Score hidden", no clock; a game
   that ended while on screen reads "Ended" in place; one called off while on screen keeps its card with ESPN's word (Postponed,
@@ -61,11 +63,11 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   layout's order, ended cards in place). Channels and other streams are not in it. Classic's Live Now still walks its own list.
 - **A live game with no score and no clock** never reads a bare LIVE (#1027): while our mini player plays it, its score
   and clock are withheld on purpose (the picture runs behind) and the card says "▶ Watching"; any other live game without them says
-  "No score yet". Both end by themselves when the player closes or the score arrives.
+  "No score yet". A Probably live game our player plays reads "Watching" too, with its start under it (MD2, #1104). Both end by themselves when the player closes or the score arrives.
 - **Events with no score feed by nature** (#331, owner 2026-12-09): a live race (motorsport), golf event or fight (MMA, boxing),
   decided from the game identity's sport and never from a missing score, reads LIVE with "Started 8:30 PM" under it (the
   Started wording of a past start; "No start time" when none is known). Its card and the stage have no score slot and no crest
-  boxes: the sport's own icon (the one Classic's single-line rows use) and the title. This refines #1027: the start time backs
+  boxes: the sport's own icon (the one Classic's single-line rows use) and the title, and it asks for no crest pair at all (`matchdayLogoArt`, #1158). This refines #1027: the start time backs
   the word, so it is never a bare LIVE and never "No score yet" (team sports keep that). The same under Hide and for a protected
   game (the start time says nothing of the result). Cricket's wide score slot ("245/6 (42.3)" in full) is not built: the app has
   no cricket score feed (ESPN's boards exclude cricket) and the score model holds whole numbers only (follow-up issue).
@@ -73,6 +75,11 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   countdown under it) and neither is cut off (#1002; the stage, which is wide, keeps them on one line). A Starting soon card past its start (a held layout keeps it) reads "Started 8:30 PM" with no blank countdown line (#1029). A confirmed live tennis match
   shows its set columns in place of the score (games per set, the set in play bold, a dot before the server), on the card and
   on the stage; none when Scores are hidden or the game is protected, and never for a game that is not confirmed live (#989).
+  **One tennis score wording (#1215, owner 2026-12-10)**: wherever a tennis score is one line of text it reads "Sets 0–0 · Games 0–3"
+  (sets won, then the games of the set in play; a match not in play reads "Sets 2–1" alone), the same on the card's and stage's
+  status line, the stage preview, the title (with the players, "A – B · Sets …"), the guide row, the player panel row, the More
+  sheet, Home and Your Teams. One formatter: `ChipScore.text` fed by `TennisSets.score` (the chip carries the sets flag and the
+  games). Scores Off, Hide until focused and spoiler protection hide it exactly as the chip does. The per-set game columns stay as the grid.
 - **League tag** (#1002): a small muted tag on the status word's line, right aligned (max 72 dp, one line, ellipsis), Classic's own word 
   (`boardTagText`, the game identity's tag in the shared short vocabulary: ESPN's league, the card's sport, else the sport its text tells; a live tennis match its tour) on the cards and on the stage alike (#1057 F2). A card under Probably live says its tag in place of the words "Probably live", which the shelf title already says; no tag: the words stay (#1029). It names a competition only,
   never a round, stage or result, so it is the same under Hide and for a protected game. Names are never
@@ -119,7 +126,7 @@ The look draws Classic until the stored choice is read and says Matchday (also a
 | OK | Full guide | opens today's screen (Upcoming, Results, Channels, Replays) |
 | Back | Full guide | returns to Matchday, in one press |
 | Back | Matchday | as Classic today |
-| Up / Down / Left / Right | | Header, stage, shelves by position; Left from the first card reaches the side rail |
+| Up / Down / Left / Right | | Header, stage, shelves by position; Left from the first card reaches the side rail (hidden on this screen, #1204: Left from the leftmost item slides it in, Right or Back as before) |
 No Hold OK action: nothing is hidden from a plain D-pad (#328); a source test fails on any long-press handler in the Matchday files.
 One OK plays once (`MatchdayPlayGuard`); the header (Full guide, `N new`) is drawn in every state, so the top bar is a D-pad press away (#326, #327).
 
@@ -127,8 +134,10 @@ One OK plays once (`MatchdayPlayGuard`); the header (Full guide, `N new`) is dra
 Two switches act together (Settings, More): **Try Matchday (preview)** picks the look and always wins for it; **Live Now: classic list**
 (debug builds only for now) picks which games count as live. On, every game an add-on lists live is kept (Probably live where
 ESPN has no match); off, ESPN's check decides, and games it does not support are dropped or marked. Matchday's help line says so
-where the classic row is listed (#1002). A release build has no classic row and keeps the classic list, so the ESPN-first
-list must be the default before Matchday is (gap, #1002).
+where the classic row is listed (#1002). A release build has no classic row and always runs the classic list (a stored ESPN-first reads as classic), and
+Matchday judges that same list: confirmed (red LIVE, clock, score, the LIVE count, the stage) only when ESPN has the game in play and it is matched
+(`GameStatus.confirmedLive`, option A); every other listed-live game is Probably live. Matchday does not wait for the ESPN-first list to be the
+default (#530 stays in Later; MD2, #1104).
 
 # Rules
 Spoiler and score rules are Classic's ([Scores modes](/sports-live/scores-modes.md)); a wrong score is worse than none. Scores come only
@@ -143,6 +152,7 @@ from the row's own chip, never a raw event. One score feed and the section's own
 * Full guide opens today's screen; the poster stays on the top live game; "Next up" waits until after first feedback but must be in before Matchday is the default (2026-12-08, #262, #333)
 * Classic's "LIVE" for unconfirmed games and Matchday's "Probably live" must be aligned before Matchday becomes the default (2026-12-08, #262)
 * Cold open: lay out afresh until the first key press (2026-12-08, #986)
+* Matchday judges Classic's list with option A (confirmed = ESPN in play and matched) for good; "the ESPN-first list must be the default first" is dropped from the default gate. The gate becomes: classic list plus option A, the replay gate, a TV pass on the release list, the screen wording alignment (live.38) and the #1209 return fix (owner, 2026-12-10, #1104, #955)
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)

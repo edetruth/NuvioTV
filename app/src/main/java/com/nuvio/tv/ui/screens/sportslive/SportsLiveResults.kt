@@ -511,7 +511,8 @@ internal fun SportsLiveResultsView(
                                 contentPadding = PaddingValues(horizontal = RESULTS_FOCUS_ROOM, vertical = RESULTS_FOCUS_ROOM),
                                 verticalArrangement = Arrangement.spacedBy(SportsLiveTokens.Size.RowGap)
                             ) {
-                                itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
+                                val itemKeys = items.uniqueLazyKeys { it.key }
+                                itemsIndexed(items, key = { index, _ -> itemKeys[index] }, contentType = { _, item -> item::class }) { index, item ->
                                     val isRow = item is ResultListItem.Row
                                     val hasStage = isRow && resultsStageButtons((item as ResultListItem.Row).row, state.replays[item.key]).isNotEmpty()
                                     val watchesReplay = (item as? ResultListItem.Row)?.let { row ->
@@ -1095,8 +1096,8 @@ private fun ResultBoardRow(
 }
 
 /**
- * The Results row's fixed columns (V2 P4, §3.8): inside the 400 dp list, a names column, the scores right
- * after it (about 520 px from the row's start at 1080p, not 1 200 px), then the note. In dp.
+ * The Results row's fixed columns (V2 P4, §3.8): inside the 480 dp list, a names column, the scores right
+ * after it (about 700 px from the row's start at 1080p, not 1 200 px), then the note. In dp.
  */
 internal object ResultRowColumns {
     const val PAD_DP = 8
@@ -1105,7 +1106,7 @@ internal object ResultRowColumns {
     const val NOTE_DP = 75
 
     /** The row's width: the list's. */
-    const val ROW_DP = 400
+    const val ROW_DP = 480
 
     /** The names column: what is left of the row. */
     const val NAMES_DP = ROW_DP - 2 * PAD_DP - SCORES_DP - NOTE_DP - 2 * GAP_DP

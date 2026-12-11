@@ -195,6 +195,16 @@ enum class SportsLiveSportKind {
          */
         fun single(text: String?): SportsLiveSportKind? = text?.let(singleOf::invoke)
 
+        /**
+         * #1174: true when [text] is soccer ([single]) by the word "football" alone, no other soccer word ("Football",
+         * "Football Live"): soccer or American football, as a bare "Football" sport is read (#206).
+         */
+        fun saysBareFootball(text: String?): Boolean =
+            text != null && single(text) == SOCCER && !SOCCER_RULE.containsMatchIn(fold(text).replace(FOOTBALL_WORD, " "))
+
+        private val SOCCER_RULE = RULES.first { it.first == SOCCER }.second
+        private val FOOTBALL_WORD = Regex("""\bfootball\b""")
+
         private fun singleUncached(text: String): SportsLiveSportKind? {
             val folded = fold(text).takeIf { it.isNotEmpty() } ?: return null
             val kinds = RULES.filter { (_, regex) -> regex.containsMatchIn(folded) }.mapTo(LinkedHashSet()) { it.first }

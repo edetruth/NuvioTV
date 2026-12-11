@@ -196,6 +196,7 @@ import com.nuvio.tv.ui.screens.sportslive.SportsLiveActivityServices
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveContentFocusGroup
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveRouteEffects
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveDrawerItem
+import com.nuvio.tv.ui.screens.sportslive.sportsLiveRailHidden
 import com.nuvio.tv.ui.screens.sportslive.sportsLiveKeepAwake
 import com.nuvio.tv.ui.navigation.Screen
 import com.nuvio.tv.ui.navigation.rememberNavSessionViewModelStoreOwner
@@ -942,11 +943,9 @@ open class MainActivity : ComponentActivity() {
                             }
                         )
                     } else {
-                    val sidebarCollapsed = mainUiPrefs.sidebarCollapsed
-                    val modernSidebarEnabled = mainUiPrefs.modernSidebarEnabled
+                                        val modernSidebarEnabled = mainUiPrefs.modernSidebarEnabled
                     val modernSidebarBlurEnabled =
                         mainUiPrefs.modernSidebarBlurPref && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-                    val hideBuiltInHeadersForFloatingPill = modernSidebarEnabled && !sidebarCollapsed
 
                     val startDestination = when {
                         needsExperienceSelection -> Screen.ExperienceModeSelection.route
@@ -959,6 +958,8 @@ open class MainActivity : ComponentActivity() {
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
                     val actualRoute = navBackStackEntry?.destination?.route
                     val currentRoute = optimisticRoute ?: actualRoute
+                    val sidebarCollapsed = sportsLiveRailHidden(currentRoute, mainUiPrefs.sidebarCollapsed)
+                    val hideBuiltInHeadersForFloatingPill = modernSidebarEnabled && !sidebarCollapsed
                     startupDestination = startupDestinationForRoute(actualRoute ?: startDestination)
 
                     LaunchedEffect(actualRoute) {

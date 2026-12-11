@@ -32,7 +32,12 @@ data class SportsLiveLoad(
      * #256: the addon address each catalog was loaded from, by catalog key. Keys have no address, and two profiles can
      * install one addon under their own addresses: a load serves only the install it was fetched from.
      */
-    val catalogBaseUrls: Map<String, String> = emptyMap()
+    val catalogBaseUrls: Map<String, String> = emptyMap(),
+    /**
+     * #1172: when each catalog's items were fetched, by catalog key. A refresh that keeps a catalog's last items (not
+     * answered yet, or timed out) keeps their original time here, never the new load's [loadedAtMs]; absent: [loadedAtMs].
+     */
+    val catalogItemsAtMs: Map<String, Long> = emptyMap()
 ) {
     /** #256: false when a [claimed] catalog is now another install of its addon than the one this load fetched it from. */
     fun servesInstallsOf(claimed: List<ClaimedCatalog>): Boolean =

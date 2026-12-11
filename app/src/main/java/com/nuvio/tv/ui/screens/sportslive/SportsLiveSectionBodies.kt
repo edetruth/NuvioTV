@@ -268,14 +268,14 @@ internal fun SportsLiveReplaysBody(
                     ) {
                         agenda.entries.forEach { entry ->
                             when (entry) {
-                                is AgendaEntry.Day -> stickyHeader(key = "day_${entry.day}") {
+                                is AgendaEntry.Day -> stickyHeader(key = "day_${entry.day}", contentType = SportsLiveLazyType.HEADER) {
                                     SportsLiveAgendaDayHeader(agenda.days[entry.day])
                                 }
                                 is AgendaEntry.Game -> {
                                     val gameIndex = entry.game
                                     val row = replayRowOf(agenda.games[gameIndex].row)
                                     val item = row.item
-                                    item(key = item.listKey) {
+                                    item(key = item.listKey, contentType = SportsLiveLazyType.ROW) {
                                         SportsLiveScoreboardRow(
                                             row = row,
                                             selected = item.listKey == replayStageKey,
@@ -507,14 +507,14 @@ internal fun SportsLiveUpcomingBody(
                     ) {
                         agenda.entries.forEach { entry ->
                             when (entry) {
-                                is AgendaEntry.Day -> stickyHeader(key = "day_${entry.day}") {
+                                is AgendaEntry.Day -> stickyHeader(key = "day_${entry.day}", contentType = SportsLiveLazyType.HEADER) {
                                     SportsLiveAgendaDayHeader(agenda.days[entry.day])
                                 }
                                 is AgendaEntry.Game -> {
                                     val gameIndex = entry.game
                                     val game = agenda.games[gameIndex]
                                     val item = game.row.item
-                                    item(key = if (game.pick) "pick|${item.listKey}" else item.listKey) {
+                                    item(key = if (game.pick) "pick|${item.listKey}" else item.listKey, contentType = SportsLiveLazyType.ROW) {
                                         Column {
                                             if (agenda.opensSlot(gameIndex)) {
                                                 SportsLiveAgendaSlotHeader(agenda.slots[game.slot], uiState.nowMs, day = agenda.days.getOrNull(game.day))
@@ -671,7 +671,7 @@ internal fun SportsLiveLiveNowBody(
             resumeRow(Modifier.padding(start = LIST_FOCUS_ROOM, end = LIST_FOCUS_ROOM, bottom = NuvioTheme.spacing.sm))
             if (catchUpShown) {
                 // The strip keeps its own room for the focus ring (BUG10): its cards line up with the rows.
-                yourTeamsStrip(true, Modifier.padding(start = LIST_FOCUS_ROOM - YOUR_TEAMS_FOCUS_ROOM, bottom = NuvioTheme.spacing.xs))
+                yourTeamsStrip(true, Modifier.padding(start = LIST_FOCUS_ROOM - YOUR_TEAMS_FOCUS_ROOM, end = LIST_FOCUS_ROOM - YOUR_TEAMS_FOCUS_ROOM, bottom = NuvioTheme.spacing.xs))
             }
             // Channels (P4): one list, under a header per region while more than one region shows.
             val channelsTab = uiState.selectedTab == SportsLiveTab.CHANNELS

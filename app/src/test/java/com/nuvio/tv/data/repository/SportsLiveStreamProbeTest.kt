@@ -37,9 +37,12 @@ class SportsLiveStreamProbeTest {
     private val streams = FakeStreamRepository()
     private val resolveCache = com.nuvio.tv.ui.screens.sportslive.SportsLiveResolveCache()
 
+    private val quiet = com.nuvio.tv.core.sportslive.SportsLiveQuietWork()
+
     private fun newProbe() = SportsLiveStreamProbe(streams, resolveCache).also {
         it.nowMs = { mainDispatcherRule.dispatcher.scheduler.currentTime }
         it.dispatcher = mainDispatcherRule.dispatcher
+        it.quietWork = quiet
     }
 
     @Test
@@ -56,6 +59,39 @@ class SportsLiveStreamProbeTest {
 
         assertEquals(setOf("sports|gone", "sports|web"), probe.ended.value)
         assertEquals(listOf("sport"), streams.calls.map { it.first }.distinct())
+    }
+
+    @Test
+    fun `1175 a link check waits while a player is up and runs once it ends`() = runTest {
+        streams.responses["gone"] = {
+            flowOf(NetworkResult.Loading, NetworkResult.Error("none", NetworkResult.STREAMS_NOT_FOUND_CODE))
+        }
+        val probe = newProbe()
+        quiet.setPlaybackActive(true)
+
+        probe.reprobeIfStale(item("gone"))
+        advanceTimeBy(60_000)
+        assertTrue("calls before", streams.calls.isEmpty())
+        assertEquals("ended before", emptySet<String>(), probe.ended.value)
+
+        quiet.setPlaybackActive(false)
+        runCurrent()
+        advanceTimeBy(SportsLiveStreamProbe.PROBE_TIMEOUT_MS + 1)
+        assertEquals("calls", 1, streams.calls.size)
+        assertEquals("ended", setOf("sports|gone"), probe.ended.value)
+    }
+
+    @Test
+    fun `1175 a link check asked while no player is up runs at once`() = runTest {
+        streams.responses["ok"] = { result(PLAYABLE) }
+        val probe = newProbe()
+        quiet.setPlaybackActive(true)
+        quiet.setPlaybackActive(false)
+
+        probe.reprobeIfStale(item("ok"))
+        advanceTimeBy(1)
+
+        assertEquals(1, streams.calls.size)
     }
 
     @Test

@@ -16,6 +16,7 @@ import com.nuvio.tv.domain.model.SportsLiveTab
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -23,6 +24,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlin.time.Duration.Companion.seconds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -116,6 +118,9 @@ class LiveScoresRepositoryTest {
 
     private val mySports = MutableStateFlow(MySports.DEFAULT)
 
+    /** #1178 F3: a wall-clock step (NTP) under the repository's clock only. */
+    private var clockShift = 0L
+
     private fun TestScope.repository(
         start: String,
         zone: ZoneId = ZoneOffset.UTC,
@@ -132,7 +137,11 @@ class LiveScoresRepositoryTest {
         profile: kotlinx.coroutines.flow.Flow<Int?> = kotlinx.coroutines.flow.flowOf(null),
         noEspnGames: SportsLiveNoEspnGames = SportsLiveNoEspnGames(),
         scoreSettings: kotlinx.coroutines.flow.Flow<ScoreSettings> = settings,
-        io: kotlin.coroutines.CoroutineContext = EmptyCoroutineContext
+        io: kotlin.coroutines.CoroutineContext = EmptyCoroutineContext,
+        returnGraceMs: Long = 0L,
+        foreground: kotlinx.coroutines.flow.StateFlow<Boolean> = MutableStateFlow(true),
+        settleMs: Long = 0L,
+        oneAtATime: () -> Boolean = { false }
     ): LiveScoresRepository {
         val base = ms(start)
         return LiveScoresRepository(
@@ -140,7 +149,7 @@ class LiveScoresRepositoryTest {
             settings = scoreSettings,
             mySports = mySports,
             scope = backgroundScope,
-            now = { base + testScheduler.currentTime },
+            now = { base + testScheduler.currentTime + clockShift },
             zone = { zone },
             jitter = { 0L },
             logoFile = logoFile,
@@ -156,7 +165,11 @@ class LiveScoresRepositoryTest {
             prewarm = prewarm,
             protectionSource = protection,
             profile = profile,
-            noEspnGames = noEspnGames
+            noEspnGames = noEspnGames,
+            returnGraceMs = returnGraceMs,
+            foreground = foreground,
+            settleMs = settleMs,
+            optionalWorkOneAtATime = oneAtATime
         )
     }
 
@@ -2365,6 +2378,72 @@ class LiveScoresRepositoryTest {
     }
 
     @Test
+    fun `#1176 the warm start asks one league at a time under memory pressure, and all of them in the end`() = runTest(timeout = 60.seconds) {
+        val gate = CompletableDeferred<Unit>()
+        provider.gate = gate
+        val repo = repository("2026-11-15T19:00:00Z", prewarm = true, oneAtATime = { true })
+        collect(repo)
+        runCurrent()
+        assertEquals(1, provider.calls.size)
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(provider.calls.size > 1)
+        assertTrue(provider.calls.size <= LiveScoresRepository.PREWARM_FEEDS)
+        assertEquals(provider.calls.size, provider.calls.toSet().size)
+    }
+
+    @Test
+    fun `#1176 the warm start still asks every league at once when memory is fine`() = runTest(timeout = 60.seconds) {
+        provider.gate = CompletableDeferred()
+        val repo = repository("2026-11-15T19:00:00Z", prewarm = true)
+        collect(repo)
+        runCurrent()
+        assertTrue(provider.calls.size > 1)
+    }
+
+    @Test
+    fun `#1176 a card shown on screen keeps its score while optional work is paced`() = runTest(timeout = 60.seconds) {
+        provider.respond = { feed -> ScoreboardResult(if (feed == nba15) listOf(game(ScoreState.IN, 50, 48)) else emptyList()) }
+        val repo = repository("2026-11-15T19:00:00Z", prewarm = true, oneAtATime = { true })
+        collect(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        repo.untrack(SECTION)
+    }
+
+    @Test
+    fun `#1176 Upcoming's feeds ahead go one at a time under memory pressure`() = runTest(timeout = 60.seconds) {
+        val gate = CompletableDeferred<Unit>()
+        provider.gate = gate
+        val repo = repository("2026-11-16T17:00:00Z", oneAtATime = { true })
+        collect(repo)
+        runCurrent()
+        val asked = backgroundScope.async { repo.prefetchUpcoming() }
+        runCurrent()
+        assertEquals(1, provider.calls.size)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(LiveScoresRepository.PREWARM_FEEDS, asked.await())
+        assertEquals(LiveScoresRepository.PREWARM_FEEDS, provider.calls.size)
+    }
+
+    @Test
+    fun `#1176 logos go to the loader in small batches under memory pressure, all of them in the end`() = runTest(timeout = 60.seconds) {
+        provider.respond = { ScoreboardResult(nbaFixture) }
+        val batches = mutableListOf<List<String>>()
+        val repo = repository("2026-11-16T12:00:00Z", prefetch = { batches += it }, oneAtATime = { true })
+        collect(repo)
+        repo.track(SECTION, listOf(item("Pacers at 76ers", "Basketball", "2026-11-15T18:00:00Z")))
+        runCurrent()
+        advanceTimeBy(5 * 60_000L); runCurrent()
+        assertTrue(batches.isNotEmpty())
+        assertTrue(batches.all { it.size <= LiveScoresRepository.PACED_LOGO_BATCH })
+        assertEquals(batches.flatten().size, batches.flatten().toSet().size)
+        repo.untrack(SECTION)
+    }
+
+    @Test
     fun `a 429 on the warm start is waited out by the card's poller, not asked again at once (L7)`() = runTest {
         provider.respond = { feed ->
             if (feed == nba15) ScoreboardResult(emptyList(), failed = true, retryAfterMs = 120_000L) else ScoreboardResult(emptyList())
@@ -3928,6 +4007,277 @@ class LiveScoresRepositoryTest {
         assertTrue(pacersCard.streamKey in repo.scores.value)
         tracker.onStop()
         runCurrent()
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.size)
+    }
+
+    // --- #1178: the first poll waits until Home has settled, unless another screen (or an alert) asks ---
+
+    private val settle = 35_000L
+    private val alertsScreen = LiveScoresRepository.SCREEN_ALERTS
+
+    private fun TestScope.settleRepo(): LiveScoresRepository {
+        provider.respond = { feed -> ScoreboardResult(if (feed == nba15) listOf(game(ScoreState.IN, 50, 48)) else emptyList()) }
+        return repository("2026-11-15T19:00:00Z", prewarm = true, settleMs = settle)
+    }
+
+    @Test
+    fun `Home alone asks nothing until it has settled then polls once`() = runTest(timeout = 30.seconds) {
+        val repo = settleRepo()
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(settle - 1_000L); runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        advanceTimeBy(1_000L); runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        assertEquals(ScoreState.IN, repo.scores.value[pacersCard.streamKey]?.state)
+        collector.cancel(); runCurrent()
+    }
+
+    @Test
+    fun `opening Sports and Live before Home has settled polls at once`() = runTest(timeout = 30.seconds) {
+        val repo = settleRepo()
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(10_000L); runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        assertEquals(ScoreState.IN, repo.scores.value[pacersCard.streamKey]?.state)
+        collector.cancel(); runCurrent()
+    }
+
+    @Test
+    fun `a kick-off alert's own tracking polls at once while the first Home poll is deferred`() = runTest(timeout = 30.seconds) {
+        val repo = settleRepo()
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(5_000L); runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        repo.track(alertsScreen, listOf(pacersCard))
+        runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        assertEquals(ScoreState.IN, repo.scores.value[pacersCard.streamKey]?.state)
+        collector.cancel(); runCurrent()
+    }
+
+    @Test
+    fun `once settled a later start of polling is not deferred again`() = runTest(timeout = 30.seconds) {
+        val repo = settleRepo()
+        var collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(settle + 1_000L); runCurrent()
+        collector.cancel(); repo.untrack(HOME); runCurrent()
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        provider.calls.clear()
+        collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        collector.cancel(); runCurrent()
+    }
+
+    private fun keptForProfile2() = keptFile().apply {
+        write(KeptScores.encode(mapOf(pacersCard.streamKey to game(ScoreState.IN, 50, 48)), ms("2026-11-15T19:00:00Z") - 60_000L, profile = 2))
+    }
+
+    // Review B1 case 1.
+    @Test
+    fun `Scores turned Off while Home settles then a profile switch publishes no kept score`() = runTest(timeout = 30.seconds) {
+        val profile = MutableStateFlow<Int?>(1)
+        val repo = repository("2026-11-15T19:00:00Z", keptFile = keptForProfile2(), profile = profile, settleMs = settle)
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(5_000L); runCurrent()
+        settings.value = ScoreSettings(mode = ScoresMode.OFF)
+        runCurrent()
+        assertTrue("after Off", repo.scores.value.isEmpty())
+        profile.value = 2
+        runCurrent()
+        // Off may still read ESPN's start of a live card (live.20), never a score: only the output is checked.
+        assertTrue("after the profile switch", repo.scores.value.isEmpty())
+        advanceTimeBy(settle); runCurrent()
+        assertTrue("after the settle time", repo.scores.value.isEmpty())
+        collector.cancel(); runCurrent()
+    }
+
+    // Review B1 case 2.
+    @Test
+    fun `scores collector stopped while Home settles then a profile switch publishes no kept score`() = runTest(timeout = 30.seconds) {
+        val profile = MutableStateFlow<Int?>(1)
+        val repo = repository("2026-11-15T19:00:00Z", keptFile = keptForProfile2(), profile = profile, settleMs = settle)
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(5_000L); runCurrent()
+        collector.cancel(); runCurrent()
+        profile.value = 2
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+        assertTrue(provider.calls.isEmpty())
+    }
+
+    // Review F1 case 3.
+    @Test
+    fun `spoiler protection read while Home settles does not start the first poll early`() = runTest(timeout = 30.seconds) {
+        provider.respond = { feed -> ScoreboardResult(if (feed == nba15) listOf(game(ScoreState.IN, 50, 48)) else emptyList()) }
+        val protection = kotlinx.coroutines.flow.MutableSharedFlow<SpoilerProtection>(replay = 1)
+        val repo = repository("2026-11-15T19:00:00Z", protection = protection, settleMs = settle)
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(1_000L); runCurrent()
+        protection.emit(SpoilerProtection())
+        runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        advanceTimeBy(settle - 2_000L); runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        advanceTimeBy(1_000L); runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        assertEquals(ScoreState.IN, repo.scores.value[pacersCard.streamKey]?.state)
+        collector.cancel(); runCurrent()
+    }
+
+    // Review F5 case 4.
+    @Test
+    fun `a settings change while Home settles keeps the first wait, not a new one`() = runTest(timeout = 30.seconds) {
+        val repo = settleRepo()
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(10_000L); runCurrent()
+        settings.value = ScoreSettings(delaySeconds = 30)
+        runCurrent()
+        advanceTimeBy(settle - 11_000L); runCurrent()
+        assertTrue(provider.calls.isEmpty())
+        advanceTimeBy(1_000L); runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        collector.cancel(); runCurrent()
+    }
+
+    // Review F3 case 5.
+    @Test
+    fun `a clock set back while Home settles waits no longer than the settle time`() = runTest(timeout = 30.seconds) {
+        provider.respond = { feed -> ScoreboardResult(if (feed == nba15) listOf(game(ScoreState.IN, 50, 48)) else emptyList()) }
+        val repo = repository("2026-11-15T19:00:00Z", settleMs = settle)
+        val collector = collect(repo)
+        repo.track(HOME, listOf(pacersCard))
+        advanceTimeBy(5_000L); runCurrent()
+        clockShift = -10 * 60_000L
+        settings.value = ScoreSettings(delaySeconds = 30)
+        runCurrent()
+        advanceTimeBy(settle); runCurrent()
+        assertTrue(provider.calls.isNotEmpty())
+        collector.cancel(); runCurrent()
+    }
+
+    // --- #1209: back from Game Details (or any screen) inside the grace finds fresh scores (release / classic path) ---
+
+    private val grace = LiveScoresRepository.RETURN_GRACE_MS
+    private val untimed = item("Indiana Pacers vs Philadelphia 76ers", "Basketball", null)
+
+    /** An untimed live card on the section, matched in play, with the production grace; the section's collector. */
+    private fun TestScope.untimedOnSection(foreground: MutableStateFlow<Boolean> = MutableStateFlow(true)): Pair<LiveScoresRepository, kotlinx.coroutines.Job> {
+        provider.respond = { feed -> ScoreboardResult(if (feed == nba15) listOf(game(ScoreState.IN, 50, 48)) else emptyList()) }
+        val repo = repository("2026-11-15T19:00:00Z", returnGraceMs = grace, foreground = foreground)
+        val collector = collect(repo)
+        repo.track(SECTION, listOf(untimed))
+        runCurrent()
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        return repo to collector
+    }
+
+    /** Game Details opens over the section: its tracker untracks on ON_STOP and its collector stops (either order on a TV). */
+    private fun TestScope.leaveSection(repo: LiveScoresRepository, collector: kotlinx.coroutines.Job) {
+        repo.untrack(SECTION)
+        collector.cancel()
+        runCurrent()
+    }
+
+    private fun TestScope.backOnSection(repo: LiveScoresRepository): kotlinx.coroutines.Job {
+        val collector = collect(repo)
+        repo.track(SECTION, listOf(untimed))
+        runCurrent()
+        return collector
+    }
+
+    @Test
+    fun `back from Game Details after 2 min the untimed live card is still in play and was polled meanwhile (1209 C1 C5)`() = runTest(timeout = 30.seconds) {
+        val (repo, collector) = untimedOnSection()
+        val before = provider.calls.size
+        leaveSection(repo, collector)
+        // Every 30 s while away: the score stays served (polled, never a stale copy) and its feed is still asked.
+        repeat(4) {
+            advanceTimeBy(30_000); runCurrent()
+            assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+            assertTrue(repo.polling.value)
+        }
+        assertTrue(provider.calls.size > before)
+        backOnSection(repo)
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        // After the return, past where the left screen's grace would have ended: still tracked and served (C5).
+        advanceTimeBy(2 * grace); runCurrent()
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        assertTrue(repo.polling.value)
+    }
+
+    @Test
+    fun `back after 4 min the grace has ended - nothing old is served, polling had stopped, the return asks at once (1209 C2 C4)`() = runTest(timeout = 30.seconds) {
+        val (repo, collector) = untimedOnSection()
+        leaveSection(repo, collector)
+        advanceTimeBy(grace - 1_000); runCurrent()
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        advanceTimeBy(2_000); runCurrent()
+        // Grace over: cleared as before #1209, nothing polled after it.
+        assertTrue(repo.scores.value.isEmpty())
+        assertFalse(repo.polling.value)
+        val asked = provider.calls.size
+        advanceTimeBy(60_000 - 1_000); runCurrent()
+        assertEquals(asked, provider.calls.size)
+        // Back at 4 min: asked at once, in play again from the fresh answer.
+        val back = backOnSection(repo)
+        assertTrue(provider.calls.size > asked)
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        // Left again with nobody collecting: the grace ends and nothing more is asked, however long.
+        leaveSection(repo, back)
+        advanceTimeBy(grace + 1_000); runCurrent()
+        val after = provider.calls.size
+        advanceTimeBy(30 * 60_000L); runCurrent()
+        assertEquals(after, provider.calls.size)
+        assertTrue(repo.scores.value.isEmpty())
+    }
+
+    @Test
+    fun `the app going to the background ends the grace at once and coming back starts none (1209 C3)`() = runTest(timeout = 30.seconds) {
+        val foreground = MutableStateFlow(true)
+        val (repo, collector) = untimedOnSection(foreground)
+        leaveSection(repo, collector)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        foreground.value = false
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+        assertFalse(repo.polling.value)
+        val asked = provider.calls.size
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.size)
+        // Foreground again on another screen (nobody collects): no new grace, nothing asked.
+        foreground.value = true
+        runCurrent()
+        advanceTimeBy(10 * 60_000L); runCurrent()
+        assertEquals(asked, provider.calls.size)
+        assertFalse(repo.polling.value)
+    }
+
+    @Test
+    fun `a screen left while another screen still collects keeps its cards polled for the grace only (1209 C5)`() = runTest(timeout = 30.seconds) {
+        val (repo, _) = untimedOnSection()
+        // The section stops; scores are still collected elsewhere (Home row, alerts), so polling never stops.
+        repo.untrack(SECTION)
+        runCurrent()
+        advanceTimeBy(grace - 1_000); runCurrent()
+        assertEquals(ScoreState.IN, repo.scores.value[untimed.streamKey]?.state)
+        advanceTimeBy(2_000); runCurrent()
+        assertTrue(untimed.streamKey !in repo.scores.value)
+        val asked = provider.calls.size
         advanceTimeBy(10 * 60_000L); runCurrent()
         assertEquals(asked, provider.calls.size)
     }

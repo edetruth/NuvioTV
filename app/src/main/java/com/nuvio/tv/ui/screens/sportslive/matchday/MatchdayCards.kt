@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,6 +33,7 @@ import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.ScoreboardScores
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveEventMarkIcon
 import com.nuvio.tv.ui.screens.sportslive.TeamLogoSlot
+import com.nuvio.tv.ui.screens.sportslive.rememberScoreChipStrings
 import com.nuvio.tv.ui.screens.sportslive.rememberTeamLogoPair
 import com.nuvio.tv.ui.screens.sportslive.boardTagText
 import com.nuvio.tv.ui.screens.sportslive.singleLineTitle
@@ -38,7 +41,20 @@ import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveFocus
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens.Colors
 
-internal val MatchdayCardWidth = 196.dp
+/**
+ * A lane (the column, a shelf row) that draws [SportsLiveTokens.Focus.MatchdayRoom] past its own bounds on every side
+ * (#1207): pair it with the same content padding, so the cards sit where they did while a lifted card and its ring
+ * have room inside the lane's clip.
+ */
+internal fun Modifier.matchdayFocusRoom(): Modifier = layout { measurable, constraints ->
+    val room = SportsLiveTokens.Focus.MatchdayRoom.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = room * 2, vertical = room * 2))
+    layout((placeable.width - room * 2).coerceAtLeast(0), (placeable.height - room * 2).coerceAtLeast(0)) {
+        placeable.place(-room, -room)
+    }
+}
+
+internal val MatchdayCardWidth = 235.dp
 internal val MatchdayCardHeight = 104.dp
 internal val MatchdayStageHeight = 150.dp
 
@@ -70,7 +86,7 @@ internal fun MatchdayCard(
     shelfName: String? = null
 ) {
     val sides = sidesOf(game)
-    val logos = rememberTeamLogoPair(game.row.art)?.takeUnless { it.failed }
+    val logos = rememberTeamLogoPair(matchdayLogoArt(game.row))?.takeUnless { it.failed }
     val shape = SportsLiveTokens.Radius.RowShape
     val fontScale = LocalDensity.current.fontScale
     val head = matchdayCardHead(status, shelfName, matchdayCardTagText(game.row))
@@ -127,7 +143,7 @@ internal fun MatchdayStage(
 ) {
     val sides = sidesOf(game)
     val noScore = matchdayNoScoreEvent(game.row)
-    val logos = rememberTeamLogoPair(game.row.art)?.takeUnless { it.failed || noScore }
+    val logos = rememberTeamLogoPair(matchdayLogoArt(game.row))?.takeUnless { it.failed }
     val shape = SportsLiveTokens.Radius.RowShape
     val fontScale = LocalDensity.current.fontScale
     MatchdaySurface(onClick, onFocus, shape, Colors.Surface, modifier.fillMaxWidth().height(matchdayScaledHeight(MatchdayStageHeight, fontScale))) {
@@ -163,7 +179,7 @@ internal fun MatchdayStage(
             }
             if (!noScore && (tennis == null || names == null)) status.score?.let { score ->
                 Text(
-                    text = "${score.first} - ${score.second}",
+                    text = if (score.score.sets) score.text(rememberScoreChipStrings()) else "${score.first} - ${score.second}",
                     style = SportsLiveTokens.style(SportsLiveTokens.Type.HeroScore),
                     color = Colors.TextPrimary,
                     maxLines = 1
@@ -306,7 +322,7 @@ private fun MatchdaySurface(
         onClick = onClick,
         modifier = modifier.onFocusChanged { onFocus(it.isFocused) },
         shape = ClickableSurfaceDefaults.shape(shape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = SportsLiveTokens.Focus.LIFT),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = SportsLiveTokens.Focus.MATCHDAY_LIFT),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = fill,
             contentColor = Colors.TextPrimary,

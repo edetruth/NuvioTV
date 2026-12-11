@@ -22,18 +22,27 @@ import org.junit.Test
  * (nickname = last word). Writes NUVIO_REPLAY_OUT: `C` (a card whose sport/filter/event changed), `M` (a merge that
  * differs), `N` (steps, cards). Listing text: stays in the private lab folder. No network.
  */
-class CrossSportReplayRun {
+open class CrossSportReplayRun {
+    /** The rule compared: off for the before side, on for the after side (always left on). */
+    protected open fun toggle(on: Boolean) {
+        SportsLiveSportInference.crossSportOn = on
+    }
+
+    /** #1227: one matcher per side, so a pick one side cached never answers the other side's card (its cache skips the rule). */
+    protected open val separateMatchers: Boolean = false
+
     @Test
     fun run() {
         val series = System.getenv("NUVIO_REPLAY_SERIES")?.takeIf { it.isNotBlank() }
         val out = System.getenv("NUVIO_REPLAY_OUT")?.takeIf { it.isNotBlank() }
-        assumeTrue("cross-sport replay: env unset", series != null && out != null)
+        assumeTrue("${javaClass.simpleName}: env unset", series != null && out != null)
         val stride = System.getenv("NUVIO_REPLAY_STRIDE")?.toIntOrNull()?.coerceAtLeast(1) ?: 4
         File(out!!).bufferedWriter(Charsets.UTF_8).use { writer ->
             for (path in series!!.split(',').map(String::trim).filter(String::isNotEmpty)) {
                 val parsed = NightlySeriesFormat.parse(File(path).readText(Charsets.UTF_8))
                 load(parsed)
-                val matcher = ScoreMatcher({ parsed.zone })
+                val onMatcher = ScoreMatcher({ parsed.zone })
+                val offMatcher = if (separateMatchers) ScoreMatcher({ parsed.zone }) else onMatcher
                 var steps = 0
                 var cards = 0
                 parsed.steps.forEachIndexed { index, step ->
@@ -42,17 +51,17 @@ class CrossSportReplayRun {
                     val items = NightlySeriesFormat.items(step)
                     val order = items.map { it.addonId }.distinct()
                     fun side(on: Boolean): Map<String, Triple<SportsLiveItem, String?, String?>> {
-                        SportsLiveSportInference.crossSportOn = on
+                        toggle(on)
                         try {
                             val list = SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.LIVE_NOW, step.atMs, order) +
                                 SportsLiveItemBucketer.bucketTab(items, SportsLiveTab.UPCOMING, step.atMs, order)
                             return list.filterNot { it.isChannel }.associate { card ->
                                 val shown = SportsLiveSportInference.infer(card, TeamDirectory.shared)
                                 val key = (listOf(card) + card.alternates).map { it.meta.id }.sorted().joinToString(",")
-                                key to Triple(shown, SportsLiveSportKind.filterKeyOf(shown)?.removePrefix("\u0000"), NightlySeriesFormat.attach(step, shown, matcher)?.id)
+                                key to Triple(shown, SportsLiveSportKind.filterKeyOf(shown)?.removePrefix("\u0000"), NightlySeriesFormat.attach(step, shown, if (on) onMatcher else offMatcher)?.id)
                             }
                         } finally {
-                            SportsLiveSportInference.crossSportOn = true
+                            toggle(true)
                         }
                     }
                     val before = side(false)
