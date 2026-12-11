@@ -176,7 +176,8 @@ data class ScoreCard(
  *   equality with the competitor's abbreviation, displayName, shortDisplayName, name or location+name
  *   (normalised, diacritics stripped, folded through [SportsLiveTeams.canonicalise]; the abbreviation
  *   is only lowercased), or WEAK (2) by equality with its location alone or by the
- *   [SportsLiveTeams.matches] suffix rule ("Raiders" ↔ "Las Vegas Raiders"). The total must be at least
+ *   [SportsLiveTeams.matches] suffix rule ("Raiders" ↔ "Las Vegas Raiders"; on a college feed only by the team's nickname,
+ *   #1298: "Southeastern Louisiana" is not "Louisiana"). The total must be at least
  *   5, so one side must match STRONG. A card side's "Sport: League:" heading is no part of its name, and a full name
  *   with one stray inner word ("Minnesota Lynx Timberwolves") still matches STRONG (nightly 2026-11-23).
  * - A women's, youth or reserve qualifier ([SportsLiveSquad]: "(W)", "Frauen", "U21", "Sub-17", "II", "Jong"...) must be
@@ -695,12 +696,18 @@ class ScoreMatcher(
          */
         val veto: String? = null,
         /** #1227: [leadWord] of the name, for a soccer club's two-word ESPN name it leads ("Kairat" is "Kairat Almaty"). */
-        val firstWord: String? = null
+        val firstWord: String? = null,
+        /** #1267: the [collegeKeys] only a school's short leading word gives ([SCHOOL_SHORT_FORMS]: "se louisiana"). */
+        val shortFormKeys: Set<String> = emptySet()
     ) {
-        fun with(qualifier: String?, veto: String?): Side = Side(base, keys, qualifier, collegeKeys, looseKeys, exact, codes, cityTail, veto, firstWord)
+        fun with(qualifier: String?, veto: String?): Side =
+            Side(base, keys, qualifier, collegeKeys, looseKeys, exact, codes, cityTail, veto, firstWord, shortFormKeys)
 
         fun withoutFirstWord(): Side =
-            if (firstWord == null) this else Side(base, keys, qualifier, collegeKeys, looseKeys, exact, codes, cityTail, veto, null)
+            if (firstWord == null) this else Side(base, keys, qualifier, collegeKeys, looseKeys, exact, codes, cityTail, veto, null, shortFormKeys)
+
+        /** [collegeKeys], without [shortFormKeys] on the replay's before side ([collegeShortFormsOn]). */
+        val schoolKeys: Set<String> get() = if (collegeShortFormsOn) collegeKeys else collegeKeys - shortFormKeys
     }
 
     private fun side(name: String): Side = sideOf(name)
@@ -838,8 +845,8 @@ class ScoreMatcher(
         /** True when [side] names this team at all (any of [score]'s ways), its qualifier aside ([touches]). */
         fun names(side: Side): Boolean =
             (code != null && code in side.codes) ||
-                side.keys.any { it in strongKeys || it in locationKeys } || side.collegeKeys.any { it in strongKeys } ||
-                fullNames.any { SportsLiveTeams.matches(side.base, it) }
+                side.keys.any { it in strongKeys || it in locationKeys } || side.schoolKeys.any { it in strongKeys } ||
+                byCollegeLocation(side) || bySuffix(side)
 
         /** #749 B3: [names], or a name only [score] or [level] reads: a two-word variant, a soccer club's name with its city. */
         fun namesLoosely(side: Side, soccer: Boolean): Boolean =
@@ -850,11 +857,12 @@ class ScoreMatcher(
             !sameQualifier(side, womenFeed) -> 0
             code != null && code in side.codes -> STRONG
             side.keys.any { it in strongKeys } -> STRONG
-            side.collegeKeys.any { it in strongKeys } -> STRONG
+            side.schoolKeys.any { it in strongKeys } -> STRONG
+            byCollegeLocation(side) -> STRONG
             // Only a full name of two words or more (a variant has at least two), never an abbreviation or a city.
             side.looseKeys.any { it in strongKeys } -> STRONG
             side.keys.any { it in locationKeys } -> if (college) STRONG else WEAK
-            fullNames.any { SportsLiveTeams.matches(side.base, it) } -> WEAK
+            bySuffix(side) -> WEAK
             else -> 0
         }
 
@@ -868,6 +876,30 @@ class ScoreMatcher(
             val level = score(side, womenFeed)
             if (level > 0 || !soccer) return level
             return if ((byCityTail(side) || byFirstWord(side)) && sameQualifier(side, womenFeed)) WEAK else 0
+        }
+
+        /**
+         * #1267: on a college feed, where the location is the school's own name, a college form of the side may be it, as the side
+         * itself may ("CS Fullerton" is ESPN's location "Cal State Fullerton", whose short name is "Fullerton").
+         */
+        private fun byCollegeLocation(side: Side): Boolean = college && collegeShortFormsOn && side.schoolKeys.any { it in locationKeys }
+
+        // #1298: the team's nickname as ESPN gives it ("ragin cajuns"), the one tail the suffix rule may share on a college feed.
+        private val nicknameKey: String? = team.name?.let { SportsLiveTeams.normalise(splitQualifier(fold(it)).first) }?.takeIf { it.isNotEmpty() }
+
+        /**
+         * The [SportsLiveTeams.matches] suffix rule ("Raiders" is "Las Vegas Raiders"). #1298: on a [college] feed only when the
+         * shorter name is the team's nickname ([nicknameKey]): a school's name is never a tail, so "Southeastern Louisiana" is
+         * not ESPN's "Louisiana", "Texas Southern" not "Southern", "Michigan" not "C Michigan". No nickname: no suffix match.
+         */
+        private fun bySuffix(side: Side): Boolean = fullNames.any { name ->
+            SportsLiveTeams.matches(side.base, name) && (!college || !collegeSuffixNicknameOn || shorterIsNickname(side.base, name))
+        }
+
+        private fun shorterIsNickname(a: String, b: String): Boolean {
+            val x = SportsLiveTeams.normalise(a)
+            val y = SportsLiveTeams.normalise(b)
+            return nicknameKey != null && (if (x.length <= y.length) x else y) == nicknameKey
         }
 
         private fun byCityTail(side: Side): Boolean = side.cityTail?.let { it in oneWordKeys } == true
@@ -904,6 +936,16 @@ class ScoreMatcher(
         @androidx.annotation.VisibleForTesting
         @Volatile
         internal var firstWordOn = true
+
+        /** Off only in the feed-lab replay's before side (CollegeShortFormReplayRun), so one build shows before and after (#1267). */
+        @androidx.annotation.VisibleForTesting
+        @Volatile
+        internal var collegeShortFormsOn = true
+
+        /** Off only in the feed-lab replay's before side (CollegeSuffixReplayRun): the old suffix rule on college feeds (#1298). */
+        @androidx.annotation.VisibleForTesting
+        @Volatile
+        internal var collegeSuffixNicknameOn = true
 
         /** How close to a timed card's start a game must be to win a tie with another league's game (#163). */
         internal const val TIE_BREAK_MS = 45 * 60 * 1000L
@@ -996,14 +1038,17 @@ class ScoreMatcher(
             // live.29 step 3: also as the team's names are folded ([foldedVariants]), on both sides.
             val keys = plain + plain.flatMap(::foldedVariants)
             val code = writtenCode(team)
+            val school = SportsLiveTeams.normalise(base)
+            val collegeKeys = collegeAlternates(school) - keys
             return Side(
-                base, keys, qualifier, collegeAlternates(SportsLiveTeams.normalise(base)) - keys,
+                base, keys, qualifier, collegeKeys,
                 innerWordDropped(SportsLiveTeams.normalise(team)) - keys,
                 exact = SportsLiveTeams.normalise(team),
                 codes = if (code == null) emptySet() else setOfNotNull(code, codeWithoutTag(code)) + ALTERNATE_CODES[code].orEmpty(),
                 cityTail = cityTail(SportsLiveTeams.normalise(team)),
                 veto = SportsLiveSquad.unread(name),
-                firstWord = leadWord(SportsLiveTeams.normalise(team))
+                firstWord = leadWord(SportsLiveTeams.normalise(team)),
+                shortFormKeys = collegeKeys - collegeAlternates(school, shortForms = false)
             )
         }
 
@@ -1244,15 +1289,28 @@ class ScoreMatcher(
         private val SCHOOL_WORDS = setOf("university", "college", "univ")
 
         /**
+         * #1267: a school's leading word as ESPN writes it, a closed set: a compass word ("SE Louisiana" is Southeastern
+         * Louisiana, "SE Missouri St" Southeast Missouri State) and Cal State ("CS Fullerton", "CSU San Marcos" are ESPN's
+         * "Cal State Fullerton", "Cal State San Marcos"). The word is rewritten, never dropped.
+         */
+        private val SCHOOL_SHORT_FORMS = mapOf(
+            "southeastern" to "se", "southeast" to "se", "southwestern" to "sw", "southwest" to "sw",
+            "northeastern" to "ne", "northeast" to "ne", "northwestern" to "nw", "northwest" to "nw",
+            "cs" to "cal state", "csu" to "cal state"
+        )
+
+        /**
          * The other names a college card side may go by on ESPN (N9), from its [normalised] name: without a
          * trailing "University" / "College" ("georgetown university" → "georgetown") or a leading
          * "University of" ("university of michigan" → "michigan"), and with a trailing "State" written
          * "St" or the reverse ("michigan state" ↔ "michigan st", ESPN's short form), and a leading "St" / "Mt" written
          * "Saint" / "Mount" or the reverse ("st marys" ↔ "saint marys", #215). "State" is never
          * dropped ("Ohio State" is not Ohio), a one-word name is left alone ("College"), and
-         * [UNIVERSITY_KEEPS] are not shortened. They count only against a team's own names, never its city.
+         * [UNIVERSITY_KEEPS] are not shortened. They count only against a team's own names, never its city (#1267: on a college
+         * feed also its location, the school's name). [shortForms]: also each with its leading word in ESPN's short form
+         * ([SCHOOL_SHORT_FORMS]: "southeastern louisiana" → "se louisiana", "cs fullerton" → "cal state fullerton").
          */
-        internal fun collegeAlternates(normalised: String): Set<String> {
+        internal fun collegeAlternates(normalised: String, shortForms: Boolean = true): Set<String> {
             val words = normalised.split(' ').filter { it.isNotEmpty() }
             if (words.size < 2) return emptySet()
             val stripped = when {
@@ -1266,6 +1324,13 @@ class ScoreMatcher(
                 if (stripped.size >= 2 && stripped.last() == "st") add((stripped.dropLast(1) + "state").joinToString(" "))
                 // A leading "St" is Saint, "Mt" is Mount (#215: the addon's "St Mary's" is ESPN's "Saint Mary's").
                 LEADING_SHORT_FORMS[stripped[0]]?.let { other -> if (stripped.size >= 2) add((listOf(other) + stripped.drop(1)).joinToString(" ")) }
+                val lead = stripped[0]
+                val short = SCHOOL_SHORT_FORMS[lead]?.takeIf { shortForms && stripped.size >= 2 }
+                if (short != null) {
+                    for (form in toList() + stripped.joinToString(" ")) {
+                        if (form.startsWith("$lead ")) add(short + form.substring(lead.length))
+                    }
+                }
             }
         }
 
