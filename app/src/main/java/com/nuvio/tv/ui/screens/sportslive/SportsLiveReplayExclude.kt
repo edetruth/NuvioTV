@@ -507,6 +507,45 @@ fun sportsLiveHeldArt(held: String?, current: String?): String? {
     return art.shown(held, current)
 }
 
+/**
+ * #1281: a scene a screen settles on and shows again later (Modern Home's stable hero, frozen while the rows scroll or the
+ * focus pages fast), kept only under the gate stamp it was settled at. After a gate change (a replay learned, a rule read,
+ * a profile switch) it is gone at once and on every later read, and the same scene ([key]) is not settled again until the
+ * screen moved on to another one: the screen's list is filtered a moment after the change, so the scene it still shows
+ * then may be the replay just hidden. Read and written as `ref[0]`, like the one-slot array it replaces.
+ */
+class SportsLiveSettledScene<T : Any>(
+    private val key: (T) -> Any?,
+    private val stamp: () -> SportsLiveReplayGate.Stamp = SportsLiveReplayGate::stamp
+) {
+    private var value: T? = null
+    private var settledAt: SportsLiveReplayGate.Stamp? = null
+    // The key of the scene the last gate change withdrew, until another scene is settled.
+    private var withdrawn: Any? = null
+    private var hasWithdrawn = false
+
+    @Suppress("UNUSED_PARAMETER")
+    operator fun get(index: Int): T? {
+        val scene = value ?: return null
+        if (settledAt == stamp()) return scene
+        withdrawn = key(scene)
+        hasWithdrawn = true
+        value = null
+        settledAt = null
+        return null
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    operator fun set(index: Int, scene: T?) {
+        get(0)
+        if (scene != null && hasWithdrawn && key(scene) == withdrawn) return
+        withdrawn = null
+        hasWithdrawn = false
+        value = scene
+        settledAt = scene?.let { stamp() }
+    }
+}
+
 /** HeroBackdropState's last shown art ([url], kept under [stamp]) only while no gate change came since (claim 1). */
 fun sportsLiveArtStillShown(url: String?, stamp: SportsLiveReplayGate.Stamp?): String? =
     url?.takeIf { stamp == SportsLiveReplayGate.stamp() }
