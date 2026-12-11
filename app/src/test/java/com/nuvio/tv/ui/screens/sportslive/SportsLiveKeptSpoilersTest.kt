@@ -450,6 +450,16 @@ class SportsLiveKeptSpoilersTest {
         assertEquals("Results line", 0, updating.liveGameCount)
     }
 
+    @Test
+    fun `I2 r6 back after 2 minutes on Results the Live now count and the Results line are 0`() {
+        // #1265 r6 (Gemini r5 BLOCK): the age of the state, not the selected tab, gates the live counts.
+        val state = SportsLiveUiState(selectedTab = SportsLiveTab.RESULTS, nowMs = now, tabs = mapOf(SportsLiveTab.LIVE_NOW to listOf(pacers)))
+        assertEquals("precondition: counted", 1, sportsLiveCountedAt(state, now).countOf(SportsLiveTab.LIVE_NOW))
+        val stale = sportsLiveCountedAt(state, now + 2 * 60_000L)
+        assertEquals("tab count", 0, stale.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals("Results line", 0, stale.liveGameCount)
+    }
+
     private companion object {
         const val HOUR = 60 * 60_000L
         const val TENNIS_FIXTURE = "espn_tennis_atp_live_20261115.json"
