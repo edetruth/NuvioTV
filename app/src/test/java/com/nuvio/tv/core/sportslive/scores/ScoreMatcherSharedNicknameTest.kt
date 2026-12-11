@@ -18,7 +18,7 @@ class ScoreMatcherSharedNicknameTest {
 
     private val template = EspnFixtures.events(EspnFixtures.NBA_20261115, EspnLeagueMap.NBA).first()
     private val board = EspnFixtures.events(EspnFixtures.CBB_20261115, EspnLeagueMap.COLLEGE_BASKETBALL)
-    private val matcher = ScoreMatcher(zone = { ZoneOffset.UTC })
+    private var matcher = ScoreMatcher(zone = { ZoneOffset.UTC })
 
     @After
     fun restore() {
@@ -78,6 +78,7 @@ class ScoreMatcherSharedNicknameTest {
 
     private fun sweepWrong(on: Boolean): List<String> {
         ScoreMatcher.collegeSuffixLeadOn = on
+        matcher = ScoreMatcher(zone = { ZoneOffset.UTC }) // a fresh cache: the card keys repeat between the two sweeps
         var checks = 0
         val wrong = ArrayList<String>()
         for ((team, opponent, event) in sides()) {
