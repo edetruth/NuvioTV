@@ -4,6 +4,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.sportslive.EndedGame
 import com.nuvio.tv.core.sportslive.EndedSignal
 import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.confirmedLive
 import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.truth.TruthSnapshot
 import com.nuvio.tv.core.sportslive.truth.TruthStatus
@@ -134,9 +135,12 @@ internal object SportsLiveTruthLiveNow {
             // A JustEnded status carries the stable verdict too, so equal builds give equal statuses (L1).
             statuses[key] = if (status is GameStatus.JustEnded && verdict != null) GameStatus.JustEnded(verdict) else status
             when (status) {
-                is GameStatus.Live -> {
+                // MD3 N1: counted live only when ESPN's game is attached; a confirmed game with none reads Probably live.
+                is GameStatus.Live -> if (status.confirmedLive) {
                     live += key
                     counted += key
+                } else {
+                    probably += key
                 }
                 is GameStatus.ProbablyLive -> probably += key
                 is GameStatus.Checking -> checking += key
@@ -150,8 +154,7 @@ internal object SportsLiveTruthLiveNow {
                 }
                 is GameStatus.Postponed -> {
                     if (!status.mayResume) notPlaying += key
-                    // A delay after play started stays under LIVE and is counted there, as the LIVE header does.
-                    if (status.mayResume && status.wasIn) counted += key
+                    // MD3 (design B5): a delay after play started stays under LIVE, drawn plain and not counted.
                 }
                 is GameStatus.StartingSoon, is GameStatus.Upcoming, GameStatus.Channel -> Unit
             }
@@ -170,7 +173,7 @@ internal object SportsLiveTruthLiveNow {
 
     /** Rows in the PROBABLY LIVE lane that ESPN has confirmed since it was laid out: the "N confirmed" line's count. */
     fun confirmedInPlace(rows: List<ScoreboardRow>?): Int =
-        rows.orEmpty().count { it.group == ScoreboardGroup.PROBABLY_LIVE && it.status is GameStatus.Live }
+        rows.orEmpty().count { it.group == ScoreboardGroup.PROBABLY_LIVE && it.status.confirmedLive }
 }
 
 /**

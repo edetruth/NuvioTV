@@ -11,6 +11,7 @@ import com.nuvio.tv.core.sportslive.scores.FollowTarget
 import com.nuvio.tv.core.sportslive.scores.GameSection
 import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens
 import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.confirmedLive
 import com.nuvio.tv.core.sportslive.GameStatusText
 import androidx.compose.foundation.background
 import com.nuvio.tv.core.sportslive.displayName
@@ -843,7 +844,8 @@ private fun SportsLiveContent(
     val stateLabelOf: (SportsLiveItem) -> String? = { item ->
         when (val status = statusOf(item)) {
             // live.28: an ESPN-covered game whose feed has not answered yet reads its kickoff, as a scheduled one does.
-            is GameStatus.Live -> if (status.event == null && item.streamKey in uiState.awaitingScore) baseStateLabelOf(item.copy(isLive = false)) else liveLabel
+            // MD3 (#1219): LIVE only for a game ESPN confirms; any other reads its kickoff, as a Probably live card does.
+            is GameStatus.Live -> if (!status.confirmedLive) baseStateLabelOf(item.copy(isLive = false)) else liveLabel
             is GameStatus.JustEnded, is GameStatus.Final -> when {
                 status is GameStatus.JustEnded && status.estimate -> probablyEndedLabel
                 chipOf(item) is ScoreChip.Final -> null

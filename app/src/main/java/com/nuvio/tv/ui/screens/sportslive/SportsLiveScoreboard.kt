@@ -6,6 +6,10 @@ import com.nuvio.tv.core.sportslive.EndedSignal
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.GameStatusStrings
 import com.nuvio.tv.core.sportslive.GameStatusText
+import com.nuvio.tv.core.sportslive.LabelTone
+import com.nuvio.tv.core.sportslive.awaitingAs
+import com.nuvio.tv.core.sportslive.confirmedLive
+import com.nuvio.tv.core.sportslive.gameLabelOf
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveChannelBrowseKind
 import com.nuvio.tv.core.sportslive.SportsLiveChannelCountries
@@ -113,8 +117,16 @@ data class ScoreboardRow(
     /** live.29 step 6: why the truth pass reads it so (the ESPN-first list): the stage's why line; null under classic. */
     val why: WhyCode? = null,
     /** A rest on this row reveals its score ([ZapPanelRow.revealable]). */
-    val revealable: Boolean = false
+    val revealable: Boolean = false,
+    /** MD3 (#1219): built under Scores Off, so an unconfirmed game reads plain in the LIVE lane ([gameLabelOf]). */
+    val scoresOff: Boolean = false
 ) {
+    /** MD3 (#1219): how this row reads (word, tone, counted, lane), from its current status on every read. */
+    val label: com.nuvio.tv.core.sportslive.GameLabel get() = gameLabelOf(status, if (scoresOff) ScoresMode.OFF else null)
+
+    /** MD3: red dot, red fill, red league tag and red timeline block only when ESPN confirms it in play. */
+    val redLive: Boolean get() = label.tone == LabelTone.RED
+
     /** Its chip shows the score (Live or Final): the only place a tag derived from the score may show (#1032). */
     val scoreShown: Boolean get() = chip is ScoreChip.Live || chip is ScoreChip.Final
 
@@ -148,7 +160,7 @@ internal fun scoreboardRows(
     return groupPanelRows(items, scores, mode, revealed, nowMs, ended, listedLive = tab != SportsLiveTab.UPCOMING, keepOrder = keepOrder, truth = truth).map { row ->
         val endedGame = ended[row.item.streamKey]
         val snapshot = (scores[row.item.streamKey] ?: endedGame?.event).takeIf { scoresOn }
-        scoreboardRowOf(row, snapshot, endedGame, nowMs, followsSide, GameArt.of(row.item, snapshot), tab)
+        scoreboardRowOf(row, snapshot, endedGame, nowMs, followsSide, GameArt.of(row.item, snapshot), tab, scoresMode = mode)
             // A score-derived tag shows only where the score does (#1032): never on a "Score hidden" row.
             .let { built -> excitement[row.item.streamKey]?.takeIf { built.group == ScoreboardGroup.LIVE && built.scoreShown }?.let { built.copy(excitement = it) } ?: built }
     }.sortedBy { it.group.ordinal }
@@ -168,12 +180,14 @@ internal fun scoreboardRowOf(
     art: GameArt?,
     tab: SportsLiveTab = SportsLiveTab.LIVE_NOW,
     /** #1063: false while the player hides scores (behind live): a live row's progress bar reads its start, not ESPN's clock. */
-    clockShown: Boolean = true
+    clockShown: Boolean = true,
+    /** MD3 (#1219): the real Scores setting; under Off an unconfirmed game keeps the LIVE lane ([gameLabelOf]). */
+    scoresMode: ScoresMode? = null
 ): ScoreboardRow {
     val item = row.item
     // One status source (#102): the row's group is its game's status, as in the panel and the cards.
     val status = row.status
-    val group = scoreboardGroupOf(status, item, tab)
+    val group = scoreboardGroupOf(status, item, tab, scoresMode)
     val estimate = endedGame?.signal == EndedSignal.ESTIMATE
     val sides = ScoreChips.orderedSides(item)
     val event = ScoreChips.matchedEvent(item, snapshot)
@@ -205,6 +219,7 @@ internal fun scoreboardRowOf(
             null
         },
         tennisRound = tennisMatch?.title?.let(RoundLabel::of),
+        scoresOff = scoresMode == ScoresMode.OFF,
         leagueTag = tennisMatch?.let { event!!.league.league.uppercase() },
         // "Close game" tells how it is going: never for a spoiler-protected game (#151), nor while the chip hides the
         // score (Hide before the reveal, #1032): it shows only where the score does.
@@ -342,11 +357,22 @@ internal fun scoreboardTwoSided(art: GameArt?, matched: Boolean): Boolean =
  * suspended or delayed one stays with the live games (#357: a postponed or cancelled one goes to Just ended), as there is
  * no LATER group there.
  */
-internal fun scoreboardGroupOf(status: GameStatus, item: SportsLiveItem, tab: SportsLiveTab = SportsLiveTab.LIVE_NOW): ScoreboardGroup {
+internal fun scoreboardGroupOf(
+    status: GameStatus,
+    item: SportsLiveItem,
+    tab: SportsLiveTab = SportsLiveTab.LIVE_NOW,
+    scoresMode: ScoresMode? = null
+): ScoreboardGroup {
     if (item.isChannel) return ScoreboardGroup.CHANNELS
     val liveNow = tab != SportsLiveTab.UPCOMING
+    // MD3 (#1219): LIVE only for a confirmed game, or (Scores Off, nothing checked) an unconfirmed one in plain text.
+    fun unconfirmed(): ScoreboardGroup = when {
+        !liveNow -> ScoreboardGroup.LATER
+        gameLabelOf(status, scoresMode).liveLane -> ScoreboardGroup.LIVE
+        else -> ScoreboardGroup.PROBABLY_LIVE
+    }
     return when (status) {
-        is GameStatus.Live -> ScoreboardGroup.LIVE
+        is GameStatus.Live -> if (status.confirmedLive) ScoreboardGroup.LIVE else unconfirmed()
         is GameStatus.StartingSoon -> ScoreboardGroup.STARTING_SOON
         is GameStatus.Final, is GameStatus.JustEnded -> ScoreboardGroup.JUST_ENDED
         is GameStatus.Upcoming -> if (liveNow) ScoreboardGroup.STARTING_SOON else ScoreboardGroup.LATER
@@ -361,8 +387,8 @@ internal fun scoreboardGroupOf(status: GameStatus, item: SportsLiveItem, tab: Sp
             else -> ScoreboardGroup.NOT_PLAYING
         }
         GameStatus.Channel -> ScoreboardGroup.CHANNELS
-        // live.29 step 6: built only by the truth pass (the ESPN-first list); Upcoming never shows one.
-        is GameStatus.ProbablyLive, is GameStatus.Checking -> if (liveNow) ScoreboardGroup.PROBABLY_LIVE else ScoreboardGroup.LATER
+        // live.29 step 6, MD3: the truth pass's and the classic list's unconfirmed games; Upcoming never shows one live.
+        is GameStatus.ProbablyLive, is GameStatus.Checking -> unconfirmed()
     }
 }
 
@@ -449,10 +475,11 @@ internal fun withListedLive(rows: List<ScoreboardRow>, scoresOn: Boolean, unmatc
  */
 internal fun withAwaitingScore(rows: List<ScoreboardRow>, awaiting: Set<String>): List<ScoreboardRow> =
     if (awaiting.isEmpty()) rows else rows.map { row ->
-        val status = row.status
-        val waiting = row.item.streamKey in awaiting && row.group == ScoreboardGroup.LIVE && status is GameStatus.Live && status.event == null
+        // MD3 (design B3): a Probably live game waiting for its feed reads Checking, whatever its lane; no group test.
+        val status = awaitingAs(row.status, row.item.streamKey in awaiting)
+        val waiting = status is GameStatus.Checking && row.status !is GameStatus.Checking
         // F6: no live progress bar either while it is not LIVE.
-        if (waiting == row.awaitingScore) row else row.copy(awaitingScore = waiting, progress = if (waiting) null else row.progress)
+        if (!waiting && !row.awaitingScore) row else row.copy(status = status, awaitingScore = waiting, progress = if (waiting) null else row.progress)
     }
 
 /**
@@ -488,6 +515,8 @@ internal fun scoreboardStatusLines(
 ): ScoreboardStatusLines {
     val chip = row.chip
     val sport = GameStatusText.sportOf(row.status)
+    // MD3 N1: a truth live game with no attached event reads Probably live, as Matchday reads it.
+    val status = row.status.let { if (it is GameStatus.Live && !it.confirmedLive) GameStatus.ProbablyLive(row.item.startMs?.takeIf { row.item.startHasTimeOfDay }) else it }
     return when {
         row.probablyEnded -> ScoreboardStatusLines(strings.probablyEnded)
         // Settled screens (live.26): a game that ended in its shown place says so there; under Hide its score stays hidden.
@@ -499,12 +528,13 @@ internal fun scoreboardStatusLines(
         // live.29 step 6 (#487 decision C): an unconfirmed game reads "Probably live" (grey, no dot, no score) over its start,
         // wherever it sits (a LIVE row whose confirmation lapsed too); one still waiting for ESPN reads its start. Both word the
         // start the truth pass trusts, never the art's.
-        row.status is GameStatus.ProbablyLive -> ScoreboardStatusLines(
+        // MD3 (owner Q1): under Scores Off the same words in plain text (nothing was checked, nothing is doubted).
+        status is GameStatus.ProbablyLive -> ScoreboardStatusLines(
             strings.probablyLive,
-            (row.status as GameStatus.ProbablyLive).startMs?.let { start -> String.format(strings.startedAt, agendaTimeText(start)) }
+            status.startMs?.let { start -> String.format(strings.startedAt, agendaTimeText(start)) }
                 ?: strings.noStartTime,
             listed = true,
-            muted = true
+            muted = !row.scoresOff
         )
         row.status is GameStatus.Checking -> ScoreboardStatusLines(
             awaitingStartText(
@@ -517,7 +547,9 @@ internal fun scoreboardStatusLines(
                 checking = strings.checkingScore
             )
         )
-        // Spoilers unchanged: "Score hidden", no clock and no dot, whatever the game's state.
+        // MD3 (owner Q3): a confirmed game under Hide reads red LIVE over "Score hidden", as Matchday and Home; the score
+        // stays hidden (no clock). Any other game: "Score hidden" alone, no dot.
+        chip is ScoreChip.Hidden && status.confirmedLive -> ScoreboardStatusLines(strings.live, strings.chip.hidden, live = true)
         chip is ScoreChip.Hidden -> ScoreboardStatusLines(strings.chip.hidden)
         chip is ScoreChip.Live -> {
             val clock = chip.clock?.let { splitClock(it) }
@@ -542,7 +574,7 @@ internal fun scoreboardStatusLines(
             )
         )
         // live.29 step 6: a probably-live row ESPN confirmed in its place (graduation) reads LIVE there too.
-        (row.group == ScoreboardGroup.LIVE || row.group == ScoreboardGroup.PROBABLY_LIVE) && row.status is GameStatus.Live ->
+        (row.group == ScoreboardGroup.LIVE || row.group == ScoreboardGroup.PROBABLY_LIVE) && status.confirmedLive ->
             // The game grammar's one scoreless form (live.24, audit A6): LIVE with its dot, then the muted "No score yet".
             if (row.listedOnly) ScoreboardStatusLines(strings.live, strings.listedLive, live = true, listed = true) else ScoreboardStatusLines(strings.live, live = true)
         row.group == ScoreboardGroup.CHANNELS -> ScoreboardStatusLines(null)

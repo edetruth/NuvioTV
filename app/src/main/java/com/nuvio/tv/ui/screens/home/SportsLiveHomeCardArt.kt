@@ -74,8 +74,15 @@ internal fun rememberLiveNowCardArt(
                 // live.29 step 7a: under the ESPN-first list a card the truth pass does not confirm draws no score of its own
                 // (Live now's rule, [sportsLiveTruthHides]); classic (no statuses) as before.
                 val snapshot by remember { derivedStateOf { scores.value[item.streamKey]?.takeUnless { sportsLiveTruthHides(it, truth.statuses.value?.get(item.streamKey)) } } }
-                val probablyLive by remember { derivedStateOf { item.streamKey in truth.probablyLive.value } }
                 val truthStatus by remember { derivedStateOf { truth.statuses.value?.get(item.streamKey) } }
+                // MD3 (#1219): under the classic list a listed live game with no ESPN game of its own reads Probably live,
+                // as Live now and Matchday read it ([GameStatus.of] builds ProbablyLive), never "● Live · No score yet".
+                val probablyLive by remember(item) {
+                    derivedStateOf {
+                        item.streamKey in truth.probablyLive.value ||
+                            (truth.statuses.value == null && SportsLiveHomeMeta.classicProbablyLive(item, ScoreChips.matchedEvent(item, snapshot)))
+                    }
+                }
                 val confirmedUnmatched by remember { derivedStateOf { item.streamKey in unmatched.value } }
                 val art = remember(snapshot) { GameArt.of(item, snapshot) }
                 // l24 polish P2: a game the score feed says has not started reads its start ("Starts 7:00 PM"), as Live

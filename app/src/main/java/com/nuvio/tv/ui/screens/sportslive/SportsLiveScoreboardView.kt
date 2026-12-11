@@ -208,7 +208,8 @@ internal fun SportsLiveScoreboardRow(
     val shape = SportsLiveTokens.Radius.RowShape
     var focused by remember { mutableStateOf(false) }
     val (longPress, click) = if (onLongClick != null) rememberSportsLiveLongPress(menuOpen, onLongClick, onClick) else Modifier to onClick
-    val base = if (row.group == ScoreboardGroup.LIVE) Colors.LiveRow else Colors.Row
+    // MD3 (#1219): red fill only for a game ESPN confirms in play, whatever lane it sits in.
+    val base = if (row.redLive) Colors.LiveRow else Colors.Row
     Surface(
         onClick = click,
         modifier = modifier
@@ -271,7 +272,7 @@ internal fun SportsLiveScoreboardRow(
 @Composable
 private fun GameCells(row: ScoreboardRow, reminded: Boolean, hasReplay: Boolean, shortNames: Boolean, ready: Boolean, watching: Boolean) {
     val item = row.item
-    val live = row.group == ScoreboardGroup.LIVE
+    val live = row.redLive
     val scores = scoreboardScoresOf(row.chip)
     // Just ended rows are 40 dp: their names sit a little closer.
     val compact = row.group.over
@@ -398,7 +399,7 @@ private fun SingleLineCells(row: ScoreboardRow, hasReplay: Boolean, ready: Boole
         horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LeagueTag(boardTagText(row), row.group == ScoreboardGroup.LIVE)
+        LeagueTag(boardTagText(row), row.redLive)
         // The logo slot holds the event's mark (live.20 item 4: a tournament feed's trophy, else its sport), so the
         // title starts where team names do and the slot is never empty.
         SportsLiveEventMarkIcon(row.sportTag, Modifier.size(ROW_LOGO_SIZE))

@@ -101,14 +101,15 @@ class GameStatusTest {
 
     @Test
     fun `unmatched games follow their list and their clock`() {
-        assertEquals(GameStatus.Live(null), GameStatus.of(item(isLive = true, startMs = NOW - HOUR), null, null, NOW))
-        assertEquals(GameStatus.Live(null), GameStatus.of(item(isLive = true, startMs = null), null, null, NOW))
+        // MD3 (#1219): listed live, not confirmed by ESPN: Probably live, never Live (red).
+        assertEquals(GameStatus.ProbablyLive(NOW - HOUR), GameStatus.of(item(isLive = true, startMs = NOW - HOUR), null, null, NOW))
+        assertEquals(GameStatus.ProbablyLive(null), GameStatus.of(item(isLive = true, startMs = null), null, null, NOW))
         // A later start says it has not begun, even when listed live.
         assertEquals(GameStatus.StartingSoon(NOW + HOUR, 1 to 0), GameStatus.of(item(isLive = true, startMs = NOW + HOUR), null, null, NOW))
         // Upcoming's games (not listed live) are never live without ESPN.
         assertEquals(GameStatus.StartingSoon(NOW - HOUR, null), GameStatus.of(item(isLive = false, startMs = NOW - HOUR), null, null, NOW))
         assertEquals(GameStatus.Upcoming(NOW, hasTimeOfDay = false), GameStatus.of(item(isLive = false, startMs = NOW, timed = false), null, null, NOW))
-        assertEquals(GameStatus.Live(null), GameStatus.of(item(isLive = false), null, null, NOW, listedLive = true))
+        assertEquals(GameStatus.ProbablyLive(NOW - HOUR), GameStatus.of(item(isLive = false), null, null, NOW, listedLive = true))
     }
 
     @Test

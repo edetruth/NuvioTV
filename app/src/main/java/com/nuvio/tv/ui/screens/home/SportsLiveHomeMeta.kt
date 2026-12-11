@@ -4,6 +4,7 @@ import com.nuvio.tv.core.sportslive.scores.GameArt
 import com.nuvio.tv.core.sportslive.scores.ScoreChip
 import com.nuvio.tv.core.sportslive.scores.ScoreChipStrings
 import com.nuvio.tv.core.sportslive.scores.ScoreChips
+import com.nuvio.tv.core.sportslive.scores.ScoreSnapshot
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
@@ -141,6 +142,13 @@ internal object SportsLiveHomeMeta {
      */
     fun listedLiveOnly(mode: ScoresMode?, confirmedUnmatched: Boolean, matched: Boolean): Boolean =
         mode != null && mode != ScoresMode.OFF && confirmedUnmatched && !matched
+
+    /**
+     * MD3 (#1219): under the classic list, a card listed live with no ESPN game of its own ([matched] null: no match, or
+     * Scores Off) reads "Probably live", as Live now and Matchday read it; never the red "● Live · No score yet".
+     */
+    fun classicProbablyLive(item: SportsLiveItem, matched: ScoreSnapshot?): Boolean =
+        item.isLive && !item.isChannel && matched == null
 
     /** The hero's top line: "NBA · Live now", or [what] alone with no league. */
     fun eyebrow(league: String?, what: String): String = listOfNotNull(league?.trim()?.takeIf { it.isNotEmpty() }, what).joinToString(SEPARATOR)

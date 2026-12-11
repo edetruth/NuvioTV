@@ -356,7 +356,8 @@ class SportsLiveAlertEngine(
         if (status == TruthStatus.Confirmed.Live) truthLiveAt.getOrPut(key) { nowMs }
         if (holding) return null
         val live = SportsLiveAlertTruthRules.liveNow(status)
-        val probable = status is TruthStatus.Probably.Live
+        // MD3 N1: confirmed with no ESPN game attached reads Probably live too (never a red LIVE).
+        val probable = status is TruthStatus.Probably.Live || (status == TruthStatus.Confirmed.Live && truth?.event == null)
         if (prompt.deferred) {
             if (!live || !viewerFree(watching)) return null
             prompt.deferred = false
@@ -391,17 +392,18 @@ class SportsLiveAlertEngine(
             // held for a link again and not bound to the 20 minute window, so pausing 40 minutes into a movie still offers it.
             if (!liveNow(game, nowMs) || !viewerFree(watching)) return null
             prompt.deferred = false
-            return SportsLiveAlert.Kickoff(game.item, event, again = true, deferred = true)
+            return SportsLiveAlert.Kickoff(game.item, event, again = true, deferred = true, probable = event?.state != ScoreState.IN)
         }
         val laterAt = prompt.laterAt
         if (laterAt != null) {
             if (nowMs < laterAt) return null
             prompt.laterAt = null
-            return SportsLiveAlert.Kickoff(game.item, event, again = true)
+            return SportsLiveAlert.Kickoff(game.item, event, again = true, probable = event?.state != ScoreState.IN)
         }
         if (prompt.shown || !kickedOff(game, nowMs)) return null
         prompt.shown = true
-        return SportsLiveAlert.Kickoff(game.item, event)
+        // MD3 (#1219): a kickoff ESPN does not confirm in play reads Probably live, as the truth path's (never a red LIVE).
+        return SportsLiveAlert.Kickoff(game.item, event, probable = event?.state != ScoreState.IN)
     }
 
     /**
