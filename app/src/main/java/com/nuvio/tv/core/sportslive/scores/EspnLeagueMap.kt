@@ -40,6 +40,13 @@ object EspnLeagueMap {
      */
     const val COLLEGE_BASKETBALL_EITHER = "College Basketball (NCAA)"
 
+    /**
+     * #1296: the tag of a game no source gives a sport whose two schools only college lists hold, several of them
+     * ([com.nuvio.tv.core.sportslive.SportsLiveSportInference]): it names no sport, so it routes as a "College" card
+     * naming none ([COLLEGE_ONLY], #145) to every college board; the board with the pair near its start decides.
+     */
+    const val COLLEGE_ANY = "College (NCAA)"
+
     val NBA = EspnLeague("basketball", "nba")
     val NFL = EspnLeague("football", "nfl")
     val NHL = EspnLeague("hockey", "nhl")
@@ -48,6 +55,9 @@ object EspnLeagueMap {
     val COLLEGE_BASKETBALL = EspnLeague("basketball", "mens-college-basketball")
     // Women's leagues (#163). Their teams' names carry no women's marker: the feed itself says it.
     val COLLEGE_BASKETBALL_WOMEN = EspnLeague("basketball", "womens-college-basketball")
+    // #1296: college hockey's boards (no team list: its schools are the basketball lists'), for a sport-less college card.
+    val COLLEGE_HOCKEY = EspnLeague("hockey", "mens-college-hockey")
+    val COLLEGE_HOCKEY_WOMEN = EspnLeague("hockey", "womens-college-hockey")
     val WNBA = EspnLeague("basketball", "wnba")
     val NWSL = EspnLeague("soccer", "usa.nwsl")
 
