@@ -111,8 +111,8 @@ object SportsLiveListSnapshots {
      * copy of an unclaimed one is dropped from its game), each with its catalog's addon URL, and moved by the clock
      * ([SportsLiveItemBucketer.moveKickedOff]: a game that has started since is listed live). Every tab is present.
      * Null when it is older than [MAX_AGE_MS] (or from the future), when nothing is claimed, or when nothing is left.
-     * I2 (#1265): each row by its age rule ([liveOrAboutToStart]) in [zone], without the addon text that can carry a mark
-     * (description, release info, status, rating); the file keeps them ([VERSION] unchanged).
+     * I2 (#1265): each row by its age rule ([liveOrAboutToStart]) in [zone], without the addon's status and rating (r2:
+     * description and release info stay, matching reads them); the file keeps them ([VERSION] unchanged).
      */
     fun restore(
         snapshot: SportsLiveListSnapshot,
@@ -127,8 +127,10 @@ object SportsLiveListSnapshots {
         fun attach(item: SportsLiveItem): SportsLiveItem? {
             val baseUrl = baseUrls[item.catalogKey] ?: return null
             val alternates = item.alternates.mapNotNull { attach(it) }
-            // I2 (#1265): addon text that can say "LIVE NOW" or a result comes back only with this visit's load.
-            val meta = item.meta.copy(description = null, releaseInfo = null, status = null, imdbRating = null)
+            // I2 (#1265): the addon's status and rating come back only with this visit's load. r2 (Opus B2): description and
+            // release info stay, as score matching, the other-sport veto, sport inference and bucketing read them; hiding
+            // their drawn text while a row is unanswered is the card's (brief B).
+            val meta = item.meta.copy(status = null, imdbRating = null)
             return item.copy(meta = meta, addonBaseUrl = baseUrl, alternates = alternates)
         }
         fun kept(tab: SportsLiveTab, item: SportsLiveItem): Boolean =

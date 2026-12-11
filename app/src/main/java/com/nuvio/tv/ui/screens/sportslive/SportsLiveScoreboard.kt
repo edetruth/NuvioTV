@@ -485,18 +485,18 @@ internal fun withAwaitingScore(rows: List<ScoreboardRow>, awaiting: Set<String>)
 
 /**
  * I2 (#1265): [rows] with no mark from data this visit has not answered: each row of [unanswered] (card keys; every row
- * when [all]) and each row whose score was a copy kept from before the app closed ([kept], [ScoreSnapshot.kept]) reads
- * [savedAs] (Checking for anything on, over or off) with no score chip, clock, progress, excitement, close-game or tennis
- * columns, no "Probably ended", "Listed live" or "No streams" and nothing to reveal. Title, teams, art, start and the row's
- * place (its group) stay: nothing moves (settled screens); the answered build replaces the marks in place.
+ * when [all]) reads [savedAs] (Checking for anything on, over or off) with no score chip, clock, progress, excitement,
+ * close-game or tennis columns, no "Probably ended", "Listed live" or "No streams" and nothing to reveal. Title, teams, art,
+ * start and the row's place (its group) stay: nothing moves (settled screens); the answered build replaces the marks in
+ * place. r2 (Opus B3): an over row (Just ended, Not playing) takes its new status's group on [tab] under [mode], so no
+ * Checking row sits under Just ended, in its count, the Timeline's FINAL block or the dimmed rows.
  */
-internal fun withUnanswered(rows: List<ScoreboardRow>, unanswered: Set<String>, all: Boolean, kept: Set<String> = emptySet()): List<ScoreboardRow> =
-    if (!all && unanswered.isEmpty() && kept.isEmpty()) rows else rows.map { row ->
-        val key = row.item.streamKey
-        if (!all && key !in unanswered && key !in kept) return@map row
+internal fun withUnanswered(rows: List<ScoreboardRow>, unanswered: Set<String>, all: Boolean, tab: SportsLiveTab, mode: ScoresMode?): List<ScoreboardRow> =
+    if (!all && unanswered.isEmpty()) rows else rows.map { row ->
+        if (!all && row.item.streamKey !in unanswered) return@map row
         val status = savedAs(row.status, row.item.startMs?.takeIf { row.item.startHasTimeOfDay })
         row.copy(
-            status = status, chip = null, progress = null, excitement = null, tennis = null, tennisRound = null, closeGame = false,
+            status = status, group = if (row.group.over) scoreboardGroupOf(status, row.item, tab, mode) else row.group, chip = null, progress = null, excitement = null, tennis = null, tennisRound = null, closeGame = false,
             probablyEnded = false, listedOnly = false, noStreams = false, revealable = false,
             awaitingScore = status is GameStatus.Checking
         )

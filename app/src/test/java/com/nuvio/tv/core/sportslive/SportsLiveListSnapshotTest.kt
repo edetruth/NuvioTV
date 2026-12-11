@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.sportslive
 
+import com.nuvio.tv.core.sportslive.scores.LiveScoresRepository
 import com.nuvio.tv.data.local.SportsLiveListSnapshotStore
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.CatalogDescriptor
@@ -87,8 +88,8 @@ class SportsLiveListSnapshotTest {
         val restored = SportsLiveListSnapshots.restore(decoded, listOf(catalogA, catalogB), now)!!
         val back = restored.getValue(SportsLiveTab.LIVE_NOW).single()
         // Everything the lists read is back; the addon URL is the claimed catalog's; I2 (#1265): the addon text is not.
-        assertEquals(original.copy(meta = original.meta.copy(sourceAddonBaseUrl = null, description = null), alternates = back.alternates), back)
-        assertEquals(original.alternates.single().copy(meta = original.alternates.single().meta.copy(sourceAddonBaseUrl = null, description = null)), back.alternates.single())
+        assertEquals(original.copy(meta = original.meta.copy(sourceAddonBaseUrl = null), alternates = back.alternates), back)
+        assertEquals(original.alternates.single().copy(meta = original.alternates.single().meta.copy(sourceAddonBaseUrl = null)), back.alternates.single())
         assertEquals(SportsLiveTab.entries.toSet(), restored.keys)
     }
 
@@ -173,14 +174,16 @@ class SportsLiveListSnapshotTest {
     }
 
     @Test
-    fun `C6 a restored row has no addon text that can carry a mark, its title teams art and start stay (1265)`() {
+    fun `C6 a restored row has no addon status or rating, its title teams art start and match text stay (1265)`() {
         fun marked(it: SportsLiveItem) = it.copy(meta = it.meta.copy(description = "LIVE NOW 2-1", releaseInfo = "FT", status = "live", imdbRating = 9.1f))
         val original = marked(item("1", alternates = listOf(marked(item("1b", catalogB)))))
         val back = SportsLiveListSnapshots.restore(snapshot(original), listOf(catalogA, catalogB), now, ZoneOffset.UTC)!!
             .getValue(SportsLiveTab.LIVE_NOW).single()
         for (row in listOf(back, back.alternates.single())) {
-            assertNull(row.meta.description)
-            assertNull(row.meta.releaseInfo)
+            // r2 (Opus B2): description and release info feed score matching, the other-sport veto and bucketing, so
+            // they stay; hiding the drawn text while a row is unanswered is brief B's.
+            assertEquals("LIVE NOW 2-1", row.meta.description)
+            assertEquals("FT", row.meta.releaseInfo)
             assertNull(row.meta.status)
             assertNull(row.meta.imdbRating)
         }
@@ -190,6 +193,15 @@ class SportsLiveListSnapshotTest {
         assertEquals(original.startMs, back.startMs)
         assertEquals(original.catalogName, back.catalogName)
         assertEquals(original.sport, back.sport)
+    }
+
+    @Test
+    fun `R4 a restored row names the same sport as the fresh one so it matches no other sport's game (1265 r2)`() {
+        val handball = item("h").let { it.copy(sport = "Other Sports", meta = it.meta.copy(name = "Real Madrid vs Barcelona", genres = listOf("Other Sports"), description = "Handball - EHF Champions League")) }
+        val back = SportsLiveListSnapshots.restore(snapshot(handball), listOf(catalogA), now, ZoneOffset.UTC)!!
+            .getValue(SportsLiveTab.LIVE_NOW).single()
+        assertFalse(LiveScoresRepository.namesNoSport(handball))
+        assertEquals(LiveScoresRepository.namesNoSport(handball), LiveScoresRepository.namesNoSport(back))
     }
 
     @Test

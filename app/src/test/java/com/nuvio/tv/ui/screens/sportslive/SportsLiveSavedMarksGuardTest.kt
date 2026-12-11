@@ -89,7 +89,8 @@ class SportsLiveSavedMarksGuardTest {
 
     private fun markedRow(status: GameStatus, scoresOff: Boolean) = ScoreboardRow(
         item = pacers,
-        group = ScoreboardGroup.LIVE,
+        // r2: the group a fresh build gives the status (an ended game under Just ended, a postponed one under Not playing).
+        group = scoreboardGroupOf(status, pacers, SportsLiveTab.LIVE_NOW, if (scoresOff) ScoresMode.OFF else ScoresMode.SHOW),
         chip = ScoreChip.Live("4:12 - 4th", ChipScore(80, 88)),
         art = null,
         firstFollowed = false,
@@ -145,6 +146,8 @@ class SportsLiveSavedMarksGuardTest {
         assertFalse("$case: probably ended", row.probablyEnded)
         assertFalse("$case: listed live", row.listedOnly)
         assertFalse("$case: revealable", row.revealable)
+        // r2 (Opus B3, Gemini B1): never under Just ended or Not playing, never in their counts or the Timeline's FINAL block.
+        assertFalse("$case: group ${row.group}", row.group.over)
         assertNotEquals("$case: stage tier", MatchdayTier.LIVE, matchdayTierOf(row))
         val lines = scoreboardStatusLines(row, strings, kickoff = "7:00 PM", nowMs = NOW)
         assertFalse("$case: live line", lines.live)
@@ -156,7 +159,10 @@ class SportsLiveSavedMarksGuardTest {
     fun `C1 an unanswered row of every status under Show Hide and Off draws no mark`() {
         for (off in listOf(false, true)) {
             for (status in statuses) {
-                val row = withUnanswered(listOf(markedRow(status, off)), setOf(pacers.streamKey), all = false).single()
+                val row = withUnanswered(
+                    listOf(markedRow(status, off)), setOf(pacers.streamKey), all = false,
+                    tab = SportsLiveTab.LIVE_NOW, mode = if (off) ScoresMode.OFF else ScoresMode.SHOW
+                ).single()
                 assertNoMark(row, "$status off=$off")
                 assertEquals(0, sportsLiveGroupCounts(listOf(row))[ScoreboardGroup.LIVE] ?: 0)
             }
@@ -175,20 +181,8 @@ class SportsLiveSavedMarksGuardTest {
         assertNoMark(row, "final")
     }
 
-    @Test
-    fun `C2 a kept disk score never draws a score or LIVE even on an answered row`() {
-        val kept = board(ScoresMode.SHOW, scores = mapOf(pacers.streamKey to inPlay.copy(kept = true)))
-        val row = kept.rowOf(pacers)
-        assertTrue(row.status is GameStatus.Checking)
-        assertNoMark(row, "kept in play")
-        val keptFinal = board(
-            ScoresMode.HIDE_UNTIL_FOCUSED,
-            scores = mapOf(pacers.streamKey to final.copy(kept = true)),
-            ended = mapOf(pacers.streamKey to EndedGame(EndedSignal.FINAL, NOW - MINUTE, final.copy(kept = true)))
-        ).rowOf(pacers)
-        assertNoMark(keptFinal, "kept final")
-        assertNotEquals(ScoreboardGroup.JUST_ENDED, keptFinal.group)
-    }
+    // C2 (a score saved before the app closed draws nothing past its pre-game) is the repository's since r2: it never
+    // serves one, for every surface (LiveScoresRepositoryTest `R1` `R3`).
 
     @Test
     fun `C3 a whole board not answered counts no game live and gives Matchday no stage`() {
@@ -215,6 +209,21 @@ class SportsLiveSavedMarksGuardTest {
         val answered = board(ScoresMode.SHOW)
         assertTrue(answered.rowOf(pacers).redLive)
         assertEquals(1, sportsLiveGroupCounts(answered.rows!!)[ScoreboardGroup.LIVE])
+    }
+
+    @Test
+    fun `R6 a blanked board moves an ended row out of Just ended, and the answered build puts it back`() {
+        val ended = mapOf(pacers.streamKey to EndedGame(EndedSignal.FINAL, NOW - MINUTE, final))
+        val fresh = board(ScoresMode.SHOW, scores = mapOf(pacers.streamKey to final), ended = ended)
+        assertEquals(ScoreboardGroup.JUST_ENDED, fresh.rowOf(pacers).group)
+        val blanked = fresh.blankedForVisit()
+        blanked.rows!!.forEach { assertNoMark(it, "blanked ${it.item.meta.name}") }
+        assertEquals(0, sportsLiveGroupCounts(blanked.rows!!)[ScoreboardGroup.JUST_ENDED] ?: 0)
+        assertEquals(GameStatus.Checking(NOW - HOUR), blanked.rowOf(pacers).status)
+        // After the transition (this visit's list answered): back under Just ended.
+        val answered = board(ScoresMode.SHOW, scores = mapOf(pacers.streamKey to final), ended = ended)
+        assertEquals(ScoreboardGroup.JUST_ENDED, answered.rowOf(pacers).group)
+        assertEquals(1, sportsLiveGroupCounts(answered.rows!!)[ScoreboardGroup.JUST_ENDED])
     }
 
     @Test
