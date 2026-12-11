@@ -3,6 +3,9 @@ package com.nuvio.tv.core.sportslive.scores
 /** An ESPN scoreboard feed: `{sport}/{league}`, e.g. `basketball/nba`, `soccer/eng.1`. */
 data class EspnLeague(val sport: String, val league: String) {
     val path: String get() = "$sport/$league"
+
+    /** #1306: an NCAA board; ESPN names every one of them in its slug ("college-football", "womens-college-volleyball"). */
+    val isCollege: Boolean get() = "college" in league
 }
 
 /**
