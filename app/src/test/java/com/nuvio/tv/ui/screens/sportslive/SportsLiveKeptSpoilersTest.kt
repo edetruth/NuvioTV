@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.MainDispatcherRule
+import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveCalmOpen
 import com.nuvio.tv.core.sportslive.SportsLiveEspnStarts
 import com.nuvio.tv.core.sportslive.SportsLiveSharedBuckets
@@ -321,6 +322,32 @@ class SportsLiveKeptSpoilersTest {
         val hidden = rowOf(saved.stamp(match))
         assertEquals(ScoreChip.Hidden, hidden.chip)
         assertNull(hidden.tennis)
+    }
+
+    @Test
+    fun `I2 B1 back after 2 minutes the board drawn over the stale state holds no old LIVE mark, score or clock`() = runTest(mainDispatcherRule.dispatcher) {
+        // #1265 r2 (review B1): the stale state's board is built with every row unanswered; the ESPN copy it reads first is
+        // the one from before the absence (the screen pushes the current one later), so it must keep none of it.
+        val (viewModel, screen) = section(pushed(ScoresMode.SHOW))
+        assertTrue("precondition: the score shows", viewModel.board.value!!.showsScore())
+        screen.cancel()
+        advanceTimeBy(2 * 60_000L); runCurrent()
+        val unanswered = mutableListOf<SportsLiveBoard>()
+        val boards = mutableListOf<SportsLiveBoard>()
+        val back = backgroundScope.launch {
+            viewModel.board.collect { board -> board?.let { boards += it; if (it.unansweredAll) unanswered += it } }
+        }
+        runCurrent()
+        assertTrue("precondition: a board drawn over the stale state", unanswered.isNotEmpty())
+        unanswered.forEach { board ->
+            assertFalse("no old score or clock", board.showsScore())
+            board.rows.orEmpty().forEach { row -> assertTrue("never live: ${row.status}", row.status is GameStatus.Checking) }
+        }
+        // The state built now reads the current scores again (still in play here).
+        advanceTimeBy(3_000); runCurrent()
+        assertTrue("answered again", boards.last().showsScore())
+        back.cancel()
+        viewModel.viewModelScope.cancel()
     }
 
     private companion object {

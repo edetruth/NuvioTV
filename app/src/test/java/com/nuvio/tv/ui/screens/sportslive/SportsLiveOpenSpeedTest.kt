@@ -186,6 +186,53 @@ class SportsLiveOpenSpeedTest {
     }
 
     @Test
+    fun `I2 B2 a saved row read Checking counts as no live game until this visit's load answers`() = runTest {
+        // #1265 r2 (review B2): the tab count, the chips and Results' line count what the board calls live, never a saved row.
+        val saved = SportsLiveListSnapshot(NOW - 5 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
+        loadGate = CompletableDeferred()
+        val viewModel = newViewModel(MemoryCache(saved))
+        backgroundScope.launch { viewModel.board.collect {} }
+        runCurrent()
+        val opened = viewModel.uiState.value
+        assertTrue(opened.liveNowUnanswered)
+        assertTrue("${viewModel.liveStatus("a")}", viewModel.liveStatus("a") is GameStatus.Checking)
+        assertEquals(0, opened.liveGameCount)
+        assertEquals(0, opened.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals(0, opened.filterCounts[null] ?: 0)
+
+        loadGate!!.complete(load(listOf(item("a", isLive = true))))
+        runCurrent()
+        val answered = viewModel.uiState.value
+        assertFalse(answered.liveNowUnanswered)
+        assertEquals(1, answered.liveGameCount)
+        assertEquals(1, answered.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals(1, answered.filterCounts[null] ?: 0)
+    }
+
+    @Test
+    fun `I2 B2 a browsed row the visit load dropped counts as no live game, N new then lists the load's own`() = runTest {
+        val saved = SportsLiveListSnapshot(NOW - 5 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
+        loadGate = CompletableDeferred()
+        val viewModel = newViewModel(MemoryCache(saved))
+        backgroundScope.launch { viewModel.board.collect {} }
+        runCurrent()
+        viewModel.setBrowsing(true)
+        loadGate!!.complete(load(listOf(item("b", isLive = true))))
+        runCurrent()
+        val kept = viewModel.uiState.value
+        assertEquals(setOf(item("a", isLive = true).streamKey), kept.liveNowUnansweredKeys)
+        assertEquals(0, kept.liveGameCount)
+        assertEquals(0, kept.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals(0, kept.filterCounts[null] ?: 0)
+
+        viewModel.showNewRows()
+        runCurrent()
+        assertEquals(listOf("b"), viewModel.uiState.value.visibleItems.map { it.id })
+        assertEquals(1, viewModel.uiState.value.liveGameCount)
+        assertEquals(1, viewModel.uiState.value.filterCounts[null] ?: 0)
+    }
+
+    @Test
     fun `B5 Updating shows in the Updated slot while unanswered rows show and the load runs (T11)`() = runTest {
         // Over 5 min old: before I2 the header read "Updated <time>" here.
         val saved = SportsLiveListSnapshot(NOW - 6 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
