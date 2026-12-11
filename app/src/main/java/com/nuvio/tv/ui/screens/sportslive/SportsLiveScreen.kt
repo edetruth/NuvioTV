@@ -798,8 +798,7 @@ private fun SportsLiveContent(
     // holding the main thread.
     // Channels (phase 2): a board of the view shown, the tab's sections or a browse kind.
     val channelViewKey = SportsLiveChannelSummary.viewKey(channelBrowse).takeIf { uiState.selectedTab == SportsLiveTab.CHANNELS }
-    // #610: back after more than 90 s, Live now's kept board never shows its old marks; I2 (#1265): the board of that
-    // state rebuilt with every row Checking shows at once (sportsLiveBoardDrawable).
+    // #610, I2 (#1265): back after more than 90 s only a board with every row Checking draws ([sportsLiveBoardDrawable]).
     val clockNowMs = System.currentTimeMillis()
     val staleLiveNow = sportsLiveStaleLiveNow(uiState, clockNowMs)
     val shownBoard = board?.takeIf {
