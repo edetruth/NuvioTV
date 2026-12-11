@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive.preview
 
+import com.nuvio.tv.ui.screens.sportslive.dual.dualItem
+import com.nuvio.tv.ui.screens.sportslive.dual.dualStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -90,5 +92,87 @@ class MainCardPreviewTest {
         assertTrue(mainCardPreviewSpokenWithSound(MainCardPreviewPlay.SOUND))
         assertFalse(mainCardPreviewSpokenWithSound(MainCardPreviewPlay.MUTED))
         assertFalse(mainCardPreviewSpokenWithSound(MainCardPreviewPlay.POSTER))
+    }
+
+    private val card = dualItem("main")
+    private val other = dualItem("other")
+    private val stream = dualStream("main")
+
+    @Test
+    fun `r2 case 1 the video box is mounted under the poster before the first frame`() {
+        // Gemini BLOCK 1: with no surface the first frame never comes, so sound played with no video.
+        assertEquals(MainCardVideo.COVERED, mainCardVideoOf(SportsLivePreviewState.Playing(card, stream, rendering = false), card))
+    }
+
+    @Test
+    fun `r2 case 2 the video shows from the first frame and goes when the preview stops`() {
+        assertEquals(MainCardVideo.SHOWING, mainCardVideoOf(SportsLivePreviewState.Playing(card, stream, rendering = true), card))
+        assertEquals(MainCardVideo.NONE, mainCardVideoOf(SportsLivePreviewState.Idle, card))
+        assertEquals(MainCardVideo.NONE, mainCardVideoOf(SportsLivePreviewState.Resolving(card), card))
+        assertEquals(MainCardVideo.NONE, mainCardVideoOf(SportsLivePreviewState.NoStream(card), card))
+        assertEquals(MainCardVideo.NONE, mainCardVideoOf(SportsLivePreviewState.Playing(card, stream, rendering = true), null))
+    }
+
+    @Test
+    fun `r2 case 3 another card's preview is never drawn on the main card`() {
+        assertEquals(MainCardVideo.NONE, mainCardVideoOf(SportsLivePreviewState.Playing(other, stream, rendering = false), card))
+        assertEquals(MainCardVideo.NONE, mainCardVideoOf(SportsLivePreviewState.Playing(other, stream, rendering = true), card))
+    }
+
+    @Test
+    fun `r2 case 4 the video box takes the stage's height, never the width`() {
+        // Gemini BLOCK 2 and Opus 1: in a LazyColumn item fillMaxHeight is unbounded, so 16 by 9 from the width grew the card.
+        val root = java.io.File("src/main/java/com/nuvio/tv/ui/screens/sportslive/matchday")
+        val video = root.resolve("MatchdayStagePreview.kt").readText()
+        assertTrue("16 by 9 solved from the height", Regex("""aspectRatio\(16f / 9f, matchHeightConstraintsFirst = true\)""").containsMatchIn(video))
+        val screen = root.resolve("MatchdayScreen.kt").readText()
+        assertTrue("the video sits in a box the stage's own size", Regex("""Box\(Modifier\.matchParentSize\(\)\)\s*\{\s*MatchdayStageVideo\(""").containsMatchIn(screen))
+    }
+
+    private fun free(
+        stageFocused: Boolean = true,
+        gridOpen: Boolean = false,
+        windowFocused: Boolean = true,
+        playHostIdle: Boolean = true,
+        holdOkSheet: Boolean = false
+    ) = mainCardStageFree(stageFocused, gridOpen, windowFocused, playHostIdle, holdOkSheet)
+
+    @Test
+    fun `r2 case 5 the focused main card with nothing over it may preview`() {
+        assertTrue(free())
+    }
+
+    @Test
+    fun `r2 case 6 a dialog window over Matchday stops the preview`() {
+        // Stream picker, Resolving dialog, menus and sheets are Dialog windows: the screen's window loses focus, the card keeps it.
+        assertFalse(free(windowFocused = false))
+    }
+
+    @Test
+    fun `r2 case 7 OK on the card stops the preview while the play host works`() {
+        // OK before the first frame or with Let me choose: no hand-over, so the preview must not keep playing behind the dialog.
+        assertFalse(free(playHostIdle = false))
+    }
+
+    @Test
+    fun `r2 case 8 the Hold OK sheet stops the preview`() {
+        assertFalse(free(holdOkSheet = true))
+    }
+
+    @Test
+    fun `r2 case 9 focus off the card or the grid open stops it, and it may play again once everything closes`() {
+        assertFalse(free(stageFocused = false))
+        assertFalse(free(gridOpen = true))
+        // After each overlay closes, with the card still focused: free again (the controller settles afresh).
+        assertTrue(free(windowFocused = true, playHostIdle = true, holdOkSheet = false, gridOpen = false))
+    }
+
+    @Test
+    fun `r2 case 10 an obscured stage releases the player, a settling card only stops it`() {
+        assertEquals(MainCardPlayer.PLAY, mainCardPlayerAction(playing = true, stageFree = true))
+        assertEquals(MainCardPlayer.STOP, mainCardPlayerAction(playing = false, stageFree = true))
+        assertEquals(MainCardPlayer.RELEASE, mainCardPlayerAction(playing = false, stageFree = false))
+        // Obscured wins even if a Playing state has not caught up yet.
+        assertEquals(MainCardPlayer.RELEASE, mainCardPlayerAction(playing = true, stageFree = false))
     }
 }
