@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.sportslive
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
@@ -12,20 +15,28 @@ import kotlinx.coroutines.test.runTest
  * fast instead of hanging the suite.
  */
 internal object PanelTests {
-    private val opened = ThreadLocal.withInitial { mutableListOf<SportsLiveZapViewModel>() }
+    private val opened = ThreadLocal.withInitial { mutableListOf<ViewModel>() }
+
+    private fun openedList(): MutableList<ViewModel> = opened.get()!!
 
     /** Opens [viewModel]'s panel and has [runPanelTest] close it at the end. */
     fun open(viewModel: SportsLiveZapViewModel) {
-        opened.get() += viewModel
+        openedList() += viewModel
         viewModel.openPanel()
     }
 
-    fun forget() = opened.get().clear()
+    /** Registers [viewModel] for end-of-test cleanup without opening its panel. */
+    fun track(viewModel: ViewModel) {
+        openedList() += viewModel
+    }
+
+    fun forget() = openedList().clear()
 
     fun closeAll() {
-        val panels = opened.get().toList()
-        opened.get().clear()
-        panels.forEach { it.closePanel() }
+        val panels = openedList().toList()
+        openedList().clear()
+        panels.filterIsInstance<SportsLiveZapViewModel>().forEach { runCatching { it.closePanel() } }
+        panels.forEach { it.clearForTest() }
     }
 }
 
@@ -38,5 +49,19 @@ internal fun runPanelTest(dispatcher: TestDispatcher, body: suspend TestScope.()
         } finally {
             PanelTests.closeAll()
         }
+    }
+}
+
+/**
+ * Cancels this ViewModel's scope so a repeating loop cannot keep runTest's final idle pass alive after the test body ends.
+ * Cancels [viewModelScope] directly and also invokes [ViewModel.clear] (protected) so [SportsLiveZapViewModel.onCleared]
+ * runs and releases its own resources.
+ */
+internal fun ViewModel.clearForTest() {
+    runCatching { viewModelScope.cancel() }
+    runCatching {
+        val clear = ViewModel::class.java.getDeclaredMethod("clear")
+        clear.isAccessible = true
+        clear.invoke(this)
     }
 }
