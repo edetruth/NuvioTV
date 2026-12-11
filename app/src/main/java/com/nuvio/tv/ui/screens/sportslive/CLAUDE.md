@@ -27,7 +27,7 @@ How to use this note (live.36, #1105):
 ## Spoilers, reveal and replay gate in views
 | Piece | file:symbol | Use it for | Never | Guard test |
 |---|---|---|---|---|
-| Replay gate | `SportsLiveReplayGate.kt:SportsLiveReplayGate.hides/hidesForAnyProfile` (`sportsLiveExcluded` in `SportsLiveReplayExclude.kt`) | hide a replay whose result the profile hides, outside the section | own title test in Search/Library/Home | SportsLiveSingleSourceGuardTest 04 |
+| Replay gate | `SportsLiveReplayGate.kt:SportsLiveReplayGate.hides/hidesForAnyProfile` (`sportsLiveExcluded` in `SportsLiveReplayExclude.kt`; art and hero scenes a screen keeps: `SportsLiveHeldArt`, `SportsLiveSettledScene` there) | hide a replay whose result the profile hides, outside the section | own title test in Search/Library/Home | SportsLiveSingleSourceGuardTest 04 |
 | Player mask | `SportsLiveExtraSources.kt:isMaskedInPlayer/masked` | the mask the player opened with; others read the gate | read the gate in the player or the mask elsewhere | SportsLivePlayerMaskGuardTest |
 | Reveal-gated load | `SportsLiveRevealGate.kt:revealGatedLoad` | Game, Team, Player card pages load only when allowed | load a page before the gate | SportsLiveSingleSourceGuardTest 05 |
 | Behind live (player) | `core ScoreWatch.isBehind/playerMode` via the player view model | scores while behind live | raw Scores setting in `SportsLive*ViewModel` | SportsLiveBehindLiveGuardTest |

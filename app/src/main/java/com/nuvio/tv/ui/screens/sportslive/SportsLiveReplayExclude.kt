@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -544,7 +545,42 @@ class SportsLiveSettledScene<T : Any>(
         value = scene
         settledAt = scene?.let { stamp() }
     }
+
+    /** #1281 r2 B1: settles [scene] (as `ref[0] = scene`) and returns what of it may be shown now (`ref[0]`). */
+    fun settle(scene: T?): T? {
+        this[0] = scene
+        return this[0]
+    }
 }
+
+/**
+ * #1281 r2 (review B2): a [SportsLiveSettledScene] whose every judgement also reads [changes] (the gate's change count as
+ * Compose state), so a composable or a derivedStateOf around a read is judged again on a gate change instead of keeping
+ * the scene it cached before.
+ */
+fun <T : Any> sportsLiveSettledScene(
+    changes: State<Long>,
+    key: (T) -> Any?,
+    stamp: () -> SportsLiveReplayGate.Stamp = SportsLiveReplayGate::stamp
+): SportsLiveSettledScene<T> = SportsLiveSettledScene(key) {
+    changes.value
+    stamp()
+}
+
+/** [sportsLiveSettledScene] for a composable, on the gate's changes. */
+@Composable
+fun <T : Any> rememberSportsLiveSettledScene(key: (T) -> Any?): SportsLiveSettledScene<T> {
+    val changes = SportsLiveReplayGate.changes.collectAsState()
+    return remember { sportsLiveSettledScene(changes, key) }
+}
+
+/**
+ * #1281 r2 (review B1): [value] a composable keeps showing when nothing newer comes (Modern Home's hero title while the
+ * focus pages fast), shown only while it was settled under the gate's current answers; after a gate change the same
+ * value is not shown again until another one came.
+ */
+@Composable
+fun <T : Any> sportsLiveSettledValue(value: T?): T? = rememberSportsLiveSettledScene<T> { it }.settle(value)
 
 /** HeroBackdropState's last shown art ([url], kept under [stamp]) only while no gate change came since (claim 1). */
 fun sportsLiveArtStillShown(url: String?, stamp: SportsLiveReplayGate.Stamp?): String? =

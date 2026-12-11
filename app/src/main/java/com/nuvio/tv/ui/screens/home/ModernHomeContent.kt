@@ -933,7 +933,7 @@ fun ModernHomeContent(
                     )
                 }
             }
-            val stableHeroRef = remember { com.nuvio.tv.ui.screens.sportslive.SportsLiveSettledScene<ModernHeroSceneState>({ it.preview to it.heroBackdrop }) } // Fork #1281: no settled hero kept across a gate change
+            val stableHeroRef = com.nuvio.tv.ui.screens.sportslive.rememberSportsLiveSettledScene<ModernHeroSceneState> { it.preview to it.heroBackdrop } // Fork #1281: no settled hero kept across a gate change (reads observe the gate)
             val latestLiveHeroSceneState = rememberUpdatedState(liveHeroSceneState)
 
             val heroSceneStateLambda = remember {
