@@ -68,6 +68,30 @@ object SportsLiveCalmOpen {
         return !(readyOver && recent)
     }
 
+    /**
+     * I2 (#1265): Live now unwatched this long (player, screensaver, another screen) starts a new visit ([newVisit]): what
+     * it shows must be answered again. The same 90 s past which a kept Live now board was not drawn (#610).
+     */
+    const val NEW_VISIT_MS = 90_000L
+
+    /**
+     * I2 (#1265): a load this much older than the visit start still answers for its rows ([answered]): the repository's
+     * own reuse window and Live now's refresh cadence (`SportsLiveRepositoryImpl.CACHE_MS`, the view model's
+     * `RETURN_STALE_MS`, both private to their layers), so a list that age is what the screen shows mid-visit anyway.
+     */
+    const val ANSWER_WINDOW_MS = 3 * 60_000L
+
+    /** I2 (#1265): true when Live now unwatched for [unwatchedMs] comes back as a new visit ([NEW_VISIT_MS] or more). */
+    fun newVisit(unwatchedMs: Long): Boolean = unwatchedMs >= NEW_VISIT_MS
+
+    /**
+     * I2 (#1265): whether the load loaded at [loadedAtMs] answers for its rows in the visit started at [visitStartMs]: at
+     * most [ANSWER_WINDOW_MS] before the start. Null (the saved copy, no load of this visit): never; its rows read
+     * Checking ([savedAs]).
+     */
+    fun answered(loadedAtMs: Long?, visitStartMs: Long): Boolean =
+        loadedAtMs != null && loadedAtMs >= visitStartMs - ANSWER_WINDOW_MS
+
     /** O (live.25): Live now unwatched this long comes back as a fresh open ([longAbsence]). */
     const val LONG_ABSENCE_MS = 10 * 60_000L
 

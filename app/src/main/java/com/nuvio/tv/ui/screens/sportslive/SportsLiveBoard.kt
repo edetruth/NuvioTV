@@ -94,7 +94,15 @@ data class SportsLiveBoardInputs(
     /** live.29 step 6: Live now's statuses from the truth pass (the ESPN-first list), by card key; empty under classic. */
     val truth: Map<String, GameStatus> = emptyMap(),
     /** live.29 step 6: why each of them reads so ([SportsLiveTruthRows.why]); empty under classic. */
-    val why: Map<String, WhyCode> = emptyMap()
+    val why: Map<String, WhyCode> = emptyMap(),
+    /**
+     * I2 (#1265): Live now's rows this visit's add-on list has not answered yet, by card key ([SportsLiveCalmOpen.answered]):
+     * r3, their status is gated in the build ([groupPanelRows], [com.nuvio.tv.core.sportslive.savedAs]), no "No streams".
+     * Empty: all answered.
+     */
+    val unanswered: Set<String> = emptySet(),
+    /** I2 (#1265): no row is answered yet (the saved list, or a board kept from before this visit). */
+    val unansweredAll: Boolean = false
 )
 
 /**
@@ -246,10 +254,12 @@ data class SportsLiveBoard(
             val scores = inputs.scores
             // Live now (J2): its games come in importance order, kept inside each status group.
             val liveNow = tab == SportsLiveTab.LIVE_NOW
+            // I2 (#1265 r3): "No streams" comes from ended verdicts, which may be estimates: not on an unanswered row.
+            val noStreams = if (inputs.unansweredAll) emptySet() else inputs.noStreams - inputs.unanswered
             val builtRows = if (liveNow && inputs.moreLive.isNotEmpty()) {
                 // #215: More live's games ESPN confirmed it does not have read "Listed live" too; its listings that are
                 // no game already show no LIVE unless ESPN has them in play (H), so this never touches them.
-                moreLiveRows(inputs.items, inputs.moreLive, inputs.otherEvents, scores, inputs.clockMs, inputs.truth)
+                moreLiveRows(inputs.items, inputs.moreLive, inputs.otherEvents, scores, inputs.clockMs, inputs.truth, inputs.unanswered, inputs.unansweredAll)
                     .let { built -> withListedLive(built, scoresOn = scores.mode != null && scores.mode != ScoresMode.OFF, unmatched = inputs.unmatched) }
                     .let { built -> withAwaitingScore(built, inputs.awaiting) }
             } else if (isScoreboard(tab)) {
@@ -268,8 +278,10 @@ data class SportsLiveBoard(
                     },
                     excitement = inputs.excitement,
                     keepOrder = liveNow,
-                    truth = if (liveNow) inputs.truth else emptyMap()
-                ).map { row -> if (row.item.streamKey in inputs.noStreams) row.copy(noStreams = true) else row }
+                    truth = if (liveNow) inputs.truth else emptyMap(),
+                    unanswered = inputs.unanswered,
+                    unansweredAll = inputs.unansweredAll
+                ).map { row -> if (row.item.streamKey in noStreams) row.copy(noStreams = true) else row }
                     .let { built -> withListedLive(built, scoresOn = scores.mode != null && scores.mode != ScoresMode.OFF, unmatched = inputs.unmatched) }
                     .let { built -> withAwaitingScore(built, inputs.awaiting) }
                     .let { built -> if (tab == SportsLiveTab.UPCOMING) withBigGames(built, scores.scores, inputs.standings) else built }
@@ -324,7 +336,10 @@ internal fun moreLiveRows(
     scores: SportsLiveBoardScores,
     nowMs: Long,
     /** live.29 step 6: the truth pass's statuses (the ESPN-first list); empty under classic. */
-    truth: Map<String, GameStatus> = emptyMap()
+    truth: Map<String, GameStatus> = emptyMap(),
+    /** I2 (#1265 r3): as [scoreboardRows]' (gated in [groupPanelRows]). */
+    unanswered: Set<String> = emptySet(),
+    unansweredAll: Boolean = false
 ): List<ScoreboardRow> {
     val index = items.withIndex().associate { (i, item) -> item.streamKey to i }
     return scoreboardRows(
@@ -335,7 +350,9 @@ internal fun moreLiveRows(
         revealed = scores.revealed,
         nowMs = nowMs,
         keepOrder = true,
-        truth = truth
+        truth = truth,
+        unanswered = unanswered,
+        unansweredAll = unansweredAll
     ).sortedBy { index[it.item.streamKey] ?: Int.MAX_VALUE }.map { row ->
         val key = row.item.streamKey
         val status = row.status
@@ -495,7 +512,7 @@ internal class SportsLiveBoardCache(
         const val MAX_VIEWS = 8
 
         /** Live now's kept board shows at once only this long after it was built ([instantFor]): one poll and a bit. */
-        const val LIVE_MAX_AGE_MS = 90_000L
+        const val LIVE_MAX_AGE_MS = com.nuvio.tv.core.sportslive.SportsLiveCalmOpen.NEW_VISIT_MS
 
         // Live now's More live view is a view of its own: its board never shows (or lends rows) for the main list.
         fun viewOf(inputs: SportsLiveBoardInputs): String = viewOf(

@@ -1989,7 +1989,8 @@ class LiveScoresRepositoryTest {
         val looking = collect(repo)
         repo.track(SECTION, listOf(pacersCard))
         runCurrent()
-        assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        // r2 (#1265): an in-play copy from disk is never drawn; it still counts as matched for the watched hold below.
+        assertTrue(pacersCard.streamKey !in repo.scores.value)
         // Warm start: the card plays from its kept score, and a page opens over the mini player before ESPN answers.
         watching.watch("mini", setOf(pacersCard.streamKey), "addon-a")
         runCurrent()
@@ -2106,7 +2107,7 @@ class LiveScoresRepositoryTest {
     private fun keptFile() = TeamLogoFile(java.io.File(java.nio.file.Files.createTempDirectory("kept").toFile(), "last_scores.json"))
 
     @Test
-    fun `the scores last shown are kept and drawn on a reopen until the feed answers`() = runTest {
+    fun `R1 the scores last shown are kept on disk, and an in-play one draws nothing on a reopen until the feed answers (1265 r2)`() = runTest {
         val file = keptFile()
         val key = pacersCard.streamKey
         provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48, "Q2 5:00"))) }
@@ -2129,16 +2130,47 @@ class LiveScoresRepositoryTest {
         collect(second)
         second.track(SECTION, listOf(pacersCard))
         runCurrent()
-        assertEquals(50, second.scores.value.getValue(key).homeScore)
-        assertTrue(second.scores.value.getValue(key).kept)
-        // Score only: the kept clock may be minutes old (review A4).
-        assertNull(second.scores.value.getValue(key).clockText)
+        // I2 (#1265 r2): saved data past its pre-game: no score, attachment or spine status on any surface.
+        assertTrue(key !in second.scores.value)
+        assertTrue(key !in second.attachments.value)
+        assertTrue(key !in second.spineStatus.value)
         // ...then the fresh one, first seen, at once.
         provider.gate = null
         gate.complete(Unit)
         runCurrent()
         assertEquals(55, second.scores.value.getValue(key).homeScore)
         assertEquals("Q3 9:00", second.scores.value.getValue(key).clockText)
+    }
+
+    @Test
+    fun `R2 K7 a pre-game score saved before the app closed is not drawn on a reopen either (1265 r3)`() = runTest {
+        val file = keptFile()
+        val base = ms("2026-11-15T19:00:00Z")
+        file.write(KeptScores.encode(mapOf(pacersCard.streamKey to game(ScoreState.PRE)), base - 60_000L))
+        provider.gate = CompletableDeferred()
+        val repo = repository("2026-11-15T19:00:00Z", keptFile = file)
+        collect(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        // r3: a copy read from disk is saved data whatever its state; ESPN's first answer of this session draws it.
+        assertTrue(repo.scores.value.isEmpty())
+        assertTrue(repo.spineStatus.value.isEmpty())
+        assertTrue(repo.attachments.value.isEmpty())
+    }
+
+    @Test
+    fun `R3 a final saved before the app closed is never served, so no surface reads it as ended (1265 r2)`() = runTest {
+        val file = keptFile()
+        val base = ms("2026-11-15T19:00:00Z")
+        file.write(KeptScores.encode(mapOf(pacersCard.streamKey to game(ScoreState.POST, 110, 100, "Final")), base - 60_000L))
+        provider.gate = CompletableDeferred()
+        val repo = repository("2026-11-15T19:00:00Z", keptFile = file)
+        collect(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+        assertTrue(repo.spineStatus.value.isEmpty())
+        assertTrue(repo.attachments.value.isEmpty())
     }
 
     @Test
@@ -2182,17 +2214,21 @@ class LiveScoresRepositoryTest {
 
     @Test
     fun `a kept score is drawn for one poll at most when the feed never answers`() = runTest {
-        val file = keptFile()
-        val base = ms("2026-11-15T19:00:00Z")
-        file.write(KeptScores.encode(mapOf(pacersCard.streamKey to game(ScoreState.IN, 50, 48, "Q2 5:00")), base - 60_000L))
-        provider.gate = CompletableDeferred()
-        val repo = repository("2026-11-15T19:00:00Z", keptFile = file)
+        // r3 (#1265): a copy kept this session (a card untracked and tracked again); one read from disk is never drawn.
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48, "Q2 5:00"))) }
+        val repo = repository("2026-11-15T19:00:00Z")
         collect(repo)
         repo.track(SECTION, listOf(pacersCard))
         runCurrent()
-        assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        repo.untrack(SECTION)
+        runCurrent()
+        advanceTimeBy(90_000L); runCurrent()
+        provider.gate = CompletableDeferred()
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(repo.scores.value.getValue(pacersCard.streamKey).kept)
         advanceTimeBy(ScoreCadence.LIVE_MS); runCurrent()
-        assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        assertTrue(pacersCard.streamKey in repo.scores.value)
         advanceTimeBy(2); runCurrent()
         assertTrue(pacersCard.streamKey !in repo.scores.value)
     }
@@ -2201,7 +2237,8 @@ class LiveScoresRepositoryTest {
     fun `a kept score is not drawn when older than 2 minutes, for another game, or for the game being watched`() = runTest {
         val base = ms("2026-11-15T19:00:00Z")
         val lakers = item("Los Angeles Lakers at Phoenix Suns", "Basketball", "2026-11-15T20:30:00Z")
-        val shown = mapOf(pacersCard.streamKey to game(ScoreState.IN, 50, 48), lakers.streamKey to game(ScoreState.IN, 50, 48))
+        // r2 (#1265): pre-game copies (an in-play one from disk is never drawn at all).
+        val shown = mapOf(pacersCard.streamKey to game(ScoreState.PRE), lakers.streamKey to game(ScoreState.PRE))
         provider.gate = CompletableDeferred()
 
         val old = keptFile().apply { write(KeptScores.encode(shown, base - KeptScores.MAX_AGE_MS - 1)) }
@@ -2222,13 +2259,12 @@ class LiveScoresRepositoryTest {
         runCurrent()
         assertTrue(repo.scores.value.isEmpty())
         assertTrue(repo.watchedScores.value.isEmpty())
-        // Another game playing: the Pacers' kept score is drawn.
+        // Another game playing: r3 (#1265), a copy read from disk is still not drawn.
         watching.watch("player", setOf("another card"), "addon-a")
         runCurrent()
         repo.track(SECTION, listOf(lakers, pacersCard))
         runCurrent()
-        assertEquals(setOf(pacersCard.streamKey), repo.scores.value.keys)
-        assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+        assertTrue(repo.scores.value.isEmpty())
     }
 
     @Test
@@ -2248,21 +2284,18 @@ class LiveScoresRepositoryTest {
         runCurrent()
         // Settings not read yet: nothing at all.
         assertTrue(repo.scores.value.isEmpty())
-        // Read with "hide my teams' scores" and the 76ers followed: their game stays hidden, the other one shows.
+        // Read with "hide my teams' scores" and the 76ers followed: r2 (#1265), in-play copies from disk are never drawn,
+        // hidden or not.
         val followed = listOf(com.nuvio.tv.domain.model.FollowedTeam(name = "Philadelphia 76ers", sport = "Basketball"))
         protection.emit(SpoilerProtection(myTeams = true, followed = followed))
         runCurrent()
-        assertTrue(repo.scores.value.getValue(pacersCard.streamKey).spoilerProtected)
-        repo.scores.value.getValue(lakers.streamKey).let {
-            assertFalse(it.spoilerProtected)
-            assertEquals(20, it.homeScore)
-        }
+        assertTrue(repo.scores.value.isEmpty())
     }
 
     @Test
     fun `kept scores belong to their profile`() = runTest {
         val base = ms("2026-11-15T19:00:00Z")
-        val file = keptFile().apply { write(KeptScores.encode(mapOf(pacersCard.streamKey to game(ScoreState.IN, 50, 48)), base - 60_000L, profile = 2)) }
+        val file = keptFile().apply { write(KeptScores.encode(mapOf(pacersCard.streamKey to game(ScoreState.PRE)), base - 60_000L, profile = 2)) }
         provider.gate = CompletableDeferred()
         val profile = MutableStateFlow<Int?>(1)
         val repo = repository("2026-11-15T19:00:00Z", keptFile = file, profile = profile)
@@ -2276,7 +2309,77 @@ class LiveScoresRepositoryTest {
         runCurrent()
         repo.track(SECTION, listOf(pacersCard, item("Los Angeles Lakers at Phoenix Suns", "Basketball", "2026-11-15T20:30:00Z")))
         runCurrent()
+        // r3 (#1265): not drawn for that profile either: a copy read from disk is never drawn.
+        assertTrue(pacersCard.streamKey !in repo.scores.value)
+    }
+
+    /** A copy kept this session (r4, #1265): the card answered, was untracked for [gapMs], and is tracked again before ESPN answers. */
+    private fun TestScope.keptThisSession(repo: LiveScoresRepository, gapMs: Long = 90_000L) {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48, "Q2 5:00"))) }
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        repo.untrack(SECTION)
+        runCurrent()
+        advanceTimeBy(gapMs); runCurrent()
+        provider.gate = CompletableDeferred()
+    }
+
+    @Test
+    fun `r4 a kept score of this session is served score only, and not after 2 minutes`() = runTest {
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        keptThisSession(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        val shown = repo.scores.value.getValue(pacersCard.streamKey)
+        assertTrue(shown.kept)
+        assertEquals(50, shown.homeScore)
+        assertNull(shown.clockText)
+        repo.untrack(SECTION)
+        runCurrent()
+        // Older than 2 minutes: gone.
+        advanceTimeBy(KeptScores.MAX_AGE_MS); runCurrent()
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+    }
+
+    @Test
+    fun `r4 a kept score of this session is not drawn for the game being watched, and is for another game playing`() = runTest {
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        keptThisSession(repo)
+        watching.watch("player", setOf(pacersCard.streamKey), "addon-a")
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+        assertTrue(repo.watchedScores.value.isEmpty())
+        watching.watch("player", setOf("another card"), "addon-a")
+        runCurrent()
+        repo.untrack(SECTION)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
         assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+    }
+
+    @Test
+    fun `r4 a kept score of this session stays hidden for my teams, and goes with a profile switch`() = runTest {
+        val protection = kotlinx.coroutines.flow.MutableStateFlow(SpoilerProtection())
+        val profile = MutableStateFlow<Int?>(1)
+        val repo = repository("2026-11-15T19:00:00Z", protection = protection, profile = profile)
+        collect(repo)
+        runCurrent()
+        keptThisSession(repo)
+        val followed = listOf(com.nuvio.tv.domain.model.FollowedTeam(name = "Philadelphia 76ers", sport = "Basketball"))
+        protection.value = SpoilerProtection(myTeams = true, followed = followed)
+        runCurrent()
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(repo.scores.value.getValue(pacersCard.streamKey).spoilerProtected)
+        // The profile before's copy goes with the switch.
+        profile.value = 2
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
     }
 
     /** Runs its work at once, or (#256) holds it while [holding] until [release]: a file read in progress. */

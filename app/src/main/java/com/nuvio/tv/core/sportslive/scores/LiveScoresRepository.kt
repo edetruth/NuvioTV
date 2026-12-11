@@ -493,7 +493,8 @@ class LiveScoresRepository internal constructor(
     /** When "Retry now" last fetched. */
     private var lastRetryAt: Long? = null
     /** A card's last score shown ([at]), kept for a re-track (live.23); [servedAt]: when it was first drawn again. */
-    private class KeptCard(val snapshot: ScoreSnapshot, val at: Long, var servedAt: Long? = null)
+    /** [fromDisk]: read back from [keptFile] (saved before the app closed), not kept this session when a card was untracked. */
+    private class KeptCard(val snapshot: ScoreSnapshot, val at: Long, var servedAt: Long? = null, val fromDisk: Boolean = false)
 
     /**
      * The scores kept for a re-track (live.23), by card key: read back from [keptFile] at start, and each card's last
@@ -569,7 +570,7 @@ class LiveScoresRepository internal constructor(
                             lastDelayed = emptyMap()
                             keptPending = null
                             read?.takeIf { it.profile == pid }?.let { copy ->
-                                copy.games.forEach { (key, snapshot) -> kept[key] = KeptCard(snapshot, copy.savedAt) }
+                                copy.games.forEach { (key, snapshot) -> kept[key] = KeptCard(snapshot, copy.savedAt, fromDisk = true) }
                             }
                             output.value = emptyMap()
                             watchedOutput.value = emptyMap()
@@ -2201,6 +2202,8 @@ class LiveScoresRepository internal constructor(
      * first served, and none of a game being watched (its picture runs behind; it keeps the delay's first-seen hold).
      * A live game's kept score is drawn without its clock, scorers and situation (live.23 review A4): it may be minutes
      * old, so only the score shows until the first fresh answer.
+     * I2 (#1265 r3): a copy read from disk is never served, whatever its state: it is saved data (no score, LIVE, final,
+     * start, attachment or spine status from it on any surface); it still counts for the watched hold and runs out like the others.
      */
     private fun keptServedLocked(watched: Set<String>): Map<String, ScoreSnapshot> {
         if (keptShown.isEmpty()) return emptyMap()
@@ -2213,6 +2216,7 @@ class LiveScoresRepository internal constructor(
                 kept -= key
                 continue
             }
+            if (keptCard.fromDisk) continue
             served[key] = keptCard.snapshot.let { s ->
                 if (s.state == ScoreState.IN) s.copy(kept = true, clockText = null, scorers = emptyList(), situation = null) else s.copy(kept = true)
             }

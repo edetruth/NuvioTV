@@ -110,7 +110,8 @@ class SportsLiveOpenSpeedTest {
 
     @Test
     fun `Live now waits for the first load up to the hold, then shows the last list, and later rows wait for N new`() = runTest {
-        val savedAt = NOW - 20 * MINUTE
+        // I2 (#1265): under 10 min old, so its live row comes back (an older one is dropped at restore).
+        val savedAt = NOW - 5 * MINUTE
         // On the device: no addon URL (it comes from the claimed catalog).
         val saved = SportsLiveListSnapshot(savedAt, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
         loadGate = CompletableDeferred()
@@ -147,7 +148,7 @@ class SportsLiveOpenSpeedTest {
 
     @Test
     fun `a first load that lands within the hold shows at once, whole`() = runTest {
-        val saved = SportsLiveListSnapshot(NOW - 20 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("old", isLive = true).copy(addonBaseUrl = ""))))
+        val saved = SportsLiveListSnapshot(NOW - 5 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("old", isLive = true).copy(addonBaseUrl = ""))))
         loadGate = CompletableDeferred()
         val viewModel = newViewModel(MemoryCache(saved))
         runCurrent()

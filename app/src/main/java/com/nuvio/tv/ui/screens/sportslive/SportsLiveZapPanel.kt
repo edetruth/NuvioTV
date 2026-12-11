@@ -4,6 +4,7 @@ import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.core.sportslive.EndedGame
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.confirmedLive
+import com.nuvio.tv.core.sportslive.savedAs
 import com.nuvio.tv.core.sportslive.SportsLiveCarriers
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
@@ -257,7 +258,14 @@ internal fun groupPanelRows(
      * #1063: what is drawn (the player's mode, Never show while behind live): the chip, teams and score only. [mode] is
      * the real Scores setting, the one the status reads, so pausing never changes a game's status.
      */
-    shown: ScoresMode? = mode
+    shown: ScoresMode? = mode,
+    /**
+     * I2 (#1265 r3): rows this visit's add-on list has not answered yet, by card key (every row when [unansweredAll]):
+     * their status reads [savedAs] (Checking for one built from the listing alone) before group, chip, sort and counts,
+     * so every field derived from it follows. Empty by default: the in-player panel and the dual picker are unchanged.
+     */
+    unanswered: Set<String> = emptySet(),
+    unansweredAll: Boolean = false
 ): List<ZapPanelRow> {
     class Entry(val row: ZapPanelRow, val startMs: Long?, val index: Int, val rank: Int)
     val entries = items.mapIndexed { index, item ->
@@ -270,7 +278,9 @@ internal fun groupPanelRows(
         // Hide until focused keeps only its score hidden (the chip).
         val truthStatus = truth[item.streamKey]
         val statusSnapshot = tracked.takeIf { mode != null && mode != ScoresMode.OFF }
-        val status = truthStatus ?: GameStatus.of(item, statusSnapshot, endedGame, nowMs, listedLive && item.streamKey !in unconfirmed)
+        val listed = truthStatus ?: GameStatus.of(item, statusSnapshot, endedGame, nowMs, listedLive && item.streamKey !in unconfirmed)
+        val gated = unansweredAll || item.streamKey in unanswered
+        val status = if (gated) savedAs(listed, item.startMs?.takeIf { item.startHasTimeOfDay }) else listed
         val group = panelGroupOf(status)
         val start = when (status) {
             is GameStatus.StartingSoon -> status.startMs
@@ -281,7 +291,11 @@ internal fun groupPanelRows(
         }
         // A truth row's chip: only the very game its status is about (a red row's clock, a final's result), never a
         // stale snapshot of a row the pass calls probably live (#487 decision C: no score without a feed's answer).
-        val chipEvent = if (truthStatus == null) event else event?.takeIf { it.eventId == truthEventId(truthStatus) }
+        val chipEvent = when {
+            status != listed -> null // I2 r3: read Checking, so no score from the listing's game either.
+            truthStatus == null -> event
+            else -> event?.takeIf { it.eventId == truthEventId(truthStatus) }
+        }
         val chip = ScoreChips.of(item, chipEvent, mode, item.streamKey in revealed)
         val revealable = chip is ScoreChip.Hidden && chipEvent?.revealsOnRest == true
         val teams = PanelArt.of(item, event, known)

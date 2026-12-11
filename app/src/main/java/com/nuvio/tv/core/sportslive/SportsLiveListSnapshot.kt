@@ -11,6 +11,8 @@ import com.nuvio.tv.domain.repository.SportsLiveLoad
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import java.net.URI
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * The last Sports & Live list built for a profile (live.20 B1, stale-while-revalidate): its tabs as bucketed, so the
@@ -109,21 +111,49 @@ object SportsLiveListSnapshots {
      * copy of an unclaimed one is dropped from its game), each with its catalog's addon URL, and moved by the clock
      * ([SportsLiveItemBucketer.moveKickedOff]: a game that has started since is listed live). Every tab is present.
      * Null when it is older than [MAX_AGE_MS] (or from the future), when nothing is claimed, or when nothing is left.
+     * I2 (#1265): each row by its age rule ([liveOrAboutToStart]) in [zone], without the addon's status and rating (r2:
+     * description and release info stay, matching reads them); the file keeps them ([VERSION] unchanged).
      */
-    fun restore(snapshot: SportsLiveListSnapshot, claimed: List<ClaimedCatalog>, nowMs: Long): Map<SportsLiveTab, List<SportsLiveItem>>? {
+    fun restore(
+        snapshot: SportsLiveListSnapshot,
+        claimed: List<ClaimedCatalog>,
+        nowMs: Long,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): Map<SportsLiveTab, List<SportsLiveItem>>? {
         val age = nowMs - snapshot.savedAtMs
         if (age < 0L || age > MAX_AGE_MS || claimed.isEmpty()) return null
+        val sameDay = Instant.ofEpochMilli(snapshot.savedAtMs).atZone(zone).toLocalDate() == Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         val baseUrls = claimed.associate { it.key to it.addon.baseUrl }
         fun attach(item: SportsLiveItem): SportsLiveItem? {
             val baseUrl = baseUrls[item.catalogKey] ?: return null
             val alternates = item.alternates.mapNotNull { attach(it) }
-            val unchanged = baseUrl == item.addonBaseUrl && alternates.size == item.alternates.size &&
-                alternates.indices.all { alternates[it] === item.alternates[it] }
-            return if (unchanged) item else item.copy(addonBaseUrl = baseUrl, alternates = alternates)
+            // I2 (#1265): the addon's status and rating come back only with this visit's load. r2 (Opus B2): description and
+            // release info stay, as score matching, the other-sport veto, sport inference and bucketing read them; hiding
+            // their drawn text while a row is unanswered is the card's (brief B).
+            val meta = item.meta.copy(status = null, imdbRating = null)
+            return item.copy(meta = meta, addonBaseUrl = baseUrl, alternates = alternates)
         }
-        val tabs = SportsLiveTab.entries.associateWith { tab -> snapshot.tabs[tab].orEmpty().mapNotNull { attach(it) } }
+        fun kept(tab: SportsLiveTab, item: SportsLiveItem): Boolean =
+            if (liveOrAboutToStart(tab, item, nowMs)) age < SportsLiveCalmOpen.LONG_ABSENCE_MS else sameDay
+        val tabs = SportsLiveTab.entries.associateWith { tab ->
+            snapshot.tabs[tab].orEmpty().mapNotNull { item -> if (kept(tab, item)) attach(item) else null }
+        }
         if (tabs.values.all { it.isEmpty() }) return null
         return SportsLiveItemBucketer.moveKickedOff(tabs, nowMs)
+    }
+
+    /** I2 (#1265): a game listed live early for its pre-show counts as about to start this long before its start. */
+    const val ABOUT_TO_START_MS = 30 * 60_000L
+
+    /**
+     * I2 (#1265): a saved row that was live, or a game starting within [ABOUT_TO_START_MS] at [nowMs] (a start passed too),
+     * comes back only from a list under [SportsLiveCalmOpen.LONG_ABSENCE_MS] old; channels, replays and later games up to
+     * [MAX_AGE_MS] on the same day. No "on ESPN's schedule now" door before I3 (owner Q1).
+     */
+    private fun liveOrAboutToStart(tab: SportsLiveTab, item: SportsLiveItem, nowMs: Long): Boolean {
+        if (item.isChannel || item.kind != SportsLiveKind.EVENTS || tab == SportsLiveTab.CHANNELS || tab == SportsLiveTab.REPLAYS) return false
+        val start = item.startMs
+        return item.isLive || item.liveByClock || (start != null && start <= nowMs + ABOUT_TO_START_MS)
     }
 
     private fun toDto(item: SportsLiveItem): SportsLiveListItemDto {

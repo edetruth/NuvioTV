@@ -154,11 +154,24 @@ internal fun scoreboardRows(
     /** Live now (J2): [items] are in importance order already; each group keeps it. */
     keepOrder: Boolean = false,
     /** live.29 step 6: Live now's statuses from the truth pass (the ESPN-first list), by card key; empty under classic. */
-    truth: Map<String, GameStatus> = emptyMap()
+    truth: Map<String, GameStatus> = emptyMap(),
+    /**
+     * I2 (#1265 r3): rows this visit's add-on list has not answered yet (every row when [unansweredAll]), gated in
+     * [groupPanelRows]; their ended verdict with no ESPN game (an estimate, a final remembered from an earlier run) is not
+     * read, so no "Probably ended" either.
+     */
+    unanswered: Set<String> = emptySet(),
+    unansweredAll: Boolean = false
 ): List<ScoreboardRow> {
     val scoresOn = mode != null && mode != ScoresMode.OFF
-    return groupPanelRows(items, scores, mode, revealed, nowMs, ended, listedLive = tab != SportsLiveTab.UPCOMING, keepOrder = keepOrder, truth = truth).map { row ->
-        val endedGame = ended[row.item.streamKey]
+    val answeredEnded = if (!unansweredAll && unanswered.isEmpty()) ended else ended.filter { (key, endedGame) ->
+        endedGame.event != null || !(unansweredAll || key in unanswered)
+    }
+    return groupPanelRows(
+        items, scores, mode, revealed, nowMs, answeredEnded, listedLive = tab != SportsLiveTab.UPCOMING, keepOrder = keepOrder, truth = truth,
+        unanswered = unanswered, unansweredAll = unansweredAll
+    ).map { row ->
+        val endedGame = answeredEnded[row.item.streamKey]
         val snapshot = (scores[row.item.streamKey] ?: endedGame?.event).takeIf { scoresOn }
         scoreboardRowOf(row, snapshot, endedGame, nowMs, followsSide, GameArt.of(row.item, snapshot), tab, scoresMode = mode)
             // A score-derived tag shows only where the score does (#1032): never on a "Score hidden" row.
