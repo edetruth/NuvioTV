@@ -210,6 +210,40 @@ class SportsLiveOpenSpeedTest {
     }
 
     @Test
+    fun `I2 r4 B-a off the Live now tab a saved row read Checking still counts as no live game`() = runTest {
+        // #1265 r4 (review r2 B-a): the counts read the board's gate whatever tab is selected (Results' "N games live now").
+        val saved = SportsLiveListSnapshot(NOW - 5 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
+        loadGate = CompletableDeferred()
+        val viewModel = newViewModel(MemoryCache(saved))
+        backgroundScope.launch { viewModel.board.collect {} }
+        runCurrent()
+        assertTrue("${viewModel.liveStatus("a")}", viewModel.liveStatus("a") is GameStatus.Checking)
+        assertEquals(0, viewModel.uiState.value.liveGameCount)
+
+        viewModel.selectTab(SportsLiveTab.RESULTS)
+        runCurrent()
+        val offTab = viewModel.uiState.value
+        assertEquals(SportsLiveTab.RESULTS, offTab.selectedTab)
+        assertTrue(offTab.liveNowUnanswered)
+        assertEquals(0, offTab.liveGameCount)
+        assertEquals(0, offTab.countOf(SportsLiveTab.LIVE_NOW))
+
+        viewModel.selectTab(SportsLiveTab.LIVE_NOW)
+        runCurrent()
+        assertEquals(0, viewModel.uiState.value.liveGameCount)
+        assertEquals(0, viewModel.uiState.value.countOf(SportsLiveTab.LIVE_NOW))
+
+        // Answered: counted again, on Live now and off it.
+        loadGate!!.complete(load(listOf(item("a", isLive = true))))
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.liveGameCount)
+        viewModel.selectTab(SportsLiveTab.RESULTS)
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.liveGameCount)
+        assertEquals(1, viewModel.uiState.value.countOf(SportsLiveTab.LIVE_NOW))
+    }
+
+    @Test
     fun `I2 B2 a browsed row the visit load dropped counts as no live game, N new then lists the load's own`() = runTest {
         val saved = SportsLiveListSnapshot(NOW - 5 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(item("a", isLive = true).copy(addonBaseUrl = ""))))
         loadGate = CompletableDeferred()

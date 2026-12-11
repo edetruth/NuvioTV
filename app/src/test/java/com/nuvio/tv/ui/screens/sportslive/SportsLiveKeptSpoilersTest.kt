@@ -2,9 +2,12 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.MainDispatcherRule
+import com.nuvio.tv.core.sportslive.EndedInputs
 import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveCalmOpen
 import com.nuvio.tv.core.sportslive.SportsLiveEspnStarts
+import com.nuvio.tv.core.sportslive.SportsLiveListCache
+import com.nuvio.tv.core.sportslive.SportsLiveListSnapshot
 import com.nuvio.tv.core.sportslive.SportsLiveSharedBuckets
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.EspnFixtures
@@ -43,6 +46,8 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.runs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -347,6 +352,75 @@ class SportsLiveKeptSpoilersTest {
         advanceTimeBy(3_000); runCurrent()
         assertTrue("answered again", boards.last().showsScore())
         back.cancel()
+        viewModel.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `I2 r4 B-b under Scores Off a saved row with an ESPN answer in play reads Checking and counts as no live game`() = runTest(mainDispatcherRule.dispatcher) {
+        // #1265 r4 (review r2 B-b): the count reads the board's status, which reads no ESPN snapshot under Scores Off.
+        val pending = mockk<SportsLiveRepository> {
+            every { claimedCatalogs } returns MutableStateFlow(listOf(CLAIMED))
+            every { latest } returns MutableStateFlow<SportsLiveLoad?>(null)
+            every { endedKeys } returns MutableStateFlow(emptySet())
+            every { followedTeams } returns MutableStateFlow<List<FollowedTeam>>(emptyList())
+            every { reprobeIfStale(any()) } just runs
+            every { hasRecentLinks(any()) } returns false
+            every { clearEnded() } just runs
+            coEvery { load(any(), any(), any()) } coAnswers { awaitCancellation() }
+        }
+        val saved = object : SportsLiveListCache {
+            val snapshot = SportsLiveListSnapshot(now - 5 * 60_000L, mapOf(SportsLiveTab.LIVE_NOW to listOf(pacers)))
+            override fun peek() = snapshot
+            override suspend fun read() = snapshot
+            override fun save(snapshot: SportsLiveListSnapshot) = Unit
+        }
+        val viewModel = SportsLiveViewModel(
+            pending, refreshClock = { testScheduler.currentTime }, listCache = saved, sharedBuckets = SportsLiveSharedBuckets(),
+            computeDispatcher = mainDispatcherRule.dispatcher,
+            endedInputs = flowOf(EndedInputs(scores = mapOf(pacers.streamKey to inPlay))), scoresMode = flowOf(ScoresMode.OFF)
+        )
+        viewModel.nowMs = { now + testScheduler.currentTime }
+        viewModel.setBoardScores(pushed(ScoresMode.OFF).copy(scores = emptyMap()))
+        val screen = backgroundScope.launch { viewModel.board.collect {} }
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+        val state = viewModel.uiState.value
+        assertTrue("precondition: unanswered", state.liveNowUnanswered)
+        val row = viewModel.board.value!!.rows.orEmpty().single()
+        assertTrue("the board reads ${row.status}", row.status is GameStatus.Checking)
+        assertEquals(0, state.liveGameCount)
+        assertEquals(0, state.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals(0, state.filterCounts[null] ?: 0)
+        screen.cancel()
+        viewModel.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `I2 r4 B-c back after 2 minutes the counts the screen reads over the all-Checking board are 0`() = runTest(mainDispatcherRule.dispatcher) {
+        // #1265 r4 (review r2 B-c): the stale state's counts read the same gate as the board drawn over it.
+        val (viewModel, screen) = section(pushed(ScoresMode.SHOW))
+        val shown = backgroundScope.launch { viewModel.screenState.collect {} }
+        runCurrent()
+        assertEquals("precondition: counted", 1, viewModel.screenState.value.countOf(SportsLiveTab.LIVE_NOW))
+        screen.cancel()
+        shown.cancel()
+        advanceTimeBy(2 * 60_000L); runCurrent()
+        val unanswered = mutableListOf<SportsLiveBoard>()
+        val back = backgroundScope.launch {
+            viewModel.board.collect { board -> board?.let { if (it.unansweredAll) unanswered += it } }
+        }
+        val backShown = backgroundScope.launch { viewModel.screenState.collect {} }
+        runCurrent()
+        assertTrue("precondition: a board drawn over the stale state", unanswered.isNotEmpty())
+        val read = viewModel.screenState.value
+        assertEquals(0, read.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals(0, read.liveGameCount)
+        assertEquals(0, read.filterCounts[null] ?: 0)
+        // The state built now counts it again.
+        advanceTimeBy(3_000); runCurrent()
+        assertEquals(1, viewModel.screenState.value.countOf(SportsLiveTab.LIVE_NOW))
+        back.cancel()
+        backShown.cancel()
         viewModel.viewModelScope.cancel()
     }
 
