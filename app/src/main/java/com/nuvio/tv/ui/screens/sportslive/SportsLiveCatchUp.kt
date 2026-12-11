@@ -107,8 +107,18 @@ internal fun replayResumeText(resumeMs: Long?, short: Boolean = false): String? 
 }
 
 /** The catch-up card's title outside composition (the player's, the source picker's): ESPN's "‹away› at ‹home›". */
-internal fun catchUpTitle(context: Context, item: CatchUpItem): String =
-    context.getString(R.string.sports_live_results_menu_title, item.event.away.catchUpName, item.event.home.catchUpName)
+internal fun catchUpTitle(context: Context, item: CatchUpItem): String = sportsLiveMatchupTitle(context, item.event)
+
+/** ESPN's matchup for [event], as Results and Catch up name a game: "‹away› at ‹home›". */
+internal fun sportsLiveMatchupTitle(context: Context, event: ScoreSnapshot): String =
+    context.getString(R.string.sports_live_results_menu_title, event.away.catchUpName, event.home.catchUpName)
+
+/**
+ * A replay's title as the section names it (Replays' way back, Choose stream; #263 Catch Up): its strict ESPN game
+ * [match]'s matchup, else its own single-line title, unmasked (a caller showing a hidden replay masks it).
+ */
+internal fun sportsLiveReplayTitle(context: Context, item: SportsLiveItem, match: ScoreSnapshot?): String =
+    match?.let { sportsLiveMatchupTitle(context, it) } ?: singleLineTitle(item)
 
 /** The Game page for a catch-up item: its replay, the score behind Reveal whatever the Scores setting. */
 internal fun catchUpGameRequest(item: CatchUpItem): SportsLiveGameRequest =

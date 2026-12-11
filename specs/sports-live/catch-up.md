@@ -53,6 +53,7 @@ listed only when a replay strictly matches it, because a wrong replay is worse t
 | Left / Right | row or strip | card by card |
 
 # Rules
+- **Matchday Catch Up** (#263) is a separate, all-teams list (Today + Yesterday finals and replays, [Matchday](/sports-live/matchday.md)); it reuses this row's resume and watched marks, not its selection. This row is unchanged.
 - **Lifetime** (`ReplayLifetime.keeps`, summarised in [Replays](/sports-live/replays.md)): leaves when watched past half
   of the game's length or to its end; when the result is known; when the team's next game (from the days loaded) has
   started; or 48 h after the estimated end (4 days for a big or close game). Watch later keeps it until watched or 7 days

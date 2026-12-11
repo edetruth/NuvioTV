@@ -137,6 +137,7 @@ replays with their own lifetime rule (below).
   and file name masked and no art, year or length.
 
 # Decisions
+- Matchday's Catch Up lists this tab's replays (Today and Yesterday, team folders out) masked under every setting, named by ESPN's matchup when strictly matched; the replay title has one source, `sportsLiveReplayTitle` (2026-12-10, #263)
 - Hide Add to Library on hidden replays only; other titles unchanged (2026-11-24, #426)
 - A replay's Details opens MASKED, not hidden (2026-11-24, #243)
 - A hidden replay's player shows the elapsed time only: no total length and no "Ends at" (a long match or extra time would
