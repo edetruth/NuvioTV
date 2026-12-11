@@ -191,12 +191,12 @@ class SportsLiveTruthPickersTest {
         assertFalse(state.rows.any { it.item.streamKey == playing.streamKey })
         assertTrue(state.nowPlayingRow!!.status is GameStatus.ProbablyLive)
 
-        // Classic: the panel's own rules, as before (listed live).
+        // Classic: the panel's own rules (listed live, unmatched): MD3 (#1219) reads it Probably live too, never a red Live.
         truth.value = null
         runCurrent()
         advanceTimeBy(5_000)
         runCurrent()
-        assertTrue(viewModel.panel.value!!.nowPlayingRow!!.status is GameStatus.Live)
+        assertTrue(viewModel.panel.value!!.nowPlayingRow!!.status is GameStatus.ProbablyLive)
         viewModel.closePanel()
     }
 

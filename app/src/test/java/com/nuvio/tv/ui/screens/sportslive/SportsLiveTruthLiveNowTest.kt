@@ -446,7 +446,8 @@ class SportsLiveTruthLiveNowTest {
                 truthGame(delayed, TruthStatus.Confirmed.Off("Rain Delay", mayResume = true, wasIn = true), WhyCode.ATTACHED, spine),
                 truthGame(cricket, TruthStatus.Probably.Live())
             ),
-            emptyMap(),
+            // ESPN's in-play snapshot of the confirmed game (MD3 N1: a confirmation with no snapshot reads Probably live).
+            mapOf(game.streamKey to inPlay),
             now
         )
         // MD3 (design B5): a delay after play started keeps the LIVE lane but is not counted, as the LIVE header.

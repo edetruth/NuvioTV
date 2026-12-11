@@ -137,7 +137,8 @@ class SportsLiveScoreWaitTest {
         assertEquals("Started 7:00 PM", awaitingStartText("7:00 PM", NOW - HOUR, hasTimeOfDay = true, nowMs = NOW, startedFormat = "Started %1\$s", startsFormat = "Starts %1\$s", checking = "Checking score…"))
         // The stage says it once: its status line, not its facts line too.
         assertEquals(null, sportsLiveStageFacts(row, ready = false, nowMs = NOW).startedAtMs)
-        assertEquals(NOW - HOUR, sportsLiveStageFacts(waiting.rowOf(uncovered), ready = false, nowMs = NOW).startedAtMs)
+        // MD3: the uncovered game reads "Probably live / Started ..." on its status line, so its facts line does not repeat it.
+        assertEquals(null, sportsLiveStageFacts(waiting.rowOf(uncovered), ready = false, nowMs = NOW).startedAtMs)
         assertEquals(board(emptySet()).rows!!.map { it.item.streamKey }, waiting.rows!!.map { it.item.streamKey })
         // #373: the LIVE header counts only what reads LIVE: neither game is confirmed by ESPN (MD3), waiting or not.
         assertEquals(null, sportsLiveGroupCounts(waiting.rows!!)[ScoreboardGroup.LIVE])
