@@ -465,7 +465,7 @@ internal fun MatchdayScreen(
                 allTiles = allTiles,
                 gridRow = gridRow,
                 onGrid = { gridRow = it },
-                scoresOff = feed.spoilerStamp.mode == com.nuvio.tv.core.sportslive.scores.ScoresMode.OFF,
+                scoresOff = feed.spoilerStamp.scoresOff,
                 columnState = columnState,
                 rowStates = rowStates,
                 onCardFocus = { row -> scoresViewModel.onCardFocus(row, SportsLiveTab.LIVE_NOW) }
