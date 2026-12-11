@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.screens.sportslive
 
 import com.nuvio.tv.core.sportslive.EndedGame
 import com.nuvio.tv.core.sportslive.EndedSignal
+import com.nuvio.tv.core.sportslive.GameStatus
 import com.nuvio.tv.core.sportslive.SportsLiveGameLength
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.EspnFixtures
@@ -49,12 +50,14 @@ class SportsLiveTimelineTest {
         teams = if (channel) null else SportsLiveTeams.parse(name)
     )
 
+    // MD3 (#1219): a LIVE row is a game ESPN has in play (red block); an unconfirmed one is never drawn red.
     private fun row(
         item: SportsLiveItem,
         group: ScoreboardGroup,
         chip: ScoreChip? = null,
-        probablyEnded: Boolean = false
-    ) = ScoreboardRow(item, group, chip, art = null, firstFollowed = false, secondFollowed = false, probablyEnded = probablyEnded)
+        probablyEnded: Boolean = false,
+        status: GameStatus = if (group == ScoreboardGroup.LIVE) GameStatus.Live(live(pacersEvent)) else GameStatus.Channel
+    ) = ScoreboardRow(item, group, chip, art = null, firstFollowed = false, secondFollowed = false, probablyEnded = probablyEnded, status = status)
 
     private fun block(start: Long, end: Long, name: String = "A @ B $start") =
         TimelineBlock(row(item(name, start), ScoreboardGroup.STARTING_SOON), TimelineBlockKind.UPCOMING, start, end, lane = 0)
@@ -329,9 +332,11 @@ class SportsLiveTimelineTest {
         assertEquals(TimelineBlockKind.LIVE, hidden.kind)
         assertEquals(ScoreChip.Hidden, hidden.row.chip)
         assertTrue(block(ScoresMode.HIDE_UNTIL_FOCUSED, setOf(pacers.streamKey)).row.chip is ScoreChip.Live)
-        // Off: no score at all, the game still on the ruler as live (its addon says so).
+        // Off: no score at all, the game still on the ruler in the LIVE lane by its listing, but (MD3 C9, nothing checked)
+        // never a red LIVE block.
         val off = block(ScoresMode.OFF)
-        assertEquals(TimelineBlockKind.LIVE, off.kind)
+        assertEquals(ScoreboardGroup.LIVE, off.row.group)
+        assertEquals(TimelineBlockKind.UPCOMING, off.kind)
         assertNull(off.row.chip)
     }
 

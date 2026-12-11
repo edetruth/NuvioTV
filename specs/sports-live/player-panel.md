@@ -7,6 +7,7 @@ verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:50Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
+  - resource: issue:#1219
   - resource: issue:#808
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/player/SportsLiveZapOverlay.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveZapPanel.kt
@@ -129,6 +130,7 @@ ended split, extra end rules and score wait. Classic is unchanged.
 - The stream picker shows a source's name only to tell otherwise-identical links apart (Principle 9) (2026-11-23, #252)
 - Ready marks, link marks and the link memory key by the full game key (addon + id), never the raw id; the full player
   carries it (2026-11-26, #433, Gemini C1)
+- MD3 (owner 2026-12-10, #1219 Q2): Probably live and Checking games sit under Live now, below the confirmed games, never under Starting soon
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)

@@ -9,6 +9,9 @@ import com.nuvio.tv.core.sportslive.SportsLiveGuideStyle
 import com.nuvio.tv.core.sportslive.SportsLiveReadyMark
 import com.nuvio.tv.core.sportslive.SportsLiveTeams
 import com.nuvio.tv.core.sportslive.scores.ChipScore
+import com.nuvio.tv.core.sportslive.scores.EspnFixtures
+import com.nuvio.tv.core.sportslive.scores.EspnLeagueMap
+import com.nuvio.tv.core.sportslive.scores.ScoreState
 import com.nuvio.tv.core.sportslive.scores.GameArt
 import com.nuvio.tv.core.sportslive.scores.GameArtTeam
 import com.nuvio.tv.core.sportslive.scores.ScoreChip
@@ -47,11 +50,14 @@ class SportsLiveGuideTableTest {
         "NBA", null, false
     )
 
+    // MD3 (#1219): a live row is a game ESPN has in play (its snapshot attached); Live(null) reads Probably live.
+    private val inPlay = EspnFixtures.events(EspnFixtures.NBA_20261115, EspnLeagueMap.NBA).first().copy(state = ScoreState.IN, isFinal = false)
+
     private val live = ScoreboardRow(
         item = game("m", now - 90 * minute), group = ScoreboardGroup.LIVE,
         chip = ScoreChip.Live("Q4 2:31", ChipScore(97, 92)), art = art,
         firstFollowed = false, secondFollowed = false, probablyEnded = false,
-        status = GameStatus.Live(null), twoSided = true
+        status = GameStatus.Live(inPlay), twoSided = true
     )
 
     // ---- The row model ----
@@ -164,7 +170,13 @@ class SportsLiveGuideTableTest {
         assertEquals(emptyList<GuideMark>(), hidden.marks)
         assertNull(hidden.score)
         assertTrue(hidden.scoreHidden)
-        assertEquals("Score hidden", hidden.time)
+        // MD3 owner Q3: a confirmed game under Hide reads LIVE (dot) and the muted "Score hidden", never a clock-shaped line.
+        assertEquals("LIVE · Score hidden", hidden.time)
+        assertTrue(hidden.live)
+        // A game not confirmed in play under Hide: nothing to hide, no dot.
+        val probable = guideRowOf(close.copy(chip = ScoreChip.Hidden, status = GameStatus.ProbablyLive(null), group = ScoreboardGroup.PROBABLY_LIVE), strings, null, "NBA")
+        assertFalse(probable.live)
+        assertEquals("Probably live · No start time", probable.time)
     }
 
     @Test

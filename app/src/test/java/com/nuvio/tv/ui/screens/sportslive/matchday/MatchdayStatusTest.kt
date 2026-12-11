@@ -145,10 +145,11 @@ class MatchdayStatusTest {
     @Test
     fun `listed live reads Probably live with no score`() {
         val listed = row()
-        assertEquals(GameStatus.Live(null), listed.status)
+        // MD3 (#1219): Classic builds Probably live for an unmatched listed game now; the truth pass's Live(null) reads the same.
+        assertEquals(GameStatus.ProbablyLive(START), listed.status)
         val started = "Started ${agendaTimeText(START)}"
         assertEquals(MatchdayStatus("Probably live", started), status(listed))
-        assertEquals(MatchdayStatus("Probably live", started), status(listed.copy(status = GameStatus.ProbablyLive(START))))
+        assertEquals(MatchdayStatus("Probably live", started), status(listed.copy(status = GameStatus.Live(null))))
         assertEquals(MatchdayStatus("Probably live", "No start time"), status(listed.copy(status = GameStatus.ProbablyLive(null))))
     }
 

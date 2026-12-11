@@ -112,7 +112,9 @@ class SportsLiveLineupTest {
     fun `Live Now, the panel, the table guide, CH and the dual picker list the same games in the same order`() {
         // Followed first; then league priority (Champions League, Premier League, NBA); inside the NBA the games ESPN has
         // before the one it has none of, each by start; the unplaced college game last.
-        val expected = listOf(celtics, ucl, epl, pacers, lakers, hornets, college).map { it.id }
+        // MD3 (#1219, owner Q2): the games ESPN has in play first (Live now's LIVE lane), then the Probably live ones
+        // (its PROBABLY LIVE lane), each in that order; the dual picker too.
+        val expected = listOf(celtics, pacers, lakers, ucl, epl, hornets, college).map { it.id }
         assertAllAlike(expected, surfaces(calm, ScoresMode.SHOW))
         assertAllAlike(expected, surfaces(calm, ScoresMode.HIDE_UNTIL_FOCUSED))
         // Off: nothing is matched, so start order inside the tier; still alike everywhere.
@@ -140,7 +142,8 @@ class SportsLiveLineupTest {
         val ended = mapOf(epl.streamKey to com.nuvio.tv.core.sportslive.EndedGame(com.nuvio.tv.core.sportslive.EndedSignal.ESTIMATE, now - MINUTE))
         val visible = scoreboardRows(shown, SportsLiveTab.LIVE_NOW, calm, ScoresMode.SHOW, emptySet(), now, ended = ended, keepOrder = true)
             .map { it.item.id }
-        assertEquals(listOf(celtics, ucl, lakers, pacers, hornets, epl).map { it.id }, visible)
+        // MD3: in play (LIVE) above Probably live (ucl, hornets), each as shown.
+        assertEquals(listOf(celtics, lakers, pacers, ucl, hornets, epl).map { it.id }, visible)
         // The panel takes the fresh shared order (college has started listing since: behind "N new" on Live Now) but lists
         // the seeded games as shown; the new one follows in its group.
         val fresh = SportsLiveLineup.order(shown + college, MySports.DEFAULT, calm, ScoresMode.SHOW, directory)
@@ -148,13 +151,13 @@ class SportsLiveLineupTest {
             groupPanelRows(fresh, calm, ScoresMode.SHOW, emptySet(), now, ended = ended, keepOrder = true),
             seed = shown.map { it.streamKey }
         )
-        assertEquals(listOf(celtics, ucl, lakers, pacers, hornets, college, epl).map { it.id }, rows.map { it.item.id })
+        assertEquals(listOf(celtics, lakers, pacers, ucl, hornets, college, epl).map { it.id }, rows.map { it.item.id })
         val session = SportsLiveZapSession.of(shown, lakers.streamKey, SportsLiveTab.LIVE_NOW, null, returnToHomeOnBack = false)!!
             .copy(seed = shown.map { it.streamKey })
             .withFrozenLineup(rows)
         // ▼ / CH− is the row below on Live Now, ▲ / CH+ the row above.
         assertEquals(pacers.id, session.step(forward = true, endedKeys = emptySet())!!.current.id)
-        assertEquals(ucl.id, session.step(forward = false, endedKeys = emptySet())!!.current.id)
+        assertEquals(celtics.id, session.step(forward = false, endedKeys = emptySet())!!.current.id)
         // Past hornets the new game, then round past the ended one (CH± never stops on it) to the top.
         val afterHornets = session.moveTo(hornets.streamKey)!!.step(forward = true, endedKeys = emptySet())!!
         assertEquals(college.id, afterHornets.current.id)
@@ -165,7 +168,9 @@ class SportsLiveLineupTest {
     fun `without a seed (Home, an alert, a Game page) the panel and CH take the shared order fresh`() {
         val fresh = SportsLiveLineup.order(games, MySports.DEFAULT, calm, ScoresMode.SHOW, directory)
         val rows = panelLineup(groupPanelRows(fresh, calm, ScoresMode.SHOW, emptySet(), now, keepOrder = true))
-        assertEquals(fresh.map { it.id }, rows.map { it.item.id })
+        // MD3: the fresh shared order, games ESPN has in play first (as Live now's lanes).
+        val inPlay = setOf(pacers.streamKey, lakers.streamKey, celtics.streamKey)
+        assertEquals(fresh.sortedBy { if (it.streamKey in inPlay) 0 else 1 }.map { it.id }, rows.map { it.item.id })
     }
 
     private fun live(event: ScoreSnapshot, clock: String, home: Int, away: Int) = event.copy(

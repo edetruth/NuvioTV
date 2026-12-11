@@ -3,6 +3,7 @@ package com.nuvio.tv.ui.screens.sportslive
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.core.sportslive.EndedGame
 import com.nuvio.tv.core.sportslive.GameStatus
+import com.nuvio.tv.core.sportslive.confirmedLive
 import com.nuvio.tv.core.sportslive.SportsLiveCarriers
 import com.nuvio.tv.core.sportslive.SportsLiveEndedGames
 import com.nuvio.tv.core.sportslive.SportsLiveItemBucketer
@@ -274,6 +275,8 @@ internal fun groupPanelRows(
         val start = when (status) {
             is GameStatus.StartingSoon -> status.startMs
             is GameStatus.Live -> status.event?.takeIf { it.timeValid }?.startMs ?: item.startMs?.takeIf { item.startHasTimeOfDay }
+            is GameStatus.ProbablyLive -> status.startMs
+            is GameStatus.Checking -> status.startMs
             else -> null
         }
         // A truth row's chip: only the very game its status is about (a red row's clock, a final's result), never a
@@ -288,12 +291,15 @@ internal fun groupPanelRows(
         // No big-game or crunch-time lift (live.25, Fable sorting audit): excitement is a badge in place, never a sort key.
         val rank = lineupRankOf(item, liveScored)
         // #515: a postponed or cancelled game under Not playing, below Just ended, as on Live Now.
-        Entry(ZapPanelRow(item, group, chip, art, teams, status, scoreboardGroupOf(status, item), matched = event != null, revealable = revealable), start, index, rank)
+        Entry(ZapPanelRow(item, group, chip, art, teams, status, scoreboardGroupOf(status, item, scoresMode = mode), matched = event != null, revealable = revealable), start, index, rank)
     }
+    // MD3 (owner Q2): inside Live now the confirmed games first, then the Probably live ones (as Matchday orders them).
+    val unconfirmedLast = { entry: Entry -> if (entry.row.group == ZapPanelGroup.LIVE_NOW && !entry.row.status.confirmedLive) 1 else 0 }
     val order = if (keepOrder) {
-        compareBy<Entry> { it.row.group.ordinal }.thenBy { it.index }
+        compareBy<Entry> { it.row.group.ordinal }.thenBy(unconfirmedLast).thenBy { it.index }
     } else {
         compareBy<Entry> { it.row.group.ordinal }
+            .thenBy(unconfirmedLast)
             .thenBy { it.rank }
             .thenBy { if (it.row.group >= ZapPanelGroup.OTHER) 0L else it.startMs ?: Long.MAX_VALUE }
             .thenBy { it.index }
@@ -330,8 +336,8 @@ internal fun panelGroupOf(status: GameStatus): ZapPanelGroup = when (status) {
     is GameStatus.StartingSoon -> ZapPanelGroup.STARTING_SOON
     is GameStatus.JustEnded -> ZapPanelGroup.JUST_ENDED
     is GameStatus.Upcoming, is GameStatus.Final, is GameStatus.Postponed, GameStatus.Channel -> ZapPanelGroup.OTHER
-    // live.29: truth-pass statuses (the panel reads them from step 7b): never in the live group.
-    is GameStatus.ProbablyLive, is GameStatus.Checking -> ZapPanelGroup.STARTING_SOON
+    // MD3 (#1219, owner Q2): an unconfirmed game sits under Live now (below the confirmed ones by rank), never Starting soon.
+    is GameStatus.ProbablyLive, is GameStatus.Checking -> ZapPanelGroup.LIVE_NOW
 }
 
 /**
@@ -633,7 +639,7 @@ internal fun panelBoards(
         val item = row.item
         val endedGame = ended[item.streamKey]
         val snapshot = (scores[item.streamKey] ?: endedGame?.event).takeIf { scoresOn }
-        val board = scoreboardRowOf(row, snapshot, endedGame, nowMs, followsSide, row.teams, clockShown = scoresOn).let { built ->
+        val board = scoreboardRowOf(row, snapshot, endedGame, nowMs, followsSide, row.teams, clockShown = scoresOn, scoresMode = mode).let { built ->
             if (listedLiveOnly(built.status, statusOn, item.streamKey in unmatched)) built.copy(listedOnly = true) else built
         }.let { built -> if (item.isChannel && item.streamKey in favorites) built.copy(favorite = true) else built }
         val situation = if (board.chip is ScoreChip.Live) {

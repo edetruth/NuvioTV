@@ -54,8 +54,10 @@ class SportsLiveSettledRowsTest {
     @Test
     fun `a game that ends in its place reads ended there, and the Live header stops counting it`() {
         val (a, b) = listOf("a", "b").map(::item)
-        val shown = listOf(row(a, status = GameStatus.Live(inPlay("a"))), row(b))
-        val built = listOf(row(b), row(a, ScoreboardGroup.JUST_ENDED, status = GameStatus.Final(final("a"))))
+        // MD3 (#1219): b is in play on ESPN, so it is the one live game the header counts.
+        val liveB = row(b, status = GameStatus.Live(inPlay("b")))
+        val shown = listOf(row(a, status = GameStatus.Live(inPlay("a"))), liveB)
+        val built = listOf(liveB, row(a, ScoreboardGroup.JUST_ENDED, status = GameStatus.Final(final("a"))))
         val settled = SportsLiveSettledRows.settle(shown, built)
         assertEquals(listOf("a", "b"), settled.map { it.item.id })
         assertTrue(settled[0].endedInPlace)
@@ -116,8 +118,10 @@ class SportsLiveSettledRowsTest {
     @Test
     fun `F7 - a row settled under LIVE that ESPN has as not started is not counted as live`() {
         val (a, b) = listOf("a", "b").map(::item)
-        val shown = listOf(row(a), row(b))
-        val built = listOf(row(a), row(b, ScoreboardGroup.STARTING_SOON, status = GameStatus.StartingSoon(NOW + HOUR, 1 to 0)))
+        // MD3 (#1219): a is in play on ESPN (an unconfirmed row is never counted live anyway).
+        val liveA = row(a, status = GameStatus.Live(inPlay("a")))
+        val shown = listOf(liveA, row(b))
+        val built = listOf(liveA, row(b, ScoreboardGroup.STARTING_SOON, status = GameStatus.StartingSoon(NOW + HOUR, 1 to 0)))
         val settled = SportsLiveSettledRows.settle(shown, built)
         assertTrue(settled.all { it.group == ScoreboardGroup.LIVE })
         assertEquals(mapOf(ScoreboardGroup.LIVE to 1), sportsLiveGroupCounts(settled))

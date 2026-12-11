@@ -17,7 +17,10 @@ import com.nuvio.tv.domain.model.SportsLiveItem
  */
 sealed interface GameStatus {
 
-    /** In play: ESPN says so, or (no strict ESPN match) its addon lists it live and its start has passed. */
+    /**
+     * In play: ESPN says so ([event], a strict match). [event] null only from the truth pass (confirmed, no event attached):
+     * it reads Probably live ([gameLabelOf], MD3 N1). The classic list builds [ProbablyLive] for an unmatched listed game.
+     */
     data class Live(val event: ScoreSnapshot?) : GameStatus
 
     /**
@@ -53,7 +56,7 @@ sealed interface GameStatus {
     data object Channel : GameStatus
 
     /**
-     * live.29 (truth pass only, never built under the classic Live Now): not confirmed by ESPN, shown by start time
+     * live.29 (MD3 #1219: the classic list builds it too, for a listed live game ESPN did not match): not confirmed by ESPN, shown by start time
      * ([startMs] when known; null: "No start time"). Never red, never counted live. [eventContext]: a teamless event's name.
      */
     data class ProbablyLive(val startMs: Long?, val eventContext: String? = null) : GameStatus
@@ -97,8 +100,9 @@ sealed interface GameStatus {
                 ScoreState.UNKNOWN, null -> when {
                     item.isChannel -> Channel
                     start != null && start > nowMs -> notStarted()
-                    // Unmatched: the list decides (Live now lists live games, Upcoming the rest).
-                    listedLive -> Live(null)
+                    // Unmatched: the list decides (Live now lists live games, Upcoming the rest). MD3 (#1219): listed live
+                    // but not confirmed by ESPN reads Probably live, the ESPN-first list's status: never red, never counted.
+                    listedLive -> ProbablyLive(start)
                     else -> notStarted()
                 }
             }
