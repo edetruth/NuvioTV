@@ -22,7 +22,7 @@ class MatchdayCatchUpTest {
             releaseInfo = null, imdbRating = null, genres = emptyList()
         ),
         addonId = "a", addonName = "a", addonBaseUrl = "https://example.invalid", catalogKey = "k", catalogName = "Replays",
-        kind = SportsLiveKind.REPLAY, isLive = false, isChannel = false
+        kind = SportsLiveKind.REPLAY, isLive = false, isChannel = false, startMs = null, sport = null
     )
 
     private fun entry(kind: CatchUpTodayKind, replays: List<SportsLiveItem> = if (kind == CatchUpTodayKind.REPLAY) listOf(replayItem) else emptyList()) =
