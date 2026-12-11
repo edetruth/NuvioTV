@@ -46,17 +46,18 @@ import com.nuvio.tv.ui.screens.sportslive.theme.SportsLiveTokens.Colors
  * (#1207): pair it with the same content padding, so the cards sit where they did while a lifted card and its ring
  * have room inside the lane's clip.
  */
-internal fun Modifier.matchdayFocusRoom(): Modifier = layout { measurable, constraints ->
+internal fun Modifier.matchdayFocusRoom(endRoom: Dp = SportsLiveTokens.Focus.MatchdayRoom): Modifier = layout { measurable, constraints ->
     val room = SportsLiveTokens.Focus.MatchdayRoom.roundToPx()
-    val placeable = measurable.measure(constraints.offset(horizontal = room * 2, vertical = room * 2))
-    layout((placeable.width - room * 2).coerceAtLeast(0), (placeable.height - room * 2).coerceAtLeast(0)) {
+    val end = endRoom.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = room + end, vertical = room * 2))
+    layout((placeable.width - room - end).coerceAtLeast(0), (placeable.height - room * 2).coerceAtLeast(0)) {
         placeable.place(-room, -room)
     }
 }
 
-internal val MatchdayCardWidth = 235.dp
-internal val MatchdayCardHeight = 104.dp
-internal val MatchdayStageHeight = 150.dp
+internal val MatchdayCardWidth = SportsLiveTokens.Matchday.CardWidth
+internal val MatchdayCardHeight = SportsLiveTokens.Matchday.CardHeight
+internal val MatchdayStageHeight = SportsLiveTokens.Matchday.StageHeight
 
 /** A card or the stage grows with the font scale (#1014, #337): fixed dp heights clipped the stacked status and two team lines at 1.3x. */
 internal fun matchdayScaledHeight(base: Dp, fontScale: Float): Dp = base * fontScale.coerceAtLeast(1f)
@@ -91,7 +92,7 @@ internal fun MatchdayCard(
     val fontScale = LocalDensity.current.fontScale
     val head = matchdayCardHead(status, shelfName, matchdayCardTagText(game.row))
     MatchdaySurface(onClick, onFocus, shape, if (status.live) Colors.LiveRow else Colors.Row, modifier.width(MatchdayCardWidth).height(matchdayScaledHeight(MatchdayCardHeight, fontScale))) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxSize().padding(horizontal = SportsLiveTokens.Matchday.CardPaddingHorizontal, vertical = SportsLiveTokens.Matchday.CardPaddingVertical / 2), verticalArrangement = Arrangement.SpaceBetween) {
             // A card is narrow: the word and its detail stack, so neither is cut off (#1002, as #745).
             MatchdayStatusLine(head.status, stacked = true, tag = head.tag)
             val tennis = matchdayTennisOf(game)
@@ -102,7 +103,7 @@ internal fun MatchdayCard(
                     SportsLiveEventMarkIcon(game.row.sportTag, Modifier.size(20.dp))
                     Text(
                         text = sides.title,
-                        style = SportsLiveTokens.style(SportsLiveTokens.Type.RowName),
+                        style = SportsLiveTokens.style(SportsLiveTokens.Type.MatchdayTeam),
                         color = Colors.TextPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -112,7 +113,7 @@ internal fun MatchdayCard(
             } else if (names == null) {
                 Text(
                     text = sides.title,
-                    style = SportsLiveTokens.style(SportsLiveTokens.Type.RowName),
+                    style = SportsLiveTokens.style(SportsLiveTokens.Type.MatchdayTeam),
                     color = Colors.TextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -121,8 +122,8 @@ internal fun MatchdayCard(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     // A tennis match shows its sets in place of the score (#989).
                     val score = status.score.takeIf { tennis == null }
-                    TeamLine(names.first, logos?.first, logos?.shown == true, score?.first, score?.leader == 0, 20.dp, SportsLiveTokens.Type.RowName, tennis?.first, tennis?.servingFirst == true)
-                    TeamLine(names.second, logos?.second, logos?.shown == true, score?.second, score?.leader == 1, 20.dp, SportsLiveTokens.Type.RowName, tennis?.second, tennis?.servingFirst == false)
+                    TeamLine(names.first, logos?.first, logos?.shown == true, score?.first, score?.leader == 0, 20.dp, SportsLiveTokens.Type.MatchdayTeam, tennis?.first, tennis?.servingFirst == true, SportsLiveTokens.Type.MatchdayScore)
+                    TeamLine(names.second, logos?.second, logos?.shown == true, score?.second, score?.leader == 1, 20.dp, SportsLiveTokens.Type.MatchdayTeam, tennis?.second, tennis?.servingFirst == false, SportsLiveTokens.Type.MatchdayScore)
                 }
             }
         }
@@ -214,12 +215,15 @@ private fun StageSetsLine(name: String, games: List<Int>, serving: Boolean) {
  */
 @Composable
 internal fun MatchdayStatusLine(status: MatchdayStatus, modifier: Modifier = Modifier, stacked: Boolean = false, tag: String? = null) {
+    // A card (stacked) reads the design's 20 px type (#1316); the stage's wide line keeps the app's.
+    val wordStyle = if (stacked) SportsLiveTokens.Type.MatchdayMeta else SportsLiveTokens.Type.Pill
+    val detailStyle = if (stacked) SportsLiveTokens.Type.MatchdayMeta.copy(fontWeight = FontWeight.Medium) else SportsLiveTokens.Type.Meta
     @Composable
     fun word() = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (status.live) Box(Modifier.size(8.dp).background(Colors.LiveRed, CircleShape))
         Text(
             text = status.word,
-            style = SportsLiveTokens.style(SportsLiveTokens.Type.Pill),
+            style = SportsLiveTokens.style(wordStyle),
             color = if (status.live) Colors.LiveText else Colors.TextMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -230,7 +234,7 @@ internal fun MatchdayStatusLine(status: MatchdayStatus, modifier: Modifier = Mod
         status.detail?.let {
             Text(
                 text = it,
-                style = SportsLiveTokens.style(SportsLiveTokens.Type.Meta),
+                style = SportsLiveTokens.style(detailStyle),
                 color = Colors.TextMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -246,7 +250,7 @@ internal fun MatchdayStatusLine(status: MatchdayStatus, modifier: Modifier = Mod
                 if (tag != null) {
                     Text(
                         text = tag,
-                        style = SportsLiveTokens.style(SportsLiveTokens.Type.LeagueTag),
+                        style = SportsLiveTokens.style(SportsLiveTokens.Type.MatchdayMeta),
                         color = Colors.TextMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -284,7 +288,7 @@ private fun MatchdaySetsRow(games: List<Int>, serving: Boolean, style: TextStyle
 @Composable
 internal fun TeamLine(
     name: String, logo: Painter?, logoShown: Boolean, score: Int?, leads: Boolean, logoSize: Dp, style: TextStyle,
-    sets: List<Int>? = null, serving: Boolean = false
+    sets: List<Int>? = null, serving: Boolean = false, scoreStyle: TextStyle = SportsLiveTokens.Type.RowScore
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (logo != null) TeamLogoSlot(logo, logoShown, logoSize)
@@ -296,11 +300,11 @@ internal fun TeamLine(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        if (sets != null) MatchdaySetsRow(sets, serving, if (matchdaySetsCompact(sets.size)) SportsLiveTokens.Type.RowName else SportsLiveTokens.Type.RowScore, spacing = 4.dp)
+        if (sets != null) MatchdaySetsRow(sets, serving, if (matchdaySetsCompact(sets.size)) style else scoreStyle, spacing = 4.dp)
         else if (score != null) {
             Text(
                 text = score.toString(),
-                style = SportsLiveTokens.style(SportsLiveTokens.Type.RowScore),
+                style = SportsLiveTokens.style(scoreStyle),
                 color = if (leads) Colors.TextPrimary else Colors.TextSecondary,
                 maxLines = 1
             )

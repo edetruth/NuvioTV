@@ -118,6 +118,12 @@ object SportsLiveTokens {
         val PanelLine = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
         /** Their scores: 26 px tabular; the leader's set in real bold. */
         val PanelScore = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+        /** Matchday card team name (#1316, design `.tname`): 27 px, one step under [RowName]. */
+        val MatchdayTeam = TextStyle(fontSize = pxToSp(27), lineHeight = 17.sp, fontWeight = FontWeight.Bold)
+        /** Matchday card status word, detail and league tag (#1316, design `.c-lg` and `.c-badge`): 20 px. */
+        val MatchdayMeta = TextStyle(fontSize = pxToSp(20), lineHeight = 13.sp, fontWeight = FontWeight.SemiBold)
+        /** Matchday card score (#1316, design `.tscore`): 31 px bold, tabular. */
+        val MatchdayScore = TextStyle(fontSize = pxToSp(31), lineHeight = 17.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
         /** The panel's title: 32 px semibold. */
         val PanelTitle = TextStyle(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
         /** The Game page's hero score (#134): 96 px bold, tabular. */
@@ -280,6 +286,21 @@ object SportsLiveTokens {
         val Value = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
         /** The help line: 22 px. */
         val Help = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+    }
+
+    /** The Matchday strip's design numbers (#1316, `matchday-live-simple.html`; board px → dp). */
+    object Matchday {
+        /** `.card flex 0 0 470px`: three full cards and a peek. */
+        val CardWidth = pxToDp(470)
+        /** `.card min-height 194px`: grows with the font scale. */
+        val CardHeight = pxToDp(194)
+        /** `.poster min-height 330px`: the stage grows with the font scale. */
+        val StageHeight = pxToDp(330)
+        /** `.track gap 22px`. */
+        val CardGap = pxToDp(22)
+        /** `.card padding 18px 22px`. */
+        val CardPaddingHorizontal = pxToDp(22)
+        val CardPaddingVertical = pxToDp(18)
     }
 
     /** The one focus language (#93). */

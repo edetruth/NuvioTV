@@ -54,10 +54,10 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
 # What it shows
 - **Header**: `Live Now`, `LIVE N` (confirmed games on screen only, so it drops when the stage game ends), `N new` (when new
   games arrived while browsing; OK applies them), `Full guide`.
-- **Stage**: a focusable poster card (150 dp) for one game: the first confirmed-live game of Classic's order (followed teams first),
+- **Stage**: a focusable poster card (165 dp, #1316) for one game: the first confirmed-live game of Classic's order (followed teams first),
   fixed for the visit. It does not follow focus and its game is not repeated in a shelf. No confirmed game: no stage. A protected
   game may be on it, with no score and no clock. OK plays; nothing plays by itself.
-- **Shelves** (cards 235 x 104 dp (#1204), focus lift 1.055, shelf titles near-white and black weight, lazy rows with stable keys): **Live**, **Probably live**, **Starting soon**; none empty. Each card
+- **Shelves** (cards 235 x 97 dp with an 11 dp gap, 13.5 sp team names and 10 sp status or league lines, all from `SportsLiveTokens.Matchday` and `Type.Matchday*` = the design's px / 2 (#1316, #1291), focus lift 1.055, a shelf clips at the 48 dp safe edge so the peeking 4th card never shows past it, shelf titles near-white and black weight, lazy rows with stable keys): **Live**, **Probably live**, **Starting soon**; none empty. Each card
   is worded by its own tier (`matchdayStatusOf`), never its shelf's: only a confirmed game reads LIVE or shows a score and clock; a
   listed-live game with no ESPN match reads "Probably live" with its start; hidden or protected: "Score hidden", no clock; a game
   that ended while on screen reads "Ended" in place; one called off while on screen keeps its card with ESPN's word (Postponed,
