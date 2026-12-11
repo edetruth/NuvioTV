@@ -398,9 +398,18 @@ class SportsLiveKeptSpoilersTest {
     @Test
     fun `I2 r4 B-c back after 2 minutes the counts the screen reads over the all-Checking board are 0`() = runTest(mainDispatcherRule.dispatcher) {
         // #1265 r4 (review r2 B-c): the stale state's counts read the same gate as the board drawn over it.
-        val (viewModel, screen) = section(pushed(ScoresMode.SHOW))
+        // ESPN answers it in play for the state's own build too, so it counts before the absence and after it.
+        latest.value = SportsLiveLoad(items = listOf(pacers), failures = emptyList(), loadedAtMs = now, claimedKeys = setOf(CLAIMED.key))
+        val viewModel = SportsLiveViewModel(
+            sportsLive, refreshClock = { testScheduler.currentTime }, sharedBuckets = SportsLiveSharedBuckets(),
+            computeDispatcher = mainDispatcherRule.dispatcher,
+            endedInputs = flowOf(EndedInputs(scores = mapOf(pacers.streamKey to inPlay))), scoresMode = flowOf(ScoresMode.SHOW)
+        )
+        viewModel.nowMs = { now + testScheduler.currentTime }
+        viewModel.setBoardScores(pushed(ScoresMode.SHOW))
+        val screen = backgroundScope.launch { viewModel.board.collect {} }
         val shown = backgroundScope.launch { viewModel.screenState.collect {} }
-        runCurrent()
+        advanceTimeBy(SportsLiveCalmOpen.HOLD_MS + 1); runCurrent()
         assertEquals("precondition: counted", 1, viewModel.screenState.value.countOf(SportsLiveTab.LIVE_NOW))
         screen.cancel()
         shown.cancel()
@@ -413,12 +422,12 @@ class SportsLiveKeptSpoilersTest {
         runCurrent()
         assertTrue("precondition: a board drawn over the stale state", unanswered.isNotEmpty())
         val read = viewModel.screenState.value
-        assertEquals(0, read.countOf(SportsLiveTab.LIVE_NOW))
-        assertEquals(0, read.liveGameCount)
-        assertEquals(0, read.filterCounts[null] ?: 0)
+        assertEquals("stale tab count", 0, read.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals("stale Results line", 0, read.liveGameCount)
+        assertEquals("stale chip", 0, read.filterCounts[null] ?: 0)
         // The state built now counts it again.
         advanceTimeBy(3_000); runCurrent()
-        assertEquals(1, viewModel.screenState.value.countOf(SportsLiveTab.LIVE_NOW))
+        assertEquals("counted again", 1, viewModel.screenState.value.countOf(SportsLiveTab.LIVE_NOW))
         back.cancel()
         backShown.cancel()
         viewModel.viewModelScope.cancel()
