@@ -66,6 +66,8 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   game may be on it, with no score and no clock. OK plays.
 - **Main card preview** (#714 M4-C): while the main card has focus (and the All N grid is closed), after the hover preview's settle
   time (2 s) its live stream plays in a 16:9 box at the card's end with the "Preview" tag; sound on by default (audio focus asked).
+  The main card (only it, never a card merely focused) is looked up ahead whether or not its game is followed, so its stream is found
+  by the time the preview needs it (#1377; Classic checks ahead only my games); Data saver still stops the lookup.
   The box is mounted as soon as the stream loads, under a poster cover until the first frame (tag and hint from then;
   `mainCardVideoOf`), and takes the stage's own height (16:9 from the height), so the card never grows and rows never move (#1292 r2).
   It stops and frees its decoder at once when the stage is obscured: focus leaves (Down, Up to the header), the grid opens, any

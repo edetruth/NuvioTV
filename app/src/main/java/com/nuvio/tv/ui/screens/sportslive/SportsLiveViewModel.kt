@@ -1493,7 +1493,8 @@ class SportsLiveViewModel internal constructor(
                 selectionState.value.tab == SportsLiveTab.LIVE_NOW && sportsLiveAutoPlayEligible(it) &&
                     SportsLiveDataSaver.prefetchAllowed(dataSaverActive) &&
                     // live.20 1b: only my games are checked ahead; a random row rested on sends nothing (RC regression).
-                    isMyGame(it)
+                    // #1377: Matchday's main card (the one card it passes here) is too, or its preview never finds a stream.
+                    (isMyGame(it) || matchdayPreview.value != null)
             }
         )
     }
