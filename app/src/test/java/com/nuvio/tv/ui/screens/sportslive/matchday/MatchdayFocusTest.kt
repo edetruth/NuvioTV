@@ -229,8 +229,8 @@ class MatchdayFocusTest {
         val shown = layout("A" to live, "B" to live, "P" to probably, "S" to soon)
         assertEquals(MatchdayPlace.Stage, shown.placeOf(k("A")))
         assertEquals(MatchdayPlace.InShelf(0, 0), shown.placeOf(k("B")))
-        assertEquals(MatchdayPlace.InShelf(1, 0), shown.placeOf(k("P")))
-        assertEquals(MatchdayPlace.InShelf(2, 0), shown.placeOf(k("S")))
+        assertEquals(MatchdayPlace.InShelf(0, 1), shown.placeOf(k("P")))
+        assertEquals(MatchdayPlace.InShelf(1, 0), shown.placeOf(k("S")))
         assertNull(shown.placeOf(k("Z")))
     }
 

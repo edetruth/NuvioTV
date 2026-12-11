@@ -44,7 +44,7 @@ private val SHELF_TIERS = listOf(MatchdayTier.LIVE, MatchdayTier.PROBABLY_LIVE, 
 
 private val MatchdayGame.key: String get() = row.item.streamKey
 
-/** The pre-game big-game score the board gave the game (#1293, [com.nuvio.tv.core.sportslive.scores.BigGame.pregameScore]). */
+/** The pre-game big-game score the board gave the game (#1293, [BigGame.pregameScore]). */
 private val MatchdayGame.rating: Double get() = row.pregameRating
 
 /**

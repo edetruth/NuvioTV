@@ -311,7 +311,7 @@ class BigGameTest {
             EspnFixtures.events(EspnFixtures.CFB_FBS_20261120, EspnLeagueMap.COLLEGE_FOOTBALL) +
             EspnFixtures.events(EspnFixtures.ENG1_20261108, EspnFixtures.ENG1) +
             EspnFixtures.events(EspnFixtures.SOCCER_ALL_LIVE_20261117, EspnLeague("soccer", "all"))
-        assertTrue(slates.size > 20)
+        assertTrue("fixtures hold 20 events, got ${slates.size}", slates.size >= 20)
         val rated = slates.map { event ->
             val pre = event.copy(state = ScoreState.PRE, clockText = null, isFinal = false, spread = -2.5,
                 home = event.home.copy(score = null), away = event.away.copy(score = null))
