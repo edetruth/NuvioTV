@@ -154,6 +154,9 @@ class SportsLiveViewModel internal constructor(
     scoresMode: Flow<ScoresMode?> = flowOf(null),
     /** #714: this TV's Matchday main card preview setting (Matchday reads it while drawn). */
     mainCardPreviewSetting: Flow<MainCardPreviewSetting> = emptyFlow(),
+    /** #1364: how many Matchday opens showed the "Sound on" hint (null in the view until read), and counting one more. */
+    mainCardHintOpens: Flow<Int> = emptyFlow(),
+    private val noteMainCardHintOpen: suspend () -> Unit = {},
     /** Looks once at the resolved link of a game past its estimated end (#60 phase 2); null: no checks. */
     private val linkChecker: SportsLiveLinkChecker? = null,
     /** [item]'s check on its already-resolved link, or null (nothing resolved, not an HLS link). */
@@ -290,6 +293,8 @@ class SportsLiveViewModel internal constructor(
         dropRetiredPrefs = prefs::dropRetiredKeys,
         scoresMode = liveScores.mode,
         mainCardPreviewSetting = devicePrefs.mainCardPreview,
+        mainCardHintOpens = devicePrefs.mainCardHintOpens,
+        noteMainCardHintOpen = devicePrefs::noteMainCardHintOpen,
         linkChecker = SportsLiveLinkChecker(fetch = manifestFetcher::fetch, verdicts = SportsLiveLinkVerdicts.shared),
         // Only a fresh resolve (the resolve cache's, at most five minutes old): never an older link that
         // once played, and never a resolve just to test.
@@ -1511,6 +1516,10 @@ class SportsLiveViewModel internal constructor(
     /** #714: the main card preview setting and Data saver as read (null: not read yet, so the main card stays a poster). */
     val mainCardPreviewSetting: StateFlow<MainCardPreviewSetting?> =
         mainCardPreviewSetting.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val mainCardHintOpens: StateFlow<Int?> = mainCardHintOpens.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    fun noteMainCardHintOpen() {
+        viewModelScope.launch { noteMainCardHintOpen.invoke() }
+    }
     val dataSaverRead: StateFlow<Boolean?> = dataSaver.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The focused card as the screen reports it; the preview gets it only while [sportsLivePreviewSpoilerSafe] (#1299). */

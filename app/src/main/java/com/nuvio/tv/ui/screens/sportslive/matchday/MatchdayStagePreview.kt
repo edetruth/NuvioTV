@@ -11,6 +11,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.tv.material3.Text
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.delay
+import com.nuvio.tv.R
+import com.nuvio.tv.ui.screens.sportslive.preview.mainCardPreviewHint
+import com.nuvio.tv.ui.screens.sportslive.preview.mainCardPreviewSpokenWithSound
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +45,14 @@ import com.nuvio.tv.ui.screens.sportslive.preview.mainCardPreviewPlay
 import com.nuvio.tv.ui.screens.sportslive.preview.previewKey
 
 /** The main card's preview as drawn: [player] shows [showing]'s video once its first frame came (null: the poster). */
-internal class MatchdayStagePreview(val player: SportsLivePreviewPlayer, val showing: SportsLiveItem?)
+internal class MatchdayStagePreview(
+    val player: SportsLivePreviewPlayer,
+    val showing: SportsLiveItem?,
+    /** The "Sound on" hint is up (#1364: the first 3 opens with sound, 4 s). */
+    val hint: Boolean = false,
+    /** What the card plays now: its TalkBack label says "with sound" only for [MainCardPreviewPlay.SOUND]. */
+    val play: MainCardPreviewPlay = MainCardPreviewPlay.POSTER
+)
 
 /**
  * #714 M4-C (design 3.1-3.3): Matchday's one preview player, owned here and nowhere else in matchday/ (MatchdaySeamTest).
@@ -95,7 +112,25 @@ internal fun rememberMatchdayStagePreview(viewModel: SportsLiveViewModel, stageI
         // A stop keeps the player for the next focus (#167); it lets go of the codec and the audio focus.
         if (playing != null) player.play(playing.item, playing.stream) else player.stop()
     }
-    return MatchdayStagePreview(player, playing?.takeIf { it.rendering }?.item)
+    val showing = playing?.takeIf { it.rendering }?.item
+    // #1364: once per Matchday visit, when the video really shows with sound; the count is this TV's, three opens.
+    val opens by viewModel.mainCardHintOpens.collectAsStateWithLifecycle()
+    var noted by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf(false) }
+    LaunchedEffect(showing != null, play) {
+        val shown = opens
+        if (showing != null && !noted && shown != null && mainCardPreviewHint(play, shown)) {
+            noted = true
+            viewModel.noteMainCardHintOpen()
+            hint = true
+            try {
+                delay(MAIN_CARD_HINT_MS)
+            } finally {
+                hint = false
+            }
+        }
+    }
+    return MatchdayStagePreview(player, showing, hint, play)
 }
 
 /**
@@ -105,15 +140,23 @@ internal fun rememberMatchdayStagePreview(viewModel: SportsLiveViewModel, stageI
 @Composable
 internal fun MatchdayStageVideo(preview: MatchdayStagePreview, item: SportsLiveItem, modifier: Modifier = Modifier) {
     if (preview.showing?.previewKey != item.previewKey) return
+    val spoken = if (mainCardPreviewSpokenWithSound(preview.play)) stringResource(R.string.sports_live_main_card_preview_spoken) else null
     Box(
         modifier
             .padding(8.dp)
             .fillMaxHeight()
             .aspectRatio(16f / 9f)
             .clip(SportsLiveTokens.Radius.RowShape)
+            .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
     ) {
         SportsLivePreviewVideo(preview.player)
         SportsLivePreviewLabel(Modifier.align(Alignment.TopStart).padding(8.dp))
+        if (preview.hint) {
+            Text(
+                stringResource(R.string.sports_live_main_card_preview_hint),
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+            )
+        }
     }
 }
 
@@ -126,3 +169,6 @@ private fun matchdayLowClassBox(context: Context): Boolean {
     val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
     return isLowClassBox(manager.isLowRamDevice, memory.totalMem)
 }
+
+/** How long the "Sound on" hint stays (design 3.2). */
+private const val MAIN_CARD_HINT_MS = 4_000L

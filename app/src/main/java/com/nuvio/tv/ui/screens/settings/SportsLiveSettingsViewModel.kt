@@ -20,6 +20,7 @@ import com.nuvio.tv.core.sportslive.scores.ScoresChoice
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
 import com.nuvio.tv.core.sportslive.truth.LiveNowLogic
 import com.nuvio.tv.data.local.PlayerSettingsDataStore
+import com.nuvio.tv.data.local.SportsLiveDevicePreferences
 import com.nuvio.tv.data.local.SportsLivePreferencesDataStore
 import com.nuvio.tv.data.local.StreamAutoPlayMode
 import com.nuvio.tv.domain.model.CatalogOption
@@ -98,7 +99,8 @@ class SportsLiveSettingsViewModel @Inject constructor(
     private val sportsLiveRepository: SportsLiveRepository,
     playerSettingsDataStore: PlayerSettingsDataStore,
     health: EspnFeedHealth,
-    private val liveScores: LiveScoresRepository
+    private val liveScores: LiveScoresRepository,
+    private val devicePrefs: SportsLiveDevicePreferences
 ) : ViewModel() {
 
     /** ESPN feed health (#70), for Scores status; the screen works the status out on its clock. */
@@ -187,7 +189,8 @@ class SportsLiveSettingsViewModel @Inject constructor(
             SportsLiveSetting.SCORE_DELAY, SportsLiveSetting.OPEN_GAME, SportsLiveSetting.SCORES_STATUS,
             SportsLiveSetting.RESET_STREAM_MEMORY, SportsLiveSetting.RUN_SETUP, SportsLiveSetting.HIDDEN, SportsLiveSetting.CATALOGS,
             SportsLiveSetting.GAME_END, SportsLiveSetting.REMINDED_TEAMS, SportsLiveSetting.TIP_OFF, SportsLiveSetting.OK_ON_LIVE,
-            SportsLiveSetting.REPORT_PROBLEM, SportsLiveSetting.GUIDE_TABLE, SportsLiveSetting.SCORE_ALERTS -> Unit
+            SportsLiveSetting.REPORT_PROBLEM, SportsLiveSetting.GUIDE_TABLE, SportsLiveSetting.SCORE_ALERTS,
+            SportsLiveSetting.MAIN_CARD_PREVIEW -> Unit
         }
     }
 
@@ -256,6 +259,14 @@ class SportsLiveSettingsViewModel @Inject constructor(
     /** "Try Matchday (preview)" (#321): the stored choice for the active profile, this TV only. */
     val matchdayPreview: StateFlow<Boolean> = prefs.matchdayPreview
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** "Main card preview" (#1364): this TV, every profile. */
+    val mainCardPreview: StateFlow<com.nuvio.tv.ui.screens.sportslive.preview.MainCardPreviewSetting> = devicePrefs.mainCardPreview
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.nuvio.tv.ui.screens.sportslive.preview.MainCardPreviewSetting.WITH_SOUND)
+
+    fun setMainCardPreview(value: com.nuvio.tv.ui.screens.sportslive.preview.MainCardPreviewSetting) {
+        viewModelScope.launch { devicePrefs.setMainCardPreview(value) }
+    }
 
     /** "In-player guide (beta)" (live.21 B2). */
     val guideStyle: StateFlow<com.nuvio.tv.core.sportslive.SportsLiveGuideStyle> = prefs.guideStyle

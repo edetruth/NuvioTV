@@ -55,3 +55,13 @@ fun mainCardPreviewPlay(
     setting == MainCardPreviewSetting.MUTED || screenReader || testMute -> MainCardPreviewPlay.MUTED
     else -> MainCardPreviewPlay.SOUND
 }
+
+/** #1364 (design 3.2): the "Sound on" hint shows on this many opens, counted on this TV. */
+const val MAIN_CARD_HINT_OPENS = 3
+
+/** The hint shows only when the card plays with sound (never muted, never under a screen reader) and has been shown fewer than [MAIN_CARD_HINT_OPENS] times. */
+fun mainCardPreviewHint(play: MainCardPreviewPlay, opensShown: Int): Boolean =
+    play == MainCardPreviewPlay.SOUND && opensShown < MAIN_CARD_HINT_OPENS
+
+/** The card's TalkBack label says "with sound" only when it plays with sound (design 3.2). */
+fun mainCardPreviewSpokenWithSound(play: MainCardPreviewPlay): Boolean = play == MainCardPreviewPlay.SOUND

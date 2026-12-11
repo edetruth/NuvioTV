@@ -14,6 +14,13 @@
     <string name="sports_live_off_matchday">Classic view only. Off while Try Matchday is on, your choice is kept. Turn Try Matchday off under More to use it.</string>
     <string name="sports_live_setting_matchday">Try Matchday (preview)</string>
     <string name="sports_live_setting_matchday_help">A new look for Live Now. Turn off to go back to the Classic screen. This profile, on this TV only</string>
+    <string name="sports_live_setting_main_card_preview">Main card preview</string>
+    <string name="sports_live_setting_main_card_preview_help">What the big card on Matchday plays while it has focus. With TalkBack on, it plays muted. This TV, every profile</string>
+    <string name="sports_live_main_card_preview_sound">With sound</string>
+    <string name="sports_live_main_card_preview_muted">Muted</string>
+    <string name="sports_live_main_card_preview_off">Off</string>
+    <string name="sports_live_main_card_preview_hint">Sound on · move to silence · change in Settings</string>
+    <string name="sports_live_main_card_preview_spoken">Playing live preview with sound</string>
     <string name="sports_live_setting_classic_list">Live Now: classic list</string>
     <string name="sports_live_setting_classic_list_help">On: Live Now shows every stream listed as live, without checking live scores. Off tries the new check against live scores (test). This profile, on this TV only</string>
     <string name="sports_live_setting_guide_table_help">Table: OK during a live game opens a table of the games while the video shrinks to a corner, smoothly or in one step. Side panel keeps the older list on the left. This TV only</string>
