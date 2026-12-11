@@ -199,6 +199,19 @@ class SportsLiveHomeLiveTruthTest {
     }
 
     @Test
+    fun `#1337 - the classic hero of a listed live game ESPN does not confirm reads Probably live, as its card, never Live now`() {
+        // No ESPN game for the rugby card (no truth words, no probablyLive set: the classic path): the hero's label is the card's.
+        val starts = SportsLiveHomeRow.starts(
+            listOf(uncovered), emptyMap(), "Starts %1\$s", "Tomorrow %1\$s", nowMs, ZoneOffset.UTC, Locale.US,
+            probablyLiveWord = "Probably live"
+        )
+        assertEquals(mapOf(uncovered.streamKey to "Probably live"), starts)
+        val words = SportsLiveHomeRow.Words(liveNow = "Live now", yourTeam = "Your team", streams = { "$it streams" })
+        val eyebrow = SportsLiveHomeRow.build(listOf(uncovered), "Live now", emptyMap(), words, emptyMap(), starts).items.single().genres.single()
+        assertTrue(eyebrow, eyebrow.endsWith("Probably live"))
+    }
+
+    @Test
     fun `#659 - a live-listed card whose ESPN game is still scheduled stays listed but no live count counts it, classic`() {
         // A card listed live (start passed) that ESPN has scheduled hours later: its row reads ESPN's start under Starting
         // soon, so Home's "N live", Live now's tab count, Results' line and the panel's chips leave it out.

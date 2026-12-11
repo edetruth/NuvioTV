@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.home
 
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
+import com.nuvio.tv.core.sportslive.classicProbablyLive
 import com.nuvio.tv.core.sportslive.displayName
 import com.nuvio.tv.core.sportslive.scores.GameArt
 import com.nuvio.tv.core.sportslive.scores.ScoreChip
@@ -183,7 +184,9 @@ object SportsLiveHomeRow {
             return@mapNotNull item.streamKey to text
         }
         if (probablyEndedWord != null && item.streamKey in probablyEnded) return@mapNotNull item.streamKey to probablyEndedWord
-        if (probablyLiveWord != null && item.streamKey in probablyLive) return@mapNotNull item.streamKey to probablyLiveWord
+        // MD3 (#1337): under the classic list (no truth words) the hero reads the card's own label ([classicProbablyLive]),
+        // so a listed-live game ESPN does not confirm never reads "Live now" over a card that says Probably live.
+        if (probablyLiveWord != null && (item.streamKey in probablyLive || (truthWords == null && classicProbablyLive(item, snapshot, nowMs)))) return@mapNotNull item.streamKey to probablyLiveWord
         val pre = ScoreChips.matchedEvent(item, snapshot)?.state == ScoreState.PRE
         val waiting = !pre && item.streamKey in awaiting
         if (!pre && !waiting) return@mapNotNull null
