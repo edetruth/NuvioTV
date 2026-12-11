@@ -526,10 +526,10 @@ class MatchdayStatusTest {
 
     @Test
     fun `a card grows with the font scale and five sets use the compact digits`() {
-        assertEquals(104f, matchdayScaledHeight(MatchdayCardHeight, 1f).value, 0.01f)
-        assertEquals(104f, matchdayScaledHeight(MatchdayCardHeight, 0.85f).value, 0.01f)
-        assertEquals(135.2f, matchdayScaledHeight(MatchdayCardHeight, 1.3f).value, 0.01f)
-        assertEquals(195f, matchdayScaledHeight(MatchdayStageHeight, 1.3f).value, 0.01f)
+        assertEquals(97f, matchdayScaledHeight(MatchdayCardHeight, 1f).value, 0.01f)
+        assertEquals(97f, matchdayScaledHeight(MatchdayCardHeight, 0.85f).value, 0.01f)
+        assertEquals(126.1f, matchdayScaledHeight(MatchdayCardHeight, 1.3f).value, 0.01f)
+        assertEquals(214.5f, matchdayScaledHeight(MatchdayStageHeight, 1.3f).value, 0.01f)
         assertFalse(matchdaySetsCompact(3))
         assertTrue(matchdaySetsCompact(5))
     }

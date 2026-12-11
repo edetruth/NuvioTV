@@ -112,6 +112,8 @@ object SportsLiveLeagueTags {
         tag("EUROCUP", "EuroCup", "BKT EuroCup", "eurocup"),
         tag("G LEAGUE", "NBA G League", "nba-development"),
         // A college basketball game whose gender is not known yet (item 4).
-        tag("COLLEGE", com.nuvio.tv.core.sportslive.scores.EspnLeagueMap.COLLEGE_BASKETBALL_EITHER)
+        tag("COLLEGE", com.nuvio.tv.core.sportslive.scores.EspnLeagueMap.COLLEGE_BASKETBALL_EITHER),
+        // #1296: a college game whose sport no source gives (every college board).
+        tag("COLLEGE", com.nuvio.tv.core.sportslive.scores.EspnLeagueMap.COLLEGE_ANY)
     ).flatten().toMap()
 }

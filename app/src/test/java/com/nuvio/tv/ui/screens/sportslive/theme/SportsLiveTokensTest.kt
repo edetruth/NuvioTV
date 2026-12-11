@@ -52,6 +52,24 @@ class SportsLiveTokensTest {
     }
 
     @Test
+    fun `the Matchday strip keeps the design numbers`() {
+        // matchday-live-simple.html, 1 dp = 2 px (#1316, #1291)
+        val m = SportsLiveTokens.Matchday
+        assertEquals(235f, m.CardWidth.value, 0.01f)
+        assertEquals(97f, m.CardHeight.value, 0.01f)
+        assertEquals(165f, m.StageHeight.value, 0.01f)
+        assertEquals(11f, m.CardGap.value, 0.01f)
+        assertEquals(11f, m.CardPaddingHorizontal.value, 0.01f)
+        assertEquals(9f, m.CardPaddingVertical.value, 0.01f)
+        assertEquals(13.5f, SportsLiveTokens.Type.MatchdayTeam.fontSize.value, 0.01f)
+        assertEquals(10f, SportsLiveTokens.Type.MatchdayMeta.fontSize.value, 0.01f)
+        assertEquals(15.5f, SportsLiveTokens.Type.MatchdayScore.fontSize.value, 0.01f)
+        assertEquals(1.055f, SportsLiveTokens.Focus.MATCHDAY_LIFT)
+        assertEquals(com.nuvio.tv.ui.screens.sportslive.matchday.MatchdayCardHeight, m.CardHeight)
+        assertEquals(com.nuvio.tv.ui.screens.sportslive.matchday.MatchdayStageHeight, m.StageHeight)
+    }
+
+    @Test
     fun `a Matchday lane leaves room for the lifted card and its ring`() {
         val lift = SportsLiveTokens.Focus.MATCHDAY_LIFT
         val room = SportsLiveTokens.Focus.MatchdayRoom
