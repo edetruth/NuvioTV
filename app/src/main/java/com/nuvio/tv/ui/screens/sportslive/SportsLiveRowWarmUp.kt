@@ -148,7 +148,7 @@ internal val WARM_UP_ROW: ScoreboardRow by lazy {
         firstFollowed = false,
         secondFollowed = false,
         probablyEnded = false,
-        status = GameStatus.Live(null),
+        status = GameStatus.Checking(null),
         progress = 0.5f
     )
 }

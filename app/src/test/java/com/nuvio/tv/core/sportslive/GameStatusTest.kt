@@ -101,14 +101,15 @@ class GameStatusTest {
 
     @Test
     fun `unmatched games follow their list and their clock`() {
-        assertEquals(GameStatus.Live(null), GameStatus.of(item(isLive = true, startMs = NOW - HOUR), null, null, NOW))
-        assertEquals(GameStatus.Live(null), GameStatus.of(item(isLive = true, startMs = null), null, null, NOW))
+        // MD3 (#1219): listed live, not confirmed by ESPN: Probably live, never Live (red).
+        assertEquals(GameStatus.ProbablyLive(NOW - HOUR), GameStatus.of(item(isLive = true, startMs = NOW - HOUR), null, null, NOW))
+        assertEquals(GameStatus.ProbablyLive(null), GameStatus.of(item(isLive = true, startMs = null), null, null, NOW))
         // A later start says it has not begun, even when listed live.
         assertEquals(GameStatus.StartingSoon(NOW + HOUR, 1 to 0), GameStatus.of(item(isLive = true, startMs = NOW + HOUR), null, null, NOW))
         // Upcoming's games (not listed live) are never live without ESPN.
         assertEquals(GameStatus.StartingSoon(NOW - HOUR, null), GameStatus.of(item(isLive = false, startMs = NOW - HOUR), null, null, NOW))
         assertEquals(GameStatus.Upcoming(NOW, hasTimeOfDay = false), GameStatus.of(item(isLive = false, startMs = NOW, timed = false), null, null, NOW))
-        assertEquals(GameStatus.Live(null), GameStatus.of(item(isLive = false), null, null, NOW, listedLive = true))
+        assertEquals(GameStatus.ProbablyLive(NOW - HOUR), GameStatus.of(item(isLive = false), null, null, NOW, listedLive = true))
     }
 
     @Test
@@ -228,6 +229,30 @@ class GameStatusTest {
         assertTrue(chip is ScoreChip.Live)
         assertTrue(GameStatus.of(item(), live, null, NOW) is GameStatus.Live)
         assertEquals("basketball", GameStatusText.sportOf(GameStatus.Live(live)))
+    }
+
+    @Test
+    fun `B3 Home and Live now agree on a matched game ESPN reports UNKNOWN`() {
+        val unknown = event(ScoreState.UNKNOWN)
+        val it = item(isLive = true)
+        assertEquals(GameStatus.ProbablyLive(NOW - HOUR), GameStatus.of(it, unknown, null, NOW))
+        assertTrue("Home must read Probably live like Live now", classicProbablyLive(it, unknown, NOW))
+        assertEquals(false, classicLabelOf(it, unknown, NOW).counted)
+    }
+
+    @Test
+    fun `B3 Home reads red only where Live now does - in play, not started, no ESPN game with a start ahead`() {
+        val it = item(isLive = true)
+        // ESPN has it in play: red and counted on both.
+        assertEquals(false, classicProbablyLive(it, event(ScoreState.IN), NOW))
+        assertTrue(classicLabelOf(it, event(ScoreState.IN), NOW).counted)
+        // ESPN says not started: its start, never Probably live.
+        assertEquals(false, classicProbablyLive(it, event(ScoreState.PRE, startMs = NOW + HOUR), NOW))
+        // Listed live, no ESPN game, start still ahead: never red on Home.
+        assertTrue(classicProbablyLive(item(isLive = true, startMs = NOW + HOUR), null, NOW))
+        // Not listed live, or a channel: never Probably live.
+        assertEquals(false, classicProbablyLive(item(isLive = false), null, NOW))
+        assertEquals(false, classicProbablyLive(item(isChannel = true), null, NOW))
     }
 
     private companion object {

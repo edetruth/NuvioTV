@@ -161,7 +161,10 @@ class UnroutedLaterStartTest {
 
     private fun assertAsListed(repo: LiveScoresRepository, item: SportsLiveItem, nowMs: Long) {
         assertNull(item.meta.name, repo.scores.value[item.streamKey])
-        assertEquals(item.meta.name, ScoreboardGroup.LIVE, classic(repo, item, nowMs).second)
+        // MD3 (#1219): the classic list reads an unmatched listed game as the ESPN-first one does: Probably live, never LIVE.
+        val (classicStatus, classicGroup) = classic(repo, item, nowMs)
+        assertTrue("${item.meta.name}: $classicStatus", classicStatus is GameStatus.ProbablyLive)
+        assertEquals(item.meta.name, ScoreboardGroup.PROBABLY_LIVE, classicGroup)
         val (status, lane) = espnFirst(repo, item, nowMs)
         assertTrue("${item.meta.name}: $status", status is GameStatus.ProbablyLive)
         assertEquals(item.meta.name, ScoreboardGroup.PROBABLY_LIVE, lane)
@@ -216,10 +219,11 @@ class UnroutedLaterStartTest {
             repo.track(LiveScoresRepository.SCREEN_SECTION, listOf(valencia, simba))
             runCurrent()
             val now = at + testScheduler.currentTime
-            // As listed: no score and classic LIVE by its listing; ESPN-first by its listing alone (5 h after its listed
-            // start that may read Probably live or an estimated end), never ESPN's game, start or score.
+            // As listed: no score and classic Probably live by its listing (MD3, never a red LIVE); ESPN-first by its listing
+            // alone (5 h after its listed start that may read Probably live or an estimated end), never ESPN's game, start or score.
             assertNull(repo.scores.value[simba.streamKey])
-            assertEquals(ScoreboardGroup.LIVE, classic(repo, simba, now).second)
+            assertEquals(GameStatus.ProbablyLive(simba.startMs?.takeIf { simba.startHasTimeOfDay }), classic(repo, simba, now).first)
+            assertEquals(ScoreboardGroup.PROBABLY_LIVE, classic(repo, simba, now).second)
             val (truth, _) = espnFirst(repo, simba, now)
             val fromEspn = (truth is GameStatus.Live && truth.event != null) || truth is GameStatus.Final ||
                 (truth is GameStatus.JustEnded && truth.ended.event != null) || truth is GameStatus.Upcoming || truth is GameStatus.StartingSoon

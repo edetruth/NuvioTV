@@ -7,6 +7,7 @@ verified: { by: claude/sonnet-5.5, at: "2026-12-08T00:00:00Z" }
 verified_against: d8f6e0598
 owners: none
 sources:
+  - resource: issue:#1219
   - resource: issue:#262
   - resource: issue:#322
   - resource: issue:#333
@@ -153,6 +154,7 @@ from the row's own chip, never a raw event. One score feed and the section's own
 * Classic's "LIVE" for unconfirmed games and Matchday's "Probably live" must be aligned before Matchday becomes the default (2026-12-08, #262)
 * Cold open: lay out afresh until the first key press (2026-12-08, #986)
 * Matchday judges Classic's list with option A (confirmed = ESPN in play and matched) for good; "the ESPN-first list must be the default first" is dropped from the default gate. The gate becomes: classic list plus option A, the replay gate, a TV pass on the release list, the screen wording alignment (live.38) and the #1209 return fix (owner, 2026-12-10, #1104, #955)
+- MD3 (owner 2026-12-10, #1219): Matchday's Live / Probably live reading is the one rule every other surface now follows (`gameLabelOf`)
 
 # Related specs
 * [Live Now](/sports-live/live-now.md)

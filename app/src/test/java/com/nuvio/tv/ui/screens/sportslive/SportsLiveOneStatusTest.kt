@@ -103,7 +103,8 @@ class SportsLiveOneStatusTest {
         assertTrue(liveNow.statuses[estimate.streamKey] is GameStatus.JustEnded)
         assertTrue(liveNow.statuses[postponed.streamKey] is GameStatus.Postponed)
         assertTrue(liveNow.statuses[notStarted.streamKey] is GameStatus.StartingSoon)
-        assertEquals(setOf(live.streamKey, delayInPlay.streamKey), liveNow.countedLive)
+        // MD3 (#1219, design B5): a delay in play keeps the LIVE lane but is not counted live.
+        assertEquals(setOf(live.streamKey), liveNow.countedLive)
     }
 
     @Test
@@ -226,7 +227,8 @@ class SportsLiveOneStatusTest {
         // Counted on the chips: Live now's count, plus the channel (not a game, counted as before).
         val uncounted = panelTruthUncounted(all, liveNow)
         val counted = all.filterNot { it.streamKey in split.finished || it.streamKey in liveNow.checking || it.streamKey in uncounted }
-        assertEquals(setOf(live.streamKey, delayInPlay.streamKey, channel.streamKey), counted.mapTo(HashSet()) { it.streamKey })
+        // MD3 B5: the delay in play is not counted, as on Live now.
+        assertEquals(setOf(live.streamKey, channel.streamKey), counted.mapTo(HashSet()) { it.streamKey })
         // Probably live, waiting and not started stay zappable.
         assertTrue(rows.first { it.item.streamKey == probably.streamKey }.zappable)
         assertTrue(rows.first { it.item.streamKey == checking.streamKey }.zappable)
@@ -239,9 +241,10 @@ class SportsLiveOneStatusTest {
         val boards = dualPickerBoards(candidates, scores, ScoresMode.SHOW, emptySet(), now, snapshot)
         for (item in candidates.filterNot { it.isChannel }) assertEquals(item.meta.name, liveNow.statuses[item.streamKey], boards.getValue(item.streamKey).status)
         assertNull(boards.getValue(probably.streamKey).chip)
-        // Classic: no truth, the classic status (listed live, unmatched: Live with no event).
+        // Classic: no truth, the classic status (listed live, unmatched: MD3 #1219 Probably live, never a red Live).
         val classic = dualPickerBoards(listOf(probably), scores, ScoresMode.SHOW, emptySet(), now)
-        assertTrue(classic.getValue(probably.streamKey).status is GameStatus.Live)
+        assertTrue(classic.getValue(probably.streamKey).status is GameStatus.ProbablyLive)
+        assertFalse(classic.getValue(probably.streamKey).redLive)
     }
 
     @Test

@@ -236,8 +236,9 @@ class SportsLiveTruthLiveNowTest {
     @Test
     fun `classic rows are untouched when no truth is given`() {
         val classic = scoreboardRows(listOf(game), SportsLiveTab.LIVE_NOW, emptyMap(), ScoresMode.SHOW, emptySet(), now, keepOrder = true)
-        assertEquals(ScoreboardGroup.LIVE, classic.single().group)
-        assertEquals(GameStatus.Live(null), classic.single().status)
+        // MD3 (#1219): the classic list reads an unmatched listed game Probably live by its own listing, as the truth pass does.
+        assertEquals(ScoreboardGroup.PROBABLY_LIVE, classic.single().group)
+        assertEquals(GameStatus.ProbablyLive(game.startMs?.takeIf { game.startHasTimeOfDay }), classic.single().status)
     }
 
     // ---- words ----
@@ -280,9 +281,13 @@ class SportsLiveTruthLiveNowTest {
 
     @Test
     fun `a row ESPN confirmed in the PROBABLY LIVE lane reads LIVE with the dot there`() {
-        val lines = scoreboardStatusLines(boardRow(game, GameStatus.Live(null), ScoreboardGroup.PROBABLY_LIVE), strings, kickoff = null, nowMs = now)
+        val lines = scoreboardStatusLines(boardRow(game, GameStatus.Live(inPlay), ScoreboardGroup.PROBABLY_LIVE), strings, kickoff = null, nowMs = now)
         assertEquals("LIVE", lines.primary)
         assertTrue(lines.live)
+        // MD3 N1: confirmed with no ESPN game attached is not a confirmation of ours: Probably live, no dot.
+        val noEvent = scoreboardStatusLines(boardRow(game, GameStatus.Live(null), ScoreboardGroup.PROBABLY_LIVE), strings, kickoff = null, nowMs = now)
+        assertEquals("Probably live", noEvent.primary)
+        assertFalse(noEvent.live)
     }
 
     // ---- counts (D5, §1.7) ----
@@ -310,12 +315,14 @@ class SportsLiveTruthLiveNowTest {
     @Test
     fun `graduation in place - a probably row ESPN confirms turns red where it is, the next fresh order moves it`() {
         val shown = listOf(boardRow(game, GameStatus.Live(inPlay)), boardRow(cricket, GameStatus.ProbablyLive(start)))
-        val confirmed = boardRow(cricket, GameStatus.Live(null))
+        // MD3: ESPN's game attached (a confirmation with none reads Probably live, N1).
+        val confirmed = boardRow(cricket, GameStatus.Live(inPlay))
         val built = listOf(boardRow(game, GameStatus.Live(inPlay)), confirmed)
         val settled = SportsLiveSettledRows.settle(shown, built)
         assertEquals(listOf(game.streamKey, cricket.streamKey), settled.map { it.item.streamKey })
         assertEquals(ScoreboardGroup.PROBABLY_LIVE, settled[1].group)
-        assertEquals(GameStatus.Live(null), settled[1].status)
+        assertEquals(GameStatus.Live(inPlay), settled[1].status)
+        assertTrue(settled[1].redLive)
         assertEquals(1, SportsLiveTruthLiveNow.confirmedInPlace(settled))
         // A fresh order (no previous board): as built, in LIVE.
         assertEquals(ScoreboardGroup.LIVE, built[1].group)
@@ -428,7 +435,7 @@ class SportsLiveTruthLiveNowTest {
     }
 
     @Test
-    fun `review M3 - only games in play by ESPN, and a delay in play, are counted live`() {
+    fun `review M3 - only games in play by ESPN are counted live, a delay in play is not (MD3 B5)`() {
         val later = AlertFixtures.item(name = "Bulls @ Knicks", isLive = true, startMs = now + 10 * MINUTE)
         val delayed = AlertFixtures.item(name = "Heat @ Magic", isLive = true, startMs = start)
         val rows = SportsLiveTruthLiveNow.rows(
@@ -439,10 +446,12 @@ class SportsLiveTruthLiveNowTest {
                 truthGame(delayed, TruthStatus.Confirmed.Off("Rain Delay", mayResume = true, wasIn = true), WhyCode.ATTACHED, spine),
                 truthGame(cricket, TruthStatus.Probably.Live())
             ),
-            emptyMap(),
+            // ESPN's in-play snapshot of the confirmed game (MD3 N1: a confirmation with no snapshot reads Probably live).
+            mapOf(game.streamKey to inPlay),
             now
         )
-        assertEquals(setOf(game.streamKey, delayed.streamKey), rows.countedLive)
+        // MD3 (design B5): a delay after play started keeps the LIVE lane but is not counted, as the LIVE header.
+        assertEquals(setOf(game.streamKey), rows.countedLive)
     }
 
     @Test

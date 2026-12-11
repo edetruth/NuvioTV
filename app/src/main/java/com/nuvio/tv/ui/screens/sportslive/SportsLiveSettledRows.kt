@@ -134,10 +134,6 @@ internal fun SportsLiveBoard.settledOn(
     return copy(rows = settled, items = settled.map { it.item })
 }
 
-/** L4: a row that reads live under LIVE: in play, or suspended / delayed (it may resume, and stays with the live games). */
-private fun readsLive(status: GameStatus): Boolean =
-    status is GameStatus.Live || (status is GameStatus.Postponed && status.mayResume && status.wasIn)
-
 /**
  * The rows a Live now header counts: an ended game kept in place ([endedInPlace]) no longer counts as live, so "Live
  * (12)" agrees with the chips, Home and the panel, which never count a final.
@@ -145,10 +141,12 @@ private fun readsLive(status: GameStatus): Boolean =
 internal fun sportsLiveGroupCounts(rows: List<ScoreboardRow>): Map<ScoreboardGroup, Int> =
     // #373: a game still waiting for ESPN keeps its place under LIVE but is not counted there until it reads LIVE.
     // F7: under LIVE only rows that read LIVE count: not one settled there that ESPN has as scheduled or postponed.
+    // MD3 (#1219): under LIVE only a game ESPN confirms counts ([ScoreboardRow.label]): not a delay, not an unconfirmed
+    // game kept there under Scores Off (the header then reads "LIVE" with no number).
     // live.29 step 6: PROBABLY LIVE counts its rows that read Probably live or wait for ESPN; one ESPN confirmed in place is
     // the "N confirmed" line's until the next fresh order (D5: counts follow the visible lanes).
     rows.filterNot {
-        it.endedInPlace || (it.group == ScoreboardGroup.LIVE && (it.awaitingScore || !readsLive(it.status))) ||
+        it.endedInPlace || (it.group == ScoreboardGroup.LIVE && !it.label.counted) ||
             (it.group == ScoreboardGroup.PROBABLY_LIVE && it.status !is GameStatus.ProbablyLive && it.status !is GameStatus.Checking)
     }.groupingBy { it.group }.eachCount()
 

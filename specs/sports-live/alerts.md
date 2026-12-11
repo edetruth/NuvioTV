@@ -7,6 +7,7 @@ verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:51:58Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
+  - resource: issue:#1219
   - resource: issue:#808
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/SportsLiveAlerts.kt
   - resource: repo:app/src/main/java/com/nuvio/tv/core/sportslive/alerts/SportsLiveAlertEngine.kt
@@ -206,6 +207,7 @@ ESPN game, or a game attached mid-way, are asked once):
 - Score alerts: per-sport "Big moments" default, ONE global level Off / Big moments / Every score for all teams, not per team (2026-11-23, notes:tasks/BATCH.md)
 - Over a PAUSED movie, OK always resumes the movie; the Watch card takes one extra press (2026-11-24, #91)
 - "Alerts over other apps": opt-in, default Off, planned for live.29, not built (2026-11-23, #268)
+- MD3 (owner 2026-12-10, #1219): a kickoff ESPN does not confirm in play is a Probably live kickoff (the stream-ready / links-unchecked header) on the classic path too; LIVE only when confirmed; no second kickoff when ESPN later confirms it
 
 # Related specs
 * [Scores modes](/sports-live/scores-modes.md)

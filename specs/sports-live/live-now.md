@@ -7,6 +7,7 @@ verified: { by: claude/sonnet-5.5, at: "2026-11-25T16:53:18Z" }
 verified_against: de13b7aa435e67adfa38b62ffd30d17b3161c9b0
 owners: none
 sources:
+  - resource: issue:#1219
   - resource: issue:#808
   - resource: issue:#954
   - resource: issue:#769
@@ -411,6 +412,7 @@ States × events (lane = where the row is shown; status = what it reads):
 - The My sports pill reads "More live" / "All sports" while that view is open (2026-11-23, notes:tasks/BATCH.md)
 - Coming back from the player, the highlight lands on the game that is PLAYING (2026-11-22, notes:tasks/BATCH.md)
 - Hold OK menus open on the action the user opened them for, never on a toggle: Add to favorites moved below the watch actions, a toggle (favorite, Watch later / Reveal result, Follow, team reminder) is never the first entry while the menu has a safe one (it moves ahead: a finished Game page opens on Teams..., a channel with no watch action on Details), and the Teams... submenu lists Team page first, then Follow and the team reminders; Remind me stays first on an upcoming game (it is what that menu is opened for); same rule as the Team page's first focus (#561) and Android TV guidance (default focus on the primary, non-destructive action; a reflex OK must not change data). Hide this stays first where no sport is known (it is the item's only purpose there; undoable in Settings). Design-lead call, easy to undo, for the user's TV check (2026-11-26, #601)
+- MD3 one rule (owner 2026-12-10, #1219 #1220 #1252, Q1-Q3): red LIVE, the dot, the red fill, a count in LIVE N and the timeline's red block only when ESPN confirms the game in play (`GameStatus.confirmedLive`); the classic list builds `ProbablyLive` for a listed live game ESPN did not match and every surface reads one label (`gameLabelOf`); a delayed game keeps the LIVE lane but is drawn plain and not counted; Scores Off keeps every listed game in the LIVE lane in plain "Probably live" text, not counted (header "LIVE" with no number); under Hide until focused a confirmed game reads red LIVE over "Score hidden" as on Home and Matchday
 
 # Related specs
 * [Home Live now row](/sports-live/home-live-row.md)

@@ -13,6 +13,7 @@ import com.nuvio.tv.domain.model.SportsLiveItem
 import com.nuvio.tv.domain.model.SportsLiveKind
 import com.nuvio.tv.domain.model.SportsLiveTab
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,19 +58,24 @@ class SportsLivePostponedTest {
     }
 
     @Test
-    fun `L4 - the LIVE header counts a suspended game living there, never a postponed one`() {
+    fun `L4 - a suspended game keeps the LIVE lane but the LIVE header counts only confirmed play (MD3 B5)`() {
         val suspended = pacers.copy(state = ScoreState.OFF, isFinal = false, clockText = "Suspended", mayResume = true)
         val row = scoreboardRows(listOf(card), SportsLiveTab.LIVE_NOW, mapOf(card.streamKey to suspended), ScoresMode.SHOW, emptySet(), 0L).single()
         assertEquals(ScoreboardGroup.LIVE, row.group)
-        assertEquals(1, sportsLiveGroupCounts(listOf(row))[ScoreboardGroup.LIVE])
+        // MD3 (#1219, design row 10 / B5): a delay is drawn plain, never red, never counted.
+        assertFalse(row.redLive)
+        assertEquals(null, sportsLiveGroupCounts(listOf(row))[ScoreboardGroup.LIVE])
         // Settled in its LIVE place after ESPN called it postponed: not counted.
         val postponed = row.copy(status = GameStatus.Postponed("Postponed", mayResume = false))
         assertEquals(null, sportsLiveGroupCounts(listOf(postponed))[ScoreboardGroup.LIVE])
-        // live.29 G7 (review #531 D6): a delay before play started is no live game; one in play is.
+        // live.29 G7 (review #531 D6): a delay before play started is no live game; MD3 B5: one in play is not counted either.
         val preGame = row.copy(status = GameStatus.Postponed("Rain Delay", mayResume = true, wasIn = false))
         assertEquals(null, sportsLiveGroupCounts(listOf(preGame))[ScoreboardGroup.LIVE])
         val inPlay = row.copy(status = GameStatus.Postponed("Rain Delay", mayResume = true, wasIn = true))
-        assertEquals(1, sportsLiveGroupCounts(listOf(inPlay))[ScoreboardGroup.LIVE])
+        assertEquals(null, sportsLiveGroupCounts(listOf(inPlay))[ScoreboardGroup.LIVE])
+        // A confirmed game beside it is the one counted.
+        val confirmed = row.copy(status = GameStatus.Live(pacers.copy(state = ScoreState.IN, isFinal = false)))
+        assertEquals(1, sportsLiveGroupCounts(listOf(inPlay, confirmed))[ScoreboardGroup.LIVE])
     }
 
     @Test

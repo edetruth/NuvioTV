@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.combine
 import com.nuvio.tv.core.sportslive.SportsLiveLineup
+import com.nuvio.tv.core.sportslive.classicLabelOf
 import com.nuvio.tv.core.sportslive.scores.MySports
 import com.nuvio.tv.core.sportslive.SportsLiveReadyMark
 import com.nuvio.tv.core.sportslive.SportsLiveGameReadiness
@@ -166,7 +167,12 @@ internal fun dualPickerGames(
 ): Flow<List<SportsLiveItem>> =
     combine(games, mySports, scores, mode) { list, sports, snapshots, scoresMode ->
         // Cut after the shared sort, never before: a game a score feed has ranks inside the cut (live.25 review S2).
-        SportsLiveLineup.order(list, sports, snapshots, scoresMode).take(limit)
+        // MD3 (#1219): the games ESPN has in play first, then the Probably live ones, each in the shared order, as Live now's
+        // LIVE / PROBABLY LIVE lanes and the panel list them (Scores Off checks nothing: the shared order alone).
+        val scoresOn = scoresMode != null && scoresMode != ScoresMode.OFF
+        SportsLiveLineup.order(list, sports, snapshots, scoresMode)
+            .sortedBy { item -> if (scoresOn && classicLabelOf(item, snapshots[item.streamKey], nowMs = System.currentTimeMillis()).counted) 0 else 1 }
+            .take(limit)
     }
 
 /**

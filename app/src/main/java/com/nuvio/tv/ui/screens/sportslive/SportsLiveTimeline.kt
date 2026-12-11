@@ -227,7 +227,8 @@ internal object SportsLiveTimeline {
             }
             val kind = when {
                 row.chip is ScoreChip.Final || row.group.over -> TimelineBlockKind.FINAL
-                row.group == ScoreboardGroup.LIVE -> TimelineBlockKind.LIVE
+                // MD3 (#1219): a red block only for a game ESPN confirms (not a plain Scores Off row or a delay).
+                row.redLive -> TimelineBlockKind.LIVE
                 else -> TimelineBlockKind.UPCOMING
             }
             val estimated = start + lengthOf(item)
