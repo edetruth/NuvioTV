@@ -46,6 +46,7 @@ import com.nuvio.tv.domain.repository.SportsLiveFailure
 import com.nuvio.tv.domain.repository.SportsLiveLoad
 import com.nuvio.tv.domain.repository.SportsLiveRepository
 import com.nuvio.tv.ui.screens.sportslive.dual.dualStream
+import com.nuvio.tv.ui.screens.sportslive.preview.MainCardPreviewPlay
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewLookup
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewState
 import io.mockk.coEvery
@@ -2448,6 +2449,191 @@ class SportsLiveViewModelTest {
         val protection = savedOnly(home = "Los Angeles Lakers", away = "Miami Heat")
         val (viewModel, playing) = previewSection(SportsLiveBoardScores(mode = ScoresMode.SHOW, protection = protection))
         assertEquals(playing, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    // #714 M4-C: Matchday's main card previews through the same controller and the same #1299 gate as the hover preview;
+    // its own setting (MainCardPreviewPlay) replaces Classic's hover setting while Matchday is drawn. Cases = the
+    // spec-first list on #714.
+
+    /** Matchday drawn with [play], Classic's hover setting OFF, [game] (the main card) focused, settled once. */
+    private fun TestScope.mainCardSection(
+        scores: SportsLiveBoardScores?,
+        play: MainCardPreviewPlay? = MainCardPreviewPlay.SOUND,
+        game: SportsLiveItem = previewGame(),
+        mini: MutableStateFlow<Boolean> = MutableStateFlow(false),
+        lookups: MutableList<String> = mutableListOf()
+    ): Pair<SportsLiveViewModel, SportsLivePreviewState.Playing> {
+        nextLoad = load(listOf(game))
+        val stream = dualStream("a")
+        val viewModel = SportsLiveViewModel(
+            repo,
+            previewResolve = { lookups += it.id; SportsLivePreviewLookup.Found(stream) },
+            hoverPreviewEnabled = MutableStateFlow(false),
+            miniPlayerActive = mini,
+            computeDispatcher = compute
+        )
+        viewModel.nowMs = { NOW }
+        viewModel.setMatchdayPreview(play)
+        if (scores != null) viewModel.setBoardScores(scores)
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.show()
+        runCurrent()
+        viewModel.setPreviewFocus(game)
+        advanceTimeBy(2_001)
+        runCurrent()
+        return viewModel to SportsLivePreviewState.Playing(game, stream)
+    }
+
+    private fun showScores(game: SportsLiveItem = previewGame(), protected: Boolean = false) =
+        SportsLiveBoardScores(scores = mapOf(game.streamKey to previewSnapshot(protected)), mode = ScoresMode.SHOW)
+
+    @Test
+    fun `714 case 1 the focused main card previews under Show with Classic's hover setting off`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val (viewModel, playing) = mainCardSection(showScores())
+        assertEquals(playing, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `714 case 2 Hide keeps the poster, and Show mid-visit starts only after a fresh settle`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val show = showScores()
+        val (viewModel, playing) = mainCardSection(show.copy(mode = ScoresMode.HIDE_UNTIL_FOCUSED))
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.setBoardScores(show)
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals("still settling", SportsLivePreviewState.Idle, viewModel.preview.value)
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertEquals(playing, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `714 case 3 nothing plays until the profile's Scores setting is read, never once Hide is read`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val lookups = mutableListOf<String>()
+        val (viewModel, _) = mainCardSection(scores = null, lookups = lookups)
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals("unread", SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.setBoardScores(showScores().copy(mode = ScoresMode.HIDE_UNTIL_FOCUSED))
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals("Hide read", SportsLivePreviewState.Idle, viewModel.preview.value)
+        assertEquals("no lookup, no player", emptyList<String>(), lookups)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `714 case 4 a protected main card keeps the poster, and protection arriving mid-play stops it at once`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val (viewModel, playing) = mainCardSection(showScores())
+        assertEquals(playing, viewModel.preview.value)
+        viewModel.setBoardScores(showScores(protected = true))
+        runCurrent()
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals("stays on the poster", SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `714 case 5 Never show keeps the poster`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val (viewModel, _) = mainCardSection(showScores().copy(mode = ScoresMode.OFF))
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `714 case 6 focus leaving the main card stops at once, and coming back waits the settle time`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val game = previewGame()
+        val (viewModel, playing) = mainCardSection(showScores(), game = game)
+        assertEquals(playing, viewModel.preview.value)
+        viewModel.setPreviewFocus(null)
+        runCurrent()
+        assertEquals("focus left", SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.setPreviewFocus(game)
+        advanceTimeBy(1_999)
+        runCurrent()
+        assertEquals("back, settling", SportsLivePreviewState.Idle, viewModel.preview.value)
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(playing, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `714 case 7 rapid moves over the main card look nothing up`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val game = previewGame()
+        val lookups = mutableListOf<String>()
+        val (viewModel, _) = mainCardSection(showScores(), game = game, lookups = lookups)
+        lookups.clear()
+        viewModel.setPreviewFocus(null)
+        repeat(5) {
+            viewModel.setPreviewFocus(game)
+            advanceTimeBy(500)
+            viewModel.setPreviewFocus(null)
+            advanceTimeBy(500)
+        }
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(emptyList<String>(), lookups)
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `714 case 8 pause, screensaver and leaving Matchday each stop the main card preview`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val (viewModel, playing) = mainCardSection(showScores())
+        assertEquals(playing, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+        assertEquals("paused", SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(true)
+        advanceTimeBy(2_001)
+        runCurrent()
+        assertEquals(playing, viewModel.preview.value)
+        viewModel.onAmbient(true)
+        assertEquals("screensaver", SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onAmbient(false)
+        advanceTimeBy(2_001)
+        runCurrent()
+        assertEquals(playing, viewModel.preview.value)
+        // Matchday leaves: Classic's hover setting (off here) decides again.
+        viewModel.setMatchdayPreview(null)
+        runCurrent()
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals("left Matchday", SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `714 case 9 the poster setting looks nothing up, and Off mid-play stops at once`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val lookups = mutableListOf<String>()
+        val (viewModel, playing) = mainCardSection(showScores(), play = MainCardPreviewPlay.POSTER, lookups = lookups)
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
+        assertEquals(emptyList<String>(), lookups)
+        viewModel.setMatchdayPreview(MainCardPreviewPlay.MUTED)
+        runCurrent()
+        advanceTimeBy(2_001)
+        runCurrent()
+        assertEquals(playing, viewModel.preview.value)
+        viewModel.setMatchdayPreview(MainCardPreviewPlay.POSTER)
+        runCurrent()
+        assertEquals("turned off", SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `714 case 11 an active mini player keeps the main card on the poster`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val (viewModel, _) = mainCardSection(showScores(), mini = MutableStateFlow(true))
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
         viewModel.onScreenVisible(false)
     } }
 
