@@ -24,6 +24,7 @@ import com.nuvio.tv.core.sportslive.SportsLiveChannelBrowseKind
 import com.nuvio.tv.core.sportslive.SportsLiveMoreLive
 import com.nuvio.tv.core.sportslive.SportsLiveAddSportPrompt
 import com.nuvio.tv.core.sportslive.scores.ScoresMode
+import com.nuvio.tv.core.sportslive.scores.SpoilerProtection
 import com.nuvio.tv.core.sportslive.scores.MySport
 import com.nuvio.tv.core.sportslive.scores.MySports
 import com.nuvio.tv.core.sportslive.scores.WhyKind
@@ -62,6 +63,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertSame
 import kotlin.coroutines.ContinuationInterceptor
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -2210,6 +2212,8 @@ class SportsLiveViewModelTest {
         val stream = dualStream("a")
         val viewModel = SportsLiveViewModel(repo, previewResolve = { SportsLivePreviewLookup.Found(stream) }, hoverPreviewEnabled = enabled, computeDispatcher = compute)
         viewModel.nowMs = { NOW }
+        // #1299: the screen publishes the Scores setting; the preview plays under Show only.
+        viewModel.setBoardScores(SportsLiveBoardScores(mode = ScoresMode.SHOW))
         backgroundScope.launch { viewModel.uiState.collect {} }
         val a = item("a", isLive = true, sport = "Soccer")
         fun settle() { advanceTimeBy(2_001); runCurrent() }
@@ -2269,6 +2273,7 @@ class SportsLiveViewModelTest {
             computeDispatcher = compute
         )
         viewModel.nowMs = { NOW }
+        viewModel.setBoardScores(SportsLiveBoardScores(mode = ScoresMode.SHOW))
         backgroundScope.launch { viewModel.uiState.collect {} }
         val a = item("a", isLive = true, sport = "Soccer")
 
@@ -2291,6 +2296,126 @@ class SportsLiveViewModelTest {
         runCurrent()
         assertEquals("a new mini player stops the preview", SportsLivePreviewState.Idle, viewModel.preview.value)
 
+        viewModel.onScreenVisible(false)
+    } }
+
+    // #1299: the hover preview's video carries the broadcast's own score bug, so it is gated like Matchday's main card
+    // (#322): it plays only under Scores Show for a game nothing protects, and fails closed while the setting is unread.
+
+    private fun previewGame() = item("a", isLive = true, sport = "Basketball", name = "Boston Celtics vs New York Knicks")
+
+    private fun previewSnapshot(protected: Boolean) = ScoreSnapshot(
+        eventId = "1", league = EspnLeagueMap.NBA, leagueName = "NBA", startMs = NOW, state = ScoreState.IN,
+        clockText = null, isFinal = false,
+        home = ScoreTeam("2", "BOS", "Boston Celtics", "Celtics", "Celtics", "Boston", null, null, emptyList()),
+        away = ScoreTeam("18", "NY", "New York Knicks", "Knicks", "Knicks", "New York", null, null, emptyList()),
+        spoilerProtected = protected
+    )
+
+    /** The section with the hover preview on and [previewGame] focused on Live now; [scores] published first when not null. */
+    private fun TestScope.previewSection(scores: SportsLiveBoardScores?): Pair<SportsLiveViewModel, SportsLivePreviewState.Playing> {
+        val game = previewGame()
+        nextLoad = load(listOf(game))
+        val stream = dualStream("a")
+        val viewModel = SportsLiveViewModel(
+            repo,
+            previewResolve = { SportsLivePreviewLookup.Found(stream) },
+            hoverPreviewEnabled = MutableStateFlow(true),
+            computeDispatcher = compute
+        )
+        viewModel.nowMs = { NOW }
+        if (scores != null) viewModel.setBoardScores(scores)
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.show()
+        viewModel.setPreviewFocus(game)
+        advanceTimeBy(2_001)
+        runCurrent()
+        return viewModel to SportsLivePreviewState.Playing(game, stream)
+    }
+
+    @Test
+    fun `hover preview stays on the art under Hide until I reveal (1299 case 1)`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val (viewModel, _) = previewSection(SportsLiveBoardScores(mode = ScoresMode.HIDE_UNTIL_FOCUSED))
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `hover preview waits while the Scores setting is unread and plays once Show is read (1299 case 2)`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val (viewModel, playing) = previewSection(scores = null)
+        assertEquals("setting not read yet", SportsLivePreviewState.Idle, viewModel.preview.value)
+
+        viewModel.setBoardScores(SportsLiveBoardScores(mode = ScoresMode.SHOW))
+        runCurrent()
+        assertEquals("settling after the read", SportsLivePreviewState.Idle, viewModel.preview.value)
+        advanceTimeBy(2_001)
+        runCurrent()
+        assertEquals(playing, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `hover preview stays on the art for a protected game under Show (1299 case 3)`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val game = previewGame()
+        val (viewModel, _) = previewSection(
+            SportsLiveBoardScores(scores = mapOf(game.streamKey to previewSnapshot(protected = true)), mode = ScoresMode.SHOW)
+        )
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `a playing hover preview stops when Hide is chosen or the profile switches, and comes back under Show (1299 case 4)`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val game = previewGame()
+        val show = SportsLiveBoardScores(scores = mapOf(game.streamKey to previewSnapshot(protected = false)), mode = ScoresMode.SHOW)
+        val (viewModel, playing) = previewSection(show)
+        assertEquals(playing, viewModel.preview.value)
+
+        viewModel.setBoardScores(show.copy(mode = ScoresMode.HIDE_UNTIL_FOCUSED))
+        runCurrent()
+        assertEquals("Hide chosen mid-visit", SportsLivePreviewState.Idle, viewModel.preview.value)
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals("still on the art under Hide", SportsLivePreviewState.Idle, viewModel.preview.value)
+
+        viewModel.setBoardScores(show)
+        runCurrent()
+        advanceTimeBy(2_001)
+        runCurrent()
+        assertEquals(playing, viewModel.preview.value)
+
+        // A profile switch: the new profile's setting is not read yet.
+        viewModel.setBoardScores(SportsLiveBoardScores())
+        runCurrent()
+        assertEquals("profile switched, setting unread", SportsLivePreviewState.Idle, viewModel.preview.value)
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `hover preview stays on the art under Never show (1299 case 5)`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val (viewModel, _) = previewSection(SportsLiveBoardScores(mode = ScoresMode.OFF))
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `hover preview stays on the art for an unmatched game while my teams are protected (1299 case 6)`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val protection = SpoilerProtection(myTeams = true, followed = listOf(FollowedTeam("Celtics", "Basketball")), nowMs = NOW)
+        val (viewModel, _) = previewSection(SportsLiveBoardScores(mode = ScoresMode.SHOW, protection = protection))
+        assertEquals(SportsLivePreviewState.Idle, viewModel.preview.value)
+        viewModel.onScreenVisible(false)
+    } }
+
+    @Test
+    fun `hover preview plays an unprotected game under Show (1299 case 7)`() = runTest(timeout = 60.seconds) { hidingShownAtEnd {
+        val game = previewGame()
+        val (viewModel, playing) = previewSection(
+            SportsLiveBoardScores(scores = mapOf(game.streamKey to previewSnapshot(protected = false)), mode = ScoresMode.SHOW)
+        )
+        assertEquals(playing, viewModel.preview.value)
         viewModel.onScreenVisible(false)
     } }
 
