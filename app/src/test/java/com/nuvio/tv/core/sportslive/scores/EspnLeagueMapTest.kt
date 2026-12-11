@@ -110,12 +110,26 @@ class EspnLeagueMapTest {
 
     @Test
     fun `a College card naming no sport routes to every college feed`() {
-        val both = listOf("basketball/mens-college-basketball", "basketball/womens-college-basketball", "football/college-football")
+        // #1296: college hockey's boards too (a sport-less college card's game may be hockey).
+        val both = listOf(
+            "basketball/mens-college-basketball", "basketball/womens-college-basketball", "football/college-football",
+            "hockey/mens-college-hockey", "hockey/womens-college-hockey"
+        )
         assertEquals(both, slugs("COLLEGE", "Nevada vs Idaho"))
         assertEquals(both, slugs(null, "Nevada vs Idaho", "College"))
         // A sport word still picks one, and a pro sport word still routes nowhere for a college card.
         assertEquals(listOf("football/college-football"), slugs("College Football", "Nevada vs Idaho"))
         assertEquals(emptyList<String>(), slugs("COLLEGE", "Nevada vs Idaho", "Hockey"))
+    }
+
+    @Test
+    fun `a college hockey card routes to college hockey's boards`() {
+        val both = listOf("hockey/mens-college-hockey", "hockey/womens-college-hockey")
+        assertEquals(both, slugs("College Hockey", "Stonehill vs Dartmouth"))
+        assertEquals(listOf("hockey/mens-college-hockey"), slugs("NCAA Men's Hockey", "Stonehill vs Dartmouth"))
+        assertEquals(listOf("hockey/womens-college-hockey"), slugs("NCAA Women's Hockey", "Stonehill vs Dartmouth"))
+        // The NHL keeps its own.
+        assertEquals(listOf("hockey/nhl"), slugs("NHL", "Maple Leafs vs Bruins"))
     }
 
     @Test
@@ -195,7 +209,7 @@ class EspnLeagueMapTest {
     fun `a women's card routes to the women's feeds only`() {
         val ncaaw = listOf("basketball/womens-college-basketball")
         assertEquals(ncaaw, slugs("NCAAW", "Purdue at Florida State"))
-        assertEquals(ncaaw, slugs("COLLEGE", "Purdue at Florida State", "Women's"))
+        assertEquals(ncaaw + "hockey/womens-college-hockey", slugs("COLLEGE", "Purdue at Florida State", "Women's"))
         assertEquals(ncaaw, slugs("Women's College Basketball", "Purdue at Florida State"))
         assertEquals(ncaaw, slugs("College Basketball", "Purdue W vs Florida State W"))
         assertEquals(ncaaw, slugs("WBB", "Purdue vs Florida State", "NCAA"))
@@ -207,7 +221,10 @@ class EspnLeagueMapTest {
 
     @Test
     fun `a men's card routes to the men's feeds only`() {
-        assertEquals(listOf("basketball/mens-college-basketball", "football/college-football"), slugs("COLLEGE", "Purdue at Florida State", "Men's"))
+        assertEquals(
+            listOf("basketball/mens-college-basketball", "football/college-football", "hockey/mens-college-hockey"),
+            slugs("COLLEGE", "Purdue at Florida State", "Men's")
+        )
         assertEquals(listOf("basketball/mens-college-basketball"), slugs("NCAAM", "Purdue at Florida State"))
         assertEquals(listOf("basketball/mens-college-basketball"), slugs("College Basketball", "Purdue at Florida State"))
         assertEquals(listOf("basketball/nba"), slugs("Basketball", "Men's Basketball: Celtics vs Knicks", "NBA"))

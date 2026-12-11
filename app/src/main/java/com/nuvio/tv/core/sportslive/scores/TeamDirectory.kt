@@ -558,9 +558,12 @@ class TeamDirectory(
         // Team sports ESPN lists teams for; individual sports (tennis, golf, MMA, racing) have none.
         private val TEAM_SPORTS = setOf("basketball", "football", "hockey", "baseball", "soccer")
 
-        /** True when [league] has a team list worth asking for: a team sport, never `soccer/all`. */
+        /**
+         * True when [league] has a team list worth asking for: a team sport, never `soccer/all`, never college hockey's
+         * boards (#1296 r2: no list here; a card also routed to them reads its schools from the lists that have them).
+         */
         fun covers(league: EspnLeague): Boolean = coversMemo.getOrPut(league) {
-            league.sport in TEAM_SPORTS && league != EspnLeagueMap.SOCCER_ALL &&
+            league.sport in TEAM_SPORTS && league != EspnLeagueMap.SOCCER_ALL && league !in EspnLeagueMap.COLLEGE_HOCKEY_FEEDS &&
                 SLUG.matches(league.sport) && SLUG.matches(league.league)
         }
 
