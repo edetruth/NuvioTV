@@ -80,6 +80,8 @@ internal enum class SportsLiveSetting(
      * [sportsLiveSettingsItems] is told it is available (SportsLiveFace.MATCHDAY_PREVIEW; off in every build until M3).
      */
     MATCHDAY(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_matchday, R.string.sports_live_setting_matchday_help),
+    /** "Main card preview" (#1364): With sound / Muted / Off, a picker, this TV for every profile; listed with [MATCHDAY]. */
+    MAIN_CARD_PREVIEW(SportsLiveSettingsSection.MORE, R.string.sports_live_setting_main_card_preview, R.string.sports_live_setting_main_card_preview_help),
     /**
      * "Live Now: classic list" (live.29 plan §3, #532): on (the default until step 11) keeps today's list; off runs the
      * ESPN-first truth pass. A switch, per profile on this TV. Listed only where [sportsLiveSettingsItems] is told it is
@@ -112,7 +114,7 @@ internal enum class SportsLiveSetting(
             // The device's own picture-in-picture support is checked by the screen on top of this.
             MY_SPORTS, SCORES, OPEN_GAME, GAME_END, HIDE_UNPLAYABLE, PICTURE_IN_PICTURE, HOME_ROW, REMIND_MY_TEAMS, REMINDED_TEAMS,
             TIP_OFF, OK_ON_LIVE,
-            SCORES_STATUS, DATA_SAVER, REAL_TIME_SCORES, CATALOGS, GUIDE_TABLE, MATCHDAY, CLASSIC_LIVE_NOW -> section
+            SCORES_STATUS, DATA_SAVER, REAL_TIME_SCORES, CATALOGS, GUIDE_TABLE, MATCHDAY, MAIN_CARD_PREVIEW, CLASSIC_LIVE_NOW -> section
         }
     }
 
@@ -179,7 +181,7 @@ internal fun sportsLiveSwitchedOffBy(
 ): List<SportsLiveSetting> =
     SportsLiveSetting.entries.filter {
         it != cause && it.offReason(state)?.cause == cause && (classicListAvailable || it != SportsLiveSetting.CLASSIC_LIVE_NOW) &&
-            (matchdayAvailable || it != SportsLiveSetting.MATCHDAY)
+            (matchdayAvailable || (it != SportsLiveSetting.MATCHDAY && it != SportsLiveSetting.MAIN_CARD_PREVIEW))
     }
 
 /** One row (or plain header) of a Sports & Live settings page; [key] keeps it stable in a lazy list. */
@@ -283,7 +285,7 @@ internal fun sportsLiveSettingsItems(
                 SportsLiveSetting.RUN_SETUP -> setupAvailable
                 SportsLiveSetting.CATALOGS -> catalogCount > 0
                 SportsLiveSetting.CLASSIC_LIVE_NOW -> classicListAvailable
-                SportsLiveSetting.MATCHDAY -> matchdayAvailable
+                SportsLiveSetting.MATCHDAY, SportsLiveSetting.MAIN_CARD_PREVIEW -> matchdayAvailable
                 else -> true
             }
         }

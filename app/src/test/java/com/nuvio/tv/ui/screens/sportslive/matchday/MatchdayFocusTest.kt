@@ -94,7 +94,7 @@ class MatchdayFocusTest {
         // #997: the layout is held, so the game keeps its SOON shelf; the screen follows the game's own tier.
         for (now in listOf(live, probably)) {
             val held = layout("S" to now, on = layout("S" to soon))
-            assertEquals(MatchdayTier.SOON, held.shelves.single().tier)
+            assertEquals(MatchdayRowKey.Soon, held.shelves.single().key)
             assertEquals(1, held.games.count { it.tier != MatchdayTier.SOON })
             assertEquals(MatchdayScreenState.GAMES, stateOf(held))
         }
@@ -107,7 +107,7 @@ class MatchdayFocusTest {
         // #333: a profile that follows nobody sees the games, never an empty Your Teams row or a gate.
         val shown = layout("A" to live, "P" to probably, "S" to soon)
         assertEquals(MatchdayScreenState.GAMES, stateOf(shown))
-        assertEquals(listOf(MatchdayTier.PROBABLY_LIVE, MatchdayTier.SOON), shown.shelves.map { it.tier })
+        assertEquals(listOf(MatchdayRowKey.MoreLive, MatchdayRowKey.Soon), shown.shelves.map { it.key })
     }
 
     @Test
@@ -229,8 +229,8 @@ class MatchdayFocusTest {
         val shown = layout("A" to live, "B" to live, "P" to probably, "S" to soon)
         assertEquals(MatchdayPlace.Stage, shown.placeOf(k("A")))
         assertEquals(MatchdayPlace.InShelf(0, 0), shown.placeOf(k("B")))
-        assertEquals(MatchdayPlace.InShelf(1, 0), shown.placeOf(k("P")))
-        assertEquals(MatchdayPlace.InShelf(2, 0), shown.placeOf(k("S")))
+        assertEquals(MatchdayPlace.InShelf(0, 1), shown.placeOf(k("P")))
+        assertEquals(MatchdayPlace.InShelf(1, 0), shown.placeOf(k("S")))
         assertNull(shown.placeOf(k("Z")))
     }
 

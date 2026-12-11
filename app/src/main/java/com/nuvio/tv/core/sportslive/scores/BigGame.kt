@@ -99,6 +99,14 @@ object BigGame {
         return BigGameRating(score, (primary + extra).take(MAX_REASONS))
     }
 
+    /**
+     * The main card's rating (#1293): [rate] from only what cannot move once [event] is under way (ranks, records, the
+     * postseason, a national channel, the event note, tennis rankings and round), so it is the same before kickoff and in play
+     * and never hints at a score. Left out: the spread (ESPN may serve a live line in play), standings (a refetch in play cannot
+     * be told from one before kickoff) and the followed boost (followed games come first by rule, not by points).
+     */
+    fun pregameScore(event: ScoreSnapshot): Double = rate(event.copy(spread = null), standings = emptyMap(), followed = false).score
+
     private fun collegePoints(rank: Int): Double = (RankDisplay.COLLEGE_TOP + 1 - rank).toDouble() / RankDisplay.COLLEGE_TOP * 3
 
     private fun college(event: ScoreSnapshot, reasons: MutableList<BigGameReason>): Double {

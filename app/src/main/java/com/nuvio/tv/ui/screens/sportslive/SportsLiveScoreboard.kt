@@ -119,7 +119,12 @@ data class ScoreboardRow(
     /** A rest on this row reveals its score ([ZapPanelRow.revealable]). */
     val revealable: Boolean = false,
     /** MD3 (#1219): built under Scores Off, so an unconfirmed game reads plain in the LIVE lane ([gameLabelOf]). */
-    val scoresOff: Boolean = false
+    val scoresOff: Boolean = false,
+    /**
+     * M4-A (#1293): its strict ESPN game's pre-game big-game score ([com.nuvio.tv.core.sportslive.scores.BigGame.pregameScore]),
+     * on Live now boards only, for Matchday's main card and the order inside a row; 0 for none. Never drawn.
+     */
+    val pregameRating: Double = 0.0
 ) {
     /** MD3 (#1219): how this row reads (word, tone, counted, lane), from its current status on every read. */
     val label: com.nuvio.tv.core.sportslive.GameLabel get() = gameLabelOf(status, if (scoresOff) ScoresMode.OFF else null)

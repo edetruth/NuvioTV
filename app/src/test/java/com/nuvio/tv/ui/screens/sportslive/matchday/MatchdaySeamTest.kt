@@ -34,8 +34,9 @@ class MatchdaySeamTest {
     }
 
     @Test
-    fun `Matchday creates no player`() {
-        // #322 #714: the stage is a poster, so no protected game can play by itself. live.37 (autoplay) must change this knowingly.
+    fun `Matchday owns one preview player, only in MatchdayStagePreview`() {
+        // #322 #714 M4-C (design 3.3, changed on purpose): the main card's preview player lives in one file, which reaches it
+        // only through the view model's controller and the #1299 gate; every other Matchday file stays player-free.
         val player = Regex(
             """ExoPlayer|PlayerView|PlayerSurface|MediaPlayer|VideoView|SurfaceView|TextureView|LightPlayer|media3|sportslive\.preview|SportsLivePreview"""
         )
@@ -43,7 +44,10 @@ class MatchdaySeamTest {
         assertTrue("the guard must know a player when it sees one", preview.any { player.containsMatchIn(it.readText()) })
         val ui = sources.filter { it.invariantSeparatorsPath.contains("/sportslive/matchday/") || it.name == "SportsLiveMatchdayFace.kt" }
         assertTrue("the face file must be scanned", ui.any { it.name == "SportsLiveMatchdayFace.kt" })
-        assertEquals(emptyList<String>(), ui.filter { player.containsMatchIn(it.readText()) }.map { it.name })
+        assertEquals(listOf("MatchdayStagePreview.kt"), ui.filter { player.containsMatchIn(it.readText()) }.map { it.name })
+        val host = ui.single { it.name == "MatchdayStagePreview.kt" }.readText()
+        assertEquals("one player built", 1, Regex("""SportsLivePreviewPlayer\(""").findAll(host).count())
+        assertTrue("the card reaches the player only through the gated focus", host.contains("viewModel.setPreviewFocus("))
     }
 
     @Test
