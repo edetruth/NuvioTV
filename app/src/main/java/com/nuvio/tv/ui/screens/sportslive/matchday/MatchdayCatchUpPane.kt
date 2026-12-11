@@ -102,9 +102,9 @@ internal fun MatchdayCatchUpShelves(
                     )
                     LazyRow(
                         state = rowStates.getOrPut(shelf.kind) { LazyListState() },
-                        modifier = Modifier.matchdayFocusRoom(),
+                        modifier = Modifier.matchdayFocusRoom(endRoom = 0.dp),
                         contentPadding = PaddingValues(SportsLiveTokens.Focus.MatchdayRoom),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(SportsLiveTokens.Matchday.CardGap)
                     ) {
                         items(shelf.entries, key = { it.key }, contentType = { SportsLiveLazyType.CARD }) { entry ->
                             val word = wordOf(entry)

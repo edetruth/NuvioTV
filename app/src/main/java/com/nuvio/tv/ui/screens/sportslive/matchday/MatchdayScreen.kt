@@ -524,7 +524,7 @@ private fun MatchdayNote(text: String) {
 private fun MatchdayLoading(slow: Boolean, onRetry: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.fillMaxWidth().height(MatchdayStageHeight).background(Colors.Surface, SportsLiveTokens.Radius.RowShape))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(SportsLiveTokens.Matchday.CardGap)) {
             repeat(4) {
                 Box(Modifier.width(MatchdayCardWidth).height(MatchdayCardHeight).background(Colors.Surface, SportsLiveTokens.Radius.RowShape))
             }
@@ -694,9 +694,9 @@ private fun MatchdayBody(
                     )
                     LazyRow(
                         state = rowStates.getOrPut(shelf.tier) { LazyListState() },
-                        modifier = Modifier.matchdayFocusRoom(),
+                        modifier = Modifier.matchdayFocusRoom(endRoom = 0.dp),
                         contentPadding = PaddingValues(SportsLiveTokens.Focus.MatchdayRoom),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(SportsLiveTokens.Matchday.CardGap)
                     ) {
                         items(shelf.games.distinctBy { it.row.item.streamKey }, key = { it.row.item.streamKey }, contentType = { com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.CARD }) { game ->
                             MatchdayCard(
