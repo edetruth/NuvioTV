@@ -282,7 +282,7 @@ private fun MatchdaySetsRow(games: List<Int>, serving: Boolean, style: TextStyle
 }
 
 @Composable
-private fun TeamLine(
+internal fun TeamLine(
     name: String, logo: Painter?, logoShown: Boolean, score: Int?, leads: Boolean, logoSize: Dp, style: TextStyle,
     sets: List<Int>? = null, serving: Boolean = false
 ) {
@@ -310,7 +310,7 @@ private fun TeamLine(
 
 /** The one focusable surface of a card or the stage: the Sports & Live ring and lift, the fill 8 % lighter. */
 @Composable
-private fun MatchdaySurface(
+internal fun MatchdaySurface(
     onClick: () -> Unit,
     onFocus: (Boolean) -> Unit,
     shape: androidx.compose.ui.graphics.Shape,

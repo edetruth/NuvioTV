@@ -284,10 +284,7 @@ fun SportsLiveScreen(
     // ... and opens its Stream screen and player as Watch replay does: under ESPN's matchup (as Results names it), with
     // no addon title or artwork; with its result shown, the addon's own header.
     val cardToPlay: (SportsLiveItem, Boolean) -> SportsLiveItem = { item, hidden ->
-        sportsLiveCardToPlay(item, hidden) {
-            replayMatches[item.streamKey]?.let { context.getString(R.string.sports_live_results_menu_title, it.away.catchUpName, it.home.catchUpName) }
-                ?: singleLineTitle(item)
-        }
+        sportsLiveCardToPlay(item, hidden) { sportsLiveReplayTitle(context, item, replayMatches[item.streamKey]) }
     }
     // #686: the gate's answers change on its own clock (a replay learned, a rule read, the app back in front): the
     // section's replay decisions read it, so they are taken again on each change.
@@ -305,10 +302,7 @@ fun SportsLiveScreen(
     }
     // #686 stage B, the way back on the Replays tab: Reveal result, resume and Start over (keyed as Catch up keys a
     // matched game, else by the replay's own hashed key).
-    val replayTitle: (SportsLiveItem) -> String = { item ->
-        replayMatches[item.streamKey]?.let { context.getString(R.string.sports_live_results_menu_title, it.away.catchUpName, it.home.catchUpName) }
-            ?: singleLineTitle(item)
-    }
+    val replayTitle: (SportsLiveItem) -> String = { item -> sportsLiveReplayTitle(context, item, replayMatches[item.streamKey]) }
     val replayWayBack = SportsLiveReplayWayBack(
         mode = scoresMode,
         hidden = hidesReplayLinks,

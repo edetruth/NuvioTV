@@ -18,6 +18,11 @@ sources:
   - resource: issue:#990
   - resource: issue:#989
   - resource: issue:#998
+  - resource: issue:#263
+  - resource: issue:#1249
+  - resource: issue:#344
+  - resource: notes:plan-md1-catchup.md
+  - resource: repo:app/src/main/java/com/nuvio/tv/ui/screens/sportslive/SportsLiveCatchUpToday.kt
   - resource: issue:#1002
   - resource: issue:#1104
   - resource: notes:md2-confirmed-live-design.md
@@ -57,6 +62,19 @@ switched the preview on, on this TV. **Full guide** (header button) opens today'
   listed-live game with no ESPN match reads "Probably live" with its start; hidden or protected: "Score hidden", no clock; a game
   that ended while on screen reads "Ended" in place; one called off while on screen keeps its card with ESPN's word (Postponed,
   Cancelled; #986), never a score. Games that ended or were called off before the screen showed them are not shown.
+- **Catch Up** (#263, MD1; data built in live.38 part A, the pill and pane in part B): a second header pill beside Live now. Shelves
+  **Your teams**, **Today**, **Yesterday**, **Other replays** (none empty, at most 30 each; saved for later first, then followed
+  teams, then newest), built by one pure function (`catchUpTodayOf`) from ESPN's Today and Yesterday finals and the Replays
+  bucket, never the schedule. A final and its replays are one card; a final with none reads "Final · No replay yet"; a
+  replay no game matched goes to Other replays when it starts on Today or Yesterday. A card has no score, note, clock or
+  duration under any setting (#1249): ESPN's "Away at Home" or the replay's own title with any result masked, ESPN logos
+  without records, no addon art. Scores Off: no finals, replays listed masked. Nothing drawn before the setting is read.
+  Team folders never. OK on a replay plays it full screen through the masked replay path (#344), no zap session (no mini
+  player; Hold OK is the app-wide sheet); OK on a final with no replay says its word. Cards: the word ("Replay", "Resume
+  12:34", "Final · No replay yet") then the teams. Pills pick on OK only; the chosen pill is filled; "N new" is Live now's.
+  Back on Catch Up returns to Live now (focus on its pill). The pane is kept across the player (focus back on the card
+  left) and resets to Live now for another profile; finals load only while Catch Up is shown and the screen resumed.
+  "Nothing to catch up on" with See upcoming when there is nothing. Rollback: `MATCHDAY_CATCH_UP_ON`.
 - Channels and other streams are never on the stage or in a shelf (#330). Followed teams come first through Classic's order;
   with no followed team there is no empty shelf and no gate (#333).
 - **Zap lineup** (#342): OK on a card opens the player with CH+ / CH- (and the panel and guide) walking the games as Matchday
@@ -154,6 +172,7 @@ from the row's own chip, never a raw event. One score feed and the section's own
 * Classic's "LIVE" for unconfirmed games and Matchday's "Probably live" must be aligned before Matchday becomes the default (2026-12-08, #262)
 * Cold open: lay out afresh until the first key press (2026-12-08, #986)
 * Matchday judges Classic's list with option A (confirmed = ESPN in play and matched) for good; "the ESPN-first list must be the default first" is dropped from the default gate. The gate becomes: classic list plus option A, the replay gate, a TV pass on the release list, the screen wording alignment (live.38) and the #1209 return fix (owner, 2026-12-10, #1104, #955)
+* Catch Up (owner 2026-12-10, #263): Today + Yesterday shelves; Classic's five catch-up places stay until Matchday is the default (M11); Reveal result in Hold OK and the duration/OT tells of the player wait for the live.39 spoiler model (#710)
 - MD3 (owner 2026-12-10, #1219): Matchday's Live / Probably live reading is the one rule every other surface now follows (`gameLabelOf`)
 
 # Related specs
