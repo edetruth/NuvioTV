@@ -2313,6 +2313,72 @@ class LiveScoresRepositoryTest {
         assertTrue(pacersCard.streamKey !in repo.scores.value)
     }
 
+    /** A copy kept this session (r4, #1265): the card answered, was untracked for [gapMs], and is tracked again before ESPN answers. */
+    private fun TestScope.keptThisSession(repo: LiveScoresRepository, gapMs: Long = 90_000L) {
+        provider.respond = { ScoreboardResult(listOf(game(ScoreState.IN, 50, 48, "Q2 5:00"))) }
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        repo.untrack(SECTION)
+        runCurrent()
+        advanceTimeBy(gapMs); runCurrent()
+        provider.gate = CompletableDeferred()
+    }
+
+    @Test
+    fun `r4 a kept score of this session is served score only, and not after 2 minutes`() = runTest {
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        keptThisSession(repo)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        val shown = repo.scores.value.getValue(pacersCard.streamKey)
+        assertTrue(shown.kept)
+        assertEquals(50, shown.homeScore)
+        assertNull(shown.clockText)
+        repo.untrack(SECTION)
+        runCurrent()
+        // Older than 2 minutes: gone.
+        advanceTimeBy(KeptScores.MAX_AGE_MS); runCurrent()
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+    }
+
+    @Test
+    fun `r4 a kept score of this session is not drawn for the game being watched, and is for another game playing`() = runTest {
+        val repo = repository("2026-11-15T19:00:00Z")
+        collect(repo)
+        keptThisSession(repo)
+        watching.watch("player", setOf(pacersCard.streamKey), "addon-a")
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+        assertTrue(repo.watchedScores.value.isEmpty())
+        watching.watch("player", setOf("another card"), "addon-a")
+        runCurrent()
+        assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
+    }
+
+    @Test
+    fun `r4 a kept score of this session stays hidden for my teams, and goes with a profile switch`() = runTest {
+        val protection = kotlinx.coroutines.flow.MutableStateFlow(SpoilerProtection())
+        val profile = MutableStateFlow<Int?>(1)
+        val repo = repository("2026-11-15T19:00:00Z", protection = protection, profile = profile)
+        collect(repo)
+        runCurrent()
+        keptThisSession(repo)
+        val followed = listOf(com.nuvio.tv.domain.model.FollowedTeam(name = "Philadelphia 76ers", sport = "Basketball"))
+        protection.value = SpoilerProtection(myTeams = true, followed = followed)
+        runCurrent()
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
+        assertTrue(repo.scores.value.getValue(pacersCard.streamKey).spoilerProtected)
+        // The profile before's copy goes with the switch.
+        profile.value = 2
+        runCurrent()
+        assertTrue(repo.scores.value.isEmpty())
+    }
+
     /** Runs its work at once, or (#256) holds it while [holding] until [release]: a file read in progress. */
     private class HoldableDispatcher : kotlinx.coroutines.CoroutineDispatcher() {
         var holding = false
