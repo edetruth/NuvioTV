@@ -35,6 +35,7 @@ How to use this note (live.36, #1105):
 | Held final | `core HeldFinal.hides` via results and page models | finals held by the delay | show ESPN finals unheld | SportsLiveHeldFinalGuardTest |
 | Score block | `SportsLiveScoreDetails.kt`, `SportsLiveScoreboard.kt`, `SportsLiveScores.kt` | scoreline and "Score hidden" | draw a score without the gate | none yet |
 | Hidden tags | `SportsLiveTags` (core) via rows | score-derived tags only where the score shows | a tag from a raw score | none yet (tests Live35HiddenTagsTest) |
+| Hover preview gate | `preview/SportsLivePreviewState.kt:sportsLivePreviewSpoilerSafe` (#1299) | whether a card's video may preview: Show only, nothing protected, fail closed while unread | start a preview or decode a frame without it | none yet (SportsLiveViewModelTest 1299 cases) |
 | Matchday seam | `matchday/*`, `matchday/MatchdayStatus.kt` | Matchday look in own files, one score feed | raw score reads in Matchday | MatchdaySeamTest |
 
 ## Time and day bucketing, agenda
