@@ -1040,7 +1040,9 @@ class ScoreMatcher(
         // #1306: every college board (volleyball too), read from ESPN's slug, never a list that misses the next one.
         private fun isCollegeFeed(event: ScoreSnapshot): Boolean = event.league.isCollege
 
-        private val COLLEGE_SLATE = listOf(EspnLeagueMap.COLLEGE_FOOTBALL, EspnLeagueMap.COLLEGE_BASKETBALL, EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN)
+        // #1296 r2: college hockey's boards too: the same schools may meet there the same day.
+        private val COLLEGE_SLATE = listOf(EspnLeagueMap.COLLEGE_FOOTBALL, EspnLeagueMap.COLLEGE_BASKETBALL, EspnLeagueMap.COLLEGE_BASKETBALL_WOMEN) +
+            EspnLeagueMap.COLLEGE_HOCKEY_FEEDS
 
         // #930: a side with a feed tag after it ("REAL MADRID DK") is read as the side without it; cut before the memo, so a
         // switch the replay or a test flips never serves a stale side.
