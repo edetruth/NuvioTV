@@ -135,6 +135,7 @@ internal fun SportsLiveSectionColumn(
     listHasFocusState: MutableState<Boolean>,
     paneHasFocusState: MutableState<Boolean>,
     focusedCardKeyState: MutableState<String?>,
+    returnHandledState: MutableState<Boolean>,
     stripStageKeyState: MutableState<String?>,
     channelBarHasFocusState: MutableState<Boolean>,
     countriesOpenState: MutableState<Boolean>,
@@ -281,6 +282,7 @@ internal fun SportsLiveSectionColumn(
             )
         }
         SportsLiveSectionHeaderHost(
+            returnHandledState = returnHandledState,
             uiState = uiState,
             chosenTab = chosenTab,
             shownTabs = shownTabs,

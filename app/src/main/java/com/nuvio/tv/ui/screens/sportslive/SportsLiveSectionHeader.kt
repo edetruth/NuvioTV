@@ -49,6 +49,7 @@ internal fun SportsLiveSectionHeaderHost(
     watchFocusRequester: FocusRequester,
     stripStageKeyState: MutableState<String?>,
     focusedCardKeyState: MutableState<String?>,
+    returnHandledState: MutableState<Boolean>,
     followedCardKeyState: MutableState<String?>,
     moreLiveFocusGroupState: MutableState<String?>,
     resultsStageShownState: MutableState<Boolean>,
@@ -66,6 +67,7 @@ internal fun SportsLiveSectionHeaderHost(
 ) {
     var stripStageKey by stripStageKeyState
     var focusedCardKey by focusedCardKeyState
+    val returnHandled by returnHandledState
     var followedCardKey by followedCardKeyState
     var moreLiveFocusGroup by moreLiveFocusGroupState
     val resultsStageShown by resultsStageShownState
@@ -202,7 +204,8 @@ internal fun SportsLiveSectionHeaderHost(
             // TV QA BUG8 / Q12: focus on the tab row shows the list's own first game (or the mini player's), never
             // the strip card or row focused last, whose stage (a Remind me) was one stray OK from a toggle.
             stripStageKey = null
-            if (tab == uiState.selectedTab) focusedCardKey = null
+            // #1266: focus landing on the tab row while the return after Details is still waiting for its board is not a choice.
+            if (sportsLiveTabFocusClearsCard(tab == uiState.selectedTab, returnHandled)) focusedCardKey = null
             onSelectTab(tab)
         },
         onOpenTab = openList,
