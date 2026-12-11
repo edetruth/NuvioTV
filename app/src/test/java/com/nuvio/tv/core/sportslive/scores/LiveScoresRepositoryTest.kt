@@ -2356,6 +2356,9 @@ class LiveScoresRepositoryTest {
         assertTrue(repo.watchedScores.value.isEmpty())
         watching.watch("player", setOf("another card"), "addon-a")
         runCurrent()
+        repo.untrack(SECTION)
+        repo.track(SECTION, listOf(pacersCard))
+        runCurrent()
         assertEquals(50, repo.scores.value.getValue(pacersCard.streamKey).homeScore)
     }
 
