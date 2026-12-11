@@ -660,7 +660,8 @@ internal fun HeroTitleBlock(
         }
     }
 
-    val displayPreview = if (!isEnriching && currentPreview != null) currentPreview else stablePreview
+    val heldPreview = com.nuvio.tv.ui.screens.sportslive.sportsLiveSettledValue(stablePreview) // Fork #1281 r2: no title held across a gate change
+    val displayPreview = if (!isEnriching && currentPreview != null) currentPreview else heldPreview
     if (displayPreview == null) return
     
     Box(
