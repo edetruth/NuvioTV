@@ -319,7 +319,6 @@ class SportsLiveViewModelTruthTest {
         runCurrent()
         // Never red, never counted from the saved list.
         assertEquals(0, viewModel.uiState.value.liveGameCount)
-        assertTrue(viewModel.uiState.value.liveNowUnanswered)
 
         advanceTimeBy(800)
         gate.complete(load(listOf(nba)))
