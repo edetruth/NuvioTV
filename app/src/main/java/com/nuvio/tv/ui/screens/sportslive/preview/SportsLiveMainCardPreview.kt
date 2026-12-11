@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.sportslive.preview
 
+import com.nuvio.tv.domain.model.SportsLiveItem
+
 /**
  * #714 M4-C: Settings -> Sports & Live -> "Main card preview" (this TV, all profiles; ruling Q-D): what Matchday's main
  * card plays while it has focus. Stored by name; absent or unknown reads as [WITH_SOUND] (owner 2026-12-10 23:28).
@@ -65,3 +67,45 @@ fun mainCardPreviewHint(play: MainCardPreviewPlay, opensShown: Int): Boolean =
 
 /** The card's TalkBack label says "with sound" only when it plays with sound (design 3.2). */
 fun mainCardPreviewSpokenWithSound(play: MainCardPreviewPlay): Boolean = play == MainCardPreviewPlay.SOUND
+
+/** What the main card's video box draws (#1292 r2). */
+enum class MainCardVideo {
+    /** No box: nothing plays for this card. */
+    NONE,
+
+    /** The box is mounted (the player needs its surface for the first frame) but the poster covers it: no tag, no sound hint. */
+    COVERED,
+
+    /** The first frame came: the video and its "Preview" tag show. */
+    SHOWING
+}
+
+/**
+ * The one rule for the main card's video box: mounted as soon as [card]'s stream is loaded (a player with no surface never
+ * renders a first frame, so the sound played over a still poster; Gemini BLOCK 1), covered by the poster until that
+ * frame, as Classic's pane does. Another card's preview (a re-picked main card) is never drawn here.
+ */
+fun mainCardVideoOf(state: SportsLivePreviewState, card: SportsLiveItem?): MainCardVideo {
+    val playing = state as? SportsLivePreviewState.Playing ?: return MainCardVideo.NONE
+    if (card == null || playing.item.previewKey != card.previewKey) return MainCardVideo.NONE
+    return if (playing.rendering) MainCardVideo.SHOWING else MainCardVideo.COVERED
+}
+
+/**
+ * The single "stage obscured" signal (design 3.1, 3.2: focus leaving and any overlay stop it): the main card may preview
+ * only while it has focus, the All N grid is closed, this screen's window has focus (a Dialog window is up for the stream
+ * picker, the Resolving dialog and every menu or sheet), the play host is idle (OK pressed: no preview behind its lookup or
+ * picker, hand-over or not) and the Hold OK sheet is closed. The same overlay inputs as the alert host's busy check.
+ */
+fun mainCardStageFree(stageFocused: Boolean, gridOpen: Boolean, windowFocused: Boolean, playHostIdle: Boolean, holdOkSheet: Boolean): Boolean =
+    stageFocused && !gridOpen && windowFocused && playHostIdle && !holdOkSheet
+
+/** What the main card's player does now. */
+enum class MainCardPlayer { PLAY, STOP, RELEASE }
+
+/** An obscured stage frees the player at once (design 3.2 "stops and releases"); a card still settling only stops it (#167). */
+fun mainCardPlayerAction(playing: Boolean, stageFree: Boolean): MainCardPlayer = when {
+    !stageFree -> MainCardPlayer.RELEASE
+    playing -> MainCardPlayer.PLAY
+    else -> MainCardPlayer.STOP
+}

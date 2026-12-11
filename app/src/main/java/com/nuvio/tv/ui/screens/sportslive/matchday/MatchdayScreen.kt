@@ -66,6 +66,7 @@ import com.nuvio.tv.ui.screens.sportslive.ScoreboardRow
 import com.nuvio.tv.ui.screens.sportslive.spoilerStamp
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveEmptyKind
 import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayHost
+import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayState
 import com.nuvio.tv.ui.screens.sportslive.SportsLivePlayViewModel
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveScoresViewModel
 import com.nuvio.tv.ui.screens.sportslive.SportsLiveRemindersViewModel
@@ -119,6 +120,8 @@ internal fun MatchdayScreen(
     val uiState by viewModel.screenState.collectAsStateWithLifecycle()
     val profileId by viewModel.activeProfileId.collectAsStateWithLifecycle(initialValue = null)
     val reminders by remindersViewModel.state.collectAsStateWithLifecycle()
+    // #1292 r2: OK pressed (lookup, picker): the main card's preview stops behind it, hand-over or not.
+    val playHostState by playViewModel.state.collectAsStateWithLifecycle()
 
     // Contract 1 and trap 7: no docking slot here, so the mini player takes the corner.
     val miniSection = remember { Any() }
@@ -472,6 +475,7 @@ internal fun MatchdayScreen(
                 columnState = columnState,
                 rowStates = rowStates,
                 onCardFocus = { row -> scoresViewModel.onCardFocus(row, SportsLiveTab.LIVE_NOW) },
+                playHostIdle = playHostState == SportsLivePlayState.Idle,
                 viewModel = viewModel
             )
         }
@@ -650,11 +654,13 @@ private fun MatchdayBody(
     columnState: LazyListState,
     rowStates: MutableMap<MatchdayRowKey, LazyListState>,
     onCardFocus: (ScoreboardRow?) -> Unit,
+    playHostIdle: Boolean,
     viewModel: SportsLiveViewModel
 ) {
-    // #714 M4-C: the main card previews only while it has focus and the All N grid is closed (design 3.1).
+    // #714 M4-C, #1292 r2: the main card previews only while it has focus and nothing covers it (design 3.1, 3.2); the one
+    // "stage obscured" signal also reads any Dialog window and the Hold OK sheet.
     var stageFocused by remember { mutableStateOf(false) }
-    val stagePreview = rememberMatchdayStagePreview(viewModel, layout.stage?.row?.item, stageFocused && gridRow == null)
+    val stagePreview = rememberMatchdayStagePreview(viewModel, layout.stage?.row?.item, stageFocused, gridOpen = gridRow != null, playHostIdle = playHostIdle)
     val strings = rememberGameStatusStrings()
     val endedWord = stringResource(R.string.sports_live_matchday_ended)
     // #1027: the game our mini player plays has its score and clock withheld on purpose; its card says so (Classic's "Watching").
@@ -745,7 +751,8 @@ private fun MatchdayBody(
                         },
                         modifier = Modifier.focusRequester(cardRequesters.getOrPut(stage.row.item.streamKey) { FocusRequester() })
                     )
-                    MatchdayStageVideo(stagePreview, stage.row.item, Modifier.align(Alignment.CenterEnd))
+                    // The stage's own size: the video's 16:9 comes from its height, so the card never grows (#1292 r2).
+                    Box(Modifier.matchParentSize()) { MatchdayStageVideo(stagePreview, stage.row.item, Modifier.align(Alignment.CenterEnd)) }
                 }
             }
         }
