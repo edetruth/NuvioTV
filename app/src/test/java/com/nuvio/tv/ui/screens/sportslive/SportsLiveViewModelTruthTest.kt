@@ -311,19 +311,20 @@ class SportsLiveViewModelTruthTest {
 
     @Test
     fun `#628 - the first cold open waits about 1 s from the section's first build, not from the rows' first build`() = runTest {
-        // The saved list builds Live now's loading rows at once (J1, no visit load yet); this visit's load lands 800 ms later.
+        // I2 (#1265): the saved list shows at once (no J1 hold), its rows waiting; this visit's load lands 800 ms later.
         val saved = SportsLiveListSnapshot(NOW - 5 * MINUTE, mapOf(SportsLiveTab.LIVE_NOW to listOf(nba.copy(addonBaseUrl = ""))))
         val gate = CompletableDeferred<SportsLiveLoad>()
         coEvery { repo.load(any(), any(), any()) } coAnswers { gate.await().also { latestFlow.value = it } }
         val viewModel = newViewModel(flowOf(TruthSnapshot.warming(NOW, 1)), listCache = MemoryCache(saved))
         runCurrent()
-        assertTrue(viewModel.uiState.value.firstLoadPending)
+        // Never red, never counted from the saved list.
+        assertEquals(0, viewModel.uiState.value.liveGameCount)
+        assertTrue(viewModel.uiState.value.liveNowUnanswered)
 
         advanceTimeBy(800)
         gate.complete(load(listOf(nba)))
         runCurrent()
-        // Within 1 s of the first build: the loading rows still wait for ESPN's first answers.
-        assertTrue(viewModel.uiState.value.firstLoadPending)
+        assertEquals(0, viewModel.uiState.value.liveGameCount)
 
         advanceTimeBy(200)
         runCurrent()
