@@ -10,6 +10,7 @@ import com.nuvio.tv.core.sportslive.LabelTone
 import com.nuvio.tv.core.sportslive.awaitingAs
 import com.nuvio.tv.core.sportslive.confirmedLive
 import com.nuvio.tv.core.sportslive.gameLabelOf
+import com.nuvio.tv.core.sportslive.savedAs
 import com.nuvio.tv.core.sportslive.SportsLiveDisplayText
 import com.nuvio.tv.core.sportslive.SportsLiveChannelBrowseKind
 import com.nuvio.tv.core.sportslive.SportsLiveChannelCountries
@@ -480,6 +481,25 @@ internal fun withAwaitingScore(rows: List<ScoreboardRow>, awaiting: Set<String>)
         val waiting = status is GameStatus.Checking && row.status !is GameStatus.Checking
         // F6: no live progress bar either while it is not LIVE.
         if (!waiting && !row.awaitingScore) row else row.copy(status = status, awaitingScore = waiting, progress = if (waiting) null else row.progress)
+    }
+
+/**
+ * I2 (#1265): [rows] with no mark from data this visit has not answered: each row of [unanswered] (card keys; every row
+ * when [all]) and each row whose score was a copy kept from before the app closed ([kept], [ScoreSnapshot.kept]) reads
+ * [savedAs] (Checking for anything on, over or off) with no score chip, clock, progress, excitement, close-game or tennis
+ * columns, no "Probably ended", "Listed live" or "No streams" and nothing to reveal. Title, teams, art, start and the row's
+ * place (its group) stay: nothing moves (settled screens); the answered build replaces the marks in place.
+ */
+internal fun withUnanswered(rows: List<ScoreboardRow>, unanswered: Set<String>, all: Boolean, kept: Set<String> = emptySet()): List<ScoreboardRow> =
+    if (!all && unanswered.isEmpty() && kept.isEmpty()) rows else rows.map { row ->
+        val key = row.item.streamKey
+        if (!all && key !in unanswered && key !in kept) return@map row
+        val status = savedAs(row.status, row.item.startMs?.takeIf { row.item.startHasTimeOfDay })
+        row.copy(
+            status = status, chip = null, progress = null, excitement = null, tennis = null, tennisRound = null, closeGame = false,
+            probablyEnded = false, listedOnly = false, noStreams = false, revealable = false,
+            awaitingScore = status is GameStatus.Checking
+        )
     }
 
 /**

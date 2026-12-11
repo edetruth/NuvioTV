@@ -55,6 +55,25 @@ fun awaitingAs(status: GameStatus, awaiting: Boolean): GameStatus =
     if (awaiting && status is GameStatus.ProbablyLive) GameStatus.Checking(status.startMs) else status
 
 /**
+ * I2 (#1265): what a row not answered yet this visit reads (a saved row, or a score kept from before the app closed): every
+ * status that claims the game is on, over or off ([GameStatus.Live], [GameStatus.ProbablyLive], [GameStatus.Final],
+ * [GameStatus.JustEnded], [GameStatus.Postponed]) reads [GameStatus.Checking] at its start (ESPN's when it has one, else
+ * [startMs], the listing's timed start); a schedule status (Starting soon, Upcoming), a channel or Checking reads as it is:
+ * they only read the start. Read on every build, never stored. A wrong LIVE or a result from old data is worse than none.
+ */
+fun savedAs(status: GameStatus, startMs: Long? = null): GameStatus {
+    fun timed(event: ScoreSnapshot?): Long? = event?.takeIf { it.timeValid }?.startMs ?: startMs
+    return when (status) {
+        is GameStatus.Live -> GameStatus.Checking(timed(status.event))
+        is GameStatus.ProbablyLive -> GameStatus.Checking(status.startMs ?: startMs)
+        is GameStatus.Final -> GameStatus.Checking(timed(status.event))
+        is GameStatus.JustEnded -> GameStatus.Checking(timed(status.ended.event))
+        is GameStatus.Postponed -> GameStatus.Checking(startMs)
+        is GameStatus.StartingSoon, is GameStatus.Upcoming, is GameStatus.Checking, GameStatus.Channel -> status
+    }
+}
+
+/**
  * MD3 (#1219): a classic [item]'s label from its [snapshot] (no truth pass), through [GameStatus.of]: the one read Classic,
  * Home, the alerts and the dual picker share, so a game never reads red on one and Probably live on another.
  */

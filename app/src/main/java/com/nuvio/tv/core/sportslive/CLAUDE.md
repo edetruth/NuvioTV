@@ -18,6 +18,7 @@ How to use this note (live.36, #1105):
 | Game end / next move | `SportsLiveGameEnd.kt:SportsLiveGameEnd`, `SportsLiveEndCountdown`, `SportsLiveGameWatch` | "When a game ends" Move/Ask/Stay, expected end | own end timers in a player | none yet |
 | Stated-date listing | `SportsLiveStatedDate.kt:SportsLiveStatedDate.notNow/isPast` | a title with its own date is never live on another day | read the date from titles elsewhere | none yet |
 | Longest live run | `SportsLiveLiveDuration.kt:maxLiveMs/limit` | hide games an addon keeps live after they are over | hard-code a per-sport duration | none yet |
+| Saved / unanswered rows (I2) | `GameLabel.kt:savedAs`, `SportsLiveCalmOpen.kt:answered/newVisit`, `SportsLiveListSnapshot.kt:SportsLiveListSnapshots.restore` (age rules, text cleared) | what a row this visit has not answered (or a kept disk score) may draw: title, teams, art, start; status Checking | draw LIVE, score, clock, Ready, ended words or counts from the saved list or a `kept` score | SportsLiveSavedMarksGuardTest |
 | Held spine row | `scores/SpineHold.kt:SpineHold.apply`, `scores/SportsLiveSpine.kt:DemandScope/SpineDemand` | no LIVE flicker on one failed poll; which feeds a surface demands | poll feeds from a surface directly | none yet |
 
 ## Link verdict, link checks, pacing

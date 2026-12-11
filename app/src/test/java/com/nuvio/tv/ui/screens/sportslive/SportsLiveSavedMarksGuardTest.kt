@@ -161,7 +161,7 @@ class SportsLiveSavedMarksGuardTest {
                 assertEquals(0, sportsLiveGroupCounts(listOf(row))[ScoreboardGroup.LIVE] ?: 0)
             }
         }
-        for (mode in listOf(ScoresMode.SHOW, ScoresMode.HIDE, ScoresMode.OFF)) {
+        for (mode in listOf(ScoresMode.SHOW, ScoresMode.HIDE_UNTIL_FOCUSED, ScoresMode.OFF)) {
             val board = board(mode, unanswered = setOf(pacers.streamKey, unmatched.streamKey))
             board.rows!!.forEach { assertNoMark(it, "${it.item.meta.name} $mode") }
         }
@@ -182,7 +182,7 @@ class SportsLiveSavedMarksGuardTest {
         assertTrue(row.status is GameStatus.Checking)
         assertNoMark(row, "kept in play")
         val keptFinal = board(
-            ScoresMode.HIDE,
+            ScoresMode.HIDE_UNTIL_FOCUSED,
             scores = mapOf(pacers.streamKey to final.copy(kept = true)),
             ended = mapOf(pacers.streamKey to EndedGame(EndedSignal.FINAL, NOW - MINUTE, final.copy(kept = true)))
         ).rowOf(pacers)
@@ -192,7 +192,7 @@ class SportsLiveSavedMarksGuardTest {
 
     @Test
     fun `C3 a whole board not answered counts no game live and gives Matchday no stage`() {
-        for (mode in listOf(ScoresMode.SHOW, ScoresMode.HIDE, ScoresMode.OFF)) {
+        for (mode in listOf(ScoresMode.SHOW, ScoresMode.HIDE_UNTIL_FOCUSED, ScoresMode.OFF)) {
             val rows = board(mode, all = true).rows!!
             assertEquals(0, sportsLiveGroupCounts(rows)[ScoreboardGroup.LIVE] ?: 0)
             assertTrue(rows.none { matchdayTierOf(it) == MatchdayTier.LIVE })
