@@ -79,6 +79,9 @@ import com.nuvio.tv.domain.repository.SportsLiveFailure
 import com.nuvio.tv.domain.repository.SportsLiveLoad
 import com.nuvio.tv.domain.repository.SportsLiveRepository
 import com.nuvio.tv.ui.screens.sportslive.matchday.MatchdayPlayGuard
+import com.nuvio.tv.data.local.SportsLiveDevicePreferences
+import com.nuvio.tv.ui.screens.sportslive.preview.MainCardPreviewPlay
+import com.nuvio.tv.ui.screens.sportslive.preview.MainCardPreviewSetting
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewController
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewLookup
 import com.nuvio.tv.ui.screens.sportslive.preview.SportsLivePreviewState
@@ -149,6 +152,8 @@ class SportsLiveViewModel internal constructor(
     private val dropRetiredPrefs: suspend () -> Unit = {},
     /** The Scores setting (null until read): only Show draws the excitement badges (#43). */
     scoresMode: Flow<ScoresMode?> = flowOf(null),
+    /** #714: this TV's Matchday main card preview setting (Matchday reads it while drawn). */
+    mainCardPreviewSetting: Flow<MainCardPreviewSetting> = emptyFlow(),
     /** Looks once at the resolved link of a game past its estimated end (#60 phase 2); null: no checks. */
     private val linkChecker: SportsLiveLinkChecker? = null,
     /** [item]'s check on its already-resolved link, or null (nothing resolved, not an HLS link). */
@@ -257,7 +262,8 @@ class SportsLiveViewModel internal constructor(
         listStore: SportsLiveListSnapshotStore,
         reporter: SportsLiveReporter,
         profileManager: ProfileManager,
-        truthHub: SportsLiveTruthHub
+        truthHub: SportsLiveTruthHub,
+        devicePrefs: SportsLiveDevicePreferences
     ) : this(
         repo = repo,
         // The zap's pick, which joins the stream search the ended-games probe started on settle; a
@@ -283,6 +289,7 @@ class SportsLiveViewModel internal constructor(
         // V2 (#132): one view per tab, in start order; the View menu and Sort are gone with their stored choices.
         dropRetiredPrefs = prefs::dropRetiredKeys,
         scoresMode = liveScores.mode,
+        mainCardPreviewSetting = devicePrefs.mainCardPreview,
         linkChecker = SportsLiveLinkChecker(fetch = manifestFetcher::fetch, verdicts = SportsLiveLinkVerdicts.shared),
         // Only a fresh resolve (the resolve cache's, at most five minutes old): never an older link that
         // once played, and never a resolve just to test.
@@ -1438,6 +1445,9 @@ class SportsLiveViewModel internal constructor(
     val followedTeams: StateFlow<List<FollowedTeam>> =
         repo.followedTeams.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // #714: declared before the init block that combines it (see setMatchdayPreview).
+    private val matchdayPreview = MutableStateFlow<MainCardPreviewPlay?>(null)
+
     private val previewController = SportsLivePreviewController(viewModelScope, previewResolve).apply {
         onTab(selectionState.value.tab)
     }
@@ -1460,8 +1470,10 @@ class SportsLiveViewModel internal constructor(
         }
         // An active mini player counts as the setting off; once it stops, a fresh settle starts.
         viewModelScope.launch {
-            combine(hoverPreviewEnabled, miniPlayerActive) { enabled, mini -> enabled && !mini }
-                .collect(previewController::onEnabled)
+            // #714: while Matchday is drawn its main card setting decides instead of Classic's hover setting.
+            combine(hoverPreviewEnabled, miniPlayerActive, matchdayPreview) { enabled, mini, matchday ->
+                !mini && if (matchday == null) enabled else matchday != MainCardPreviewPlay.POSTER
+            }.collect(previewController::onEnabled)
         }
         viewModelScope.launch { miniPlayingId.collect { miniPlayingNow = it } }
         viewModelScope.launch { dataSaver.collect { dataSaverActive = it } }
@@ -1486,6 +1498,20 @@ class SportsLiveViewModel internal constructor(
             }
         )
     }
+
+    /**
+     * #714 M4-C: Matchday's main card preview mode while Matchday is drawn ([MainCardPreviewPlay.POSTER] until its inputs
+     * are read), null when Matchday is not drawn (Classic's hover setting decides). The card itself comes through
+     * [setPreviewFocus] and the same #1299 gate.
+     */
+    fun setMatchdayPreview(play: MainCardPreviewPlay?) {
+        matchdayPreview.value = play
+    }
+
+    /** #714: the main card preview setting and Data saver as read (null: not read yet, so the main card stays a poster). */
+    val mainCardPreviewSetting: StateFlow<MainCardPreviewSetting?> =
+        mainCardPreviewSetting.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val dataSaverRead: StateFlow<Boolean?> = dataSaver.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The focused card as the screen reports it; the preview gets it only while [sportsLivePreviewSpoilerSafe] (#1299). */
     private var previewFocus: SportsLiveItem? = null

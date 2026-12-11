@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.TrackSelectionParameters
@@ -43,7 +44,12 @@ internal class SportsLivePreviewPlayer(
     /** Ask for the lowest bitrate, at most about 480p ([capPreviewVideo]): every preview by default (#71, #83). */
     private val lowBitrate: Boolean = true,
     /** The alerts' peek (#136): full screen with sound, so the audio track stays on. */
-    private val withSound: Boolean = false
+    private val withSound: Boolean = false,
+    /**
+     * #714: Matchday's main card with sound asks for audio focus (ExoPlayer requests it while it plays and abandons it
+     * on [stop] and [release]), so another app's audio pauses and the preview yields to a call or another player.
+     */
+    private val audioFocus: Boolean = false
 ) {
     private val appContext = context.applicationContext
     private var player: ExoPlayer? = null
@@ -97,6 +103,12 @@ internal class SportsLivePreviewPlayer(
             trackSelectionParameters = trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
                 .build()
+        }
+        if (withSound && audioFocus) {
+            setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                /* handleAudioFocus = */ true
+            )
         }
         if (lowBitrate) trackSelectionParameters = trackSelectionParameters.capPreviewVideo()
         addListener(object : Player.Listener {

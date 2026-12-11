@@ -240,7 +240,8 @@ internal fun MatchdayScreen(
             val backToGame = mini != null && SportsLivePlayingGame.isSameGame(item, mini.item) && SportsLiveMiniPlayers.controller.requestExpand()
             if (!backToGame) {
                 viewModel.onChannelPlayed(item)
-                playViewModel.playCard(item) { null }
+                // #714: the main card's preview on screen hands its stream over (no new lookup); any other card: null.
+                playViewModel.playCard(item) { viewModel.takeOverPreview(item)?.stream }
             }
         }
     }
@@ -366,6 +367,8 @@ internal fun MatchdayScreen(
             .background(Colors.Background)
             .onPreviewKeyEvent { event ->
                 if (!keyPressed && event.type == KeyEventType.KeyDown && matchdayCountsAsKeyPress(event.key)) keyPressed = true
+                // #714: a key restarts the main card preview's idle stop (#71).
+                if (event.type == KeyEventType.KeyDown) viewModel.onPreviewKey()
                 // #1103: a held OK is one press; its repeats are eaten before they click a card.
                 matchdayIsOkRepeat(event.key, event.type, event.nativeKeyEvent.repeatCount)
             }
@@ -468,7 +471,8 @@ internal fun MatchdayScreen(
                 scoresOff = feed.spoilerStamp.scoresOff,
                 columnState = columnState,
                 rowStates = rowStates,
-                onCardFocus = { row -> scoresViewModel.onCardFocus(row, SportsLiveTab.LIVE_NOW) }
+                onCardFocus = { row -> scoresViewModel.onCardFocus(row, SportsLiveTab.LIVE_NOW) },
+                viewModel = viewModel
             )
         }
     }
@@ -645,8 +649,12 @@ private fun MatchdayBody(
     scoresOff: Boolean,
     columnState: LazyListState,
     rowStates: MutableMap<MatchdayRowKey, LazyListState>,
-    onCardFocus: (ScoreboardRow?) -> Unit
+    onCardFocus: (ScoreboardRow?) -> Unit,
+    viewModel: SportsLiveViewModel
 ) {
+    // #714 M4-C: the main card previews only while it has focus and the All N grid is closed (design 3.1).
+    var stageFocused by remember { mutableStateOf(false) }
+    val stagePreview = rememberMatchdayStagePreview(viewModel, layout.stage?.row?.item, stageFocused && gridRow == null)
     val strings = rememberGameStatusStrings()
     val endedWord = stringResource(R.string.sports_live_matchday_ended)
     // #1027: the game our mini player plays has its score and clock withheld on purpose; its card says so (Classic's "Watching").
@@ -724,13 +732,21 @@ private fun MatchdayBody(
     ) {
         layout.stage?.let { stage ->
             item(key = "stage", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.CARD) {
-                MatchdayStage(
-                    game = stage,
-                    status = statusOf(stage),
-                    onClick = { openGame(stage) },
-                    onFocus = { focused -> focusOf(stage, focused) },
-                    modifier = Modifier.focusRequester(cardRequesters.getOrPut(stage.row.item.streamKey) { FocusRequester() })
-                )
+                // The stage scrolled out and disposed takes its focus with it: the preview stops.
+                DisposableEffect(Unit) { onDispose { stageFocused = false } }
+                Box {
+                    MatchdayStage(
+                        game = stage,
+                        status = statusOf(stage),
+                        onClick = { openGame(stage) },
+                        onFocus = { focused ->
+                            stageFocused = focused
+                            focusOf(stage, focused)
+                        },
+                        modifier = Modifier.focusRequester(cardRequesters.getOrPut(stage.row.item.streamKey) { FocusRequester() })
+                    )
+                    MatchdayStageVideo(stagePreview, stage.row.item, Modifier.align(Alignment.CenterEnd))
+                }
             }
         }
         if (nothingLive) item(key = "nothing-live", contentType = com.nuvio.tv.ui.screens.sportslive.SportsLiveLazyType.NOTE) { MatchdayNote(stringResource(R.string.sports_live_matchday_nothing_live)) }
